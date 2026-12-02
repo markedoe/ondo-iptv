@@ -2,9 +2,12 @@ package com.markedoe.ondo.ui
 
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.AwardsCatalogue
 import com.markedoe.ondo.core.library.PictureSupport
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Selections
+import com.markedoe.ondo.core.library.TmdbItem
+import com.markedoe.ondo.core.library.TrendingMatch
 import com.markedoe.ondo.core.model.ContentType
 import com.markedoe.ondo.core.model.Episode
 import com.markedoe.ondo.core.model.MediaCategory
@@ -65,6 +68,20 @@ class SeriesVersionsEverySurfaceTest {
         library.toggleFavorite(favorite).togglingInCollection("c1", favorite, 3).recordStart(watching(show, Fixtures.NOW - 60_000))
     }
 
+    /** The series won an Emmy: every version's title matches it. */
+    private val awards = AwardsCatalogue.parse(
+        """
+        {"seriesAwards":[{"id":"emmy-drama-series","group":"emmys","names":{"en":"Primetime Emmy Award for Outstanding Drama Series"}}],
+         "series":[{"titles":["The Body"],"year":2025,"awards":[["emmy-drama-series",2025,1]]}]}
+        """.trimIndent(),
+    )
+
+    /** Trending on TMDb, matched to two of its versions (a title once on TMDb, twice in the playlist). */
+    private val trending = listOf(
+        TrendingMatch.SeriesMatch(multi, TmdbItem(901, TmdbItem.MediaType.TV, "The Body", year = 2025)),
+        TrendingMatch.SeriesMatch(uhd, TmdbItem(902, TmdbItem.MediaType.TV, "The Body", year = 2025)),
+    )
+
     private val selection = SyncSelection("sv", "", listOf(Selections.decade(2020)), SyncSelection.ANY, listOf(RowOrder.SERIES), 1)
 
     private fun state(grouped: Boolean = true, chosen: List<String> = emptyList(), library: LibraryState = this.library): OndoState {
@@ -72,7 +89,7 @@ class SeriesVersionsEverySurfaceTest {
             library.keepingSelection(selection), content,
             AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, groupVersions = grouped, chosenSeriesVersions = chosen),
         )
-        return base.copy(seriesDetails = base.seriesDetails + body.associate { it.id to Fixtures.details(it) })
+        return base.copy(seriesDetails = base.seriesDetails + body.associate { it.id to Fixtures.details(it) }, awards = awards, trending = trending)
     }
 
     private fun kids(state: OndoState): OndoState {
@@ -94,6 +111,8 @@ class SeriesVersionsEverySurfaceTest {
             "Series tab: My List" to seriesIds(vod.myList),
             "Series tab: Continue Watching" to resumed(vod.continueWatching.map { it.key }),
             "Series tab: New" to seriesIds(vod.newReleases),
+            "Series tab: trending" to seriesIds(vod.trending),
+            "Series tab: award winners" to seriesIds(vod.awardWinners),
             "Series tab: selection row" to seriesIds(SelectionRows.titles(state, selection, RowOrder.SERIES, Fixtures.NOW, emptyMap(), 100)),
             "grid: every series" to seriesIds(UiMappers.grid(state, true, null, false, "")),
             "grid: My List" to seriesIds(UiMappers.grid(state, true, null, true, "")),
@@ -101,6 +120,7 @@ class SeriesVersionsEverySurfaceTest {
             "Home: My List" to seriesIds(home.myList),
             "Home: new series" to seriesIds(home.newSeries),
             "Home: Continue Watching" to resumed(home.continueWatching.map { it.key }),
+            "Home: trending" to seriesIds(home.trending),
             "recent releases asked" to seriesIds(UiMappers.showcase(state).releasesToAsk(Fixtures.NOW)),
             "search" to seriesIds(UiMappers.search(index, "body", state, Fixtures.NOW).series),
             "search by year" to seriesIds(UiMappers.search(index, "body", state, Fixtures.NOW, com.markedoe.ondo.ui.screens.SearchFilters(fromYear = 2025, toYear = 2025)).series),
@@ -108,6 +128,8 @@ class SeriesVersionsEverySurfaceTest {
             "collection" to seriesIds(UiMappers.collection(state, "c1", Fixtures.NOW)?.series.orEmpty()),
             "year page" to seriesIds(UiMappers.browse(state, BrowseKind.YEAR, "2025").series),
             "genre page" to seriesIds(UiMappers.browse(state, BrowseKind.GENRE, "Drama").series),
+            "award page" to seriesIds(UiMappers.browse(state, BrowseKind.AWARD, "emmy-drama-series").series),
+            "festival page" to seriesIds(UiMappers.browse(state, BrowseKind.FESTIVAL, "emmys").series),
             "person page" to seriesIds(UiMappers.person(state, "Example Actor").series),
             "More like this (another series)" to seriesIds(UiMappers.seriesDetail(state, Fixtures.harborLights, null, null).similar),
             "Kids: Series tab All" to seriesIds(UiMappers.vod(kids(state), series = true, title = "", now = Fixtures.NOW).all),
@@ -165,6 +187,19 @@ class SeriesVersionsEverySurfaceTest {
         assertTrue(UiMappers.seriesDetail(state, Fixtures.harborLights, null, null).versions.isEmpty())
     }
 
+    /**
+     * A version watched last that has no card left (its last episode finished, the others not) leaves Continue Watching
+     * to the version still in progress: the series was gone from it.
+     */
+    @Test
+    fun continueWatchingKeepsTheVersionStillInProgress() {
+        val library = LibraryState()
+            .recordStart(watching(uhd, Fixtures.NOW - 120_000))
+            .markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, multi.id, multi.episodes.last().id, multi.name, duration = 2_700.0, lastWatchedAt = 1), Fixtures.NOW - 60_000)
+        val cards = UiMappers.vod(state(library = library), series = true, title = "", now = Fixtures.NOW).continueWatching
+        assertEquals(listOf(uhd.id), cards.mapNotNull { WatchEntry.ofKey(it.key)?.itemId }.filter { it in ids })
+    }
+
     @Test
     fun itsStateComesFromItsVersions() {
         // In My List by one version: the card of another says so.
@@ -179,6 +214,8 @@ class SeriesVersionsEverySurfaceTest {
         }
         val keys = UiMappers.watchedKeys(state(library = watched))
         assertTrue(body.all { "s-${it.id}" in keys })
+        // Its page says so too, whichever version it shows (its Mark as Unwatched then unmarks every version).
+        assertTrue(UiMappers.seriesDetail(state(library = watched), multi, null, null, selected = uhd.id).watched)
         assertFalse(UiMappers.home(state(library = watched), labels, Fixtures.NOW, Fixtures.released(content)).hero.any { (it.item as? ShowcaseItem.SeriesItem)?.series?.id in ids })
     }
 }

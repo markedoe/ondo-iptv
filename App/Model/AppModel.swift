@@ -203,6 +203,11 @@ final class AppModel {
     @ObservationIgnored var movieDetailsCache: [String: MediaDetails] = [:]
     /// The chips of the films' versions by their ids, worked out once per catalogue (AppModel+Versions).
     @ObservationIgnored var versionChoicesCache: [String: [VersionChoice]] = [:]
+    /// The chips of the series' versions by their ids, worked out once per catalogue (AppModel+Versions).
+    @ObservationIgnored var seriesChoicesCache: [String: [SeriesVersionChoice]] = [:]
+    /// Each series once in a list (`series(in:sort:)`), by catalogue, category, exclusions and order: kept apart from
+    /// `sortedListCache`, so that the Series tab's rows never push the sorted lists of the grids out of it.
+    @ObservationIgnored var distinctSeriesCache: [String: [Series]] = [:]
     @ObservationIgnored var movieDetailsInFlight: [String: Task<MediaDetails?, Never>] = [:]
     /// The provider's details asked for movies since the app started (a page, Home's prefetch, a film's versions): for tests.
     @ObservationIgnored var movieDetailRequests = 0
@@ -276,8 +281,8 @@ final class AppModel {
 
     /// Cached so parental checks in long lists do not hit the keychain.
     private(set) var hasParentalPIN = false
-    /// Trending titles (TMDb) that exist in the active catalogue.
-    private(set) var trending: [TrendingMatch] = []
+    /// Trending titles (TMDb) that exist in the active catalogue (set by `loadTrending`, and by the tests).
+    var trending: [TrendingMatch] = []
     private(set) var hasTMDbKey = false
     /// TMDb answered 401 to a call made with the saved key (one that came by sync is used as it comes): Settings says
     /// TMDb refused it.
@@ -726,6 +731,8 @@ final class AppModel {
         index = ContentIndex()
         posterScores = [:]
         versionChoicesCache = [:]
+        seriesChoicesCache = [:]
+        distinctSeriesCache = [:]
         versionTagsCache = [:]
         peopleIndex = PeopleIndex()
         categoryTags = CategoryTagIndex()
@@ -788,6 +795,8 @@ final class AppModel {
                 index = ContentIndex()
                 posterScores = [:]
                 versionChoicesCache = [:]
+                seriesChoicesCache = [:]
+                distinctSeriesCache = [:]
                 versionTagsCache = [:]
                 peopleIndex = PeopleIndex()
                 categoryTags = CategoryTagIndex()
@@ -873,6 +882,8 @@ final class AppModel {
         content = edited
         index = built
         versionChoicesCache = [:]
+        seriesChoicesCache = [:]
+        distinctSeriesCache = [:]
         versionTagsCache = [:]
         categoryTags = tags
         // The posters' TMDb scores, from what the device kept, at once.

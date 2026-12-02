@@ -61,11 +61,46 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         items.compactMap { if case .series(let series) = $0 { return series.id } else { return nil } }
     }
 
+    /// What TMDb, the awards and the pages say of the series, as their answers leave them: trending (two of its
+    /// versions), released yesterday (the carousel), an Emmy for every version's title, its genre and cast from its
+    /// pages, and a selection of its decade on the Series tab.
+    private func describe(_ model: AppModel) throws -> String {
+        let shows = versions(model)
+        func item(_ id: Int) throws -> TMDbItem {
+            try JSONDecoder().decode(TMDbItem.self, from: Data(#"{"id":\#(id),"media_type":"tv","name":"The Body"}"#.utf8))
+        }
+        model.trending = [.series(shows[0], try item(901)), .series(shows[1], try item(902))]
+        let yesterday = RecentReleases.dayString(RecentReleases.today(.now) - 1)
+        for title in model.content.series.map(ShowcaseItem.series) {
+            for key in model.metadataKeys(for: title) {
+                model.tmdbMetadata.titles[key] = TitleMetadata(key: key, kind: MetadataKey.kind(title.contentType),
+                                                               backdropURL: URL(string: "https://example.com/backdrop.jpg"), fetchedAt: .now, releaseDate: yesterday)
+            }
+        }
+        model.tmdbMetadata.carouselRevision += 1
+        for show in shows {
+            model.seriesAwards[show.id] = [AwardsCatalogue.Entry(awardID: "emmy-drama-series", year: Self.year, won: true)]
+            model.seriesDetailsCache[show.id] = SeriesDetails(
+                info: MediaDetails(title: show.name, cast: "Example Actor", genre: "Drama"),
+                seasons: [Season(number: 1, name: "", episodes: show.episodes)]
+            )
+        }
+        return try XCTUnwrap(model.saveSelection(id: nil, name: "Decade", tags: [Selections.decade(Self.year)], all: false, tabs: [SyncRows.series]))
+    }
+
     /// Every version in My List and being watched; the series' ids on every surface that lists series.
-    private func surfaces(_ model: AppModel) throws -> [String: [String]] {
+    private func surfaces(_ model: AppModel, selection: String) throws -> [String: [String]] {
         let drama = try category("Series | Drama", model)
         let harbor = try XCTUnwrap(model.content.series.first { $0.name == "Harbor" })
+        let picked = try XCTUnwrap(model.selection(selection))
         return [
+            "Home: carousel": ids(model.heroItems(limit: 15)),
+            "Home: trending": model.trendingTitles().compactMap { if case .series(let series, _) = $0 { return series.id } else { return nil } },
+            "Series tab: award winners": model.seriesAwardWinners().map(\.id),
+            "Series tab: selection row": ids(model.selectionTitles(picked, tab: SyncRows.series)),
+            "award page": model.titles(for: .award("emmy-drama-series")).series.map(\.id),
+            "genre page": model.titles(for: .genre("Drama")).series.map(\.id),
+            "person page": model.knownWorks(of: "Example Actor").series.map(\.id),
             "Series tab: All": model.series(in: nil, sort: .playlist).map(\.id),
             "Series tab: Drama row": ids(VODBrowser.items(in: drama, type: .series, model: model)),
             "grid: All": SeriesGridView.series(PseudoCategory.all(.series), model: model).map(\.id),
@@ -105,8 +140,9 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         let model = try await model()
         XCTAssertEqual(versions(model).count, 3)
         try fillLibrary(model)
+        let selection = try describe(model)
         let group = Set(versions(model).map(\.id))
-        for (surface, found) in try surfaces(model) {
+        for (surface, found) in try surfaces(model, selection: selection) {
             let cards = found.filter(group.contains)
             if surface.hasPrefix("More like this") {
                 XCTAssertTrue(cards.count <= 1, "\(surface): \(cards.count) cards")
@@ -158,9 +194,29 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         XCTAssertTrue(model.isFavoriteSeries(shows[0]), "in My List by one version")
         model.toggleFavoriteSeries(shows[0])
         XCTAssertFalse(shows.contains { model.isFavorite(.series, id: $0.id) }, "out of My List: every version kept goes")
-        // Watched to its last episode in one version: the series is watched, on every version's card.
+        // Watched to its last episode in one version: the series is watched, on every version's card and page.
         let details = try await model.details(for: shows[2])
         model.setWatched(true, series: shows[2], details: details)
         for show in shows { XCTAssertTrue(model.isWatched(.series(show)), show.name) }
+        let other = try await model.details(for: shows[0])
+        XCTAssertTrue(model.isWatched(series: shows[0], details: other), "another version's page says watched too")
+        // Mark as Unwatched on another version's page: every version is unwatched.
+        model.setWatched(false, series: shows[0], details: other)
+        for show in shows { XCTAssertFalse(model.isWatched(.series(show)), show.name) }
+    }
+
+    /// A version watched last that has no card left (its last episode finished, the other not) leaves Continue Watching
+    /// to the version still in progress: the series was gone from it.
+    func testContinueWatchingKeepsTheVersionStillInProgress() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[1].episodes.first), in: shows[1]))
+        model.recordStart(item)
+        model.recordProgress(item, position: 600, duration: 2_700)
+        let details = try await model.details(for: shows[0])
+        let last = try XCTUnwrap(details.seasons.flatMap(\.episodes).last)
+        model.setWatched(true, episodes: [last], in: shows[0])
+        let group = Set(shows.map(\.id))
+        XCTAssertEqual(model.continueWatching(.series).map(\.reference.itemID).filter(group.contains), [shows[1].id])
     }
 }

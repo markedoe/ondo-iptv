@@ -107,16 +107,34 @@ extension AppModel {
     }
 
     /// The whole series: every episode of its seasons as known, when there are no more than `UserLibrary.bulkMarkLimit`.
+    /// Unwatched, every other version's watched episodes too: a series is watched once one of its versions is, as a film.
     func setWatched(_ watched: Bool, series: Series, details: SeriesDetails) {
         var seen = Set<String>()
         let episodes = details.seasons.flatMap(\.episodes).filter { seen.insert($0.id).inserted }
         setWatched(watched, episodes: episodes, in: series)
+        guard !watched, let playlist = activePlaylist else { return }
+        for version in shows.versions(of: series) where version.id != series.id {
+            let finished = Set(library.history.lazy
+                .filter { $0.reference.type == .series && $0.reference.playlistID == playlist.id && $0.reference.itemID == version.id && $0.isFinished }
+                .compactMap(\.reference.episodeID))
+            guard !finished.isEmpty else { continue }
+            let known = seriesDetailsCache[version.id]?.seasons.flatMap(\.episodes) ?? version.episodes
+            let marked = finished.map { id in
+                known.first { $0.id == id } ?? Episode(id: id, title: "", season: 0, number: 0, streamURL: Self.nowhere)
+            }
+            setWatched(false, episodes: Array(marked.prefix(UserLibrary.bulkMarkLimit)), in: version)
+        }
     }
 
-    /// A series' page: watched once every episode of its seasons is.
+    /// What an episode known only by its id plays: nothing (it is only marked unwatched).
+    private static let nowhere = URL(string: "about:blank")!
+
+    /// A series' page: watched once every episode of its seasons is, or once one of its other versions is watched (its
+    /// cards' check mark, `watchedKeys`).
     func isWatched(series: Series, details: SeriesDetails) -> Bool {
-        WatchedTitles(history: library.history, playlistID: activePlaylist?.id)
+        let own = WatchedTitles(history: library.history, playlistID: activePlaylist?.id)
             .isSeriesWatched(series.id, episodeIDs: details.seasons.lazy.flatMap(\.episodes).map(\.id))
+        return own || (shows.hasVersions(series) && watchedKeys.contains(ShowcaseItem.series(series).id))
     }
 
     /// A film's page: watched once one of its versions is.

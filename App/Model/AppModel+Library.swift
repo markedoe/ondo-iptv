@@ -82,7 +82,24 @@ extension AppModel {
         syncSoon()
     }
 
+    /// A series is in a collection when one of its versions is: out of it, every version kept goes; into it, `item`.
     func toggle(_ item: LibraryItem, inList id: UUID) {
+        if case .series(let series) = item, let list = customLists.first(where: { $0.id == id }) {
+            let kept = versionsListed(of: series, in: list)
+            if !kept.isEmpty {
+                for version in kept { toggleOne(.series(version), inList: id) }
+                return
+            }
+        }
+        toggleOne(item, inList: id)
+    }
+
+    /// The versions of `series` that `list` holds.
+    private func versionsListed(of series: Series, in list: CustomList) -> [Series] {
+        visibleVersions(of: series).filter { version in reference(.series, version.id).map { list.contains($0) } ?? false }
+    }
+
+    private func toggleOne(_ item: LibraryItem, inList id: UUID) {
         guard let ref = reference(item.type, item.id) else { return }
         let image = { () -> URL? in
             if case .channel(let channel) = item { return self.logoURL(for: channel) }
@@ -95,6 +112,8 @@ extension AppModel {
     }
 
     func isInList(_ item: LibraryItem, list: CustomList) -> Bool {
+        // A series when one of its versions is.
+        if case .series(let series) = item { return !versionsListed(of: series, in: list).isEmpty }
         guard let ref = reference(item.type, item.id) else { return false }
         return list.contains(ref)
     }
@@ -197,9 +216,17 @@ extension AppModel {
             case .series:
                 guard !watched.contains("s-" + entry.reference.itemID) else { return nil }
                 guard let series = index.seriesByID[entry.reference.itemID], !excluded.contains(series.categoryID) else { return nil }
+                // A series once, by the version watched last that still has a card: one watched to its end leaves the
+                // place to one still in progress.
+                let card: HistoryEntry?
+                if !entry.isFinished {
+                    card = entry
+                } else {
+                    card = removedElsewhere(since: entry) ? nil : goingOn(from: entry, in: series)
+                }
+                guard let card else { return nil }
                 if let group = shows.group(of: series), !seenSeries.insert(group).inserted { return nil }
-                guard entry.isFinished else { return entry }
-                return removedElsewhere(since: entry) ? nil : goingOn(from: entry, in: series)
+                return card
             case .live: return nil
             }
         }

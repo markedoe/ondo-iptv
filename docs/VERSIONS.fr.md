@@ -161,10 +161,15 @@ Body |VOSTFR| ») n'apparaît elle aussi qu'une fois, avec **Regrouper les versi
 versions en pastilles. Les règles sont celles des films (`SeriesVersions` dans les deux cœurs applique `FilmVersions`
 aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golden.json`), dans une même playlist :
 
-- **Le même titre** sans les étiquettes du fournisseur (comme plus haut) **et la même année, donnée des deux côtés**. Les
-  listes de séries ne donnent pas d'identifiant TMDb, donc seule la règle B les regroupe : pas d'année d'un côté, pas de
-  groupe (une affiche de plus, jamais une série cachée) ; deux années, deux séries (« Harbour Lights » 1980 et 2024) ;
-  un nombre que l'autre n'a pas, une autre série (« Harbour Lights 2 »).
+- **Règle A**, l'identifiant TMDb du fournisseur, quand la liste des séries Xtream en donne un (`tmdb` ou `tmdb_id`),
+  comme pour les films.
+- **Règle B**, le même titre sans les étiquettes du fournisseur (comme plus haut) **et la même année** : deux années,
+  deux séries (« Harbour Lights » 1980 et 2024) ; un nombre que l'autre n'a pas, une autre série (« Harbour Lights 2 »).
+- **Une série listée sans année** (les listes de séries n'en donnent souvent pas) et sans identifiant rejoint la série
+  de son titre quand ce titre en a exactement une avec une année ; quand aucune série de son titre n'a d'année, les
+  versions de ce titre sans année forment une seule série ; quand le titre a deux séries ou plus avec une année, elle
+  reste seule (une affiche de plus, jamais une série cachée). Calculé une fois toutes les séries avec une année
+  placées : le résultat ne dépend pas de l'ordre de la liste, et une série ne réunit jamais deux années.
 - **Les listes** (les rangées et Tout de l'onglet Séries, ses grilles, les rangées et le carrousel de l'accueil, la
   recherche, Ma liste, « Continuer à regarder », les sorties que le carrousel demande, la page d'une personne, d'un
   genre, d'une année ou d'un prix, une collection, les sélections, Titres similaires, les listes d'un profil Enfants) :
@@ -172,18 +177,21 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
   versions.
 - **Sa fiche** : ses versions en pastilles, chacune disant ce qui la distingue dans la langue de l'app (« 4K Dolby
   Vision », « Multilingue · Français (France) », « VO, sous-titres français »), lu dans son nom et dans celui de sa
-  catégorie comme pour un film. Chaque version est une série à part chez le fournisseur (son identifiant, ses saisons,
-  ses épisodes) : la pastille choisie montre ses saisons, ses épisodes et sa progression, et Lecture, Ma liste et
-  Marquer comme vu agissent sur elle. Pas de caractéristiques de flux : les pastilles d'une série ne disent que les
+  catégorie comme pour un film. Des versions d'années différentes ne sont jamais une seule pastille, et quand les années
+  des pastilles diffèrent (une sans année à côté d'une avec une année) chaque pastille avec une année la dit
+  (« Standard · 2024 »), pour que chaque version reste accessible. Chaque version est une série à part chez le
+  fournisseur (son identifiant, ses saisons, ses épisodes) : la pastille choisie montre ses saisons, ses épisodes et sa
+  progression, et Lecture, Ma liste et Marquer comme vu agissent sur elle. Pas de caractéristiques de flux : les pastilles d'une série ne disent que les
   étiquettes de son nom.
 - **La version montrée d'abord** (et ouverte depuis une affiche) : celle regardée en dernier ; sinon celle choisie en
   dernier sur cet appareil (gardée à part de celles des films, une série et un film pouvant partager un identifiant) ;
   sinon celle qui convient le mieux à l'écran d'après les étiquettes de son nom ; sinon la première.
 - **Les données gardées restent par identifiant de série** : favoris, historique, progression, mémoire des pistes et
-  synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche, hors du
-  carrousel) quand l'une de ses versions est vue jusqu'à son dernier épisode, et dans Ma liste quand l'une de ses
-  versions y est ; Ma liste depuis son affiche ou sa fiche ajoute la version montrée, la retirer retire toutes les
-  versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (au contraire
+  synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche et sa fiche, hors
+  du carrousel) quand l'une de ses versions est vue jusqu'à son dernier épisode ; Marquer comme non vu sur sa fiche
+  retire la marque des épisodes de toutes ses versions, Marquer comme vu marque la version montrée. Elle est dans Ma
+  liste, et dans une collection, quand l'une de ses versions y est ; l'ajouter depuis son affiche ou sa fiche ajoute la
+  version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (au contraire
   d'un film, dont chaque version en cours garde son affiche). Le son et les sous-titres choisis pour une version sont
   aussi ceux des autres ([TRACKS.fr.md](TRACKS.fr.md)). La progression des épisodes reste celle de chaque version :
   l'épisode d'une autre version démarre à son début.
@@ -271,8 +279,8 @@ sources, la meilleure d'abord, champ par champ :
 
 Elles gardent séparées deux versions d'un même film ou d'une même série (une affiche de plus, jamais un titre caché) :
 
-- Une série dont les versions ne donnent pas toutes une année reste plusieurs affiches : les listes de séries ne
-  donnent pas d'identifiant TMDb pour les regrouper.
+- Une série listée sans année à côté de deux séries de son titre avec une année (un remake) reste une affiche à part :
+  on ne peut pas dire laquelle elle est.
 
 - Une étiquette écrite avec une seule majuscule (« Sandstorm French », « Sandstorm Dual ») reste un mot du titre :
   « French », « English », « Dubbed », « Subbed » et « Dual » ne sont des étiquettes qu'en capitales, pour que « French

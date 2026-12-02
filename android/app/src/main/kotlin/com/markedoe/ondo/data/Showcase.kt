@@ -142,26 +142,35 @@ class Showcase(
      * resume point (marking a title watched never erases another version's progress).
      */
     fun continueWatching(watched: Set<String>, details: (String) -> SeriesDetails? = { null }): List<WatchEntry> {
-        // A series once, by the version watched last (the history comes latest first), as its card opens it.
+        // A series once, by the version watched last that still has a card (the history comes latest first), as its
+        // card opens it: a version watched to its end leaves the place to one still in progress.
         val seenSeries = java.util.BitSet()
         return library.continueWatching(playlistId).mapNotNull { entry ->
-            val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
-            if (key in watched) return@mapNotNull null
+            val card = card(entry, watched, details) ?: return@mapNotNull null
             if (entry.kind == ItemKind.SERIES && shows.isGrouped) {
                 val group = shows.groupOf(entry.itemId)
-                if (group >= 0 && seenSeries[group]) return@mapNotNull null
-                if (group >= 0) seenSeries.set(group)
+                if (group >= 0) {
+                    if (seenSeries[group]) return@mapNotNull null
+                    seenSeries.set(group)
+                }
             }
-            if (entry.kind != ItemKind.SERIES || !entry.isFinished) return@mapNotNull entry
-            val series = seriesById[entry.itemId] ?: return@mapNotNull entry
-            val seasons = details(series.id) ?: return@mapNotNull entry
-            val (episode, _) = nextEpisode(series, seasons) ?: return@mapNotNull null
-            if (episode.id == entry.episodeId) return@mapNotNull null
-            progress(series, episode)?.takeIf { it.isResumable } ?: WatchEntry(
-                playlistId, ItemKind.SERIES, series.id, episode.id, entry.title, "${episode.code} · ${episode.title}",
-                episode.posterUrl ?: series.coverUrl, lastWatchedAt = entry.lastWatchedAt,
-            )
+            card
         }
+    }
+
+    /** [entry]'s card in Continue Watching ([continueWatching]), or null when it has none. */
+    private fun card(entry: WatchEntry, watched: Set<String>, details: (String) -> SeriesDetails?): WatchEntry? {
+        val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
+        if (key in watched) return null
+        if (entry.kind != ItemKind.SERIES || !entry.isFinished) return entry
+        val series = seriesById[entry.itemId] ?: return entry
+        val seasons = details(series.id) ?: return entry
+        val (episode, _) = nextEpisode(series, seasons) ?: return null
+        if (episode.id == entry.episodeId) return null
+        return progress(series, episode)?.takeIf { it.isResumable } ?: WatchEntry(
+            playlistId, ItemKind.SERIES, series.id, episode.id, entry.title, "${episode.code} · ${episode.title}",
+            episode.posterUrl ?: series.coverUrl, lastWatchedAt = entry.lastWatchedAt,
+        )
     }
 
     fun item(kind: ItemKind, itemId: String): ShowcaseItem? = when (kind) {

@@ -56,14 +56,29 @@ extension AppModel {
     }
 
     /// A series' chips (`SeriesVersions.choices`), in the app's language: each says what sets its version apart ("4K
-    /// Dolby Vision", "Original, French subtitles"); the one picked shows its seasons. `versions`: the visible ones.
+    /// Dolby Vision", "Original, French subtitles"); the one picked shows its seasons. `versions`: the visible ones. The
+    /// labels and members are worked out once per catalogue and set of versions (`seriesChoicesCache`): the page asks on
+    /// every pass of its body; the member each shows is read here.
     func seriesVersionChoices(_ versions: [Series]) -> [SeriesVersionChoice] {
         guard versions.count > 1 else { return [] }
-        let names = seriesCategoryNames
-        return SeriesVersions.choices(
-            versions, categoryName: { names[$0] }, words: Self.versionWords,
-            inProgress: seriesInProgress(among: versions), chosen: settings.chosenSeriesVersions
-        )
+        let key = versions.map(\.id).joined(separator: "\u{1F}")
+        let choices: [SeriesVersionChoice]
+        if let known = seriesChoicesCache[key] {
+            choices = known
+        } else {
+            let names = seriesCategoryNames
+            choices = SeriesVersions.choices(versions, categoryName: { names[$0] }, words: Self.versionWords)
+            seriesChoicesCache[key] = choices
+        }
+        let watching = seriesInProgress(among: versions)
+        let chosen = settings.chosenSeriesVersions
+        return choices.map { choice in
+            var choice = choice
+            if let member = (watching + chosen).lazy.compactMap({ id in choice.members.first { $0.id == id } }).first {
+                choice.preferred = member
+            }
+            return choice
+        }
     }
 
     /// A version picked on a series' page, remembered on this device only: its card and page start from it.

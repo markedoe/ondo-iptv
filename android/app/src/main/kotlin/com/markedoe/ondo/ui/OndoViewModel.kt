@@ -744,10 +744,20 @@ class OndoViewModel(
         repository.setEpisodesWatched(watched, series, episodes)
     }
 
-    /** The whole series: every episode of its seasons as known. */
+    /**
+     * The whole series: every episode of its seasons as known. Unwatched, every other version's watched episodes too: a
+     * series is watched once one of its versions is, as a film.
+     */
     fun setSeriesWatched(seriesId: String, watched: Boolean) {
-        val details = state.value.seriesDetails[seriesId] ?: return
+        val current = state.value
+        val details = current.seriesDetails[seriesId] ?: return
         setEpisodesWatched(seriesId, details.seasons.flatMap { it.episodes }, watched)
+        if (watched) return
+        val series = current.content.series.firstOrNull { it.id == seriesId } ?: return
+        viewModelScope.launch {
+            val others = withContext(computation) { UiMappers.shows(current).versions(series).filter { it.id != seriesId } }
+            if (others.isNotEmpty()) repository.setSeriesUnwatched(others)
+        }
     }
 
     // Reminders
@@ -761,9 +771,24 @@ class OndoViewModel(
 
     // Collections
 
-    fun toggleInCollection(id: String, item: ShowcaseItem) = when (item) {
-        is ShowcaseItem.MovieItem -> repository.toggleInCollection(id, ItemKind.MOVIE, item.movie.id, item.title, item.posterUrl)
-        is ShowcaseItem.SeriesItem -> repository.toggleInCollection(id, ItemKind.SERIES, item.series.id, item.title, item.posterUrl)
+    fun toggleInCollection(id: String, item: ShowcaseItem) {
+        when (item) {
+            is ShowcaseItem.MovieItem -> repository.toggleInCollection(id, ItemKind.MOVIE, item.movie.id, item.title, item.posterUrl)
+            is ShowcaseItem.SeriesItem -> {
+                // A series is in a collection when one of its versions is: out of it, every version kept goes; into it, [item].
+                val current = state.value
+                val playlistId = current.activePlaylistId.orEmpty()
+                val list = current.collections.firstOrNull { it.id == id }
+                val kept = list?.let { collection ->
+                    UiMappers.visibleSeriesVersions(current, item.series, UiMappers.showsIfReady(current)).filter { collection.contains(playlistId, ItemKind.SERIES, it.id) }
+                }.orEmpty()
+                if (kept.isEmpty()) {
+                    repository.toggleInCollection(id, ItemKind.SERIES, item.series.id, item.title, item.posterUrl)
+                } else {
+                    kept.forEach { repository.toggleInCollection(id, ItemKind.SERIES, it.id, it.name, it.coverUrl) }
+                }
+            }
+        }
     }
 
     /** Makes a collection, with the item in it when there is one. */

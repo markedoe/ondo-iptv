@@ -1748,6 +1748,24 @@ class OndoRepository(
         updateLibrary { it.markingEpisodes(entries, watched, order, stamps) }
     }
 
+    /**
+     * "Mark as unwatched" on a series of several versions: the episodes watched of each of [versions] too, a series being
+     * watched once one of its versions is (as a film). Their seasons as known, else the ids the history holds.
+     */
+    fun setSeriesUnwatched(versions: List<Series>) {
+        val state = _state.value
+        val playlistId = state.activePlaylistId ?: return
+        for (series in versions) {
+            val finished = state.library.history
+                .filter { it.playlistId == playlistId && it.kind == ItemKind.SERIES && it.itemId == series.id && it.isFinished }
+                .mapNotNullTo(LinkedHashSet()) { it.episodeId }
+            if (finished.isEmpty()) continue
+            val known = state.seriesDetails[series.id]?.seasons?.flatMap { it.episodes } ?: series.episodes
+            val episodes = finished.map { id -> known.firstOrNull { it.id == id } ?: Episode(id = id, title = "", season = 0, number = 0, streamUrl = "") }
+            setEpisodesWatched(false, series, episodes.take(LibraryState.BULK_MARK_LIMIT))
+        }
+    }
+
     // MARK: Reminders
 
     /** Sets a reminder for a programme of the current playlist, or takes it away. */

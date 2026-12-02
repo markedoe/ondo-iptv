@@ -77,15 +77,24 @@ extension AppModel {
     /// The series of a category, or of all of them. Each series once (`shows`): in a category, the first of its versions
     /// there stands for it, so a series is in every category one of its versions is in.
     func series(in category: MediaCategory?, sort: PosterSort) -> [Series] {
-        let list = sortedSeries(in: category, sort: sort)
+        let (list, key) = sortedSeries(in: category, sort: sort)
         let shows = self.shows
         guard shows.isGrouped else { return list }
-        let excluded = category == nil ? exclusions.hashValue : hiddenByName.hashValue
-        let key = "shows|\(activePlaylist?.id.uuidString ?? "")|\(content.fetchedAt.timeIntervalSince1970)|\(list.count)|\(category?.id ?? "*")|\(excluded)|\(sort.rawValue)\(ratingSortKey(sort))"
-        return cachedList(key) { shows.distinct(list) }
+        // Kept apart from the sorted lists (`distinctSeriesCache`), under the key of the list it is made of: one row per
+        // category is no reason to sort a grid's list again on the main thread.
+        if let known = distinctSeriesCache[key] { return known }
+        if distinctSeriesCache.count >= Self.distinctSeriesLimit { distinctSeriesCache.removeAll(keepingCapacity: true) }
+        let distinct = shows.distinct(list)
+        distinctSeriesCache[key] = distinct
+        return distinct
     }
 
-    private func sortedSeries(in category: MediaCategory?, sort: PosterSort) -> [Series] {
+    /// The most lists of distinct series kept (categories × orders × hidden states of one catalogue).
+    static let distinctSeriesLimit = 512
+
+    /// The series of a category, or of all of them, in `sort`'s order, with the key naming everything the list depends on
+    /// (catalogue, category, titles hidden, order): the exclusions are read once.
+    private func sortedSeries(in category: MediaCategory?, sort: PosterSort) -> (list: [Series], key: String) {
         let list: [Series]
         let key: String
         if let category {
@@ -98,13 +107,13 @@ extension AppModel {
             list = content.series.filter { !excluded.contains($0) }
             key = "series|\(activePlaylist?.id.uuidString ?? "")|\(content.fetchedAt.timeIntervalSince1970)|\(list.count)|*|\(excluded.hashValue)|\(sort.rawValue)"
         }
-        guard sort != .playlist else { return list }
+        guard sort != .playlist else { return (list, key) }
         let sortKey = key + ratingSortKey(sort)
-        if let cached = sortedListCache.value(sortKey) as? [Series] { return cached }
+        if let cached = sortedListCache.value(sortKey) as? [Series] { return (cached, sortKey) }
         listSorts += 1
         let sorted = Self.sorted(list, by: sort, votes: ratingSortVotes(sort))
         cacheSortedList(sorted, key: sortKey)
-        return sorted
+        return (sorted, sortKey)
     }
 
     /// Keeps the last few sorted lists (the grids on screen, the shelves of Home, the rows of a tab): the one used longest

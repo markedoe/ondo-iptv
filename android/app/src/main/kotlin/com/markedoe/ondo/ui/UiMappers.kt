@@ -1151,12 +1151,12 @@ object UiMappers {
         )
     }
 
-    /** The collections, ticked when they hold this item of the current playlist. */
-    fun collectionChoices(state: OndoState, kind: ItemKind, itemId: String): List<CollectionChoice> {
+    /** The collections, ticked when they hold this item of the current playlist ([ids]: a series by any of its versions). */
+    fun collectionChoices(state: OndoState, kind: ItemKind, itemId: String, ids: List<String> = listOf(itemId)): List<CollectionChoice> {
         val playlistId = if (kind == ItemKind.PERSON) Favorite.ANY_PLAYLIST else state.activePlaylistId.orEmpty()
         // A Kids profile cannot add to the shared collections: only its own are offered.
         return state.collections.filter { state.canEditShared || !state.isShared(it.id) }
-            .map { CollectionChoice(it.id, it.name, it.contains(playlistId, kind, itemId), shared = state.isShared(it.id)) }
+            .map { list -> CollectionChoice(list.id, list.name, ids.any { list.contains(playlistId, kind, it) }, shared = state.isShared(list.id)) }
     }
 
     fun channelRow(channel: Channel, state: OndoState, now: Long): ChannelRow {
@@ -1323,17 +1323,18 @@ object UiMappers {
             next = next?.first,
             nextProgress = next?.first?.let { episodeProgress[it.id] },
             episodeProgress = episodeProgress,
-            // Watched once every episode of its seasons is (as the provider lists them, each once).
+            // Watched once every episode of its seasons is (as the provider lists them, each once), or once another of its
+            // versions is (its cards' check mark, [watchedKeys]).
             watched = state.seriesDetails[series.id]?.let { raw ->
                 state.library.watchedTitles(state.activePlaylistId.orEmpty()).isSeriesWatched(series.id, raw.seasons.flatMap { season -> season.episodes.map { it.id } })
-            } == true,
+            } == true || (versions.size > 1 && "s-${series.id}" in watchedKeys(state)),
             inMyList = isFavorite(state, item),
             similar = showcase.similarSeries(series, related = state.tmdbRelated[item.key].orEmpty().mapNotNull { (it as? TrendingMatch.SeriesMatch)?.series }) { state.seriesDetails[it]?.info }
                 .map { ShowcaseItem.SeriesItem(it) },
             versions = seriesVersionChips(state, versions, versionWords),
             error = error,
             awards = MovieAwards.rows(state, series, locale),
-            collections = collectionChoices(state, ItemKind.SERIES, series.id),
+            collections = collectionChoices(state, ItemKind.SERIES, series.id, versions.map { it.id }),
         )
     }
 
