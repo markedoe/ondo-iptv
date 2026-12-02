@@ -202,6 +202,8 @@ public struct Series: Identifiable, Codable, Hashable, Sendable {
     public var xtreamSeriesID: Int?
     /// Episodes are known up-front for M3U playlists; Xtream series load them on demand.
     public var episodes: [Episode]
+    /// The series' TMDb id as the provider's list gives it (Xtream `tmdb`), a positive number only; see `SeriesVersions`.
+    public var tmdbID: Int?
 
     public init(
         id: String,
@@ -216,7 +218,8 @@ public struct Series: Identifiable, Codable, Hashable, Sendable {
         director: String? = nil,
         addedAt: Date? = nil,
         xtreamSeriesID: Int? = nil,
-        episodes: [Episode] = []
+        episodes: [Episode] = [],
+        tmdbID: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -231,6 +234,7 @@ public struct Series: Identifiable, Codable, Hashable, Sendable {
         self.addedAt = addedAt
         self.xtreamSeriesID = xtreamSeriesID
         self.episodes = episodes
+        self.tmdbID = tmdbID
     }
 }
 

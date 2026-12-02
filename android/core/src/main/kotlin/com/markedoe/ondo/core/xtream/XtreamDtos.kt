@@ -155,6 +155,7 @@ internal data class XtreamSeriesDto(
     val categoryId: String?,
     val lastModified: Long?,
     val year: Int?,
+    val tmdbId: Int? = null,
 ) {
     companion object {
         fun from(json: JsonElement): XtreamSeriesDto? {
@@ -175,6 +176,7 @@ internal data class XtreamSeriesDto(
                 categoryId = o["category_id"].lenientString(),
                 lastModified = o["last_modified"].lenientEpochSeconds(),
                 year = o["year"].lenientYear(releaseDate),
+                tmdbId = FilmVersions.tmdbId(o["tmdb"].lenientIdString() ?: o["tmdb_id"].lenientIdString()),
             )
         }
     }

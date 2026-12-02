@@ -471,9 +471,13 @@ class FilmVersions private constructor(
 
         /**
          * The versions of [movies] (one playlist's). [grouped] false ("Group versions" off): each stream alone, the
-         * catalogue exactly as it is.
+         * catalogue exactly as it is. [undated] (series only, [SeriesVersions]): a stream without a year and without an
+         * id joins the group of its title when the title has exactly one group with a year; when it has none, the
+         * streams of that title without a year are one group; when it has two or more, it stays alone. Worked out once
+         * every stream with a year is placed, so the result does not depend on the order of the rows, and a group never
+         * holds two years.
          */
-        fun of(movies: List<Movie>, grouped: Boolean = true): FilmVersions {
+        fun of(movies: List<Movie>, grouped: Boolean = true, undated: Boolean = false): FilmVersions {
             if (!grouped || movies.isEmpty()) return none(movies)
             val n = movies.size
             // Titles kept only for the streams compared again later (a cluster's first stream, a title's first stream).
@@ -579,6 +583,34 @@ class FilmVersions private constructor(
                         slot = titles.insert(k, year, i)
                     }
                     titles.setNoIdCluster(slot, i)
+                }
+            }
+            if (undated) {
+                // Each title's groups with a year: one (its cluster), or several (-2).
+                val dated = HashMap<String, Int>()
+                for (i in 0 until n) {
+                    if (year(i) == null) continue
+                    val k = key(i)
+                    if (!groupableByTitle(k)) continue
+                    val c = cluster[i]
+                    val known = dated[k]
+                    if (known == null) dated[k] = c else if (known != c) dated[k] = -2
+                }
+                // The first stream without a year of a title with no group with a year: the others of its title join it.
+                val undatedAnchor = HashMap<String, Int>()
+                for (i in 0 until n) {
+                    if (validId(movies[i]) != 0 || year(i) != null) continue
+                    val k = key(i)
+                    if (!groupableByTitle(k)) continue
+                    val c = dated[k]
+                    val anchor = undatedAnchor[k]
+                    if (c != null) {
+                        if (c >= 0) cluster[i] = c
+                    } else if (anchor != null) {
+                        cluster[i] = anchor
+                    } else {
+                        undatedAnchor[k] = i
+                    }
                 }
             }
             // Groups numbered in the order of their first stream; streams in catalogue order within each.

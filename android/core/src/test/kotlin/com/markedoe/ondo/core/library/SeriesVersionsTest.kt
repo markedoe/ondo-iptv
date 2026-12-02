@@ -37,6 +37,7 @@ class SeriesVersionsTest {
                     name = row["name"]!!.jsonPrimitive.content,
                     categoryId = row["category"]!!.jsonPrimitive.content,
                     year = row["year"]?.jsonPrimitive?.intOrNull,
+                    tmdbId = row["tmdb"]?.jsonPrimitive?.intOrNull,
                 )
             }
             fun rowOf(show: Series) = rows.indexOfFirst { it === show }
@@ -92,6 +93,40 @@ class SeriesVersionsTest {
         assertTrue(choices[1].label.startsWith("4K Dolby Vision"), choices[1].label)
         // A version alone has no chip of its own to tell apart.
         assertEquals(listOf("Standard"), SeriesVersions.choices(body.take(1), { null }).map { it.label })
+    }
+
+    /** Every case grouped the same whatever the order of its rows (the version without a year included). */
+    @Test
+    fun theGroupsDoNotDependOnTheOrderOfTheRows() {
+        for (case in cases.map { it.jsonObject }) {
+            val rows = case["rows"]!!.jsonArray.map { element ->
+                val row = element.jsonObject
+                Series(
+                    id = row["id"]!!.jsonPrimitive.content, name = row["name"]!!.jsonPrimitive.content,
+                    categoryId = row["category"]!!.jsonPrimitive.content, year = row["year"]?.jsonPrimitive?.intOrNull,
+                    tmdbId = row["tmdb"]?.jsonPrimitive?.intOrNull,
+                )
+            }
+            fun groups(list: List<Series>): Set<Set<String>> {
+                val versions = SeriesVersions.of(list)
+                return (0 until versions.groupCount).mapTo(HashSet()) { group -> versions.versions(group).mapTo(HashSet()) { it.id } }
+            }
+            assertEquals(groups(rows), groups(rows.reversed()), case["name"]!!.jsonPrimitive.content)
+        }
+    }
+
+    /** A version without a year merged with one of a year: its chip and the dated one's say which is which. */
+    @Test
+    fun chipsOfDifferentYearsSayTheirYear() {
+        val dated = Series(id = "y1", name = "Harbour Lights", categoryId = "c", year = 2024)
+        val undated = Series(id = "y2", name = "Harbour Lights", categoryId = "c")
+        val versions = SeriesVersions.of(listOf(dated, undated))
+        assertEquals(1, versions.groupCount)
+        val choices = SeriesVersions.choices(versions.versions(dated), { null })
+        assertEquals(listOf(listOf("y1"), listOf("y2")), choices.map { chip -> chip.members.map { it.id } })
+        assertEquals(listOf("Standard · 2024", "Standard"), choices.map { it.label })
+        // The same year on every chip: no year in the labels.
+        assertTrue(SeriesVersions.choices(body, { null }).none { "2023" in it.label })
     }
 
     @Test

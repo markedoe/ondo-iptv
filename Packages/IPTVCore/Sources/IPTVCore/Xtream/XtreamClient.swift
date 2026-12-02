@@ -183,7 +183,8 @@ public struct XtreamClient: Sendable {
                     cast: dto.cast,
                     director: dto.director,
                     addedAt: dto.lastModified,
-                    xtreamSeriesID: dto.seriesID
+                    xtreamSeriesID: dto.seriesID,
+                    tmdbID: dto.tmdbID
                 )
             }
         }

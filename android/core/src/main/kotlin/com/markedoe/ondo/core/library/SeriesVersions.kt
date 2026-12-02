@@ -24,9 +24,10 @@ data class SeriesVersionChoice(
 
 /**
  * The same series' versions in one playlist (MULTI VFF, VOSTFR, 4K Dolby Vision…), grouped so that lists show each
- * series once and its page offers the versions. The rules of [FilmVersions] (the title without the provider's tags, the
- * year present on both, no year of tolerance), run over stand-ins of the series that never leave this class: series lists
- * carry no TMDb id, so rule B alone groups them. A derivation of the catalogue, built once per load off the main thread;
+ * series once and its page offers the versions. The rules of [FilmVersions] (the provider's TMDb id when its list gives
+ * one; else the title without the provider's tags and the same year, no year of tolerance), run over stand-ins of the
+ * series that never leave this class, with one more for series ([FilmVersions.of]'s `undated`): a series listed without
+ * a year joins its title's group when the title has exactly one. A derivation of the catalogue, built once per load off the main thread;
  * favourites, history and progress stay per series id. The same rules and tests as Apple's `SeriesVersions` (IPTVCore);
  * docs/VERSIONS.md.
  */
@@ -103,7 +104,12 @@ class SeriesVersions private constructor(
          * id, name, category and year. Never shown, played or kept.
          */
         private fun standIns(list: List<Series>): List<Movie> =
-            list.mapIndexed { index, show -> Movie(id = show.id, name = show.name, categoryId = show.categoryId, streamUrl = "", year = show.year, xtreamStreamId = index) }
+            list.mapIndexed { index, show ->
+                Movie(id = show.id, name = show.name, categoryId = show.categoryId, streamUrl = "", year = show.year, xtreamStreamId = index, tmdbId = show.tmdbId)
+            }
+
+        /** A series' year: its own, or the one its name ends with ("Harbour Lights 2024"). */
+        private fun yearOf(show: Series): Int? = FilmVersions.keyAndYear(show.name, show.year).second
 
         /**
          * The versions of [series] (one playlist's). [grouped] false ("Group versions" off): each series alone, the
@@ -111,14 +117,17 @@ class SeriesVersions private constructor(
          */
         fun of(series: List<Series>, grouped: Boolean = true): SeriesVersions {
             if (!grouped || series.isEmpty()) return none(series)
-            return SeriesVersions(series, FilmVersions.of(standIns(series)))
+            return SeriesVersions(series, FilmVersions.of(standIns(series), undated = true))
         }
 
         /**
          * A series' chips, as a film's ([FilmVersions.choices]): what sets each version apart in [words] ("4K Dolby
          * Vision", "Original, French subtitles"), read from its name and its category's ([categoryName]: the series
          * categories' names). Versions that read the same are one chip, which shows its member in progress
-         * ([inProgress], most recent first), else the one chosen last ([chosen]), else its first. Empty without versions.
+         * ([inProgress], most recent first), else the one chosen last ([chosen]), else its first. Versions of different
+         * years are never one chip, and when the chips' years differ (a series listed without a year next to one with a
+         * year) each chip with a year says it ("Standard · 2024"), so that every version stays reachable. Empty without
+         * versions.
          */
         fun choices(
             versions: List<Series>,
@@ -128,9 +137,21 @@ class SeriesVersions private constructor(
             chosen: List<String> = emptyList(),
         ): List<SeriesVersionChoice> {
             if (versions.isEmpty()) return emptyList()
-            return FilmVersions.choices(standIns(versions), categoryName, words, inProgress, chosen).map { choice ->
-                SeriesVersionChoice(choice.label, choice.members.map { versions[it.xtreamStreamId!!] }, versions[choice.preferred.xtreamStreamId!!])
+            val split = FilmVersions.choices(standIns(versions), categoryName, words, inProgress, chosen).flatMap { choice ->
+                choice.members.map { versions[it.xtreamStreamId!!] }.groupBy(::yearOf).map { (year, members) -> Triple(choice.label, year, members) }
             }
+            val dated = split.mapTo(HashSet()) { it.second }.size > 1
+            return split.map { (label, year, members) ->
+                val shown = if (dated && year != null) "$label · $year" else label
+                SeriesVersionChoice(shown, members, preferred(members, inProgress, chosen))
+            }
+        }
+
+        /** The member a chip shows: the one in progress, else the one chosen last, else the first. */
+        private fun preferred(members: List<Series>, inProgress: List<String>, chosen: List<String>): Series {
+            inProgress.firstNotNullOfOrNull { id -> members.firstOrNull { it.id == id } }?.let { return it }
+            chosen.firstNotNullOfOrNull { id -> members.firstOrNull { it.id == id } }?.let { return it }
+            return members.first()
         }
 
         /**

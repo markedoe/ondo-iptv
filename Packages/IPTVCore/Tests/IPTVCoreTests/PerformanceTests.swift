@@ -83,6 +83,29 @@ final class PerformanceTests: XCTestCase {
         XCTAssertLessThan(elapsed, 30)
     }
 
+    /// 50,000 series, 30,000 of them in three versions (one without a year): grouped once (`ContentIndex` builds it with
+    /// each catalogue, off the main actor), in one pass. The same stage as Android's `ColdStartTimingTest` "3.series".
+    func testFiftyThousandSeriesAreGroupedOnceAndQuickly() {
+        let tags = ["|FR| %@ 4K DV", "%@ VOSTFR", "%@ (MULTI)"]
+        let series = (0..<50_000).map { i -> Series in
+            let show = i < 30_000 ? i / 3 : i
+            let name = i < 30_000 ? String(format: tags[i % 3], "Show \(show) Story") : "Show \(show) Story"
+            return Series(id: "x\(i)", name: name, categoryID: "c\(i % 40)", year: i < 30_000 && i % 3 == 1 ? nil : 1950 + show % 70)
+        }
+        let before = SeriesVersions.groupings.count
+        let start = Date()
+        let versions = SeriesVersions.of(series)
+        let elapsed = Date().timeIntervalSince(start)
+        print("50k series grouped in \(elapsed)s")
+        XCTAssertEqual(SeriesVersions.groupings.count - before, 1, "one grouping per catalogue")
+        XCTAssertEqual(versions.groupCount, 30_000)
+        XCTAssertEqual(versions.versions(of: series[1]).count, 3, "the version without a year joins its title's only group")
+        XCTAssertLessThan(elapsed, 30)
+        // "Group versions" off: nothing grouped, nothing counted.
+        _ = SeriesVersions.of(series, grouped: false)
+        XCTAssertEqual(SeriesVersions.groupings.count - before, 1)
+    }
+
     /// A long-running series lists thousands of episodes: adding each one must not copy the ones before it.
     func testASeriesWithManyEpisodesBuildsQuickly() {
         let url = URL(string: "http://example.com/s/1.mkv")!

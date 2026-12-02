@@ -10,6 +10,7 @@ final class SeriesVersionsTests: XCTestCase {
             var name: String
             var category: String
             var year: Int?
+            var tmdb: Int?
         }
         struct Sublist: Decodable {
             var category: String
@@ -24,15 +25,47 @@ final class SeriesVersionsTests: XCTestCase {
         var cases: [Case]
     }
 
-    func testEveryCaseMakesItsExpectedGroups() throws {
+    private func golden() throws -> Golden {
         let file = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("fixtures/series-versions/golden.json")
-        let golden = try JSONDecoder().decode(Golden.self, from: Data(contentsOf: file))
+        return try JSONDecoder().decode(Golden.self, from: Data(contentsOf: file))
+    }
+
+    private func rows(_ test: Golden.Case) -> [Series] {
+        test.rows.map { Series(id: $0.id, name: $0.name, categoryID: $0.category, year: $0.year, tmdbID: $0.tmdb) }
+    }
+
+    /// Every case grouped the same whatever the order of its rows (the version without a year included).
+    func testTheGroupsDoNotDependOnTheOrderOfTheRows() throws {
+        func groups(_ list: [Series]) -> Set<Set<String>> {
+            let versions = SeriesVersions.of(list)
+            return Set((0..<versions.groupCount).map { Set(versions.versions(group: $0).map(\.id)) })
+        }
+        for test in try golden().cases {
+            let list = rows(test)
+            XCTAssertEqual(groups(list), groups(list.reversed()), test.name)
+        }
+    }
+
+    /// A version without a year merged with one of a year: its chip and the dated one's say which is which.
+    func testChipsOfDifferentYearsSayTheirYear() {
+        let dated = Series(id: "y1", name: "Harbour Lights", categoryID: "c", year: 2024)
+        let undated = Series(id: "y2", name: "Harbour Lights", categoryID: "c")
+        let versions = SeriesVersions.of([dated, undated])
+        XCTAssertEqual(versions.groupCount, 1)
+        let choices = SeriesVersions.choices(versions.versions(of: dated), categoryName: { _ in nil })
+        XCTAssertEqual(choices.map { $0.members.map(\.id) }, [["y1"], ["y2"]])
+        XCTAssertEqual(choices.map(\.label), ["Standard · 2024", "Standard"])
+        XCTAssertTrue(SeriesVersions.choices(body, categoryName: { _ in nil }).allSatisfy { !$0.label.contains("2023") })
+    }
+
+    func testEveryCaseMakesItsExpectedGroups() throws {
+        let golden = try self.golden()
         XCTAssertFalse(golden.cases.isEmpty)
         for test in golden.cases {
-            let rows = test.rows.map { Series(id: $0.id, name: $0.name, categoryID: $0.category, year: $0.year) }
+            let rows = self.rows(test)
             func row(_ show: Series) -> Int { rows.firstIndex(of: show) ?? -1 }
             let versions = SeriesVersions.of(rows)
             let groups = (0..<versions.groupCount).map { versions.versions(group: $0).map(row) }

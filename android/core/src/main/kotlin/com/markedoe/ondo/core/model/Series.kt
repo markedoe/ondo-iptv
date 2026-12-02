@@ -46,6 +46,8 @@ data class Series(
     val addedAt: Long? = null,
     val xtreamSeriesId: Int? = null,
     val episodes: List<Episode> = emptyList(),
+    /** The series' TMDb id as the provider's list gives it (Xtream `tmdb`), a positive number only; see `SeriesVersions`. */
+    val tmdbId: Int? = null,
 )
 
 /** A season of a series, as returned by the Xtream details call. */

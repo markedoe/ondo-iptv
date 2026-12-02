@@ -443,8 +443,11 @@ public struct FilmVersions: Sendable {
     }
 
     /// The versions of `movies` (one playlist's). `grouped` false ("Group versions" off): each stream alone, the
-    /// catalogue exactly as it is.
-    public static func of(_ movies: [Movie], grouped: Bool = true) -> FilmVersions {
+    /// catalogue exactly as it is. `undated` (series only, `SeriesVersions`): a stream without a year and without an id
+    /// joins the group of its title when the title has exactly one group with a year; when it has none, the streams of
+    /// that title without a year are one group; when it has two or more, it stays alone. Worked out once every stream
+    /// with a year is placed, so the result does not depend on the order of the rows, and a group never holds two years.
+    public static func of(_ movies: [Movie], grouped: Bool = true, undated: Bool = false) -> FilmVersions {
         guard grouped, !movies.isEmpty else { return none(movies) }
         let n = movies.count
         var keys = [String?](repeating: nil, count: n)
@@ -543,6 +546,34 @@ public struct FilmVersions: Sendable {
             } else {
                 entry.noIDCluster = i
                 titles[title] = entry
+            }
+        }
+        if undated {
+            // Each title's groups with a year: one (its cluster), or several (-2).
+            var dated: [String: Int] = [:]
+            for i in 0..<n {
+                guard year(i) != nil else { continue }
+                let k = key(i)
+                guard groupableByTitle(k) else { continue }
+                let c = cluster[i]
+                if let known = dated[k] {
+                    if known != c { dated[k] = -2 }
+                } else {
+                    dated[k] = c
+                }
+            }
+            // The first stream without a year of a title with no group with a year: the others of its title join it.
+            var undatedAnchor: [String: Int] = [:]
+            for i in 0..<n where validID(movies[i]) == 0 && year(i) == nil {
+                let k = key(i)
+                guard groupableByTitle(k) else { continue }
+                if let c = dated[k] {
+                    if c >= 0 { cluster[i] = c }
+                } else if let anchor = undatedAnchor[k] {
+                    cluster[i] = anchor
+                } else {
+                    undatedAnchor[k] = i
+                }
             }
         }
         // Groups numbered in the order of their first stream; streams in catalogue order within each.

@@ -24,9 +24,10 @@ public struct SeriesVersionChoice: Hashable, Sendable {
 }
 
 /// The same series' versions in one playlist (MULTI VFF, VOSTFR, 4K Dolby Vision…), grouped so that lists show each
-/// series once and its page offers the versions. The rules of `FilmVersions` (the title without the provider's tags, the
-/// year present on both, no year of tolerance), run over stand-ins of the series that never leave this type: series lists
-/// carry no TMDb id, so rule B alone groups them. A derivation of the catalogue, built once per load; favourites, history
+/// series once and its page offers the versions. The rules of `FilmVersions` (the provider's TMDb id when its list gives
+/// one; else the title without the provider's tags and the same year, no year of tolerance), run over stand-ins of the
+/// series that never leave this type, with one more for series (`FilmVersions.of`'s `undated`): a series listed without a
+/// year joins its title's group when the title has exactly one. A derivation of the catalogue, built once per load; favourites, history
 /// and progress stay per series id. The same rules and tests as Android's `SeriesVersions`; docs/VERSIONS.md.
 public struct SeriesVersions: Sendable {
     private let series: [Series]
@@ -93,21 +94,30 @@ public struct SeriesVersions: Sendable {
     /// category and year.
     private static func standIns(_ list: [Series]) -> [Movie] {
         list.enumerated().map { index, show in
-            Movie(id: show.id, name: show.name, categoryID: show.categoryID, streamURL: nowhere, year: show.year, xtreamStreamID: index)
+            Movie(id: show.id, name: show.name, categoryID: show.categoryID, streamURL: nowhere, year: show.year, xtreamStreamID: index, tmdbID: show.tmdbID)
         }
     }
+
+    /// How many catalogues' series were grouped (a call counter for the timing tests: once per catalogue).
+    static let groupings = CallCount()
+
+    /// A series' year: its own, or the one its name ends with ("Harbour Lights 2024").
+    private static func yearOf(_ show: Series) -> Int? { FilmVersions.keyAndYear(show.name, year: show.year).year }
 
     /// The versions of `series` (one playlist's). `grouped` false ("Group versions" off): each series alone, the
     /// catalogue exactly as it is.
     public static func of(_ series: [Series], grouped: Bool = true) -> SeriesVersions {
         guard grouped, !series.isEmpty else { return none(series) }
-        return SeriesVersions(series: series, films: .of(standIns(series)))
+        groupings.add()
+        return SeriesVersions(series: series, films: .of(standIns(series), undated: true))
     }
 
     /// A series' chips, as a film's (`FilmVersions.choices`): what sets each version apart in `words` ("4K Dolby Vision",
     /// "Original, French subtitles"), read from its name and its category's (`categoryName`: the series categories'
     /// names). Versions that read the same are one chip, which shows its member in progress (`inProgress`, most recent
-    /// first), else the one chosen last (`chosen`), else its first. Empty without versions.
+    /// first), else the one chosen last (`chosen`), else its first. Versions of different years are never one chip, and
+    /// when the chips' years differ (a series listed without a year next to one with a year) each chip with a year says
+    /// it ("Standard · 2024"), so that every version stays reachable. Empty without versions.
     public static func choices(
         _ versions: [Series],
         categoryName: (String) -> String?,
@@ -116,13 +126,29 @@ public struct SeriesVersions: Sendable {
         chosen: [String] = []
     ) -> [SeriesVersionChoice] {
         guard !versions.isEmpty else { return [] }
-        return FilmVersions.choices(standIns(versions), categoryName: categoryName, words: words, inProgress: inProgress, chosen: chosen).map { choice in
-            SeriesVersionChoice(
-                label: choice.label,
-                members: choice.members.map { versions[$0.xtreamStreamID!] },
-                preferred: versions[choice.preferred.xtreamStreamID!]
-            )
+        var split: [(label: String, year: Int?, members: [Series])] = []
+        for choice in FilmVersions.choices(standIns(versions), categoryName: categoryName, words: words, inProgress: inProgress, chosen: chosen) {
+            var years: [Int?] = []
+            var byYear: [Int?: [Series]] = [:]
+            for member in choice.members.map({ versions[$0.xtreamStreamID!] }) {
+                let year = yearOf(member)
+                if byYear[year] == nil { years.append(year) }
+                byYear[year, default: []].append(member)
+            }
+            for year in years { split.append((choice.label, year, byYear[year] ?? [])) }
         }
+        let dated = Set(split.map(\.year)).count > 1
+        return split.map { chip in
+            let label = dated ? chip.year.map { "\(chip.label) · \($0)" } ?? chip.label : chip.label
+            return SeriesVersionChoice(label: label, members: chip.members, preferred: preferred(chip.members, inProgress: inProgress, chosen: chosen))
+        }
+    }
+
+    /// The member a chip shows: the one in progress, else the one chosen last, else the first.
+    private static func preferred(_ members: [Series], inProgress: [String], chosen: [String]) -> Series {
+        for id in inProgress { if let member = members.first(where: { $0.id == id }) { return member } }
+        for id in chosen { if let member = members.first(where: { $0.id == id }) { return member } }
+        return members[0]
     }
 
     /// The version a series' card opens and its page selects first, as a film's (`FilmVersions.defaultChoice`): the one

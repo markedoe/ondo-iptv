@@ -206,9 +206,11 @@ struct XtreamSeriesDTO: Decodable {
     var categoryID: String?
     var lastModified: Date?
     var year: Int?
+    var tmdbID: Int?
 
     enum CodingKeys: String, CodingKey {
-        case name, cover, plot, genre, rating, year, cast, actors, director
+        case name, cover, plot, genre, rating, year, cast, actors, director, tmdb
+        case tmdbID = "tmdb_id"
         case seriesID = "series_id"
         case releaseDate
         case releaseDateSnake = "release_date"
@@ -234,6 +236,7 @@ struct XtreamSeriesDTO: Decodable {
         categoryID = c.lenientString(.categoryID)
         lastModified = c.lenientDate(.lastModified)
         year = c.lenientYear(.year, orStartOf: releaseDate)
+        tmdbID = FilmVersions.tmdbID(c.lenientIDString(.tmdb) ?? c.lenientIDString(.tmdbID))
     }
 }
 

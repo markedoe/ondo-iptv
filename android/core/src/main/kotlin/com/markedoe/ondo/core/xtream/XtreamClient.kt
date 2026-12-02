@@ -188,6 +188,7 @@ class XtreamClient(
                 director = dto.director,
                 addedAt = dto.lastModified,
                 xtreamSeriesId = dto.seriesId,
+                tmdbId = dto.tmdbId,
             )
         }.distinctBy { it.id }
 

@@ -16,13 +16,59 @@
    ]
   },
   {
-   "name": "Without a year on both, versions stay apart (when in doubt, apart)",
+   "name": "Without a year, versions join their title's only group with a year",
    "rows": [
     {"id": "n1", "name": "The Body MULTI VFF", "category": "fr"},
     {"id": "n2", "name": "The Body 4K DOLBY VISION", "category": "uhd"},
     {"id": "n3", "name": "The Body VOSTFR", "category": "fr", "year": 2023}
    ],
+   "groups": [[0, 1, 2]]
+  },
+  {
+   "name": "No year anywhere: the versions of one title are one series",
+   "rows": [
+    {"id": "q1", "name": "Quiet Coast MULTI", "category": "fr"},
+    {"id": "q2", "name": "Quiet Coast 4K", "category": "uhd"},
+    {"id": "q3", "name": "Lantern Bay", "category": "fr"}
+   ],
+   "groups": [[0, 1], [2]]
+  },
+  {
+   "name": "Without a year next to two years: it stays alone (two candidate series), and the two years stay two series",
+   "rows": [
+    {"id": "h1", "name": "Harbour Lights", "category": "c", "year": 1980},
+    {"id": "h2", "name": "Harbour Lights VOSTFR", "category": "c"},
+    {"id": "h3", "name": "Harbour Lights 4K", "category": "c", "year": 2024}
+   ],
    "groups": [[0], [1], [2]]
+  },
+  {
+   "name": "Order does not matter: the versions without a year listed first join the same series",
+   "rows": [
+    {"id": "a1", "name": "The Archive VOSTFR", "category": "c"},
+    {"id": "a2", "name": "The Archive 4K", "category": "c"},
+    {"id": "a3", "name": "The Archive", "category": "c", "year": 2020},
+    {"id": "a4", "name": "The Archive MULTI", "category": "c", "year": 2020}
+   ],
+   "groups": [[0, 1, 2, 3]]
+  },
+  {
+   "name": "Order does not matter: without a year listed first next to two years, it stays alone",
+   "rows": [
+    {"id": "r1", "name": "Harbour Lights VOSTFR", "category": "c"},
+    {"id": "r2", "name": "Harbour Lights 4K", "category": "c", "year": 2024},
+    {"id": "r3", "name": "Harbour Lights", "category": "c", "year": 1980}
+   ],
+   "groups": [[0], [1], [2]]
+  },
+  {
+   "name": "The provider's TMDb id: the same id groups a version without a year; two ids never group",
+   "rows": [
+    {"id": "t1", "name": "Night Shift", "category": "c", "year": 2020, "tmdb": 501},
+    {"id": "t2", "name": "Night Shift 4K", "category": "c", "tmdb": 501},
+    {"id": "t3", "name": "Night Shift MULTI", "category": "c", "year": 2020, "tmdb": 502}
+   ],
+   "groups": [[0, 1], [2]]
   },
   {
    "name": "Two series of one name and two years stay two series; so does a sequel's number",
@@ -38,7 +84,7 @@
    "name": "A name made of tags only never groups",
    "rows": [
     {"id": "t1", "name": "4K", "category": "c", "year": 2023},
-    {"id": "t2", "name": "4K", "category": "c", "year": 2023}
+    {"id": "t2", "name": "4K", "category": "c"}
    ],
    "groups": [[0], [1]]
   }
