@@ -190,9 +190,6 @@ extension AppModel {
         // A series once, by the version watched last (the history comes latest first), as its card opens it.
         var seenSeries = Set<Int>()
         return library.continueWatching(playlistID: playlist.id).compactMap { entry -> HistoryEntry? in
-            if entry.reference.type == .series, let group = shows.group(of: entry.reference.itemID), !seenSeries.insert(group).inserted {
-                return nil
-            }
             switch entry.reference.type {
             case .movie:
                 guard !watched.contains("m-" + entry.reference.itemID) else { return nil }
@@ -200,6 +197,7 @@ extension AppModel {
             case .series:
                 guard !watched.contains("s-" + entry.reference.itemID) else { return nil }
                 guard let series = index.seriesByID[entry.reference.itemID], !excluded.contains(series.categoryID) else { return nil }
+                if let group = shows.group(of: series), !seenSeries.insert(group).inserted { return nil }
                 guard entry.isFinished else { return entry }
                 return removedElsewhere(since: entry) ? nil : goingOn(from: entry, in: series)
             case .live: return nil

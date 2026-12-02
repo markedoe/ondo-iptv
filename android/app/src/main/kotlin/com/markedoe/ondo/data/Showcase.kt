@@ -144,14 +144,14 @@ class Showcase(
     fun continueWatching(watched: Set<String>, details: (String) -> SeriesDetails? = { null }): List<WatchEntry> {
         // A series once, by the version watched last (the history comes latest first), as its card opens it.
         val seenSeries = java.util.BitSet()
-        return library.continueWatching(playlistId).filter { entry ->
-            if (entry.kind != ItemKind.SERIES || !shows.isGrouped) return@filter true
-            val group = shows.groupOf(entry.itemId)
-            if (group < 0) return@filter true
-            !seenSeries[group].also { seenSeries.set(group) }
-        }.mapNotNull { entry ->
+        return library.continueWatching(playlistId).mapNotNull { entry ->
             val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
             if (key in watched) return@mapNotNull null
+            if (entry.kind == ItemKind.SERIES && shows.isGrouped) {
+                val group = shows.groupOf(entry.itemId)
+                if (group >= 0 && seenSeries[group]) return@mapNotNull null
+                if (group >= 0) seenSeries.set(group)
+            }
             if (entry.kind != ItemKind.SERIES || !entry.isFinished) return@mapNotNull entry
             val series = seriesById[entry.itemId] ?: return@mapNotNull entry
             val seasons = details(series.id) ?: return@mapNotNull entry
