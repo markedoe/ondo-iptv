@@ -48,6 +48,8 @@ struct ContentIndex: Sendable {
     var search = SearchEngine(content: .empty)
     /// The versions of the catalogue's films (4K, HD, VOSTFR…), grouped once per catalogue (`FilmVersions`).
     var films = FilmVersions.none()
+    /// The versions of the catalogue's series (MULTI VFF, 4K, VOSTFR…), grouped once per catalogue (`SeriesVersions`).
+    var shows = SeriesVersions.none()
     /// The language tag each title's and channel's own name starts with ("|PT| …"), for hidden languages.
     var titleTags = TitleTags()
 
@@ -67,6 +69,7 @@ struct ContentIndex: Sendable {
         }
         search = SearchEngine(content: content)
         films = FilmVersions.of(content.movies)
+        shows = SeriesVersions.of(content.series)
         titleTags = TitleTags(content: content)
     }
 }

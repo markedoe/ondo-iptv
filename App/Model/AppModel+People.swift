@@ -187,6 +187,7 @@ extension AppModel {
         var works = works
         // Each film once, whatever its versions.
         works.movies = films.distinct(works.movies)
+        works.series = shows.distinct(works.series)
         works.movies.sort { Self.releasedFirst(($0.year, $0.addedAt, $0.name), ($1.year, $1.addedAt, $1.name)) }
         works.series.sort { Self.releasedFirst(($0.year, $0.addedAt, $0.name), ($1.year, $1.addedAt, $1.name)) }
         return works
@@ -223,7 +224,7 @@ extension AppModel {
                 trimmed, limitPerType: 5000, excludedCategoryIDs: excludedCategoryIDs, hiddenTags: hiddenTags, hiddenTitles: hiddenByName
             )
             movies = films.distinct(found.movies)
-            series = found.series
+            series = shows.distinct(found.series)
         }
         func released(_ year: Int?) -> Bool {
             guard let years else { return true }

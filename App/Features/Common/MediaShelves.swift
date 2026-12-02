@@ -413,9 +413,9 @@ struct SeriesContextMenu: View {
             Label("Play", systemImage: "play.fill")
         }
         Button {
-            model.toggleFavorite(series)
+            model.toggleFavoriteSeries(series)
         } label: {
-            MyListLabel(inList: model.isFavorite(.series, id: series.id))
+            MyListLabel(inList: model.isFavoriteSeries(series))
         }
         AddToListMenu(item: .series(series))
     }

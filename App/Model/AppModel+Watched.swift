@@ -12,11 +12,12 @@ extension AppModel {
         // Read on every call, so that a view asking this is redrawn when they change.
         let history = library.history
         let movies = content.movies
+        let series = content.series
         let revision = detailsRevision
         let playlist = activePlaylist?.id
         let grouped = settings.groupVersions
         if let cached = watchedKeysCache, cached.playlist == playlist, cached.revision == revision, cached.grouped == grouped,
-           cached.history == history, cached.movies == movies {
+           cached.history == history, cached.movies == movies, cached.series == series {
             return cached.keys
         }
         let watched = WatchedTitles(history: history, playlistID: playlist)
@@ -33,7 +34,12 @@ extension AppModel {
             }
             if watched.isSeriesWatched(seriesID, episodeIDs: known) { keys.insert("s-" + seriesID) }
         }
-        watchedKeysCache = WatchedKeysCache(playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, keys: keys)
+        // A series is watched once one of its versions is (every one of its episodes), as a film.
+        let watchedSeries = Set(keys.compactMap { $0.hasPrefix("s-") ? String($0.dropFirst(2)) : nil })
+        if !watchedSeries.isEmpty { for id in shows.expand(watchedSeries) { keys.insert("s-" + id) } }
+        watchedKeysCache = WatchedKeysCache(
+            playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, series: series, keys: keys
+        )
         return keys
     }
 
@@ -126,5 +132,6 @@ struct WatchedKeysCache {
     let grouped: Bool
     let history: [HistoryEntry]
     let movies: [Movie]
+    let series: [Series]
     let keys: Set<String>
 }

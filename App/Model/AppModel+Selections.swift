@@ -157,7 +157,7 @@ extension AppModel {
             candidates += films.distinct(movies).map(ShowcaseItem.movie)
         }
         if tab != SyncRows.movies {
-            candidates += content.series.filter { !excluded.contains($0) && matches("s-" + $0.id) }.map(ShowcaseItem.series)
+            candidates += shows.distinct(content.series.filter { !excluded.contains($0) && matches("s-" + $0.id) }).map(ShowcaseItem.series)
         }
         var seen = Set<String>()
         candidates = candidates.filter { seen.insert($0.id).inserted }

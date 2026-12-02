@@ -180,7 +180,13 @@ extension AppModel {
         // Categories only: a title already started stays here though its own name carries a hidden language.
         let excluded = excludedCategoryIDs
         let watched = watchedKeys
+        let shows = self.shows
+        // A series once, by the version watched last (the history comes latest first), as its card opens it.
+        var seenSeries = Set<Int>()
         return library.continueWatching(playlistID: playlist.id).compactMap { entry -> HistoryEntry? in
+            if entry.reference.type == .series, let group = shows.group(of: entry.reference.itemID), !seenSeries.insert(group).inserted {
+                return nil
+            }
             switch entry.reference.type {
             case .movie:
                 guard !watched.contains("m-" + entry.reference.itemID) else { return nil }

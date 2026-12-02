@@ -19,6 +19,7 @@ extension AppModel {
     func titles(for route: MetadataRoute) -> SearchResults {
         var results = allTitles(for: route)
         results.movies = films.distinct(hidingWatched(results.movies))
+        results.series = shows.distinct(results.series)
         return results
     }
 

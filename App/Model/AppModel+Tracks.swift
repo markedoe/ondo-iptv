@@ -5,7 +5,7 @@ import IPTVCore
 /// profile's library, on this device; the player asks for them at each stream and tells each choice of the viewer's.
 extension AppModel {
     /// The keys `item`'s tracks are kept under: its film's or its series' first (where a choice is kept), then its film's
-    /// other versions, whose choices it takes. Empty for a channel or a replay.
+    /// or its series' other versions, whose choices it takes. Empty for a channel or a replay.
     func trackKeys(for item: PlaybackItem) -> [String] {
         let reference = item.reference
         guard !item.isLive, !item.isCatchup, reference.type == .movie || reference.type == .series else { return [] }
@@ -13,6 +13,12 @@ extension AppModel {
         if reference.type == .movie, let group = films.group(of: reference.itemID) {
             for version in films.versions(group: group) {
                 let key = MediaReference(playlistID: reference.playlistID, type: .movie, itemID: version.id).itemKey
+                if !keys.contains(key) { keys.append(key) }
+            }
+        }
+        if reference.type == .series, let group = shows.group(of: reference.itemID) {
+            for version in shows.versions(group: group) {
+                let key = MediaReference(playlistID: reference.playlistID, type: .series, itemID: version.id).itemKey
                 if !keys.contains(key) { keys.append(key) }
             }
         }

@@ -1,0 +1,157 @@
+import XCTest
+import IPTVCore
+@testable import Ondo
+
+/// A series the playlist lists in several versions ("The Body MULTI VFF", "The Body 4K DOLBY VISION", "The Body VOSTFR")
+/// is one card on every surface that lists series, its versions as chips on its page; its state comes from its
+/// versions. One test lists every surface: a new screen listing series is added to `surfaces`. Android has the same test
+/// (`SeriesVersionsEverySurfaceTest`). Each surface held two or three cards before series were grouped.
+@MainActor
+final class SeriesVersionsEverySurfaceTests: XCTestCase {
+    private var root: URL!
+
+    /// This year: the new series and the releases to ask about are this year's and last year's.
+    nonisolated private static let year = Calendar.current.component(.year, from: .now)
+
+    nonisolated private static let catalogue = """
+    #EXTM3U
+    #EXTINF:2700 group-title="Series | Drama",The Body MULTI VFF (\(year)) S01E01
+    http://127.0.0.1:9/b1-101.mp4
+    #EXTINF:2700 group-title="Series | Drama",The Body MULTI VFF (\(year)) S01E02
+    http://127.0.0.1:9/b1-102.mp4
+    #EXTINF:2700 group-title="Series | 4K",The Body 4K DOLBY VISION (\(year)) S01E01
+    http://127.0.0.1:9/b2-101.mkv
+    #EXTINF:2700 group-title="Series | 4K",The Body 4K DOLBY VISION (\(year)) S01E02
+    http://127.0.0.1:9/b2-102.mkv
+    #EXTINF:2700 group-title="Series | Drama",The Body VOSTFR (\(year)) S01E01
+    http://127.0.0.1:9/b3-101.mp4
+    #EXTINF:2700 group-title="Series | Drama",Harbor (\(year)) S01E01
+    http://127.0.0.1:9/h101.mp4
+    #EXTINF:2700 group-title="Series | Drama",Harbor (\(year)) S01E02
+    http://127.0.0.1:9/h102.mp4
+    """
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("OndoSeriesVersions-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func model() async throws -> AppModel {
+        let file = root.appendingPathComponent("list.m3u")
+        try Data(Self.catalogue.utf8).write(to: file)
+        let model = AppModel(storageRoot: root, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
+        await model.bootstrap()
+        try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 0))
+        return model
+    }
+
+    private func versions(_ model: AppModel) -> [Series] {
+        model.content.series.filter { $0.name.hasPrefix("The Body") }
+    }
+
+    private func category(_ name: String, _ model: AppModel) throws -> MediaCategory {
+        try XCTUnwrap(model.content.seriesCategories.first { $0.name == name })
+    }
+
+    private func ids(_ items: [ShowcaseItem]) -> [String] {
+        items.compactMap { if case .series(let series) = $0 { return series.id } else { return nil } }
+    }
+
+    /// Every version in My List and being watched; the series' ids on every surface that lists series.
+    private func surfaces(_ model: AppModel) throws -> [String: [String]] {
+        let drama = try category("Series | Drama", model)
+        let harbor = try XCTUnwrap(model.content.series.first { $0.name == "Harbor" })
+        return [
+            "Series tab: All": model.series(in: nil, sort: .playlist).map(\.id),
+            "Series tab: Drama row": ids(VODBrowser.items(in: drama, type: .series, model: model)),
+            "grid: All": SeriesGridView.series(PseudoCategory.all(.series), model: model).map(\.id),
+            "grid: All, by name": model.series(in: nil, sort: .name).map(\.id),
+            "grid: My List": SeriesGridView.series(PseudoCategory.favorites(.series), model: model).map(\.id),
+            "Home: new series": ids(model.newSeries()),
+            "Home: My List": ids(model.myList()),
+            "Continue Watching": model.continueWatching(.series).map(\.reference.itemID),
+            "recent releases asked": ids(model.releasesToAsk()),
+            "search": model.search("body").series.map(\.id),
+            "search by year": model.search("body", releasedIn: Self.year...Self.year).series.map(\.id),
+            "year page": model.titles(for: .year(Self.year)).series.map(\.id),
+            "More like this (another series)": model.similarSeries(to: harbor).map(\.id),
+        ]
+    }
+
+    private func fillLibrary(_ model: AppModel) throws {
+        for show in versions(model) {
+            model.toggleFavorite(show)
+            let episode = try XCTUnwrap(show.episodes.first)
+            let item = try XCTUnwrap(model.downloadItem(for: episode, in: show))
+            model.recordStart(item)
+            model.recordProgress(item, position: 600, duration: 2_700)
+        }
+    }
+
+    func testASeriesOfSeveralVersionsIsOneCardOnEverySurface() async throws {
+        let model = try await model()
+        XCTAssertEqual(versions(model).count, 3)
+        try fillLibrary(model)
+        let group = Set(versions(model).map(\.id))
+        for (surface, found) in try surfaces(model) {
+            let cards = found.filter(group.contains)
+            if surface.hasPrefix("More like this") {
+                XCTAssertTrue(cards.count <= 1, "\(surface): \(cards.count) cards")
+            } else {
+                XCTAssertEqual(cards.count, 1, "\(surface): one card for the series")
+            }
+        }
+        // A Kids profile's lists too.
+        let kid = model.addProfile(name: "Kid", colorIndex: 2, symbol: "face.smiling", isKids: true, pin: nil)
+        model.switchProfile(to: kid)
+        XCTAssertEqual(model.series(in: nil, sort: .playlist).filter { group.contains($0.id) }.count, 1, "Kids: one card")
+        XCTAssertEqual(ids(model.newSeries()).filter(group.contains).count, 1, "Kids: new series")
+    }
+
+    func testGroupVersionsOffIsThePlaylistAsItIs() async throws {
+        let model = try await model()
+        model.updateSettings { $0.groupVersions = false }
+        let group = Set(versions(model).map(\.id))
+        XCTAssertEqual(model.series(in: nil, sort: .playlist).filter { group.contains($0.id) }.count, 3)
+        XCTAssertEqual(model.search("body").series.count, 3)
+        XCTAssertEqual(model.visibleVersions(of: versions(model)[0]).count, 1)
+    }
+
+    func testItsPageOffersItsVersionsAndShowsTheOnePicked() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        let all = model.visibleVersions(of: shows[0])
+        XCTAssertEqual(all.map(\.id), shows.map(\.id))
+        let choices = model.seriesVersionChoices(all)
+        XCTAssertEqual(choices.count, 3)
+        XCTAssertEqual(Set(choices.map(\.label)).count, 3, "each chip its own words")
+        // Chosen last on this device: the page and the card open it, from any version's card.
+        model.rememberVersion(shows[2])
+        XCTAssertEqual(model.defaultVersion(of: shows[0]).id, shows[2].id)
+        // Watched last: that version first, whatever was chosen.
+        let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[1].episodes.first), in: shows[1]))
+        model.recordStart(item)
+        model.recordProgress(item, position: 600, duration: 2_700)
+        XCTAssertEqual(model.defaultVersion(of: shows[0]).id, shows[1].id)
+        // Its tracks: those chosen for another version of the series are its own too.
+        let keys = model.trackKeys(for: item)
+        XCTAssertEqual(Set(keys.dropFirst()).count, 2, "the other versions' keys follow its own")
+    }
+
+    func testItsStateComesFromItsVersions() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        model.toggleFavorite(shows[1])
+        XCTAssertTrue(model.isFavoriteSeries(shows[0]), "in My List by one version")
+        model.toggleFavoriteSeries(shows[0])
+        XCTAssertFalse(shows.contains { model.isFavorite(.series, id: $0.id) }, "out of My List: every version kept goes")
+        // Watched to its last episode in one version: the series is watched, on every version's card.
+        let details = try await model.details(for: shows[2])
+        model.setWatched(true, series: shows[2], details: details)
+        for show in shows { XCTAssertTrue(model.isWatched(.series(show)), show.name) }
+    }
+}

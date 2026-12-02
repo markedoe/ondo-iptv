@@ -221,13 +221,15 @@ private struct HeroPage: View {
 
     private var myListButton: some View {
         let inList: Bool = {
-            if case .movie(let movie) = item { return model.isFavoriteFilm(movie) }
-            return model.isFavorite(item.contentType, id: item.itemID)
+            switch item {
+            case .movie(let movie): return model.isFavoriteFilm(movie)
+            case .series(let series): return model.isFavoriteSeries(series)
+            }
         }()
         return Button {
             switch item {
             case .movie(let movie): model.toggleFavoriteFilm(movie)
-            case .series(let series): model.toggleFavorite(series)
+            case .series(let series): model.toggleFavoriteSeries(series)
             }
         } label: {
             Label("My List", systemImage: MyListSymbol.name(inList: inList))

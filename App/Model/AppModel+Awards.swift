@@ -156,7 +156,8 @@ extension AppModel {
             guard let win = entries.first(where: \.won), let show = index.seriesByID[id], !excluded.contains(show) else { return nil }
             return (show, win.year)
         }
-        return Array(winners.sorted { ($0.1, $0.0.name) > ($1.1, $1.0.name) }.map(\.0).prefix(limit))
+        // Each series once, whatever its versions.
+        return Array(shows.distinct(winners.sorted { ($0.1, $0.0.name) > ($1.1, $1.0.name) }.map(\.0)).prefix(limit))
     }
 
     /// The festivals and ceremonies some movie or series of the playlist took part in (the search filter's choices).

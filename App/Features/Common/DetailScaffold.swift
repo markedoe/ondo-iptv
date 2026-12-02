@@ -223,13 +223,14 @@ struct MyListAction: View {
         let inList: Bool = {
             switch item {
             case .movie(let movie): return model.isFavoriteFilm(movie)
-            case .series(let series): return model.isFavorite(.series, id: series.id)
+            case .series(let series): return model.isFavoriteSeries(series)
             }
         }()
         Button {
             switch item {
             case .movie(let movie): model.toggleFavoriteFilm(movie, version: version)
-            case .series(let series): model.toggleFavorite(series)
+            // A series' page: the version it shows goes into My List, every version kept comes out.
+            case .series(let series): model.toggleFavoriteSeries(series)
             }
         } label: {
             CircleAction("My List", systemImage: MyListSymbol.name(inList: inList))

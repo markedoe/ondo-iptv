@@ -13,6 +13,81 @@ import AppKit
 /// stream; a film's state comes from its versions. "Group versions" off (Settings): each stream as the playlist lists it.
 extension AppModel {
     private static let noVersions = FilmVersions.none()
+    private static let noShows = SeriesVersions.none()
+
+    /// The versions of the active catalogue's series, or each series alone when Settings' "Group versions" is off.
+    var shows: SeriesVersions { settings.groupVersions ? index.shows : Self.noShows }
+
+    /// The versions of `series` the viewer can see (`series` itself, and the others not in a hidden, locked or kids'
+    /// category), in catalogue order.
+    func visibleVersions(of series: Series) -> [Series] {
+        let versions = shows.versions(of: series)
+        guard versions.count > 1 else { return versions }
+        let excluded = exclusions
+        var seen = Set<String>()
+        return versions.filter { ($0.id == series.id || !excluded.contains($0)) && seen.insert($0.id).inserted }
+    }
+
+    /// The ids of `versions` the viewer watched an episode of, the one watched last first.
+    private func seriesInProgress(among versions: [Series]) -> [String] {
+        guard versions.count > 1, let playlist = activePlaylist else { return [] }
+        let ids = Set(versions.map(\.id))
+        var latest: [String: Date] = [:]
+        for entry in library.history where entry.reference.type == .series && entry.reference.playlistID == playlist.id && ids.contains(entry.reference.itemID) {
+            if latest[entry.reference.itemID].map({ entry.lastWatchedAt > $0 }) ?? true { latest[entry.reference.itemID] = entry.lastWatchedAt }
+        }
+        return latest.sorted { $0.value > $1.value }.map(\.key)
+    }
+
+    var seriesCategoryNames: [String: String] {
+        Dictionary(content.seriesCategories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The version a series' card opens and its page shows first (`SeriesVersions.defaultVersion`, the films' rules): the
+    /// one watched last, else the one chosen last on this device, else the best for the screen, else the first.
+    func defaultVersion(of series: Series, among known: [Series]? = nil) -> Series {
+        let versions = known ?? visibleVersions(of: series)
+        guard versions.count > 1 else { return series }
+        let names = seriesCategoryNames
+        return SeriesVersions.defaultVersion(
+            versions, inProgress: seriesInProgress(among: versions).first, chosen: settings.chosenSeriesVersions,
+            support: Self.pictureSupport, categoryName: { names[$0] }
+        ) ?? series
+    }
+
+    /// A series' chips (`SeriesVersions.choices`), in the app's language: each says what sets its version apart ("4K
+    /// Dolby Vision", "Original, French subtitles"); the one picked shows its seasons. `versions`: the visible ones.
+    func seriesVersionChoices(_ versions: [Series]) -> [SeriesVersionChoice] {
+        guard versions.count > 1 else { return [] }
+        let names = seriesCategoryNames
+        return SeriesVersions.choices(
+            versions, categoryName: { names[$0] }, words: Self.versionWords,
+            inProgress: seriesInProgress(among: versions), chosen: settings.chosenSeriesVersions
+        )
+    }
+
+    /// A version picked on a series' page, remembered on this device only: its card and page start from it.
+    func rememberVersion(_ series: Series) {
+        updateSettings { settings in
+            guard settings.chosenSeriesVersions.first != series.id else { return }
+            settings.chosenSeriesVersions = Array(([series.id] + settings.chosenSeriesVersions.filter { $0 != series.id }).prefix(AppSettings.maxChosenVersions))
+        }
+    }
+
+    /// Whether a series is in My List: when one of its versions is.
+    func isFavoriteSeries(_ series: Series) -> Bool {
+        visibleVersions(of: series).contains { isFavorite(.series, id: $0.id) }
+    }
+
+    /// My List for a series: out of it, every version kept goes; into it, `series` (the version its page shows).
+    func toggleFavoriteSeries(_ series: Series) {
+        let kept = visibleVersions(of: series).filter { isFavorite(.series, id: $0.id) }
+        if kept.isEmpty {
+            toggleFavorite(series)
+        } else {
+            for version in kept { toggleFavorite(version) }
+        }
+    }
 
     /// The versions of the active catalogue's films, or each stream alone when Settings' "Group versions" is off.
     var films: FilmVersions { settings.groupVersions ? index.films : Self.noVersions }
@@ -100,14 +175,22 @@ extension AppModel {
         Dictionary(content.movieCategories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// `items` with each film once: the first of its versions stands for it; series stay as they are.
-    func distinctFilms(_ items: [ShowcaseItem]) -> [ShowcaseItem] {
+    /// `items` with each film once and each series once: the first of its versions stands for it.
+    func distinctTitles(_ items: [ShowcaseItem]) -> [ShowcaseItem] {
         let films = self.films
-        guard films.isGrouped, items.count > 1 else { return items }
+        let shows = self.shows
+        guard films.isGrouped || shows.isGrouped, items.count > 1 else { return items }
         var seen = Set<Int>()
+        var seenSeries = Set<Int>()
         return items.filter { item in
-            guard case .movie(let movie) = item, let group = films.group(of: movie) else { return true }
-            return seen.insert(group).inserted
+            switch item {
+            case .movie(let movie):
+                guard let group = films.group(of: movie) else { return true }
+                return seen.insert(group).inserted
+            case .series(let series):
+                guard let group = shows.group(of: series) else { return true }
+                return seenSeries.insert(group).inserted
+            }
         }
     }
 

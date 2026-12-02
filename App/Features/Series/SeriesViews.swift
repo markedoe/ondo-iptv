@@ -19,7 +19,8 @@ struct SeriesGridView: View {
     @MainActor static func series(_ category: MediaCategory, model: AppModel, rowSort: PosterSort = .playlist) -> [Series] {
         switch category.id {
         case PseudoCategory.all: return model.series(in: nil, sort: model.settings.posterSort)
-        case PseudoCategory.favorites: return model.favorites(.series).compactMap { model.index.seriesByID[$0.reference.itemID] }
+        // A series once, whichever of its versions are kept.
+        case PseudoCategory.favorites: return model.shows.distinct(model.favorites(.series).compactMap { model.index.seriesByID[$0.reference.itemID] })
         case let id where PseudoCategory.isRow(id):
             let row = model.rowTitles(id, type: .series).compactMap { item -> Series? in
                 if case .series(let series) = item { return series }
@@ -77,9 +78,33 @@ struct SeriesGridView: View {
     }
 }
 
+/// A series' page: its versions as chips when the playlist lists it in several (`SeriesVersions`), the one picked (else
+/// its default version, `AppModel.defaultVersion(of:)`) showing its seasons, episodes and progress below.
 struct SeriesDetailView: View {
     @Environment(AppModel.self) private var model
     let series: Series
+    /// The version picked among the series' chips; nil: its default version.
+    @State private var picked: String?
+
+    var body: some View {
+        let versions = model.visibleVersions(of: series)
+        let shown = picked.flatMap { id in versions.first { $0.id == id } } ?? model.defaultVersion(of: series, among: versions)
+        let choices = versions.count > 1 ? model.seriesVersionChoices(versions) : []
+        // Each version is a series of the provider's own (its seasons, details and progress): its page starts afresh.
+        SeriesVersionView(series: shown, choices: choices.count > 1 ? choices : []) { chosen in
+            picked = chosen.id
+            model.rememberVersion(chosen)
+        }
+        .id(shown.id)
+    }
+}
+
+/// One version of a series' page: its seasons and episodes, with the series' chips (`choices`) above them.
+struct SeriesVersionView: View {
+    @Environment(AppModel.self) private var model
+    let series: Series
+    let choices: [SeriesVersionChoice]
+    let onPick: (Series) -> Void
     @State private var details: SeriesDetails?
     @State private var errorMessage: String?
     @State private var selectedSeason: Int?
@@ -135,6 +160,10 @@ struct SeriesDetailView: View {
                 }
             }
         } content: { metrics in
+            if !choices.isEmpty {
+                SeriesVersionChips(choices: choices, selected: series.id, onPick: onPick)
+                    .padding(.horizontal, metrics.gutter)
+            }
             VStack(alignment: .leading, spacing: 16) {
                 if let plot = details?.info.plot ?? series.plot, !plot.isEmpty {
                     ExpandablePlot(text: plot)
@@ -259,6 +288,44 @@ struct SeriesDetailView: View {
     private var badges: [String] {
         guard let episodes = details?.seasons.flatMap(\.episodes), let format = MediaFormat.label(for: episodes.map(\.streamURL)) else { return [] }
         return [format]
+    }
+}
+
+/// A series' versions as chips, each saying what sets it apart ("4K Dolby Vision", "Original, French subtitles":
+/// `SeriesVersions.choices`), as a film's (`VersionChips`): the one shown is selected; a tap, a click or the remote picks
+/// another, whose seasons show.
+struct SeriesVersionChips: View {
+    let choices: [SeriesVersionChoice]
+    /// The version shown.
+    let selected: String
+    let onPick: (Series) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.id) { choice in
+                    let label = choice.label
+                    let isSelected = choice.contains(selected)
+                    Button {
+                        onPick(choice.preferred)
+                    } label: {
+                        Text(label)
+                            .font(.subheadline.weight(isSelected ? .bold : .medium))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .foregroundStyle(isSelected ? Color.black : Color.primary)
+                            .background(isSelected ? Color.white : Color.primary.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    // A screen reader hears what the row is: the series' versions.
+                    .accessibilityLabel(String(localized: "Version: \(label)"))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("version-\(choice.id)")
+                }
+            }
+        }
+        .accessibilityIdentifier("versions")
     }
 }
 

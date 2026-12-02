@@ -74,7 +74,18 @@ extension AppModel {
         }
     }
 
+    /// The series of a category, or of all of them. Each series once (`shows`): in a category, the first of its versions
+    /// there stands for it, so a series is in every category one of its versions is in.
     func series(in category: MediaCategory?, sort: PosterSort) -> [Series] {
+        let list = sortedSeries(in: category, sort: sort)
+        let shows = self.shows
+        guard shows.isGrouped else { return list }
+        let excluded = category == nil ? exclusions.hashValue : hiddenByName.hashValue
+        let key = "shows|\(activePlaylist?.id.uuidString ?? "")|\(content.fetchedAt.timeIntervalSince1970)|\(list.count)|\(category?.id ?? "*")|\(excluded)|\(sort.rawValue)\(ratingSortKey(sort))"
+        return cachedList(key) { shows.distinct(list) }
+    }
+
+    private func sortedSeries(in category: MediaCategory?, sort: PosterSort) -> [Series] {
         let list: [Series]
         let key: String
         if let category {
@@ -139,26 +150,27 @@ extension AppModel {
 
     func search(_ query: String) -> SearchResults {
         Self.search(query, in: index.search, excluded: excludedCategoryIDs, hidden: hiddenChannelIDs, hiddenTags: hiddenTags,
-                    hiddenTitles: hiddenByName, films: films)
+                    hiddenTitles: hiddenByName, films: films, shows: shows)
     }
 
     /// `search` on a background task: the main thread (and the keyboard) stays free while a large playlist is searched.
     func searchInBackground(_ query: String) async -> SearchResults {
         let engine = index.search, excluded = excludedCategoryIDs, hidden = hiddenChannelIDs, tags = hiddenTags, films = self.films
-        let byName = hiddenByName
+        let byName = hiddenByName, shows = self.shows
         return await Task.detached(priority: .userInitiated) {
-            Self.search(query, in: engine, excluded: excluded, hidden: hidden, hiddenTags: tags, hiddenTitles: byName, films: films)
+            Self.search(query, in: engine, excluded: excluded, hidden: hidden, hiddenTags: tags, hiddenTitles: byName, films: films, shows: shows)
         }.value
     }
 
     private nonisolated static func search(
         _ query: String, in engine: SearchEngine, excluded: Set<String>, hidden: Set<String>, hiddenTags: Set<String>,
-        hiddenTitles: HiddenTitles, films: FilmVersions
+        hiddenTitles: HiddenTitles, films: FilmVersions, shows: SeriesVersions
     ) -> SearchResults {
         var results = engine.search(query, limitPerType: 150, excludedCategoryIDs: excluded, hiddenTags: hiddenTags, hiddenTitles: hiddenTitles)
         if !hidden.isEmpty { results.channels.removeAll { hidden.contains($0.id) } }
         // Each film once, whatever its versions.
         results.movies = films.distinct(results.movies)
+        results.series = shows.distinct(results.series)
         return results
     }
 

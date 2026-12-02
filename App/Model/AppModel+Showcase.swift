@@ -112,7 +112,7 @@ extension AppModel {
     /// What the new titles depend on: the catalogue, the categories left out (hidden, locked, kids) and the years.
     private func newKey(_ kind: String, _ window: ClosedRange<Int>) -> String {
         "new-\(kind)|\(activePlaylist?.id.uuidString ?? "")|\(content.fetchedAt.timeIntervalSince1970)|\(content.movies.count)|"
-            + "\(content.series.count)|\(exclusions.hashValue)|\(window.lowerBound)"
+            + "\(content.series.count)|\(exclusions.hashValue)|\(window.lowerBound)|\(settings.groupVersions)"
     }
 
     /// This year and last year.
@@ -176,7 +176,7 @@ extension AppModel {
                 .filter { RecentReleases.mayBeRecent(year: $0.year, addedAt: $0.addedAt, today: today) }.map(ShowcaseItem.series)
             let items = movies + series
             // Titles without a date keep the playlist's order, after the others (the offset breaks the tie).
-            let sorted: [ShowcaseItem] = self.distinctFilms(items).enumerated().sorted { a, b in
+            let sorted: [ShowcaseItem] = self.distinctTitles(items).enumerated().sorted { a, b in
                 let x = a.element.addedAt ?? .distantPast, y = b.element.addedAt ?? .distantPast
                 return x != y ? x > y : a.offset < b.offset
             }.map(\.element)
@@ -241,8 +241,8 @@ extension AppModel {
     func myList() -> [ShowcaseItem] {
         let movies = favorites(.movie).compactMap { entry in index.moviesByID[entry.reference.itemID].map { (entry.addedAt, ShowcaseItem.movie($0)) } }
         let series = favorites(.series).compactMap { entry in index.seriesByID[entry.reference.itemID].map { (entry.addedAt, ShowcaseItem.series($0)) } }
-        // A film once, whichever of its versions are kept.
-        return distinctFilms((movies + series).sorted { $0.0 > $1.0 }.map(\.1))
+        // A film, or a series, once, whichever of its versions are kept.
+        return distinctTitles((movies + series).sorted { $0.0 > $1.0 }.map(\.1))
     }
 
     /// The item a history entry belongs to (movie or series).
@@ -265,7 +265,7 @@ extension AppModel {
     func heroItems(limit: Int = 5, now: Date = .now) -> [ShowcaseItem] {
         let today = RecentReleases.today(now)
         let watched = watchedKeys
-        let key = newKey("hero", today...today) + "|\(limit)|\(watched.hashValue)|\(tmdbMetadata.carouselRevision)|\(films.isGrouped)"
+        let key = newKey("hero", today...today) + "|\(limit)|\(watched.hashValue)|\(tmdbMetadata.carouselRevision)|\(films.isGrouped)|\(shows.isGrouped)"
         return cachedList(key) { () -> [ShowcaseItem] in
             let movies: [ShowcaseItem] = self.movies(in: nil, sort: .playlist, includingWatched: true).map(ShowcaseItem.movie)
             let series: [ShowcaseItem] = self.series(in: nil, sort: .playlist).map(ShowcaseItem.series)
@@ -278,7 +278,7 @@ extension AppModel {
             }
             var byID: [String: ShowcaseItem] = [:]
             // One card per title (`RecentReleases.identity`): a series listed once per new episode or under other categories.
-            let candidates = self.distinctFilms(recent).map { item -> RecentReleases.Candidate in
+            let candidates = self.distinctTitles(recent).map { item -> RecentReleases.Candidate in
                 byID[item.id] = item
                 let votes = self.tmdbTitle(for: item)?.votes
                 return RecentReleases.Candidate(id: item.id, title: item.title, released: released[item.id], average: votes?.average,
@@ -301,13 +301,20 @@ extension AppModel {
     func trendingTitles() -> [TrendingMatch] {
         let watched = hiddenWatchedMovieIDs()
         let films = self.films
+        let shows = self.shows
         // Again here: a language hidden after the trending titles were read leaves them too.
         let excluded = exclusions
         var seen = Set<Int>()
+        var seenSeries = Set<Int>()
         return trending.filter { match in
             switch match {
             case .movie(let movie, _): if excluded.contains(movie) { return false }
             case .series(let series, _): if excluded.contains(series) { return false }
+            }
+            if case .series(let series, _) = match {
+                // Each series once, whatever its versions.
+                guard let group = shows.group(of: series) else { return true }
+                return seenSeries.insert(group).inserted
             }
             guard case .movie(let movie, _) = match else { return true }
             if watched.contains(movie.id) { return false }
@@ -340,7 +347,9 @@ extension AppModel {
         case .movie(let movie):
             // A film's card plays its default version.
             playFilm(movie)
-        case .series(let series):
+        case .series(let listed):
+            // A series' card plays its default version's next episode (the one watched last, chosen last, or best).
+            let series = defaultVersion(of: listed)
             guard let details = await episodes(of: series), let next = nextEpisode(in: series, details: details) else { return }
             play(next.episode, in: series, season: next.season.episodes)
         }
@@ -411,6 +420,12 @@ extension AppModel {
     func similarSeries(to series: Series, limit: Int = 15) -> [Series] {
         let excluded = exclusions
         guard !excluded.contains(series) else { return [] }
-        return Array((index.seriesByCategory[series.categoryID] ?? []).lazy.filter { $0.id != series.id && !excluded.contains($0) }.prefix(limit))
+        // Never another version of the series itself; each series once.
+        let shows = self.shows
+        let own = shows.group(of: series)
+        let others = (index.seriesByCategory[series.categoryID] ?? []).filter {
+            $0.id != series.id && !excluded.contains($0) && (own == nil || shows.group(of: $0) != own)
+        }
+        return Array(shows.distinct(others).prefix(limit))
     }
 }
