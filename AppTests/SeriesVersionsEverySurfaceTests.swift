@@ -79,11 +79,20 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
             "search by year": model.search("body", releasedIn: Self.year...Self.year).series.map(\.id),
             "year page": model.titles(for: .year(Self.year)).series.map(\.id),
             "More like this (another series)": model.similarSeries(to: harbor).map(\.id),
+            "collection": try collection(model),
         ]
     }
 
+    /// The series in the collection holding every version.
+    private func collection(_ model: AppModel) throws -> [String] {
+        let list = try XCTUnwrap(model.customLists.first { $0.name == "Weekend" })
+        return model.items(in: list).filter { $0.reference.type == .series }.map(\.reference.itemID)
+    }
+
     private func fillLibrary(_ model: AppModel) throws {
+        let list = model.createList(named: "Weekend")
         for show in versions(model) {
+            model.toggle(.series(show), inList: list)
             model.toggleFavorite(show)
             let episode = try XCTUnwrap(show.episodes.first)
             let item = try XCTUnwrap(model.downloadItem(for: episode, in: show))

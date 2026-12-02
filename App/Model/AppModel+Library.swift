@@ -103,12 +103,18 @@ extension AppModel {
     func items(in list: CustomList) -> [FavoriteEntry] {
         guard let playlist = activePlaylist else { return [] }
         let excluded = exclusions
+        // A series once, by the first of its versions the list holds (left out like a hidden item: moves stay right).
+        let shows = self.shows
+        var seenSeries = Set<Int>()
         return list.items.filter { entry in
             guard entry.reference.playlistID == playlist.id, let item = libraryItem(for: entry.reference) else { return false }
             switch item {
             case .channel(let channel): return !excluded.contains(channel)
             case .movie(let movie): return !excluded.contains(movie)
-            case .series(let series): return !excluded.contains(series)
+            case .series(let series):
+                guard !excluded.contains(series) else { return false }
+                guard let group = shows.group(of: series) else { return true }
+                return seenSeries.insert(group).inserted
             }
         }
     }
