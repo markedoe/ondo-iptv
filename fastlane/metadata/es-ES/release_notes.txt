@@ -1,3 +1,4 @@
+• Una serie ofrecida en varias versiones (idioma, 4K…) ahora aparece una sola vez, con sus versiones para elegir en su página
 • El audio y los subtítulos que eliges se guardan para la serie: cada episodio siguiente empieza con ellos
 • Y para la película: vuelve a empezar con ellos, y sus otras versiones los usan cuando tienen ese idioma
 • Nuevo en Ajustes, Reproductor: Idioma del audio e Idioma de los subtítulos, para cada perfil, usados en los títulos donde aún no se eligió nada

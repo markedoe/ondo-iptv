@@ -52,8 +52,8 @@ interface changes.
   corner; the same as the title page's TMDb rating, from what TMDb said and what the device kept, never the provider's;
   VoiceOver says "TMDb rating 7.8" after the title),
   a check mark on the poster of every title watched (a series once all its episodes are), **Mark as Watched / Mark as
-  Unwatched** on its page (each episode too), watched movies hidden if you like (Search and My List keep them), **a film's versions grouped** (4K, Dolby Vision,
-  HD, VOSTFR…: the film once, its versions as badges on its page; [docs/VERSIONS.md](docs/VERSIONS.md)), **the sound and
+  Unwatched** on its page (each episode too), watched movies hidden if you like (Search and My List keep them), **a film's or a series' versions grouped** (4K, Dolby Vision,
+  HD, VOSTFR…: the title once, its versions as badges on its page; [docs/VERSIONS.md](docs/VERSIONS.md)), **the sound and
   subtitles you choose kept for each film and series**, with each profile's languages ([docs/TRACKS.md](docs/TRACKS.md)),
   detail pages (plot, cast, trailer), seasons / episodes,
   "Continue Watching", resume, automatic next episode, **TMDb trending**; **tap an actor or a director** to
@@ -166,7 +166,7 @@ interface changes.
   other rows, belong to each profile, and sync.
 - **Movies & series**: one row per category, filterable grids sorted like on Apple (release date
   included), a check mark on the poster of every title watched and Mark as watched / unwatched on its page (each
-  episode too; OK held on an episode on a TV), watched movies hidden if you like, a film's versions grouped (badges on its page, chips on a TV;
+  episode too; OK held on an episode on a TV), watched movies hidden if you like, a film's or a series' versions grouped (badges on its page, chips on a TV;
   [docs/VERSIONS.md](docs/VERSIONS.md)), detail pages (Resume, From Start, next
   episode, seasons, the provider's trailer on YouTube, More Like This); a director's or an actor's name opens their other movies and series
   (series always, movies among the pages already opened), and a genre, the year or an award the titles that share it.

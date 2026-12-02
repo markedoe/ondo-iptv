@@ -12,7 +12,8 @@ dans IPTVCore (`Packages/IPTVCore/Sources/IPTVCore/Playback/TrackMemory.swift`) 
 
 - **Une série** : une piste de son ou des sous-titres choisis (ou les sous-titres désactivés) pendant un épisode sont
   gardés pour la série. Chaque épisode suivant démarre avec, qu'il se lance seul à la fin, depuis Épisode suivant ou
-  depuis la fiche de la série.
+  depuis la fiche de la série. Les autres versions de la série (MULTI VFF, 4K, VOSTFR…, docs/VERSIONS.fr.md) prennent
+  aussi ce choix, quand elles ont la langue.
 - **Un film** : gardés pour le film, qui redémarre avec, là où il a été laissé ou depuis le début. Les autres versions
   du film (4K, HD, VOSTFR…, docs/VERSIONS.fr.md) prennent aussi ce choix, quand elles ont la langue.
 - Chaque partie n'est gardée qu'une fois choisie : des sous-titres choisis seuls laissent le son à la langue du profil.

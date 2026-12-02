@@ -12,7 +12,8 @@ languages for the titles it never chose for. Both apps follow the same rules, in
 
 - **A series**: a sound track or subtitles chosen (or subtitles turned off) during an episode are kept for the series.
   Every next episode starts with them, whether it plays on its own at the end, from Next Episode, or from the series'
-  page.
+  page. The series' other versions (MULTI VFF, 4K, VOSTFR…, docs/VERSIONS.md) take the choice too, where they have the
+  language.
 - **A film**: kept for the film, so that it starts with them again, from where it was left or from the start. The
   film's other versions (4K, HD, VOSTFR…, docs/VERSIONS.md) take the choice too, where they have the language.
 - Each part is kept only once chosen: subtitles chosen alone leave the sound to the profile's language.

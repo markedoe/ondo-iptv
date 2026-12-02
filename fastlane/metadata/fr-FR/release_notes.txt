@@ -1,3 +1,4 @@
+• Une série proposée en plusieurs versions (langue, 4K…) n'apparaît plus qu'une fois, avec ses versions à choisir sur sa page
 • Le son et les sous-titres que vous choisissez sont gardés pour la série : chaque épisode suivant démarre avec
 • Et pour le film : il redémarre avec, et ses autres versions les reprennent quand elles ont cette langue
 • Nouveau dans Réglages, Lecteur : Langue audio et Langue des sous-titres, pour chaque profil, utilisées pour les titres où rien n'a encore été choisi

@@ -51,8 +51,8 @@ chaque changement de l'interface.
   Continuer à regarder** (une étoile et « 7,8 » en français, dans le coin inférieur de début ; la même que la note TMDb de
   la fiche du titre, d'après ce que TMDb a dit et ce que l'appareil a gardé, jamais celle du fournisseur ; VoiceOver dit
   « Note TMDb 7,8 » après le titre), une coche sur l'affiche de chaque titre déjà vu (une série
-  une fois tous ses épisodes vus), **Marquer comme vu / Marquer comme non vu** sur sa fiche (chaque épisode aussi), films déjà vus masqués si vous le souhaitez (la recherche et Ma liste les gardent), **versions d'un film
-  regroupées** (4K, Dolby Vision, HD, VOSTFR… : le film une fois, ses versions en badges sur sa fiche ;
+  une fois tous ses épisodes vus), **Marquer comme vu / Marquer comme non vu** sur sa fiche (chaque épisode aussi), films déjà vus masqués si vous le souhaitez (la recherche et Ma liste les gardent), **versions d'un film ou d'une série
+  regroupées** (4K, Dolby Vision, HD, VOSTFR… : le titre une fois, ses versions en badges sur sa fiche ;
   [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md)), **le son et les sous-titres choisis gardés pour chaque film et chaque
   série**, avec les langues de chaque profil ([docs/TRACKS.fr.md](docs/TRACKS.fr.md)), fiches (synopsis, casting,
   bande-annonce), saisons /
@@ -183,7 +183,7 @@ chaque changement de l'interface.
   sont propres à chaque profil, et se synchronisent.
 - **Films & séries** : une rangée par catégorie, grilles filtrables et triées comme sur Apple (date de
   sortie comprise), une coche sur l'affiche de chaque titre déjà vu et Marquer comme vu / non vu sur sa fiche (chaque
-  épisode aussi ; OK maintenu sur un épisode sur une TV), films déjà vus masqués si vous le souhaitez, versions d'un film regroupées (badges sur sa fiche,
+  épisode aussi ; OK maintenu sur un épisode sur une TV), films déjà vus masqués si vous le souhaitez, versions d'un film ou d'une série regroupées (badges sur sa fiche,
   pastilles sur une TV ; [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md)), fiches (Reprendre, Depuis le début,
   épisode suivant, saisons, la bande-annonce du fournisseur sur YouTube, Titres similaires) ; le nom d'un réalisateur ou d'un acteur ouvre ses autres
   films et séries (les séries toujours, les films parmi les fiches déjà ouvertes), et un genre, l'année ou un prix les titres qui le

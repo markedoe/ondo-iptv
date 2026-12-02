@@ -14,10 +14,12 @@ their expected groups (`fixtures/film-versions/golden.json`).
 
 ## When two streams are one film
 
-Only movies, and only within one playlist (live channels and series are never grouped).
+Movies, and series by the same rules ([Series](#series) below), only within one playlist (live channels are never
+grouped).
 
 - **The title** compared is the provider's title without its tags (`CatalogueMatcher.displayTitle`: `|FR|`, `[FR]`,
-  `FR -`, `STFR|`, `VFF`, `MULTI`, `4K`, the sound's `Atmos`, `DTS`, `5.1`…), case and accents ignored: "|FR| Le Transport 4K" and "Le Transport VOSTFR" are both
+  `FR -`, `STFR|`, `VFF`, `MULTI`, `4K`, `Dolby Vision` written out after or before the name, the sound's `Atmos`, `DTS`,
+  `5.1`…), case and accents ignored: "|FR| Le Transport 4K" and "Le Transport VOSTFR" are both
   "le transport".
 - **Rule A, the provider's TMDb id.** The Xtream list's `tmdb` (or `tmdb_id`) field counts only when it is a whole
   number above zero (`0`, empty, `true`, `12.5` or text are no id). A provider's id can be wrong (a sequel matched to
@@ -137,6 +139,38 @@ Only movies, and only within one playlist (live channels and series are never gr
   marked unwatched again, that version comes back with its resume point. The version chosen last is kept on the
   device only.
 
+## Series
+
+A series the playlist lists in several versions ("The Body MULTI VFF", "The Body 4K DOLBY VISION", "|FR| The Body
+|VOSTFR|") shows once too, with **Group versions** on, and its page offers its versions as chips. The rules are the
+films' (`SeriesVersions` in both cores runs `FilmVersions` over the series, the same tests on both:
+`fixtures/series-versions/golden.json`), within one playlist:
+
+- **The same title** without the provider's tags (as above) **and the same year, given on both**. Series lists carry no
+  TMDb id, so rule B alone groups them: no year on one side, no group (an extra card, never a series hidden); two
+  years, two series ("Harbour Lights" 1980 and 2024); a number the other lacks, another series ("Harbour Lights 2").
+- **Lists** (the Series tab's rows and All, its grids, Home's rows and carousel, Search, My List, Continue Watching, the
+  releases the carousel asks about, a person's, a genre's, a year's or an award's page, a collection, the selections,
+  More Like This, a Kids profile's lists): each series once, the first of its versions standing for it, in every
+  category one of its versions is in.
+- **Its page**: its versions as chips, each saying what sets it apart in the app's language ("4K Dolby Vision",
+  "Multilingual · French (France)", "Original, French subtitles"), read from its name and its category's name as a
+  film's. Each version is a series of the provider's own (its id, its seasons, its episodes): the chip picked shows its
+  seasons, episodes and progress, and Play, My List and Mark as Watched act on it. No stream specs: a series' chips say
+  its name's tags only.
+- **The version shown first** (and opened from a card): the one watched last; else the one chosen last on this device
+  (kept apart from the films', a series and a movie can share an id); else the one the screen suits best by its name's
+  tags; else the first.
+- **Stored data stays per series id**: favourites, history, progress, track memory and sync are unchanged, and nothing
+  new is synced. A series is watched (its check mark, out of the carousel) once one of its versions is watched to its
+  last episode, and in My List once one of its versions is; My List from its card or page adds the version shown,
+  taking it out removes every version kept. Continue Watching shows the series once, by the version watched last (unlike
+  a film, whose versions in progress each keep their card). The sound and subtitles chosen for one version are the
+  others' too ([TRACKS.md](TRACKS.md)). Episodes' progress stays each version's own: another version's episode starts
+  from its beginning.
+- **Cost**: grouped once per catalogue, off the main thread, in one pass (the films' tables), at each start (series are
+  a fraction of the films; nothing is kept between starts).
+
 ## What a version is made of
 
 A version's chip and its page say what its stream is made of, as far as it is known, never more (`StreamSpecs`, the
@@ -208,7 +242,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
 
 ## Known limits
 
-These keep two versions apart that are one film (an extra card, never a film hidden):
+These keep two versions apart that are one film or one series (an extra card, never a title hidden):
+
+- A series whose versions do not all give a year stays several cards: series lists carry no TMDb id to group them.
 
 - A tag written in title case ("Sandstorm French", "Sandstorm Dual") stays a word of the title: "French", "English",
   "Dubbed", "Subbed" and "Dual" are tags only in capitals, so that "French Kiss" and "Johnny English" keep their name.
