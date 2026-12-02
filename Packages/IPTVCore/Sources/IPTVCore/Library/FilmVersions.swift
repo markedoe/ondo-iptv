@@ -548,34 +548,7 @@ public struct FilmVersions: Sendable {
                 titles[title] = entry
             }
         }
-        if undated {
-            // Each title's groups with a year: one (its cluster), or several (-2).
-            var dated: [String: Int] = [:]
-            for i in 0..<n {
-                guard year(i) != nil else { continue }
-                let k = key(i)
-                guard groupableByTitle(k) else { continue }
-                let c = cluster[i]
-                if let known = dated[k] {
-                    if known != c { dated[k] = -2 }
-                } else {
-                    dated[k] = c
-                }
-            }
-            // The first stream without a year of a title with no group with a year: the others of its title join it.
-            var undatedAnchor: [String: Int] = [:]
-            for i in 0..<n where validID(movies[i]) == 0 && year(i) == nil {
-                let k = key(i)
-                guard groupableByTitle(k) else { continue }
-                if let c = dated[k] {
-                    if c >= 0 { cluster[i] = c }
-                } else if let anchor = undatedAnchor[k] {
-                    cluster[i] = anchor
-                } else {
-                    undatedAnchor[k] = i
-                }
-            }
-        }
+        if undated { joinUndated(movies, cluster: &cluster, key: key, year: year) }
         // Groups numbered in the order of their first stream; streams in catalogue order within each.
         var number = [Int](repeating: -1, count: n)
         var groupOf = [Int32](repeating: 0, count: n)
@@ -605,6 +578,40 @@ public struct FilmVersions: Sendable {
         diagnostics.groups = groups
         diagnostics.groupsWithVersions = (0..<groups).filter { starts[$0 + 1] - starts[$0] > 1 }.count
         return FilmVersions(movies: movies, groupOf: groupOf, starts: starts, members: members, indexByID: indexByID, diagnostics: diagnostics)
+    }
+
+    /// `of`'s series pass (`undated`): each stream without a year and without an id joins its title's only group with a
+    /// year; the streams of a title with no group with a year are one group; with two or more, it stays alone.
+    private static func joinUndated(
+        _ movies: [Movie], cluster: inout [Int], key: (Int) -> String, year: (Int) -> Int?
+    ) {
+        let n = movies.count
+        // Each title's groups with a year: one (its cluster), or several (-2).
+        var dated: [String: Int] = [:]
+        for i in 0..<n {
+            guard year(i) != nil else { continue }
+            let k = key(i)
+            guard groupableByTitle(k) else { continue }
+            let c = cluster[i]
+            if let known = dated[k] {
+                if known != c { dated[k] = -2 }
+            } else {
+                dated[k] = c
+            }
+        }
+        // The first stream without a year of a title with no group with a year: the others of its title join it.
+        var undatedAnchor: [String: Int] = [:]
+        for i in 0..<n where validID(movies[i]) == 0 && year(i) == nil {
+            let k = key(i)
+            guard groupableByTitle(k) else { continue }
+            if let c = dated[k] {
+                if c >= 0 { cluster[i] = c }
+            } else if let anchor = undatedAnchor[k] {
+                cluster[i] = anchor
+            } else {
+                undatedAnchor[k] = i
+            }
+        }
     }
 
     // MARK: - Badges and the version shown first
