@@ -734,39 +734,49 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val errors by viewModel.seriesErrors.collectAsStateWithLifecycle()
-    var season by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(id) { viewModel.loadSeries(id) }
     // Off the main thread: finding the series, its similar titles, awards and hidden categories go through the whole
     // catalogue.
     var gone by remember { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
-    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale) {
-        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale) } }
+    // The version picked on the page (a badge), else the series' default version (UiMappers.seriesDetail).
+    var picked by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    val versionWords = remember(locale) { context.resources.versionWords() }
+    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked) {
+        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)
     val computed = detail ?: return Loading()
+    // The version shown: its seasons, episodes, progress and marks (each version is a series of the provider's own).
+    val shown = computed.item.series.id
+    // The season chosen, for the version shown: another version starts from its own next episode.
+    var season by rememberSaveable(shown) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(shown) { viewModel.loadSeries(shown) }
     // The season chosen and a loading error show at once, without computing the page again.
-    val ui = computed.copy(selectedSeason = season ?: computed.selectedSeason, error = errors[id]?.let { loadErrorText(it) })
+    val ui = computed.copy(selectedSeason = season ?: computed.selectedSeason, error = errors[shown]?.let { loadErrorText(it) })
     // The season shown: TMDb's stills and names for the episodes its provider leaves without them.
     val shownSeason = ui.selectedSeason?.takeIf { number -> ui.seasons.any { it.number == number } } ?: ui.seasons.firstOrNull()?.number
-    LaunchedEffect(id, shownSeason) { shownSeason?.let { viewModel.wantSeason(id, it) } }
+    LaunchedEffect(shown, shownSeason) { shownSeason?.let { viewModel.wantSeason(shown, it) } }
     val actions = DetailActions(
             onBack = { navController.popBackStack() },
-            onPlay = { ui.next?.let { viewModel.playEpisode(id, it) } },
+            onPlay = { ui.next?.let { viewModel.playEpisode(shown, it) } },
             onToggleMyList = { viewModel.toggleMyList(ui.item) },
             onOpen = navController::open,
             onPerson = { navController.navigate(Routes.Person(it)) },
             onBrowse = { kind, value -> navController.navigate(Routes.Browse(kind.name, value)) },
             onSeason = { season = it },
-            onPlayEpisode = { viewModel.playEpisode(id, it) },
+            onPlayEpisode = { viewModel.playEpisode(shown, it) },
             onToggleCollection = { viewModel.toggleInCollection(it, ui.item) },
             onNewCollection = { viewModel.newCollection(it, ui.item) },
             onBackdropFailed = { viewModel.backdropFailed(ui.item, it) },
             onTrailer = { context.openTrailer(it) },
-            onSetWatched = { viewModel.setSeriesWatched(id, it) },
-            onSetEpisodeWatched = { episode, watched -> viewModel.setEpisodesWatched(id, listOf(episode), watched) },
-            onSetSeasonWatched = { number, watched -> viewModel.setSeasonWatched(id, number, watched) },
+            onSetWatched = { viewModel.setSeriesWatched(shown, it) },
+            onSetEpisodeWatched = { episode, watched -> viewModel.setEpisodesWatched(shown, listOf(episode), watched) },
+            onSetSeasonWatched = { number, watched -> viewModel.setSeasonWatched(shown, number, watched) },
+            onVersion = { chosen ->
+                picked = chosen
+                viewModel.chooseSeriesVersion(chosen)
+            },
         )
     if (isTelevision()) TvSeriesDetailScreen(ui, actions) else SeriesDetailScreen(ui, actions)
 }

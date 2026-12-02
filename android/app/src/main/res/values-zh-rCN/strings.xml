@@ -123,7 +123,7 @@
     <string name="hide_watched">隐藏已看过的电影</string>
     <string name="hide_watched_hint">看完的电影不再出现在“电影”、首页和“相似内容”中。搜索、“我的片单”和合集中仍会显示。</string>
     <string name="group_versions">合并版本</string>
-    <string name="group_versions_hint">播放列表中多次列出的同一部电影（4K、HD、VOSTFR…）只显示一次；其详情页以标签列出每个版本供选择。</string>
+    <string name="group_versions_hint">播放列表中多次列出的同一部电影或剧集（4K、HD、VOSTFR…）只显示一次；其详情页以标签列出每个版本供选择。</string>
     <string name="version_standard">标准</string>
     <string name="version_number">版本 %1$d</string>
     <string name="version_full_hd">全高清</string>

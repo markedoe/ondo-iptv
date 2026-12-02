@@ -1332,6 +1332,12 @@ class OndoRepository(
         else settings.copy(chosenVersions = (listOf(movieId) + settings.chosenVersions.filter { it != movieId }).take(MAX_CHOSEN_VERSIONS))
     }
 
+    /** The version of a series the viewer chose on its page ([AppSettings.chosenSeriesVersions]), on this device only. */
+    fun rememberSeriesVersion(seriesId: String) = updateSettings { settings ->
+        if (settings.chosenSeriesVersions.firstOrNull() == seriesId) settings
+        else settings.copy(chosenSeriesVersions = (listOf(seriesId) + settings.chosenSeriesVersions.filter { it != seriesId }).take(MAX_CHOSEN_VERSIONS))
+    }
+
     fun setPosterSort(sort: PosterSort) = updateSettings { it.copy(posterSort = sort) }
 
     fun setLiveBuffer(seconds: Int) = updateSettings { it.copy(liveBuffer = seconds) }
@@ -2089,7 +2095,11 @@ class OndoRepository(
         val item = PlaybackFactory(playlist.toCorePlaylist()).item(shown, series)
         val entry = WatchEntry(playlist.id, ItemKind.SERIES, series.id, shown.id, series.name, "${shown.code} · ${shown.title}", shown.posterUrl ?: series.coverUrl, lastWatchedAt = 0)
         val hint = SubtitleSearchHint.of(series.name, series.year, episode.season, episode.number, _state.value.seriesDetails[series.id]?.info?.tmdbId?.toIntOrNull())
-        return start(item, entry, fromStart = false).copy(subtitleSearch = hint)
+        val request = start(item, entry, fromStart = false)
+        // The tracks chosen for another version of the series are this one's too, as a film's (docs/TRACKS.md). The
+        // versions grouped already, never grouped here.
+        val versionKeys = UiMappers.showsIfReady(_state.value).versions(series).map { "${playlist.id}|${ItemKind.SERIES.name}|${it.id}" }
+        return request.copy(subtitleSearch = hint, trackKeys = (request.trackKeys + versionKeys).distinct())
     }
 
     /**

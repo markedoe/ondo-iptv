@@ -237,6 +237,8 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = PageStart))
             }
         }
+        // Its versions (MULTI VFF, 4K Dolby Vision…): the one picked shows its seasons and episodes below.
+        versionsShelf(state.versions, series.id, actions)
         if (state.seasons.size > 1) {
             item(key = "seasons") {
                 TvRow {
@@ -746,8 +748,9 @@ private fun LazyListScope.awardsShelf(awards: List<AwardRow>, actions: DetailAct
 
 /** The genres and the year: each opens the titles of the playlist sharing it. */
 /**
- * A film's versions ("4K Dolby Vision", "Full HD"…) as chips the remote moves through: the one picked is selected and
- * plays. OK held on one shows what the provider calls the film and its versions (the player's title data).
+ * A film's or a series' versions ("4K Dolby Vision", "Full HD"…) as chips the remote moves through: the one picked is
+ * selected and plays (a series': its seasons show below). OK held on a film's shows what the provider calls the film and
+ * its versions (the player's title data).
  */
 private fun LazyListScope.versionsShelf(versions: List<VersionChip>, selected: String, actions: DetailActions) {
     if (versions.size < 2) return

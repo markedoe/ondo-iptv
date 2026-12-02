@@ -3,6 +3,7 @@ package com.markedoe.ondo.data
 import com.markedoe.ondo.core.library.CatalogueMatcher
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.RecentReleases
+import com.markedoe.ondo.core.library.SeriesVersions
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.library.TmdbRating
 import com.markedoe.ondo.core.library.TrendingMatch
@@ -49,7 +50,12 @@ class Showcase(
      * never in the carousel, whatever Settings says. Titles only in progress are not in it.
      */
     private val watchedTitles: Set<String> = emptySet(),
+    /** The versions of the catalogue's series: each series once in every list, as a film. */
+    private val shows: SeriesVersions = SeriesVersions.NONE,
 ) {
+    /** [items] with each film once and each series once: the first of its versions stands for it. */
+    private fun distinctItems(items: List<ShowcaseItem>): List<ShowcaseItem> = films.distinctItems(items, shows)
+
     private fun shown(movie: Movie) = movie.categoryId !in excludedCategoryIds && movie.id !in excludedMovieIds
     private fun shown(series: Series) = series.categoryId !in excludedCategoryIds && series.id !in excludedSeriesIds
     private val movies by lazy { content.movies.filter(::shown) }
@@ -77,7 +83,7 @@ class Showcase(
     /** New series, by the same rule as [newMovies]. */
     fun newSeries(now: Long, limit: Int = 20): List<ShowcaseItem> {
         val window = releaseWindow(now)
-        return series.filter { it.year?.let { year -> year in window } == true }.map { ShowcaseItem.SeriesItem(it) }.sortedWith(newer).take(limit)
+        return shows.distinct(series.filter { it.year?.let { year -> year in window } == true }).map { ShowcaseItem.SeriesItem(it) }.sortedWith(newer).take(limit)
     }
 
     /** New movies and series alternating (the carousel). */
@@ -113,7 +119,7 @@ class Showcase(
                 is TrendingMatch.SeriesMatch -> match.series.takeIf { shown(it) }?.let { ShowcaseItem.SeriesItem(it) }
             }
         }.distinctBy { it.key }
-        return films.distinctItems(found)
+        return distinctItems(found)
     }
 
     /** Movies and series of My List, most recently added first; a film once, whichever of its versions are kept. */
@@ -122,7 +128,7 @@ class Showcase(
             .filter { it.playlistId == playlistId && (it.kind == ItemKind.MOVIE || it.kind == ItemKind.SERIES) }
             .sortedByDescending { it.addedAt }
             .mapNotNull { item(it.kind, it.itemId) }
-            .let(films::distinctItems)
+            .let { distinctItems(it) }
 
     /**
      * Continue watching: movies and episodes in progress, and a series whose last episode watched was finished goes on
@@ -135,8 +141,15 @@ class Showcase(
      * whatever order they were watched or marked in. Marked unwatched again, a version left halfway comes back with its
      * resume point (marking a title watched never erases another version's progress).
      */
-    fun continueWatching(watched: Set<String>, details: (String) -> SeriesDetails? = { null }): List<WatchEntry> =
-        library.continueWatching(playlistId).mapNotNull { entry ->
+    fun continueWatching(watched: Set<String>, details: (String) -> SeriesDetails? = { null }): List<WatchEntry> {
+        // A series once, by the version watched last (the history comes latest first), as its card opens it.
+        val seenSeries = java.util.BitSet()
+        return library.continueWatching(playlistId).filter { entry ->
+            if (entry.kind != ItemKind.SERIES || !shows.isGrouped) return@filter true
+            val group = shows.groupOf(entry.itemId)
+            if (group < 0) return@filter true
+            !seenSeries[group].also { seenSeries.set(group) }
+        }.mapNotNull { entry ->
             val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
             if (key in watched) return@mapNotNull null
             if (entry.kind != ItemKind.SERIES || !entry.isFinished) return@mapNotNull entry
@@ -149,6 +162,7 @@ class Showcase(
                 episode.posterUrl ?: series.coverUrl, lastWatchedAt = entry.lastWatchedAt,
             )
         }
+    }
 
     fun item(kind: ItemKind, itemId: String): ShowcaseItem? = when (kind) {
         ItemKind.MOVIE -> moviesById[itemId]?.let { ShowcaseItem.MovieItem(it) }
@@ -183,7 +197,7 @@ class Showcase(
             series.filter { RecentReleases.mayBeRecent(it.year, it.addedAt, today) }.map { ShowcaseItem.SeriesItem(it) }
         // sortedByDescending is stable: titles without a date keep the playlist's order, after the others. A title listed
         // several times (once per new episode, under other categories) is asked once, by its latest entry.
-        return films.distinctItems(found).sortedByDescending { it.addedAt ?: Long.MIN_VALUE }.distinctBy(::identity)
+        return distinctItems(found).sortedByDescending { it.addedAt ?: Long.MIN_VALUE }.distinctBy(::identity)
     }
 
     /**
@@ -217,7 +231,7 @@ class Showcase(
         }
         val byKey = HashMap<String, ShowcaseItem>()
         // One card per title ([RecentReleases.identity]): a series listed once per new episode or under other categories.
-        val candidates = films.distinctItems(shown)
+        val candidates = distinctItems(shown)
             .map { item ->
                 byKey[item.key] = item
                 val rating = votes[item.key] ?: kept[item.key]?.rating
@@ -292,9 +306,12 @@ class Showcase(
                 series.rating ?: info?.rating,
             )
         }
-        val pinned = related.filter { it.id in seriesById && it.id != item.id }
+        // Never another version of the series itself; each series once.
+        val own = shows.groupOf(item)
+        fun versionOfItself(other: Series) = own >= 0 && shows.isGrouped && shows.groupOf(other) == own
+        val pinned = shows.distinct(related.filter { it.id in seriesById && it.id != item.id && !versionOfItself(it) })
         val pinnedIds = pinned.mapTo(HashSet()) { it.id }
-        val candidates = series.filter { it.id != item.id && it.id !in pinnedIds && it.categoryId == item.categoryId }
+        val candidates = shows.distinct(series.filter { it.id != item.id && it.id !in pinnedIds && it.categoryId == item.categoryId && !versionOfItself(it) })
         val ranked = Similarity.rank(title(item), candidates.map { title(it) to it }, limit) { it.id }
         return pinnedFirst(item.name, item.year, pinned, ranked, limit, { it.id }) { it.name to it.year }
     }

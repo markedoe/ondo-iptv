@@ -15,6 +15,7 @@ import com.markedoe.ondo.core.library.RecentReleases
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Genres
 import com.markedoe.ondo.core.library.Selections
+import com.markedoe.ondo.core.library.SeriesVersions
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.library.TmdbRating
 import com.markedoe.ondo.core.library.TrendingMatch
@@ -121,6 +122,7 @@ object UiMappers {
         grouped: FilmVersions = films(state),
         hidden: Set<String> = hiddenCategoryIds(state),
         watched: Set<String> = emptySet(),
+        shows: SeriesVersions = shows(state),
     ): Showcase {
         val votes = HashMap<String, TmdbRating>()
         kept.forEach { (key, title) -> title.rating?.let { votes[key] = it } }
@@ -133,6 +135,7 @@ object UiMappers {
             providerRelease = { item -> providerRelease(state, item) },
             hasBackdrop = { item -> backdrop(state, item) != null },
             watchedTitles = watched,
+            shows = shows,
         )
     }
 
@@ -216,7 +219,7 @@ object UiMappers {
      * being built ([filmsIfReady]); a series' episodes do not depend on it.
      */
     fun nextEpisode(state: OndoState, series: Series, details: SeriesDetails): Pair<Episode, Season>? =
-        showcase(state, grouped = filmsIfReady(state)).nextEpisode(series, details)
+        showcase(state, grouped = filmsIfReady(state), shows = showsIfReady(state)).nextEpisode(series, details)
 
     /** The versions of [movie]'s film the viewer can see ([movie] itself, and the others not in a hidden category), in catalogue order. */
     fun visibleVersions(state: OndoState, movie: Movie, grouped: FilmVersions = films(state)): List<Movie> {
@@ -320,6 +323,87 @@ object UiMappers {
         return choice.playOrder.filter { it.id != movie.id && it.headers == movie.headers }
     }
 
+    private val noShows = SeriesVersions.none()
+
+    @Volatile private var seriesVersions: Pair<PlaylistContent, SeriesVersions>? = null
+
+    private val showsLock = Any()
+
+    /** How many catalogues with series were grouped (ColdStartTimingTest: once per catalogue, never on the main thread). */
+    internal val seriesGroupings = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * The versions of the catalogue's series (`SeriesVersions`): grouped once per catalogue, in the background (the view
+     * model starts it with the films' grouping); each series alone when Settings' "Group versions" is off.
+     */
+    fun shows(state: OndoState): SeriesVersions = if (state.settings.groupVersions) shows(state.content) else noShows
+
+    /** [shows] when already grouped, else each series alone: for the main thread, which never groups a catalogue. */
+    fun showsIfReady(state: OndoState): SeriesVersions {
+        if (!state.settings.groupVersions) return noShows
+        val known = seriesVersions ?: return noShows
+        return if (known.first === state.content) known.second else noShows
+    }
+
+    /** Built once per catalogue: the screens asking at once when a catalogue arrives wait for the one build. */
+    fun shows(content: PlaylistContent): SeriesVersions {
+        seriesVersions?.let { (known, versions) -> if (known === content) return versions }
+        synchronized(showsLock) {
+            seriesVersions?.let { (known, versions) -> if (known === content) return versions }
+            if (content.series.isNotEmpty()) seriesGroupings.incrementAndGet()
+            val versions = SeriesVersions.of(content.series)
+            seriesVersions = content to versions
+            return versions
+        }
+    }
+
+    /**
+     * The versions of [series] the viewer can see ([series] itself, and the others not in a hidden category nor hidden by
+     * name), in catalogue order.
+     */
+    fun visibleSeriesVersions(state: OndoState, series: Series, grouped: SeriesVersions = shows(state)): List<Series> {
+        val versions = grouped.versions(series)
+        if (versions.size < 2) return versions
+        val hidden = hiddenCategoryIds(state)
+        val byName = CategoryFilter.hiddenTitles(state).series
+        return versions.filter { it.id == series.id || (it.categoryId !in hidden && it.id !in byName) }.distinctBy { it.id }
+    }
+
+    /** The ids of [versions] the viewer has watched an episode of, the one watched last first. */
+    private fun seriesInProgress(state: OndoState, versions: List<Series>): List<String> {
+        if (versions.size < 2) return emptyList()
+        val playlistId = state.activePlaylistId.orEmpty()
+        val ids = versions.mapTo(HashSet()) { it.id }
+        val latest = HashMap<String, Long>()
+        for (entry in state.library.history) {
+            if (entry.kind != ItemKind.SERIES || entry.playlistId != playlistId || entry.itemId !in ids) continue
+            if (entry.lastWatchedAt > (latest[entry.itemId] ?: Long.MIN_VALUE)) latest[entry.itemId] = entry.lastWatchedAt
+        }
+        return latest.entries.sortedByDescending { it.value }.map { it.key }
+    }
+
+    /**
+     * The version of [series] its card opens and its page shows first (`SeriesVersions.defaultVersion`, the films'
+     * rules): the one watched last, else the one chosen last on this device, else the best for the screen, else the first.
+     */
+    fun defaultSeriesVersion(state: OndoState, series: Series, versions: List<Series> = visibleSeriesVersions(state, series)): Series {
+        if (versions.size < 2) return series
+        return SeriesVersions.defaultVersion(
+            versions, seriesInProgress(state, versions).firstOrNull(), state.settings.chosenSeriesVersions, pictureSupport,
+            FilmVersions.categoryNames(state.content.seriesCategories),
+        ) ?: series
+    }
+
+    /** The chips of a series' versions, each with the series it shows (for its page), in [words]; empty for one chip. */
+    fun seriesVersionChips(state: OndoState, versions: List<Series>, words: VersionWords = VersionWords()): List<VersionChip> {
+        if (versions.size < 2) return emptyList()
+        val choices = SeriesVersions.choices(
+            versions, FilmVersions.categoryNames(state.content.seriesCategories), words, seriesInProgress(state, versions), state.settings.chosenSeriesVersions,
+        )
+        if (choices.size < 2) return emptyList()
+        return choices.map { VersionChip(it.id, it.label, plays = it.preferred.id, members = it.members.map { member -> member.id }) }
+    }
+
     /** Movies and series by id; the first of an id the catalogue lists twice, as a search through the list would find. */
     class CatalogueIndex(content: PlaylistContent) {
         val movies: Map<String, Movie> = HashMap<String, Movie>(content.movies.size).also { map -> content.movies.forEach { map.getOrPut(it.id) { it } } }
@@ -335,6 +419,7 @@ object UiMappers {
     fun forgetCatalogue() {
         catalogueIndex = null
         filmVersions = null
+        seriesVersions = null
         SearchIndex.forget()
         CategoryFilter.forget()
         MovieAwards.forget()
@@ -678,10 +763,14 @@ object UiMappers {
         val allCount: Int
         val byCategory: Map<String, List<ShowcaseItem>>
         if (series) {
+            val shows = shows(state)
             val shown = state.content.series.filter { it.categoryId !in hidden && it.id !in byName.series }
-            byCategory = shown.groupBy({ it.categoryId }) { ShowcaseItem.SeriesItem(it) }
-            allCount = shown.size
-            all = latest(shown, ROW_LENGTH) { it.addedAt }.map { ShowcaseItem.SeriesItem(it) }
+            // Each series once in a category's row, in every category one of its versions is in.
+            byCategory = shown.groupBy { it.categoryId }.mapValues { (_, list) -> shows.distinct(list).map { ShowcaseItem.SeriesItem(it) } }
+            // All: each series once.
+            val distinct = shows.distinct(shown)
+            allCount = distinct.size
+            all = latest(distinct, ROW_LENGTH) { it.addedAt }.map { ShowcaseItem.SeriesItem(it) }
         } else {
             val films = films(state)
             val shown = state.content.movies.filter { it.categoryId !in hidden && it.id !in watched && it.id !in byName.movies }
@@ -738,7 +827,7 @@ object UiMappers {
         when (source) {
             GridSource.NEW -> (showcase ?: showcase(state, hidden = hidden)).let { if (series) it.newSeries(now, limit) else it.newMovies(now, limit) }
             GridSource.AWARDS -> if (series) {
-                MovieAwards.seriesWinners(state, hidden, limit, CategoryFilter.hiddenTitles(state).series).map { ShowcaseItem.SeriesItem(it) }
+                MovieAwards.seriesWinners(state, hidden, limit, CategoryFilter.hiddenTitles(state).series, shows(state)).map { ShowcaseItem.SeriesItem(it) }
             } else {
                 MovieAwards.winners(state, hidden, limit, hiddenMovieIds(state), films(state), alsoLeftOut = CategoryFilter.hiddenTitles(state).movies)
                     .map { ShowcaseItem.MovieItem(it) }
@@ -839,7 +928,8 @@ object UiMappers {
             selection != null -> state.library.selection(selection)?.let { SelectionRows.titles(state, it, selectionTab ?: RowOrder.MOVIES, now, kept, Int.MAX_VALUE) }.orEmpty()
             source != null -> rowTitles(state, source, series, now, Int.MAX_VALUE)
             myList -> showcase(state).myList().filter { anyType || (it is ShowcaseItem.SeriesItem) == series }
-            series -> state.content.series.filter { it.categoryId !in hidden && it.id !in byName.series && (categoryId == null || it.categoryId == categoryId) }.map { ShowcaseItem.SeriesItem(it) }
+            series -> shows(state).distinct(state.content.series.filter { it.categoryId !in hidden && it.id !in byName.series && (categoryId == null || it.categoryId == categoryId) })
+                .map { ShowcaseItem.SeriesItem(it) }
             else -> {
                 val watched = hiddenMovieIds(state)
                 films(state).distinct(state.content.movies.filter { it.categoryId !in hidden && it.id !in watched && it.id !in byName.movies && (categoryId == null || it.categoryId == categoryId) })
@@ -1049,7 +1139,8 @@ object UiMappers {
             id = list.id,
             name = list.name,
             movies = state.content.movies.filter { it.id in movies && it.categoryId !in hidden && it.id !in byName.movies }.sortedBy { movies[it.id] }.map { ShowcaseItem.MovieItem(it) },
-            series = state.content.series.filter { it.id in series && it.categoryId !in hidden && it.id !in byName.series }.sortedBy { series[it.id] }.map { ShowcaseItem.SeriesItem(it) },
+            series = shows(state).distinct(state.content.series.filter { it.id in series && it.categoryId !in hidden && it.id !in byName.series }.sortedBy { series[it.id] })
+                .map { ShowcaseItem.SeriesItem(it) },
             channels = visibleChannels(state, hidden).filter { it.id in channels }.sortedBy { channels[it.id] }.map { channelRow(it, state, now) },
             people = list.items.filter { it.kind == ItemKind.PERSON }.map { PersonRow(it.title, it.imageUrl) },
             shared = shared,
@@ -1096,6 +1187,9 @@ object UiMappers {
             val known = state.seriesDetails[seriesId]?.seasons?.flatMap { season -> season.episodes.map { it.id } } ?: listed[seriesId] ?: continue
             if (watched.isSeriesWatched(seriesId, known)) keys.add("s-$seriesId")
         }
+        // A series is watched once one of its versions is (every one of its episodes), as a film.
+        val series = keys.mapNotNullTo(HashSet()) { key -> key.removePrefix("s-").takeIf { key.startsWith("s-") } }
+        if (series.isNotEmpty()) shows(state).expand(series).forEach { keys.add("s-$it") }
         return keys
     }
 
@@ -1104,6 +1198,7 @@ object UiMappers {
     fun myListKeys(state: OndoState): Set<String> {
         val playlistId = state.activePlaylistId.orEmpty()
         val movies = HashSet<String>()
+        val series = HashSet<String>()
         val keys = state.library.favorites.mapNotNullTo(HashSet()) { favorite ->
             when {
                 favorite.playlistId != playlistId -> null
@@ -1111,11 +1206,15 @@ object UiMappers {
                     movies.add(favorite.itemId)
                     "m-" + favorite.itemId
                 }
-                favorite.kind == ItemKind.SERIES -> "s-" + favorite.itemId
+                favorite.kind == ItemKind.SERIES -> {
+                    series.add(favorite.itemId)
+                    "s-" + favorite.itemId
+                }
                 else -> null
             }
         }
         filmsIfReady(state).expand(movies).forEach { keys.add("m-$it") }
+        showsIfReady(state).expand(series).forEach { keys.add("s-$it") }
         return keys
     }
 
@@ -1124,7 +1223,7 @@ object UiMappers {
         val playlistId = state.activePlaylistId.orEmpty()
         return when (item) {
             is ShowcaseItem.MovieItem -> visibleVersions(state, item.movie, filmsIfReady(state)).any { state.library.isFavorite(playlistId, ItemKind.MOVIE, it.id) }
-            is ShowcaseItem.SeriesItem -> state.library.isFavorite(playlistId, ItemKind.SERIES, item.series.id)
+            is ShowcaseItem.SeriesItem -> visibleSeriesVersions(state, item.series, showsIfReady(state)).any { state.library.isFavorite(playlistId, ItemKind.SERIES, it.id) }
         }
     }
 
@@ -1184,8 +1283,23 @@ object UiMappers {
         )
     }
 
-    fun seriesDetail(state: OndoState, series: Series, selectedSeason: Int?, error: String?, locale: Locale = Locale.getDefault()): SeriesDetailUiState {
+    /**
+     * A series' page: its versions as badges ([SeriesDetailUiState.versions]) with [selected] (one the viewer picked on the
+     * page), else the default version ([defaultSeriesVersion]); the page shows that version's seasons, episodes and
+     * progress, and its Play, My List and marks act on it.
+     */
+    fun seriesDetail(
+        state: OndoState,
+        listed: Series,
+        selectedSeason: Int?,
+        error: String?,
+        locale: Locale = Locale.getDefault(),
+        selected: String? = null,
+        versionWords: VersionWords = VersionWords(),
+    ): SeriesDetailUiState {
         val showcase = showcase(state)
+        val versions = visibleSeriesVersions(state, listed)
+        val series = selected?.let { id -> versions.firstOrNull { it.id == id } } ?: defaultSeriesVersion(state, listed, versions)
         val item = ShowcaseItem.SeriesItem(series)
         // The provider's episodes as they came (they are saved), shown with their own titles, TMDb's stills where the
         // provider has none, and an episode named by nothing in the app's words.
@@ -1216,6 +1330,7 @@ object UiMappers {
             inMyList = isFavorite(state, item),
             similar = showcase.similarSeries(series, related = state.tmdbRelated[item.key].orEmpty().mapNotNull { (it as? TrendingMatch.SeriesMatch)?.series }) { state.seriesDetails[it]?.info }
                 .map { ShowcaseItem.SeriesItem(it) },
+            versions = seriesVersionChips(state, versions, versionWords),
             error = error,
             awards = MovieAwards.rows(state, series, locale),
             collections = collectionChoices(state, ItemKind.SERIES, series.id),
@@ -1295,6 +1410,9 @@ object UiMappers {
         val films = films(state)
         // Each film once, the first of its versions in the page's order standing for it.
         fun items(list: List<Movie>) = films.distinct(list).map { ShowcaseItem.MovieItem(it) }
+        // Each series once, likewise.
+        val shows = shows(state)
+        fun shownSeries(list: List<Series>) = shows.distinct(list).map { ShowcaseItem.SeriesItem(it) }
         return when (kind) {
             BrowseKind.AWARD -> {
                 val award = state.awards.award(value)
@@ -1306,7 +1424,7 @@ object UiMappers {
                     .sortedWith(compareByDescending<Pair<Series, AwardsCatalogue.Entry>> { it.second.won }.thenByDescending { it.second.year }.thenBy { it.first.name })
                 BrowseUiState(
                     kind, value, award?.name(language) ?: value, movies = items(found.map { it.first }),
-                    series = foundSeries.map { ShowcaseItem.SeriesItem(it.first) }, festival = award?.group,
+                    series = shownSeries(foundSeries.map { it.first }), festival = award?.group,
                 )
             }
             BrowseKind.FESTIVAL -> {
@@ -1314,7 +1432,7 @@ object UiMappers {
                 val foundSeries = series.filter { show -> seriesAwards[show.id].orEmpty().any { state.awards.award(it.awardId)?.group == value } }
                 BrowseUiState(
                     kind, value, movies = sorted(items(found), PosterSort.RELEASE),
-                    series = sorted(foundSeries.map { ShowcaseItem.SeriesItem(it) }, PosterSort.RELEASE),
+                    series = sorted(shownSeries(foundSeries), PosterSort.RELEASE),
                 )
             }
             BrowseKind.YEAR -> {
@@ -1322,7 +1440,7 @@ object UiMappers {
                 BrowseUiState(
                     kind, value,
                     movies = sorted(items(movies.filter { it.year == year }), PosterSort.RELEASE),
-                    series = sorted(series.filter { it.year == year }.map { ShowcaseItem.SeriesItem(it) }, PosterSort.RELEASE),
+                    series = sorted(shownSeries(series.filter { it.year == year }), PosterSort.RELEASE),
                 )
             }
             BrowseKind.GENRE -> {
@@ -1337,7 +1455,7 @@ object UiMappers {
                     kind, value,
                     movies = sorted(items(movies.filter { it.id in foundMovies || has(state.movieDetails[it.id]?.genre) }), PosterSort.NAME),
                     series = sorted(
-                        series.filter { it.id in foundSeries || has(it.genre) || has(state.seriesDetails[it.id]?.info?.genre) }.map { ShowcaseItem.SeriesItem(it) },
+                        shownSeries(series.filter { it.id in foundSeries || has(it.genre) || has(state.seriesDetails[it.id]?.info?.genre) }),
                         PosterSort.NAME,
                     ),
                 )
@@ -1369,7 +1487,7 @@ object UiMappers {
         val series = state.content.series.filter { show ->
             show.categoryId !in hidden && show.id !in byName.series &&
                 (show.id in seriesIds || show.id in onlineSeries || People.mentions(show.cast, name) || People.mentions(show.director, name))
-        }.distinctBy { it.id }.map { ShowcaseItem.SeriesItem(it) }
+        }.distinctBy { it.id }.let(shows(state)::distinct).map { ShowcaseItem.SeriesItem(it) }
         val keptPerson = state.library.favorites.firstOrNull { it.kind == ItemKind.PERSON && it.itemId == name.trim() }
         val face = TextNormalizer.normalize(name)
         return PersonUiState(
@@ -1396,6 +1514,8 @@ object UiMappers {
         private val hiddenTags: Set<String> = emptySet(),
         /** The versions of the films: every version is searched by its own words, each film found once. */
         val films: FilmVersions = FilmVersions.none(),
+        /** The versions of the series, likewise: each series found once. */
+        val shows: SeriesVersions = SeriesVersions.NONE,
     ) {
         private fun shown(categoryId: String, name: String) =
             categoryId !in hidden && !CategoryTags.isHiddenByName(name, hiddenTags)
@@ -1418,10 +1538,13 @@ object UiMappers {
 
         companion object {
             /** A catalogue (the same object, not an equal one) with its hidden categories and tags and its versions. */
-            private class Key(val content: PlaylistContent, val hidden: Set<String>, val hiddenTags: Set<String>, val films: FilmVersions) {
+            private class Key(val content: PlaylistContent, val hidden: Set<String>, val hiddenTags: Set<String>, val films: FilmVersions, val shows: SeriesVersions) {
                 override fun equals(other: Any?) =
-                    other is Key && other.content === content && other.hidden == hidden && other.hiddenTags == hiddenTags && other.films === films
-                override fun hashCode() = ((System.identityHashCode(content) * 31 + hidden.hashCode()) * 31 + hiddenTags.hashCode()) * 31 + System.identityHashCode(films)
+                    other is Key && other.content === content && other.hidden == hidden && other.hiddenTags == hiddenTags && other.films === films &&
+                        other.shows === shows
+                override fun hashCode() =
+                    (((System.identityHashCode(content) * 31 + hidden.hashCode()) * 31 + hiddenTags.hashCode()) * 31 + System.identityHashCode(films)) * 31 +
+                        System.identityHashCode(shows)
             }
 
             /**
@@ -1437,12 +1560,19 @@ object UiMappers {
              * not build it again.
              */
             /** The index Search uses for [state]: its hidden categories and tags, each film once when "Group versions" is on. */
-            fun of(state: OndoState): SearchIndex = of(state.content, UiMappers.hiddenCategoryIds(state), state.library.hiddenTags, UiMappers.films(state))
+            fun of(state: OndoState): SearchIndex =
+                of(state.content, UiMappers.hiddenCategoryIds(state), state.library.hiddenTags, UiMappers.films(state), UiMappers.shows(state))
 
-            fun of(content: PlaylistContent, hidden: Set<String>, hiddenTags: Set<String> = emptySet(), films: FilmVersions = noFilms): SearchIndex {
-                val key = Key(content, hidden, hiddenTags, films)
+            fun of(
+                content: PlaylistContent,
+                hidden: Set<String>,
+                hiddenTags: Set<String> = emptySet(),
+                films: FilmVersions = noFilms,
+                shows: SeriesVersions = SeriesVersions.NONE,
+            ): SearchIndex {
+                val key = Key(content, hidden, hiddenTags, films, shows)
                 synchronized(cached) { cached[key]?.let { return it } }
-                val index = SearchIndex(content, hidden, hiddenTags, films)
+                val index = SearchIndex(content, hidden, hiddenTags, films, shows)
                 synchronized(cached) { return cached.getOrPut(key) { index } }
             }
 
@@ -1522,12 +1652,15 @@ object UiMappers {
         }
         val films = index.films
         fun film(movie: Movie) = if (films.isGrouped) films.groupOf(movie) else -1
+        val shows = index.shows
+        fun show(series: Series) = if (shows.isGrouped) shows.groupOf(series) else -1
         if (!filters.isActive) {
             return empty.copy(
                 people = if (withPeople) people(index, state, query) else emptyList(),
                 // Each film once, the version found at the best rank standing for it.
                 movies = films.distinct(index.movies.find(limit, ::film).toList()).take(limit).map { ShowcaseItem.MovieItem(it) },
-                series = index.series.find(limit).take(limit).map { ShowcaseItem.SeriesItem(it) }.toList(),
+                // Each series once, likewise.
+                series = shows.distinct(index.series.find(limit, ::show).toList()).take(limit).map { ShowcaseItem.SeriesItem(it) },
                 channels = index.channels.find(limit).take(limit).map { channelRow(it, state, now) }.toList(),
             )
         }
@@ -1542,7 +1675,7 @@ object UiMappers {
         val movies = films.distinct(index.movies.find().filter { released(it.year) && awarded(awards[it.id]) }.toList()).map { ShowcaseItem.MovieItem(it) }
         // Films by their film awards, series by their series awards (a ceremony can have both: the Golden Globes). Release
         // years and awards are not about channels.
-        val series = index.series.find().filter { released(it.year) && awarded(seriesAwards[it.id]) }.map { ShowcaseItem.SeriesItem(it) }.toList()
+        val series = shows.distinct(index.series.find().filter { released(it.year) && awarded(seriesAwards[it.id]) }.toList()).map { ShowcaseItem.SeriesItem(it) }
         return empty.copy(
             movies = sorted(movies, PosterSort.RELEASE).take(FILTERED_LIMIT),
             series = sorted(series, PosterSort.RELEASE).take(FILTERED_LIMIT),

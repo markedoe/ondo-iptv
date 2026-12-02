@@ -181,6 +181,11 @@ data class SeriesDetailUiState(
     val watched: Boolean = false,
     val inMyList: Boolean = false,
     val similar: List<ShowcaseItem> = emptyList(),
+    /**
+     * The series' versions as badges (MULTI VFF, 4K Dolby Vision, VOSTFR…), when it has several (`SeriesVersions`); empty
+     * otherwise. [item] is the version shown: its seasons, episodes and progress.
+     */
+    val versions: List<VersionChip> = emptyList(),
     val error: String? = null,
     /** Its awards (Emmys, Golden Globes…), wins first. */
     val awards: List<AwardRow> = emptyList(),
@@ -408,6 +413,27 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             }
         },
         content = { metrics ->
+            if (state.versions.size > 1) {
+                item(key = "versions") {
+                    // The series' versions: the one picked shows its seasons.
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = metrics.gutter),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("versions"),
+                    ) {
+                        val keys = versionKeys(state.versions)
+                        itemsIndexed(state.versions, key = { index, _ -> keys[index] }) { _, chip ->
+                            val description = versionDescription(chip)
+                            FilterChip(
+                                selected = series.id in chip.members,
+                                onClick = { actions.onVersion(chip.plays) },
+                                label = { Text(chip.label) },
+                                modifier = Modifier.testTag("version-${chip.id}").semantics { contentDescription = description },
+                            )
+                        }
+                    }
+                }
+            }
             item { TextBlock(state.details?.plot ?: series.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
             peopleRow(state.details?.director ?: series.director, state.details?.cast ?: series.cast, state.faces, metrics, actions)
             state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = metrics.gutter)) } }

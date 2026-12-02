@@ -220,7 +220,7 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("groupVersionsSwitch")
             } footer: {
-                Text("A film the playlist lists several times (4K, HD, VOSTFR…) appears once; its page shows each version as a badge to choose from.")
+                Text("A film or a series the playlist lists several times (4K, HD, VOSTFR…) appears once; its page shows each version as a badge to choose from.")
             }
 
             Section {

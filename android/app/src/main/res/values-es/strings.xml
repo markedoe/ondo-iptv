@@ -133,7 +133,7 @@
     <string name="hide_watched">Ocultar películas vistas</string>
     <string name="hide_watched_hint">Las películas que terminaste ya no aparecen en Películas, en Inicio ni en Títulos similares. La búsqueda, Mi lista y las colecciones siguen mostrándolas.</string>
     <string name="group_versions">Agrupar versiones</string>
-    <string name="group_versions_hint">Una película que la lista incluye varias veces (4K, HD, VOSTFR…) aparece una sola vez; su página muestra cada versión como una insignia para elegir.</string>
+    <string name="group_versions_hint">Una película o una serie que la lista incluye varias veces (4K, HD, VOSTFR…) aparece una sola vez; su página muestra cada versión como una insignia para elegir.</string>
     <string name="version_standard">Estándar</string>
     <string name="version_number">Versión %1$d</string>
     <string name="version_full_hd">Full HD</string>

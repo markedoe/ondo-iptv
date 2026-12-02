@@ -128,7 +128,7 @@
     <string name="hide_watched">देखी गई फ़िल्में छिपाएँ</string>
     <string name="hide_watched_hint">जो फ़िल्में आप पूरी देख चुके हैं, वे फ़िल्में, होम और इससे मिलते-जुलते में नहीं दिखेंगी। खोज, मेरी सूची और संग्रह में वे अब भी दिखेंगी।</string>
     <string name="group_versions">संस्करण एक साथ रखें</string>
-    <string name="group_versions_hint">प्लेलिस्ट में कई बार दी गई फ़िल्म (4K, HD, VOSTFR…) एक ही बार दिखती है; उसके पेज पर हर संस्करण चुनने के लिए एक बैज के रूप में दिखता है।</string>
+    <string name="group_versions_hint">प्लेलिस्ट में कई बार दी गई फ़िल्म या सीरीज़ (4K, HD, VOSTFR…) एक ही बार दिखती है; उसके पेज पर हर संस्करण चुनने के लिए एक बैज के रूप में दिखता है।</string>
     <string name="version_standard">स्टैंडर्ड</string>
     <string name="version_number">संस्करण %1$d</string>
     <string name="version_full_hd">Full HD</string>

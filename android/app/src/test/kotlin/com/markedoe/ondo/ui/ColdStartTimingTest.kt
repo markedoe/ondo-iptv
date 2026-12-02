@@ -448,6 +448,9 @@ class ColdStartTimingTest {
         }
         assertNotNull("the groups kept are read back", restored)
         assertEquals("the same films restored", versions.groupCount, restored!!.groupCount)
+        // A series' versions: one pass over the series, at each start (nothing kept), never in Home's way.
+        val shows = stage("3.series cold (UiMappers.shows: SeriesVersions.of)", setup = cold) { UiMappers.shows(content) }
+        say("3.series distinctSeries=${shows.distinct(content.series).size} of ${content.series.size}")
         stage("3.movieAwards.prepare cold (real awards.json)", setup = { MovieAwards.forget() }) { MovieAwards.prepare(content, built.awards) }
         stage("3.keptPosterFacts (MetadataTitles + match of the kept titles)") { posterFacts(content, built.keptTitles) }
         stage("3.metadataTitles only (MetadataTitles of the catalogue)") { MetadataTitles(content.movies, content.series) }
@@ -574,10 +577,12 @@ class ColdStartTimingTest {
         // As the app: the grouping of the catalogue's films kept next to it, from one start to the next.
         UiMappers.filmGroups = FilmGroupsFile(File(directory, FilmGroupsFile.FILE_NAME), 1)
         val groupedBefore = UiMappers.filmGroupings.get()
+        val seriesBefore = UiMappers.seriesGroupings.get()
         val first = coldOpen(store, metadata, awardsText, "7.vm", waitForKeptHome = kept)
         assertTrue("Home kept for the next start", kept.isFile)
         say("7.vm.keptHome bytes=${kept.length()}")
         val groupedByFirst = UiMappers.filmGroupings.get() - groupedBefore
+        val seriesByFirst = UiMappers.seriesGroupings.get() - seriesBefore
         UiMappers.forgetCatalogue()
         System.gc()
         val restoredBefore = UiMappers.filmGroupingsRestored.get()
@@ -589,6 +594,11 @@ class ColdStartTimingTest {
         assertEquals("the first start groups the films once", 1, groupedByFirst)
         assertEquals("the second start groups them again", 0, groupedBySecond)
         assertEquals("the second start takes the groups kept", 1, restoredBySecond)
+        // The series' versions: grouped once per start, whatever the screens asking for them.
+        val seriesBySecond = UiMappers.seriesGroupings.get() - seriesBefore - seriesByFirst
+        say("7.vm.series groupedAtTheFirstStart=$seriesByFirst groupedAtTheSecond=$seriesBySecond")
+        assertEquals("the first start groups the series once", 1, seriesByFirst)
+        assertEquals("the second start groups the series once", 1, seriesBySecond)
         UiMappers.forgetCatalogue()
         System.gc()
         // The main thread busy for a second from the start (the first screen being drawn): what the start reads from the

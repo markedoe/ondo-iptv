@@ -141,7 +141,7 @@ object SelectionRows {
             UiMappers.films(state).distinct(movies).mapTo(candidates) { ShowcaseItem.MovieItem(it) }
         }
         if (tab != RowOrder.MOVIES) {
-            visible.series.filter { matches(ShowcaseItem.SeriesItem(it).key) }.mapTo(candidates) { ShowcaseItem.SeriesItem(it) }
+            UiMappers.shows(state).distinct(visible.series.filter { matches(ShowcaseItem.SeriesItem(it).key) }).mapTo(candidates) { ShowcaseItem.SeriesItem(it) }
         }
         val playlist = state.activePlaylistId.orEmpty()
         val finishedMovies = state.library.finishedMovies(playlist)

@@ -56,13 +56,21 @@ data class AppSettings(
     val autoRefreshHours: Int = 24,
     /** Movies finished (see [WatchEntry.isFinished]) left out where the viewer browses movies; search and My List keep them. */
     val hideWatchedMovies: Boolean = false,
-    /** A film's versions (4K, HD, VOSTFR…) shown as one title with its versions on its page (`FilmVersions`); off: each stream as the playlist lists it. */
+    /**
+     * A film's or a series' versions (4K, HD, VOSTFR…) shown as one title with its versions on its page (`FilmVersions`,
+     * `SeriesVersions`); off: each stream as the playlist lists it.
+     */
     val groupVersions: Boolean = true,
     /**
      * The versions the viewer chose on movie pages, the latest first ([MAX_CHOSEN_VERSIONS] at most): a film's page and
      * card play the one chosen last. Kept on this device only (sync does not carry settings).
      */
     val chosenVersions: List<String> = emptyList(),
+    /**
+     * The versions the viewer chose on series pages, the latest first ([MAX_CHOSEN_VERSIONS] at most): a series' card and
+     * page open the one chosen last. Apart from [chosenVersions]: a series and a movie can share an id. This device only.
+     */
+    val chosenSeriesVersions: List<String> = emptyList(),
     /** Sync with Ondo on other devices of the local network (docs/SYNC.md); off until the viewer turns it on. */
     val syncOnLocalNetwork: Boolean = false,
     /** This installation's ID for sync, made once. */

@@ -7,6 +7,7 @@ import androidx.tracing.trace
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.core.TextNormalizer
 import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.SeriesVersions
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.RatingFill
 import com.markedoe.ondo.core.library.TitleMetadata
@@ -427,6 +428,8 @@ class OndoViewModel(
                 .collect { (content, group, awards) ->
                     trace("Ondo.prepareCatalogue") {
                         if (group && content.movies.isNotEmpty()) UiMappers.films(content)
+                        // A series' versions likewise (one pass over the series, a fraction of the films' grouping).
+                        if (group && content.series.isNotEmpty()) UiMappers.shows(content)
                         MovieAwards.prepare(content, awards)
                     }
                 }
@@ -465,7 +468,13 @@ class OndoViewModel(
     private val searchIndex = state
         .map { SearchKey(it.content, UiMappers.hiddenCategoryIds(it), it.library.hiddenTags, it.settings.groupVersions) }
         .distinctUntilChanged()
-        .map { key -> UiMappers.SearchIndex.of(key.content, key.hidden, key.tags, if (key.groupVersions) UiMappers.films(key.content) else FilmVersions.none()) }
+        .map { key ->
+            UiMappers.SearchIndex.of(
+                key.content, key.hidden, key.tags,
+                if (key.groupVersions) UiMappers.films(key.content) else FilmVersions.none(),
+                if (key.groupVersions) UiMappers.shows(key.content) else SeriesVersions.NONE,
+            )
+        }
 
     /** What a search reads besides its index: a change of the library or the settings does not run it again. */
     private val searchState = state.distinctUntilChanged { old, new ->
@@ -692,12 +701,26 @@ class OndoViewModel(
                     kept.forEach { repository.toggleFavorite(ItemKind.MOVIE, it.id, it.name, it.posterUrl) }
                 }
             }
-            is ShowcaseItem.SeriesItem -> repository.toggleFavorite(ItemKind.SERIES, item.series.id, item.title, item.posterUrl)
+            // A series likewise: in My List when one of its versions is; into it, the version its page shows.
+            is ShowcaseItem.SeriesItem -> {
+                val current = state.value
+                val playlistId = current.activePlaylistId.orEmpty()
+                val versions = UiMappers.visibleSeriesVersions(current, item.series, UiMappers.showsIfReady(current))
+                val kept = versions.filter { current.library.isFavorite(playlistId, ItemKind.SERIES, it.id) }
+                if (kept.isEmpty()) {
+                    repository.toggleFavorite(ItemKind.SERIES, item.series.id, item.title, item.posterUrl)
+                } else {
+                    kept.forEach { repository.toggleFavorite(ItemKind.SERIES, it.id, it.name, it.coverUrl) }
+                }
+            }
         }
     }
 
     /** A version picked on a film's page: remembered on this device, the film's card and page start from it. */
     fun chooseVersion(movieId: String) = repository.rememberVersion(movieId)
+
+    /** A version picked on a series' page: remembered on this device, the series' card and page start from it. */
+    fun chooseSeriesVersion(seriesId: String) = repository.rememberSeriesVersion(seriesId)
 
     /** "Mark as watched" / "Mark as unwatched" on a film's page: [version] marked, or every version unmarked. */
     fun setFilmWatched(movie: Movie, version: Movie, watched: Boolean) {
@@ -847,8 +870,11 @@ class OndoViewModel(
                 playMovie(UiMappers.defaultVersion(current, movie, versions).id)
             }
             // The series as the catalogue has it now: one no longer in it (Home kept from the last start) plays nothing.
+            // A series of several versions: its default one (the one watched last, chosen last, or best for the screen).
             is ShowcaseItem.SeriesItem -> {
-                val series = state.value.content.series.firstOrNull { it.id == item.series.id } ?: return
+                val current = state.value
+                val listed = current.content.series.firstOrNull { it.id == item.series.id } ?: return
+                val series = UiMappers.defaultSeriesVersion(current, listed, UiMappers.visibleSeriesVersions(current, listed, UiMappers.showsIfReady(current)))
                 prepare(item.key) { nextEpisode(series)?.let { emit(repository.playRequest(series, it)) } }
             }
         }

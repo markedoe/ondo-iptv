@@ -130,7 +130,7 @@
     <string name="hide_watched">Hide watched movies</string>
     <string name="hide_watched_hint">Movies you have finished no longer appear in Movies, on Home or in More Like This. Search, My List and collections still show them.</string>
     <string name="group_versions">Group versions</string>
-    <string name="group_versions_hint">A film the playlist lists several times (4K, HD, VOSTFR…) appears once; its page shows each version as a badge to choose from.</string>
+    <string name="group_versions_hint">A film or a series the playlist lists several times (4K, HD, VOSTFR…) appears once; its page shows each version as a badge to choose from.</string>
     <!-- A film version's chip: what sets it apart, in words (FilmVersions.labels). -->
     <string name="version_standard">Standard</string>
     <string name="version_number">Version %1$d</string>

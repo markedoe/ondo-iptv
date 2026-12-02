@@ -91,7 +91,7 @@ object HomeSnapshots {
         val watched = library.watchedTitles(playlistId)
         fun inMyList(title: HomeSnapshot.Title): Boolean = when {
             title.movie != null -> (title.ids + title.movie.id).any { library.isFavorite(playlistId, ItemKind.MOVIE, it) }
-            title.series != null -> library.isFavorite(playlistId, ItemKind.SERIES, title.series.id)
+            title.series != null -> (title.ids + title.series.id).any { library.isFavorite(playlistId, ItemKind.SERIES, it) }
             else -> false
         }
         return HomeUiState(
@@ -161,6 +161,7 @@ object HomeSnapshots {
             append(profile.id).append(' ').append(profile.isKids).append('\n')
             append(settings.showAdultCategories).append(' ').append(settings.hideWatchedMovies).append(' ').append(settings.groupVersions).append('\n')
             settings.chosenVersions.sorted().joinTo(this, ",").append('\n')
+            settings.chosenSeriesVersions.sorted().joinTo(this, ",").append('\n')
             library.hiddenCategories.sorted().joinTo(this, ",").append('\n')
             library.hiddenTags.sorted().joinTo(this, ",").append('\n')
             library.hiddenWords.sorted().joinTo(this, ",").append('\n')
@@ -203,10 +204,11 @@ object HomeSnapshots {
         is ShowcaseItem.SeriesItem -> HomeSnapshot.Title(series = item.series)
     }
 
-    /** A title with the ids My List may hold it by: a film by any of its versions. */
+    /** A title with the ids My List may hold it by: a film, or a series, by any of its versions. */
     private fun listed(item: ShowcaseItem, state: OndoState): HomeSnapshot.Title = when (item) {
         is ShowcaseItem.MovieItem -> HomeSnapshot.Title(movie = item.movie, ids = UiMappers.visibleVersions(state, item.movie, UiMappers.filmsIfReady(state)).map { it.id })
-        is ShowcaseItem.SeriesItem -> HomeSnapshot.Title(series = item.series, ids = listOf(item.series.id))
+        is ShowcaseItem.SeriesItem ->
+            HomeSnapshot.Title(series = item.series, ids = UiMappers.visibleSeriesVersions(state, item.series, UiMappers.showsIfReady(state)).map { it.id })
     }
 
     private fun item(title: HomeSnapshot.Title): ShowcaseItem? =

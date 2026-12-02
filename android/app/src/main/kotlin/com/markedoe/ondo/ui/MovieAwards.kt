@@ -3,6 +3,7 @@ package com.markedoe.ondo.ui
 import androidx.tracing.trace
 import com.markedoe.ondo.core.library.AwardsCatalogue
 import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.SeriesVersions
 import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.model.Series
@@ -107,14 +108,22 @@ object MovieAwards {
     }
 
     /** Series that won an award, the most recent award first. */
-    fun seriesWinners(state: OndoState, hidden: Set<String>, limit: Int, leftOut: Set<String> = emptySet()): List<Series> {
+    fun seriesWinners(
+        state: OndoState,
+        hidden: Set<String>,
+        limit: Int,
+        leftOut: Set<String> = emptySet(),
+        shows: SeriesVersions = SeriesVersions.NONE,
+    ): List<Series> {
         val awarded = ofSeries(state)
         val byId = awarded(state.content.series, awarded) { it.id }
-        return awarded.mapNotNull { (id, entries) ->
+        val sorted = awarded.mapNotNull { (id, entries) ->
             val win = entries.firstOrNull { it.won } ?: return@mapNotNull null
             val series = byId[id]?.takeIf { it.categoryId !in hidden && it.id !in leftOut } ?: return@mapNotNull null
             series to win.year
-        }.sortedWith(compareByDescending<Pair<Series, Int>> { it.second }.thenBy { it.first.name }).map { it.first }.take(limit)
+        }.sortedWith(compareByDescending<Pair<Series, Int>> { it.second }.thenBy { it.first.name }).map { it.first }
+        // Each series once, whatever its versions.
+        return shows.distinct(sorted).take(limit)
     }
 
     /**
