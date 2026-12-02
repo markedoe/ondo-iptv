@@ -734,6 +734,8 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val errors by viewModel.seriesErrors.collectAsStateWithLifecycle()
+    // At once, as the page opens: the series of the card (most often the version shown); another version shown loads below.
+    LaunchedEffect(id) { viewModel.loadSeries(id) }
     // Off the main thread: finding the series, its similar titles, awards and hidden categories go through the whole
     // catalogue.
     var gone by remember { mutableStateOf(false) }
@@ -751,7 +753,7 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val shown = computed.item.series.id
     // The season chosen, for the version shown: another version starts from its own next episode.
     var season by rememberSaveable(shown) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(shown) { viewModel.loadSeries(shown) }
+    LaunchedEffect(shown) { if (shown != id) viewModel.loadSeries(shown) }
     // The season chosen and a loading error show at once, without computing the page again.
     val ui = computed.copy(selectedSeason = season ?: computed.selectedSeason, error = errors[shown]?.let { loadErrorText(it) })
     // The season shown: TMDb's stills and names for the episodes its provider leaves without them.

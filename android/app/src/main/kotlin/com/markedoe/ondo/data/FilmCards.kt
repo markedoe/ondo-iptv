@@ -30,6 +30,3 @@ fun FilmVersions.distinctItems(items: List<ShowcaseItem>, shows: SeriesVersions 
         }
     }
 }
-
-/** [items] with each series once ([SeriesVersions.distinct]); films stay as they are. */
-fun SeriesVersions.distinctItems(items: List<ShowcaseItem>): List<ShowcaseItem> = FilmVersions.NONE.distinctItems(items, this)
