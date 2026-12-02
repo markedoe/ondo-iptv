@@ -598,6 +598,12 @@ public enum CatalogueMatcher {
         versionWords.contains(lower) || qualityWords.contains(lower)
     }
 
+    /// "Dolby Vision" written out, a quality tag of two words ("The Body 4K DOLBY VISION"); never one word alone. As on
+    /// Android.
+    static func isVisionPair(_ a: String, _ b: String) -> Bool {
+        a.lowercased() == "dolby" && b.lowercased() == "vision"
+    }
+
     private static let separators = CharacterSet(charactersIn: " -:|·_.,")
     /// `separators`, as the scalars `trimmed` drops (`trimmingCharacters(in:)` without going through `NSString`).
     private static let separatorScalars = Set(" -:|·_.,".unicodeScalars)
@@ -655,6 +661,8 @@ public enum CatalogueMatcher {
                 words.removeLast(); afterSeparator.removeLast()
             } else if words.count > 2, isSoundPair(words[last - 1], words[last]) {
                 words.removeLast(2); afterSeparator.removeLast(2)
+            } else if words.count > 2, isVisionPair(words[last - 1], words[last]) {
+                words.removeLast(2); afterSeparator.removeLast(2)
             } else if isSoundWord(words[last]), afterSeparator[last] {
                 words.removeLast(); afterSeparator.removeLast()
             } else {
@@ -664,7 +672,7 @@ public enum CatalogueMatcher {
         while words.count > 1 {
             if isTag(words[0]) {
                 words.removeFirst(); afterSeparator.removeFirst()
-            } else if words.count > 2, isSoundPair(words[0], words[1]) {
+            } else if words.count > 2, isSoundPair(words[0], words[1]) || isVisionPair(words[0], words[1]) {
                 words.removeFirst(2); afterSeparator.removeFirst(2)
             } else {
                 break

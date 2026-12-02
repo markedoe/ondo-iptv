@@ -1,0 +1,46 @@
+{
+ "about": "Series catalogues and the groups both cores must make of them (SeriesVersions, docs/VERSIONS.md). Rows by index. Invented titles only.",
+ "cases": [
+  {
+   "name": "One series in a language version and a 4K Dolby Vision one, and a subtitled one between bars: one series",
+   "rows": [
+    {"id": "b1", "name": "The Body MULTI VFF", "category": "fr", "year": 2023},
+    {"id": "b2", "name": "The Body 4K DOLBY VISION", "category": "uhd", "year": 2023},
+    {"id": "b3", "name": "|FR| The Body |VOSTFR|", "category": "fr", "year": 2023},
+    {"id": "o1", "name": "Lantern Bay", "category": "fr", "year": 2023}
+   ],
+   "groups": [[0, 1, 2], [3]],
+   "sublists": [
+    {"category": "fr", "distinct": [0, 3]},
+    {"category": "uhd", "distinct": [1]}
+   ]
+  },
+  {
+   "name": "Without a year on both, versions stay apart (when in doubt, apart)",
+   "rows": [
+    {"id": "n1", "name": "The Body MULTI VFF", "category": "fr"},
+    {"id": "n2", "name": "The Body 4K DOLBY VISION", "category": "uhd"},
+    {"id": "n3", "name": "The Body VOSTFR", "category": "fr", "year": 2023}
+   ],
+   "groups": [[0], [1], [2]]
+  },
+  {
+   "name": "Two series of one name and two years stay two series; so does a sequel's number",
+   "rows": [
+    {"id": "s1", "name": "Harbour Lights", "category": "c", "year": 1980},
+    {"id": "s2", "name": "Harbour Lights 4K", "category": "c", "year": 2024},
+    {"id": "s3", "name": "Harbour Lights VOSTFR", "category": "c", "year": 2024},
+    {"id": "s4", "name": "Harbour Lights 2", "category": "c", "year": 2024}
+   ],
+   "groups": [[0], [1, 2], [3]]
+  },
+  {
+   "name": "A name made of tags only never groups",
+   "rows": [
+    {"id": "t1", "name": "4K", "category": "c", "year": 2023},
+    {"id": "t2", "name": "4K", "category": "c", "year": 2023}
+   ],
+   "groups": [[0], [1]]
+  }
+ ]
+}

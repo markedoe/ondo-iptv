@@ -614,7 +614,7 @@ class FilmVersions private constructor(
          * Changes with the rules above: a grouping kept by an app with other rules ([groups]) is not [restored], it is
          * made again.
          */
-        const val RULES = 1
+        const val RULES = 2
 
         /**
          * The versions of [movies] as [groups] has them ([FilmVersions.groups] of an earlier grouping of the same movies

@@ -481,6 +481,9 @@ object CatalogueMatcher {
     /** Whether a word (lowercase) is one of the providers' tag words, a language, a version or a quality. */
     fun isTagWord(lower: String): Boolean = lower in versionWords || lower in qualityWords
 
+    /** "Dolby Vision" written out, a quality tag of two words ("The Body 4K DOLBY VISION"); never one word alone. */
+    internal fun isVisionPair(a: String, b: String): Boolean = a.equals("dolby", ignoreCase = true) && b.equals("vision", ignoreCase = true)
+
     private val leadingTag = Regex("""^\s*([\p{L}\p{N}]{2,8}(?:[-+ ][\p{L}\p{N}]{1,6})?)\s*[-:|·]\s+""")
     private val parenthesizedYear = Regex("""\(\s*\d{4}\s*\)""")
     private val whitespace = Regex("""\s+""")
@@ -535,6 +538,7 @@ object CatalogueMatcher {
             when {
                 isTag(words[last]) -> removeLast(words, afterSeparator, 1)
                 words.size > 2 && isSoundPair(words[last - 1], words[last]) -> removeLast(words, afterSeparator, 2)
+                words.size > 2 && isVisionPair(words[last - 1], words[last]) -> removeLast(words, afterSeparator, 2)
                 isSoundWord(words[last]) && afterSeparator[last] -> removeLast(words, afterSeparator, 1)
                 else -> break
             }
@@ -542,7 +546,7 @@ object CatalogueMatcher {
         while (words.size > 1) {
             when {
                 isTag(words.first()) -> { words.removeAt(0); afterSeparator.removeAt(0) }
-                words.size > 2 && isSoundPair(words[0], words[1]) -> repeat(2) { words.removeAt(0); afterSeparator.removeAt(0) }
+                words.size > 2 && (isSoundPair(words[0], words[1]) || isVisionPair(words[0], words[1])) -> repeat(2) { words.removeAt(0); afterSeparator.removeAt(0) }
                 else -> break
             }
         }
