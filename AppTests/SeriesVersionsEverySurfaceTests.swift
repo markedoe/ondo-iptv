@@ -69,7 +69,8 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         func item(_ id: Int) throws -> TMDbItem {
             try JSONDecoder().decode(TMDbItem.self, from: Data(#"{"id":\#(id),"media_type":"tv","name":"The Body"}"#.utf8))
         }
-        model.trending = [.series(shows[0], try item(901)), .series(shows[1], try item(902))]
+        let first = try item(901), second = try item(902)
+        model.trending = [.series(shows[0], first), .series(shows[1], second)]
         let yesterday = RecentReleases.dayString(RecentReleases.today(.now) - 1)
         for title in model.content.series.map(ShowcaseItem.series) {
             for key in model.metadataKeys(for: title) {
