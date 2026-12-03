@@ -20,7 +20,7 @@ extension AppModel {
     static let ratePromptDocumentName = "rate-prompt"
 
     /// The app's version, as the App Store knows it.
-    static var appVersion: String {
+    static var marketingVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
@@ -107,7 +107,7 @@ extension AppModel {
         ratePromptFinishedTitle = false
         ratePromptFailed = false
         guard finished, let state = ratePromptState else { return false }
-        let moment = RatePromptMoment(now: ratePromptNow, version: Self.appVersion, finishedTitle: true, kids: activeProfile.isKids,
+        let moment = RatePromptMoment(now: ratePromptNow, version: Self.marketingVersion, finishedTitle: true, kids: activeProfile.isKids,
                                       playing: isPlayingAnything, playlistLoaded: phase == .loaded, failed: failed)
         guard RatePrompt.shouldAsk(state, moment) else { return false }
         keepRatePrompt(RatePrompt.asked(state, now: moment.now, version: moment.version))

@@ -63,11 +63,11 @@ final class RatePromptAppTests: XCTestCase {
         XCTAssertEqual(model.ratePromptState?.titlesFinished, RatePrompt.titles, "counted once, not at each save after its end")
         XCTAssertEqual(model.ratePromptMoment, 1)
         XCTAssertTrue(model.takeRatePrompt())
-        XCTAssertEqual(model.ratePromptState?.askedVersion, AppModel.appVersion)
+        XCTAssertEqual(model.ratePromptState?.askedVersion, AppModel.marketingVersion)
         // Kept on the device, off the main actor, outside sync and out of the device's backups.
         await model.ratePromptSave?.value
         let kept = model.userStore.load(RatePromptState.self, name: AppModel.ratePromptDocumentName)
-        XCTAssertEqual(kept?.askedVersion, AppModel.appVersion)
+        XCTAssertEqual(kept?.askedVersion, AppModel.marketingVersion)
         let file = model.userStore.url(for: AppModel.ratePromptDocumentName)
         XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         // Another title in the same version: never again.
