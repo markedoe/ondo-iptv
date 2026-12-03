@@ -4,3 +4,4 @@
 • Nuevo en Ajustes, Reproductor: Idioma del audio e Idioma de los subtítulos, para cada perfil, usados en los títulos donde aún no se eligió nada
 • Los canales en directo se abren con los idiomas de tu perfil
 • Las imágenes de episodio que no se cargan se piden de nuevo, con la imagen de TMDb como sustituta
+• Tras algunos títulos vistos hasta el final, Ondo puede pedirte una vez tu valoración, con el aviso del propio App Store

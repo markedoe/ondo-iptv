@@ -948,6 +948,8 @@ class PlayerActivity : ComponentActivity() {
                     override fun onPlayerError(error: PlaybackException) {
                         val messages = generateSequence<Throwable>(error) { it.cause }.take(4).mapNotNull { it.message }.distinct().toList()
                         reporter.error(error.errorCodeName, messages)
+                        // No rating prompt when the viewer is back after an error (docs/RATING.md).
+                        (application as OndoApplication).ratePrompt.playbackFailed()
                         clearPlayingNow()
                         handleError(error)
                     }

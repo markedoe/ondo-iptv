@@ -152,6 +152,8 @@ chaque changement de l'interface.
   appareil Android). Adresses locales uniquement ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
 - **Aide** dans l'app (Réglages, et Aide, Aide Ondo sur Mac) : une page par fonctionnalité, dans chaque langue.
 - **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via l'App Store, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
+- **Note** : la demande de note du système, rarement, après un titre regardé jusqu'au bout, jamais dans un profil
+  Enfants ([docs/RATING.fr.md](docs/RATING.fr.md)).
 - **Langues** : français, anglais, espagnol, portugais, chinois (simplifié), arabe (de droite à gauche) et
   hindi.
 
@@ -210,6 +212,8 @@ chaque changement de l'interface.
   Bollywood…) ou une par une, comme sur Apple.
 - **Aide** dans les Réglages.
 - **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via Google Play, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
+- **Noter Ondo** (Réglages) : la page d'Ondo dans le Play Store ; la carte de note de Google Play sur téléphones et
+  tablettes, rarement, après un titre regardé jusqu'au bout ([docs/RATING.fr.md](docs/RATING.fr.md)).
 - **Prix** sur les fiches des films et des séries et une rangée « Titres primés » dans Films et dans Séries, avec les mêmes données
   embarquées, mises à jour une fois par semaine sauf si c'est désactivé dans les Réglages.
 - **Sources** : playlists M3U / M3U8, XSPF, JSON et comptes **Xtream Codes** (même cœur, porté en Kotlin et

@@ -98,6 +98,7 @@
     <string name="about">À propos</string>
     <string name="privacy_policy">Politique de confidentialité</string>
     <string name="support">Assistance</string>
+    <string name="rate_app">Noter Ondo</string>
     <string name="version">Version</string>
     <string name="delete_playlist_title">Supprimer « %1$s » ?</string>
     <string name="delete_playlist_text">Son catalogue, ses éléments de Ma liste et des collections, et son historique sur cet appareil sont effacés.</string>

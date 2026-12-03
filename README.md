@@ -140,6 +140,8 @@ interface changes.
   ([docs/SYNC.md](docs/SYNC.md)).
 - **Help** in the app (Settings, and Help, Ondo Help on the Mac): one page per feature, in every language.
 - **Leave a tip** (Settings): three optional tips through the App Store, which unlock nothing ([docs/TIPS.md](docs/TIPS.md)).
+- **Rating**: the system's own rating prompt, rarely, after a title watched to the end, never in a Kids profile
+  ([docs/RATING.md](docs/RATING.md)).
 - **Languages**: English, French, Spanish, Portuguese, Chinese (Simplified), Arabic (right to left) and Hindi.
 
 ### Android (phones, tablets and TV)
@@ -191,6 +193,8 @@ interface changes.
   by one, like on Apple.
 - **Help** in Settings.
 - **Leave a tip** (Settings): three optional tips through Google Play, which unlock nothing ([docs/TIPS.md](docs/TIPS.md)).
+- **Rate Ondo** (Settings): Ondo's page in the Play Store; Google Play's own rating card on phones and tablets, rarely,
+  after a title watched to the end ([docs/RATING.md](docs/RATING.md)).
 - **Awards** on movie and series pages and an "Award winners" row in Movies and in Series, from the same bundled data, updated once a
   week unless turned off in Settings.
 - **Sources**: M3U / M3U8, XSPF, JSON playlists and **Xtream Codes** accounts (same core, ported to Kotlin

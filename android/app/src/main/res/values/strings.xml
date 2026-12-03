@@ -99,6 +99,7 @@
     <string name="about">About</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="support">Support</string>
+    <string name="rate_app">Rate Ondo</string>
     <string name="version">Version</string>
     <string name="delete_playlist_title">Delete “%1$s”?</string>
     <string name="delete_playlist_text">Its catalogue, its items in My List and collections, and its history on this device are removed.</string>

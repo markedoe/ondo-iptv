@@ -327,9 +327,26 @@ extension AppModel {
         // Replays belong to the channel's history entry, not to a resumable position.
         guard !item.isCatchup else { return }
         let time = syncStamp()
-        updatePlaybackLibrary(of: item.reference.playbackKey) {
+        let key = item.reference.playbackKey
+        let owner = playbackProfiles[key] ?? activeProfile.id
+        let finishedBefore = playbackLibrary(of: key)?.progress(for: item.reference)?.isFinished == true
+        updatePlaybackLibrary(of: key) {
             $0.updateProgress(item.reference, position: position, duration: duration, creditsStart: creditsStart, now: time)
         }
+        // A film or an episode just watched to the end, once (the saves after it find it finished): the rating prompt
+        // counts it (docs/RATING.md).
+        if !finishedBefore, playbackLibrary(of: key)?.progress(for: item.reference)?.isFinished == true {
+            noteTitleFinished(owner: owner)
+        }
+    }
+
+    /// The library of the profile `playbackKey` was started in, as `updatePlaybackLibrary` changes it (nil: that profile
+    /// was deleted meanwhile).
+    func playbackLibrary(of playbackKey: String) -> UserLibrary? {
+        let owner = playbackProfiles[playbackKey] ?? activeProfile.id
+        if owner == activeProfile.id { return library }
+        guard let profile = profiles.first(where: { $0.id == owner }) else { return nil }
+        return otherLibraries[owner] ?? userStore.load(UserLibrary.self, name: profile.libraryDocumentName)
     }
 
     /// Changes the library of the profile `playbackKey` was started in (`playbackProfiles`): the open one's, another's kept

@@ -1,4 +1,4 @@
 • Uma série oferecida em várias versões (idioma, 4K…) agora aparece uma vez só, com as versões para escolher na página dela
 • O áudio e as legendas escolhidos ficam guardados por série (cada próximo episódio começa com eles) e por filme (as outras versões usam os mesmos se tiverem esse idioma)
 • Novo em Configurações, Player: Idioma do áudio e Idioma das legendas, por perfil, para títulos ainda sem escolha
-• Os canais ao vivo abrem com os idiomas do perfil
+• Novo em Configurações, Sobre: Avaliar o Ondo, para avaliá-lo no Google Play

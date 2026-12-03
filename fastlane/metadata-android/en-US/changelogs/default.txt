@@ -1,4 +1,4 @@
 • A series offered in several versions (language, 4K…) now shows once, with its versions to choose from on its page
 • The sound and subtitles you choose are kept per series (every next episode starts with them) and per film (its other versions use them when they have that language)
 • New in Settings, Player: Audio language and Subtitle language, for each profile, for titles where nothing was chosen yet
-• Live channels open with your profile's languages
+• New in Settings, About: Rate Ondo, to rate it on Google Play

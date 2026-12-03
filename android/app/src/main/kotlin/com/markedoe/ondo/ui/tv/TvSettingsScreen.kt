@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tv
@@ -688,6 +689,9 @@ private fun LazyListScope.about(state: SettingsUiState, actions: SettingsActions
     item(key = "help") { SettingRow(stringResource(R.string.help), Icons.AutoMirrored.Rounded.HelpOutline, onClick = actions.onHelp, modifier = Modifier.focusRequester(first).focusMemory("settings-help").testTag("helpRow")) }
     item(key = "privacy") { SettingRow(stringResource(R.string.privacy_policy), Icons.Rounded.Lock, onClick = actions.onPrivacy, modifier = Modifier.focusMemory("settings-privacy").testTag("privacyRow")) }
     item(key = "support") { SettingRow(stringResource(R.string.support), Icons.Rounded.SupportAgent, onClick = actions.onSupport, modifier = Modifier.focusMemory("settings-support")) }
+    if (state.canRate) {
+        item(key = "rate") { SettingRow(stringResource(R.string.rate_app), Icons.Rounded.Star, onClick = actions.onRate, modifier = Modifier.focusMemory("settings-rate").testTag("rateRow")) }
+    }
     item(key = "disclaimer") {
         Text(stringResource(R.string.disclaimer), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 640.dp).padding(top = 8.dp))
     }

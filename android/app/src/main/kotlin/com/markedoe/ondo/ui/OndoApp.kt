@@ -71,6 +71,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.data.RatePrompter
+import com.markedoe.ondo.data.canOpenStoreListing
+import com.markedoe.ondo.data.openStoreListing
 import com.markedoe.ondo.R
 import com.markedoe.ondo.specWords
 import com.markedoe.ondo.versionWords
@@ -179,6 +182,9 @@ const val SUPPORT_URL = "https://markedoe.github.io/ondo-iptv/support.html"
 private const val PAGE_FADE_MS = 220
 private const val FILTER_DEBOUNCE_MS = 150L
 
+/** How long the viewer is back on a page before the rating prompt may be asked for (a pause, not the moment they land). */
+private const val RATE_PROMPT_PAUSE_MS = 2_000L
+
 /**
  * The whole app: welcome until a playlist exists, then the tabs and their pages. [launch]: when Ondo was last opened
  * again from the launcher (0: not), which brings a TV back to Home.
@@ -193,6 +199,27 @@ fun OndoApp(viewModel: OndoViewModel, launch: Long = 0L) {
         // user left waits for their return, rather than opening the player over another app.
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.playRequests.collect { request -> context.startActivity(PlayerActivity.intent(context, request)) }
+        }
+    }
+    // Back on a page after a title watched to the end in the player: Google Play's own rating card, when the rating
+    // prompt's rules allow it (docs/RATING.md). After a short pause on the page, never over the player, never at launch.
+    val television = isTelevision()
+    val activity = LocalActivity.current
+    LaunchedEffect(viewModel, lifecycle, television) {
+        val app = context.applicationContext as? OndoApplication ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Nothing at all unless a title was just watched to the end: no wait, no file read.
+            if (!app.ratePrompt.pending) return@repeatOnLifecycle
+            delay(RATE_PROMPT_PAUSE_MS)
+            val ask = app.ratePrompt.take(television) {
+                val now = viewModel.state.value
+                RatePrompter.Situation(
+                    kids = now.activeProfile.isKids,
+                    playing = app.repository.isPlaying,
+                    playlistLoaded = now.isReady && now.error == null && !now.content.isEmpty,
+                )
+            }
+            if (ask) activity?.let { app.reviews.request(it) }
         }
     }
     // Settings' "Prepare new titles": only while Ondo is on screen.
@@ -1046,7 +1073,10 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
     LaunchedEffect(tipJar) { tipJar?.start() }
     val tips by (tipJar?.state ?: remember { MutableStateFlow(TipsState(offers = emptyList())) }).collectAsStateWithLifecycle()
     val activity = LocalActivity.current
-    val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }.copy(tips = tips)
+    // Rate Ondo: on a phone Google Play's page opens in a browser at worst; on a TV only where an app opens it.
+    val television = isTelevision()
+    val canRate = remember(context, television) { !television || context.canOpenStoreListing() }
+    val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }.copy(tips = tips, canRate = canRate)
     val actions = SettingsActions(
             onBack = { navController.popBackStack() },
             onAddPlaylist = { navController.navigate(Routes.AddPlaylist) },
@@ -1076,8 +1106,9 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
             onOpenTmdbApiPage = { context.browse(TMDB_API_PAGE) },
             subtitleServices = (context.applicationContext as? com.markedoe.ondo.OndoApplication)?.subtitleServices,
             onTip = { tip -> activity?.let { tipJar?.purchase(it, tip) } },
+            onRate = { context.openStoreListing() },
         )
-    if (isTelevision()) {
+    if (television) {
         val canChooseLanguage = remember(context) { context.appLanguageSettings() != null }
         TvSettingsScreen(ui, actions, canChooseAppLanguage = canChooseLanguage)
     } else {

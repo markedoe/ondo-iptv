@@ -32,7 +32,10 @@ import com.markedoe.ondo.data.LaunchMarks
 import com.markedoe.ondo.data.LocalSync
 import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.PlayTipBilling
+import com.markedoe.ondo.data.PlayReviewRequester
 import com.markedoe.ondo.data.PlayingNow
+import com.markedoe.ondo.data.RatePrompter
+import com.markedoe.ondo.data.ReviewRequester
 import com.markedoe.ondo.data.SqliteMetadataStore
 import com.markedoe.ondo.data.TipJar
 import com.markedoe.ondo.data.WorkManagerReminderScheduler
@@ -123,6 +126,21 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         )
     }
 
+    /**
+     * The rating prompt (docs/RATING.md): the titles watched to the end, counted on this device only; its preferences
+     * file is opened the first time one is, never at launch.
+     */
+    val ratePrompt: RatePrompter by lazy {
+        RatePrompter(
+            preferences = { getSharedPreferences(RatePrompter.FILE, MODE_PRIVATE) },
+            version = BuildConfig.VERSION_NAME,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
+
+    /** Google Play's own rating card (In-App Review), made at its first ask. */
+    val reviews: ReviewRequester by lazy { PlayReviewRequester(this) }
+
     val repository: OndoRepository by lazy {
         OndoRepository(
             store = AppStore(filesDir.resolve("ondo")),
@@ -138,7 +156,7 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
             mainProfileName = getString(R.string.profile_main_name),
             metadata = SqliteMetadataStore(this),
             keyStore = subtitleServices,
-        )
+        ).also { repository -> repository.onTitleFinished = { kids -> ratePrompt.titleFinished(kids) } }
     }
 
     /** Sync on the local network, while Ondo is in front (the player included) and the setting is on. */

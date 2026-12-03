@@ -1700,8 +1700,19 @@ class OndoRepository(
 
     /** [creditsStart]: where the end credits start, when the player found them in the file's chapters. */
     fun recordProgress(key: String, position: Double, duration: Double, creditsStart: Double? = null) {
+        val finishedBefore = playbackLibrary().progress(key)?.isFinished == true
         updatePlaybackLibrary { it.updateProgress(key, position, duration, stamp(), creditsStart) }
+        // A film or an episode just watched to the end, once (the saves after it find it finished): the rating prompt
+        // counts it (docs/RATING.md), told whether the profile it played in is a Kids one.
+        if (!finishedBefore && playbackLibrary().progress(key)?.isFinished == true) {
+            val state = _state.value
+            val kids = state.profiles.firstOrNull { it.id == playbackProfileId }?.isKids ?: state.activeProfile.isKids
+            onTitleFinished?.invoke(kids)
+        }
     }
+
+    /** Told of each film or episode watched to the end in the player, and whether its profile is a Kids one. Main thread. */
+    var onTitleFinished: ((kids: Boolean) -> Unit)? = null
 
     /** Takes a "Continue watching" card away: the movie, or the series' episodes in progress. */
     fun removeFromContinueWatching(key: String) {

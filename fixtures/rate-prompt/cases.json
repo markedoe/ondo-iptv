@@ -1,0 +1,362 @@
+{
+  "thresholds": {
+    "titles": 5,
+    "daysSinceFirst": 7,
+    "daysBetweenAsks": 120
+  },
+  "asks": [
+    {
+      "name": "engaged viewer back on a page after a title watched to the end",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": true
+    },
+    {
+      "name": "four titles finished only",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 4,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "six days since the first title finished",
+      "state": {
+        "firstFinishedAt": 1799481600,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "exactly seven days since the first title finished",
+      "state": {
+        "firstFinishedAt": 1799395200,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": true
+    },
+    {
+      "name": "no title finished yet on record",
+      "state": {
+        "firstFinishedAt": null,
+        "titlesFinished": 0,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a Kids profile",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": true,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "something still plays (picture in picture, multiview)",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": true,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "no title finished just before: launch, browsing",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": false,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "the playlist does not load",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": false,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "playback ended on an error",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": true,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "a television",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": true
+      },
+      "expected": false
+    },
+    {
+      "name": "already asked for this version",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": 1782720000,
+        "askedVersion": "2.3.0"
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "asked 119 days ago for an earlier version",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": 1789718400,
+        "askedVersion": "2.2.0"
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    },
+    {
+      "name": "asked 120 days ago for an earlier version",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": 1789632000,
+        "askedVersion": "2.2.0"
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": true
+    },
+    {
+      "name": "the clock set back before the first title finished",
+      "state": {
+        "firstFinishedAt": 1800086400,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "moment": {
+        "now": 1800000000,
+        "version": "2.3.0",
+        "finishedTitle": true,
+        "kids": false,
+        "playing": false,
+        "playlistLoaded": true,
+        "failed": false,
+        "television": false
+      },
+      "expected": false
+    }
+  ],
+  "finished": [
+    {
+      "name": "the first title finished",
+      "state": {
+        "firstFinishedAt": null,
+        "titlesFinished": 0,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "now": 1800000000,
+      "expected": {
+        "firstFinishedAt": 1800000000,
+        "titlesFinished": 1,
+        "lastAskedAt": null,
+        "askedVersion": null
+      }
+    },
+    {
+      "name": "another title keeps the first date",
+      "state": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 3,
+        "lastAskedAt": 1799913600,
+        "askedVersion": "2.2.0"
+      },
+      "now": 1800000000,
+      "expected": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 4,
+        "lastAskedAt": 1799913600,
+        "askedVersion": "2.2.0"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "name": "the ask and its version are kept",
+      "state": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null
+      },
+      "now": 1800000000,
+      "version": "2.3.0",
+      "expected": {
+        "firstFinishedAt": 1799308800,
+        "titlesFinished": 5,
+        "lastAskedAt": 1800000000,
+        "askedVersion": "2.3.0"
+      }
+    }
+  ]
+}

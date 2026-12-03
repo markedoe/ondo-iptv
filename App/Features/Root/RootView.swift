@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import IPTVCore
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
@@ -137,6 +138,7 @@ struct PlaylistStateGate<Content: View>: View {
 
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         @Bindable var model = model
@@ -153,6 +155,14 @@ struct MainView: View {
             }
             .sheet(item: $model.pendingLockedPlayback) { pending in
                 PINPromptView { model.resumeLockedPlayback(pending) }
+            }
+            // Back on a page after a title watched to the end: the system's own rating prompt, after a short pause and
+            // only if nothing plays again meanwhile and RatePrompt allows it (docs/RATING.md). Never from a button.
+            .task(id: model.ratePromptMoment) {
+                guard model.ratePromptMoment > 0, model.ratePromptFinishedTitle else { return }
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, model.takeRatePrompt() else { return }
+                requestReview()
             }
             .onChange(of: ReminderNotificationRouter.shared.pendingTarget, initial: true) { _, target in
                 guard let target else { return }

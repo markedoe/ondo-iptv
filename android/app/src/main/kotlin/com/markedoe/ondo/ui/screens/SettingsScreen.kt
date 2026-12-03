@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.AlertDialog
@@ -122,6 +123,8 @@ data class SettingsUiState(
     val tmdbRefused: Boolean = false,
     /** The optional tips: Google Play's prices, or why they are not there. */
     val tips: TipsState = TipsState(offers = emptyList()),
+    /** Settings → Rate Ondo: an app opens Google Play's page of Ondo (a TV without Google Play: hidden). */
+    val canRate: Boolean = false,
 )
 
 class SettingsActions(
@@ -158,6 +161,8 @@ class SettingsActions(
     /** The subtitle services searched from the player (Settings → Subtitle services); null in tests that leave them out. */
     val subtitleServices: com.markedoe.ondo.data.SubtitleServices? = null,
     val onTip: (Tip) -> Unit = {},
+    /** Settings → Rate Ondo: Google Play's page of Ondo. */
+    val onRate: () -> Unit = {},
 )
 
 /** Playlists, player and about (player-only disclaimer, privacy policy). */
@@ -400,6 +405,15 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             item { Text(stringResource(R.string.disclaimer), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             item { ListItem(headlineContent = { Text(stringResource(R.string.privacy_policy)) }, modifier = Modifier.focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable(onClick = actions.onPrivacy)) }
             item { ListItem(headlineContent = { Text(stringResource(R.string.support)) }, modifier = Modifier.focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable(onClick = actions.onSupport)) }
+            if (state.canRate) {
+                item(key = "rate") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.rate_app)) },
+                        leadingContent = { Icon(Icons.Rounded.Star, contentDescription = null) },
+                        modifier = Modifier.focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable(onClick = actions.onRate).testTag("rateRow"),
+                    )
+                }
+            }
             item { ListItem(headlineContent = { Text(stringResource(R.string.version)) }, trailingContent = { Text(state.version) }) }
             state.lastCrash?.let { crash ->
                 item(key = "lastCrash") {

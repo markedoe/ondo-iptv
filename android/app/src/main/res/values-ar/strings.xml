@@ -101,6 +101,7 @@
     <string name="about">حول</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="support">الدعم</string>
+    <string name="rate_app">قيّم Ondo</string>
     <string name="version">الإصدار</string>
     <string name="delete_playlist_title">حذف «%1$s»؟</string>
     <string name="delete_playlist_text">يُحذف فهرسها وعناصرها في قائمتي والمجموعات وسجلها على هذا الجهاز.</string>

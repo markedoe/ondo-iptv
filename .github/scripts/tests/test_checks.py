@@ -532,6 +532,45 @@ class AppStoreTests(CheckTestCase):
         self.write("App/Model/Unlock.swift", 'let sort = UserDefaults.standard.string(forKey: "sortOrder")\n')
         self.assertPasses("app_store")
 
+    # Ratings (check_app_store.py, rule 10): the system's prompt only, from the rating prompt's rules, never a button.
+    RATE_RULES = "extension AppModel {\n    func takeRatePrompt() -> Bool { true }\n}\n"
+    RATE_ROOT = (".task(id: model.ratePromptMoment) {\n    guard model.takeRatePrompt() else { return }\n"
+                 "    requestReview()\n}\n")
+
+    def test_the_system_rating_prompt_after_its_rules_passes(self):
+        self.write("App/Model/AppModel+RatePrompt.swift", self.RATE_RULES)
+        self.write("App/Features/Root/RootView.swift", self.RATE_ROOT)
+        self.write("android/app/src/main/kotlin/App.kt", "val ask = app.ratePrompt.take(television) { s }\nif (ask) app.reviews.request(it)\n")
+        self.assertPasses("app_store")
+
+    def test_a_rating_prompt_from_a_button_fails(self):
+        self.write("App/Model/AppModel+RatePrompt.swift", self.RATE_RULES)
+        self.write("App/Features/Root/RootView.swift", self.RATE_ROOT + 'Button("Rate") { requestReview() }\n')
+        self.write("android/app/src/main/kotlin/Settings.kt", "Row(Modifier.clickable { manager.launchReviewFlow(activity, info) })\n")
+        self.assertFails("app_store", "App/Features/Root/RootView.swift: asks for the rating prompt from a button",
+                         "android/app/src/main/kotlin/Settings.kt: asks for the rating prompt from a button")
+
+    def test_a_rating_prompt_without_its_rules_fails(self):
+        self.write("App/Model/AppModel+RatePrompt.swift", self.RATE_RULES)
+        self.write("App/Features/Root/RootView.swift", self.RATE_ROOT)
+        self.write("App/Features/Home/HomeView.swift", ".onAppear { requestReview() }\n")
+        self.write("android/app/src/main/kotlin/App.kt", "LaunchedEffect(Unit) { app.reviews.request(activity) }\n")
+        self.assertFails("app_store", "App/Features/Home/HomeView.swift: asks for the rating prompt without",
+                         "android/app/src/main/kotlin/App.kt: asks for Google Play's rating card without")
+
+    def test_a_rating_prompt_left_out_of_the_app_store_edition_fails(self):
+        self.write("App/Model/AppModel+RatePrompt.swift", self.RATE_RULES)
+        self.write("App/Features/Root/RootView.swift", "#if TESTFLIGHT_DOWNLOADS || DEBUG\n" + self.RATE_ROOT + "#endif\n")
+        self.assertFails("app_store", "must ask for the rating prompt as every edition does")
+
+    def test_a_custom_rating_prompt_fails(self):
+        self.write("App/Features/Root/Ask.swift", "let ask = SKStoreReviewController.self\n")
+        self.write("android/app/src/main/res/values/strings.xml", '<string name="ask">Do you like Ondo?</string>\n')
+        self.write("android/app/src/main/res/values-fr/strings.xml", '<string name="ask">Vous aimez Ondo ?</string>\n')
+        self.assertFails("app_store", "App/Features/Root/Ask.swift: uses SKStoreReviewController",
+                         "android/app/src/main/res/values/strings.xml:1 asks the viewer's opinion",
+                         "android/app/src/main/res/values-fr/strings.xml:1 asks the viewer's opinion")
+
     def test_a_private_api_fails(self):
         self.write("Packages/IPTVCore/Sources/IPTVCore/Hack.swift", "let selector = NSSelectorFromString(\"_hidden\")\n")
         self.assertFails("app_store", "Packages/IPTVCore/Sources/IPTVCore/Hack.swift: looks up or swaps code by name")

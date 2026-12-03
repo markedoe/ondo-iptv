@@ -96,6 +96,7 @@
     <string name="about">关于</string>
     <string name="privacy_policy">隐私政策</string>
     <string name="support">支持</string>
+    <string name="rate_app">为 Ondo 评分</string>
     <string name="version">版本</string>
     <string name="delete_playlist_title">要删除“%1$s”吗？</string>
     <string name="delete_playlist_text">此设备上该播放列表的目录、它在“我的片单”和合集中的内容以及历史记录将被移除。</string>

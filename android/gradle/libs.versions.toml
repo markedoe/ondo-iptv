@@ -21,6 +21,8 @@ work = "2.12.0"
 coil = "3.6.3"
 # Google Play Billing: the optional tips (one-time products).
 billing = "9.1.0"
+# Google Play In-App Review: the system's own rating card (docs/RATING.md); Google's Maven only.
+playReview = "2.0.2"
 junit = "4.13.2"
 robolectric = "4.17"
 roborazzi = "1.77.0"
@@ -64,6 +66,7 @@ androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 google-billing = { module = "com.android.billingclient:billing", version.ref = "billing" }
+google-play-review = { module = "com.google.android.play:review", version.ref = "playReview" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }

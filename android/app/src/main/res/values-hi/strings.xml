@@ -97,6 +97,7 @@
     <string name="about">परिचय</string>
     <string name="privacy_policy">निजता नीति</string>
     <string name="support">सहायता</string>
+    <string name="rate_app">Ondo को रेटिंग दें</string>
     <string name="version">वर्शन</string>
     <string name="delete_playlist_title">“%1$s” डिलीट करें?</string>
     <string name="delete_playlist_text">इस डिवाइस पर इसका कैटलॉग, मेरी सूची और संग्रह में इसके आइटम, और इसका इतिहास हटा दिए जाते हैं।</string>

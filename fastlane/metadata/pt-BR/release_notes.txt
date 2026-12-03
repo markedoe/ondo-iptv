@@ -4,3 +4,4 @@
 • Novo em Ajustes, Player: Idioma do áudio e Idioma das legendas, para cada perfil, usados nos títulos em que nada foi escolhido ainda
 • Os canais ao vivo abrem com os idiomas do seu perfil
 • As imagens de episódio que não carregam são pedidas de novo, com a imagem do TMDb no lugar
+• Depois de alguns títulos assistidos até o fim, o Ondo pode pedir uma vez a sua avaliação, com o aviso do próprio App Store

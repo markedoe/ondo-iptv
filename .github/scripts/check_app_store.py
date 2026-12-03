@@ -45,6 +45,11 @@ submitted, its listing and its review notes are checked here, before any upload:
    The Fastfile only ever turns off the TestFlight groups' "iOS builds on Apple silicon Macs"
    (iosBuildsAvailableForAppleSiliconMac): the Mac app, under the same bundle ID, is what a Mac installs.
 
+10. Ratings (5.6.1, Google Play's In-App Review guidelines): only the system's own prompt, never a custom one. The
+   apps ask no question of their own before it ("Do you like Ondo?"), never call it from a button (SwiftUI
+   `requestReview` and Google Play's `launchReviewFlow`, which may show nothing), only where the rating prompt's rules
+   are asked first (`takeRatePrompt`, `ratePrompt.take`), and every edition asks alike (no `#if` leaves it out).
+
 The addresses of the listing are checked to answer in the release workflow, before the upload.
 
 Usage: check_app_store.py [repository root]. Exit code 1 lists each problem.
@@ -539,6 +544,51 @@ def check_payments(problems: list) -> None:
         problems.append(".github/FUNDING.yml: its Sponsor button shows on the GitHub issue form the apps open")
 
 
+# A question of the app's own before the rating prompt (forbidden by Google, discouraged by Apple), in any language.
+RATING_PRE_PROMPT = re.compile(
+    r"(?i)\b(?:do you (?:like|enjoy|love)|are you enjoying|enjoying|rate us)\b|vous aimez ondo|aimez-vous ondo|"
+    r"te gusta ondo|você gosta do ondo|喜欢 ?ondo 吗|هل يعجبك|क्या आपको ondo")
+# What starts a rating prompt: SwiftUI's action, StoreKit's former call, Google Play's flow, the app's Android requester.
+RATING_CALL = re.compile(r"\brequestReview\(\)|SKStoreReviewController|\blaunchReviewFlow\(|\breviews\.request\(")
+RATING_TAP = re.compile(r"\bButton\b|onTapGesture|\baction:|onClick|clickable")
+
+
+def check_rating(problems: list) -> None:
+    """Only the system's rating prompt, at the moments the rating prompt's rules allow, in every edition (5.6.1)."""
+    sources = [(path, without_comments(edition_source(path.read_text(encoding="utf-8")))) for path in swift_files("App")]
+    android = ROOT / "android/app/src/main"
+    if android.is_dir():
+        sources += [(path, without_comments(path.read_text(encoding="utf-8")))
+                    for path in sorted(android.rglob("*.kt")) if path.is_file()]
+    texts = sorted((ROOT / "App").rglob("*.xcstrings")) if (ROOT / "App").is_dir() else []
+    if android.is_dir():
+        texts += sorted(android.glob("res/values*/strings.xml"))
+    for path in texts:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if RATING_PRE_PROMPT.search(line):
+                problems.append(f"{path.relative_to(ROOT).as_posix()}:{number} asks the viewer's opinion before the "
+                                f"rating prompt, which only the system shows (5.6.1): {line.strip()[:120]}")
+    for path, code in sources:
+        relative = path.relative_to(ROOT).as_posix()
+        if "SKStoreReviewController" in code:
+            problems.append(f"{relative}: uses SKStoreReviewController; the apps ask with SwiftUI's requestReview")
+        calls = [line for line in code.splitlines() if RATING_CALL.search(line)]
+        for line in calls:
+            if RATING_TAP.search(line):
+                problems.append(f"{relative}: asks for the rating prompt from a button, which may show nothing "
+                                f"(Settings opens the store page instead): {line.strip()[:120]}")
+        if path.suffix == ".swift" and any("requestReview()" in line for line in calls) and "takeRatePrompt()" not in code:
+            problems.append(f"{relative}: asks for the rating prompt without asking the rating prompt's rules first "
+                            "(takeRatePrompt)")
+        if path.suffix == ".kt" and any("reviews.request(" in line for line in calls) and "ratePrompt.take(" not in code:
+            problems.append(f"{relative}: asks for Google Play's rating card without asking the rating prompt's rules "
+                            "first (ratePrompt.take)")
+    rules = ROOT / "App/Model/AppModel+RatePrompt.swift"
+    if rules.is_file() and not any("requestReview()" in code for path, code in sources if path.suffix == ".swift"):
+        problems.append("App/: the App Store edition must ask for the rating prompt as every edition does "
+                        "(no `#if` around requestReview)")
+
+
 def check_local_network(problems: list) -> None:
     project = (ROOT / "project.yml").read_text(encoding="utf-8")
     declared = set(yaml_list(project, "NSBonjourServices"))
@@ -805,6 +855,7 @@ def main() -> int:
     check_review_notes(problems)
     check_tips(problems)
     check_payments(problems)
+    check_rating(problems)
     check_local_network(problems)
     check_playlists(problems)
     check_external_testers(problems)

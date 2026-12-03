@@ -33,6 +33,11 @@
         <intent>
             <action android:name="android.settings.LOCALE_SETTINGS" />
         </intent>
+        <!-- Settings shows "Rate Ondo" on a TV only where an app opens Google Play's page (docs/RATING.md). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
         <package android:name="com.google.android.youtube.tv" />
     </queries>
 
