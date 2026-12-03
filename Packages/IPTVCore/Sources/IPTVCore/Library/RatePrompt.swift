@@ -1,23 +1,27 @@
 import Foundation
 
 /// What the device keeps for the rating prompt (docs/RATING.md), on this device only, never synced: when the first title
-/// was watched to the end, how many were, when the system's prompt was last asked for and for which version of the app.
+/// was watched to the end, how many were (each title once), when the system's prompt was last asked for and for which version of the app.
 /// Times in seconds since 1970.
 public struct RatePromptState: Codable, Equatable, Sendable {
     public var firstFinishedAt: Int64?
     public var titlesFinished: Int
     public var lastAskedAt: Int64?
     public var askedVersion: String?
+    /// The titles counted so far (their progress keys), each only once; emptied once `RatePrompt.titles` are.
+    public var countedKeys: [String]
 
-    public init(firstFinishedAt: Int64? = nil, titlesFinished: Int = 0, lastAskedAt: Int64? = nil, askedVersion: String? = nil) {
+    public init(firstFinishedAt: Int64? = nil, titlesFinished: Int = 0, lastAskedAt: Int64? = nil, askedVersion: String? = nil,
+                countedKeys: [String] = []) {
         self.firstFinishedAt = firstFinishedAt
         self.titlesFinished = titlesFinished
         self.lastAskedAt = lastAskedAt
         self.askedVersion = askedVersion
+        self.countedKeys = countedKeys
     }
 
     private enum CodingKeys: String, CodingKey {
-        case firstFinishedAt, titlesFinished, lastAskedAt, askedVersion
+        case firstFinishedAt, titlesFinished, lastAskedAt, askedVersion, countedKeys
     }
 
     public init(from decoder: Decoder) throws {
@@ -26,6 +30,7 @@ public struct RatePromptState: Codable, Equatable, Sendable {
         titlesFinished = try container.decodeIfPresent(Int.self, forKey: .titlesFinished) ?? 0
         lastAskedAt = try container.decodeIfPresent(Int64.self, forKey: .lastAskedAt)
         askedVersion = try container.decodeIfPresent(String.self, forKey: .askedVersion)
+        countedKeys = try container.decodeIfPresent([String].self, forKey: .countedKeys) ?? []
     }
 }
 
@@ -69,11 +74,14 @@ public enum RatePrompt {
 
     private static let day: Int64 = 86_400
 
-    /// A film or an episode watched to the end at `now`.
-    public static func finished(_ state: RatePromptState, now: Int64) -> RatePromptState {
+    /// A film or an episode (`key`: its progress key) watched to the end at `now`: counted once, a title watched again
+    /// or sought back past its end is not counted twice. Past `titles` nothing more is counted, and the keys are dropped.
+    public static func finished(_ state: RatePromptState, key: String, now: Int64) -> RatePromptState {
+        guard state.titlesFinished < titles, !state.countedKeys.contains(key) else { return state }
         var changed = state
         changed.firstFinishedAt = state.firstFinishedAt ?? now
         changed.titlesFinished = state.titlesFinished + 1
+        changed.countedKeys = changed.titlesFinished >= titles ? [] : state.countedKeys + [key]
         return changed
     }
 

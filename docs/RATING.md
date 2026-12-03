@@ -16,20 +16,25 @@ times in 365 days; Google Play: its own quota).
   never during playback (picture in picture and multiview included), never during onboarding.
 - The viewer is engaged: at least **5 titles** watched to the end, the first one at least **7 days** ago, and the
   playlist in use loads.
-- Never in a **Kids** profile (its titles are not counted either), never after a playback error.
+- Never in a **Kids** profile (its titles are not counted either), never after a playback error (an error is over
+  once another stream starts).
+- Only while Ondo stays in front: a title finished before Ondo went to the background is no longer a moment to ask.
 - At most **once per version** of the app, and at least **120 days** between two asks.
 - Never on a **TV**. Google's In-App Review works on TVs with Google TV only, not on every Android TV, and a card in
   front of the remote is not worth the risk.
 
 The rules are one small pure class in each core, `RatePrompt` (Kotlin and Swift), with the same cases for both in
-`fixtures/rate-prompt`. A title is counted once, as it ends (`HistoryEntry.isFinished`, the rule that marks it watched);
-"Mark as watched" does not count.
+`fixtures/rate-prompt`. A title is counted as it ends (`HistoryEntry.isFinished`, the rule that marks it watched), and
+only once: sought back past its end or watched again, it is not counted twice (its progress key is kept until the fifth
+title, then nothing more is counted). "Mark as watched" does not count.
 
 ## What is kept
 
-The first title watched to the end, the number of them, the last ask and the version asked for: on this device only
-(Apple: the `rate-prompt` document of the app's own folder; Android: the `rate_prompt` preferences file), never synced,
-never in a backup. Nothing is read at launch: only once a title was watched to the end.
+The first title watched to the end, the number of them (and, until the fifth, their progress keys), the last ask and
+the version asked for: on this device only (Apple: the `rate-prompt` document of the app's own folder, excluded from the
+device's backups; Android: the `rate_prompt` preferences file, the app having no backup), never synced. Nothing is read
+at launch: only once a title was watched to the end, then kept in memory; the file is read and written off the main
+thread.
 
 ## Rate Ondo in Settings
 

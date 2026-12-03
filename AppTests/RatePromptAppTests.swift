@@ -28,15 +28,16 @@ final class RatePromptAppTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    /// A model with the playlist loaded, a fake clock, and a viewer engaged for long enough (five titles, ten days).
-    private func engagedModel() async throws -> AppModel {
+    /// A model with the playlist loaded, a fake clock, and a viewer engaged for long enough (`titles` titles counted,
+    /// five by default, the first ten days ago).
+    private func engagedModel(titles: Int = RatePrompt.titles) async throws -> AppModel {
         let file = root.appendingPathComponent("list.m3u")
         try Data(Self.catalogue.utf8).write(to: file)
         let model = AppModel(storageRoot: root, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
         await model.bootstrap()
         try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 0))
         model.ratePromptClock = { [now] in now }
-        model.ratePromptState = RatePromptState(firstFinishedAt: Int64(now.timeIntervalSince1970) - 10 * day, titlesFinished: 5)
+        model.ratePromptState = RatePromptState(firstFinishedAt: Int64(now.timeIntervalSince1970) - 10 * day, titlesFinished: titles)
         return model
     }
 
@@ -57,15 +58,18 @@ final class RatePromptAppTests: XCTestCase {
     }
 
     func testAnEngagedViewerBackOnAPageIsAskedOncePerVersion() async throws {
-        let model = try await engagedModel()
+        let model = try await engagedModel(titles: RatePrompt.titles - 1)
         try watchToTheEnd("Northern Lights", in: model)
-        XCTAssertEqual(model.ratePromptState?.titlesFinished, 6, "counted once, not at each save after its end")
+        XCTAssertEqual(model.ratePromptState?.titlesFinished, RatePrompt.titles, "counted once, not at each save after its end")
         XCTAssertEqual(model.ratePromptMoment, 1)
         XCTAssertTrue(model.takeRatePrompt())
         XCTAssertEqual(model.ratePromptState?.askedVersion, AppModel.appVersion)
-        // Kept on the device, outside sync.
+        // Kept on the device, off the main actor, outside sync and out of the device's backups.
+        await model.ratePromptSave?.value
         let kept = model.userStore.load(RatePromptState.self, name: AppModel.ratePromptDocumentName)
         XCTAssertEqual(kept?.askedVersion, AppModel.appVersion)
+        let file = model.userStore.url(for: AppModel.ratePromptDocumentName)
+        XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         // Another title in the same version: never again.
         model.ratePromptClock = { [now] in now.addingTimeInterval(200 * 86_400) }
         try watchToTheEnd("Silent Harbor", in: model)
@@ -84,7 +88,7 @@ final class RatePromptAppTests: XCTestCase {
         let kids = model.addProfile(name: "Kids", colorIndex: 4, symbol: "pawprint.fill", isKids: true, pin: nil)
         model.switchProfile(to: kids)
         try watchToTheEnd("Northern Lights", in: model)
-        XCTAssertEqual(model.ratePromptState?.titlesFinished, 5, "a Kids profile's titles are not counted")
+        XCTAssertEqual(model.ratePromptState?.titlesFinished, RatePrompt.titles, "a Kids profile's titles are not counted")
         XCTAssertEqual(model.ratePromptMoment, 0)
         XCTAssertFalse(model.takeRatePrompt())
         XCTAssertNil(model.ratePromptState?.lastAskedAt)
@@ -107,9 +111,54 @@ final class RatePromptAppTests: XCTestCase {
 
     func testNeverAfterAnError() async throws {
         let model = try await engagedModel()
+        // The player shows the error as it is closed: read before `endSession` stops it (which leaves it idle).
         try watchToTheEnd("Northern Lights", in: model, failing: true)
         XCTAssertFalse(model.takeRatePrompt())
         XCTAssertNil(model.ratePromptState?.lastAskedAt)
+    }
+
+    func testAnErrorIsOverOnceAnotherPlaybackStarts() async throws {
+        let model = try await engagedModel()
+        let failed = try watchToTheEnd("Northern Lights", in: model, close: false)
+        failed.controller.state = .failed(message: "test", attribution: .provider)
+        model.endSession(failed)
+        try watchToTheEnd("Silent Harbor", in: model)
+        XCTAssertTrue(model.takeRatePrompt())
+    }
+
+    /// A title finished, then Ondo in the background (the player still open): no ask when it is closed hours later.
+    func testNothingIsAskedAfterTheBackground() async throws {
+        let model = try await engagedModel()
+        let session = try watchToTheEnd("Northern Lights", in: model, close: false)
+        model.noteBackgroundForRatePrompt()
+        model.endSession(session)
+        XCTAssertEqual(model.ratePromptMoment, 0)
+        XCTAssertFalse(model.takeRatePrompt())
+    }
+
+    /// Sought back past its end, or watched again: a title is counted once.
+    func testATitleIsCountedOnce() async throws {
+        let model = try await engagedModel(titles: 2)
+        try watchToTheEnd("Northern Lights", in: model)
+        try watchToTheEnd("Northern Lights", in: model)
+        XCTAssertEqual(model.ratePromptState?.titlesFinished, 3)
+        try watchToTheEnd("Silent Harbor", in: model)
+        XCTAssertEqual(model.ratePromptState?.titlesFinished, 4)
+    }
+
+    /// Nothing is read before a title is watched to the end; then the file is read off the main actor, and the title
+    /// waits for it.
+    func testTheFileIsReadOnlyOnceATitleIsWatched() async throws {
+        let file = root.appendingPathComponent("list.m3u")
+        try Data(Self.catalogue.utf8).write(to: file)
+        let model = AppModel(storageRoot: root, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
+        await model.bootstrap()
+        try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 0))
+        XCTAssertNil(model.ratePromptState)
+        XCTAssertNil(model.ratePromptLoad)
+        try watchToTheEnd("Northern Lights", in: model)
+        await model.ratePromptLoad?.value
+        XCTAssertEqual(model.ratePromptState?.titlesFinished, 1)
     }
 
     /// Settings, Rate Ondo: the App Store's write-a-review page of Ondo's App Store ID.

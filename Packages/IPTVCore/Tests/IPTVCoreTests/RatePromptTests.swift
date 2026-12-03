@@ -19,6 +19,7 @@ final class RatePromptTests: XCTestCase {
     private struct Finished: Decodable {
         var name: String
         var state: RatePromptState
+        var key: String
         var now: Int64
         var expected: RatePromptState
     }
@@ -63,7 +64,7 @@ final class RatePromptTests: XCTestCase {
 
     func testATitleWatchedToTheEndIsCounted() throws {
         for item in try cases().finished {
-            XCTAssertEqual(RatePrompt.finished(item.state, now: item.now), item.expected, item.name)
+            XCTAssertEqual(RatePrompt.finished(item.state, key: item.key, now: item.now), item.expected, item.name)
         }
     }
 
@@ -82,10 +83,13 @@ final class RatePromptTests: XCTestCase {
             RatePromptMoment(now: clock, version: version, finishedTitle: true)
         }
         for index in 1...5 {
-            state = RatePrompt.finished(state, now: clock)
+            state = RatePrompt.finished(state, key: "p1|MOVIE|\(index)|", now: clock)
+            // The same title again the same day: not counted twice.
+            state = RatePrompt.finished(state, key: "p1|MOVIE|\(index)|", now: clock)
             XCTAssertFalse(RatePrompt.shouldAsk(state, moment("2.3.0")), "day \(index)")
             clock += day
         }
+        XCTAssertEqual(state.titlesFinished, 5)
         clock += 2 * day
         XCTAssertTrue(RatePrompt.shouldAsk(state, moment("2.3.0")))
         state = RatePrompt.asked(state, now: clock, version: "2.3.0")

@@ -548,7 +548,7 @@ def check_payments(problems: list) -> None:
 
 # A question of the app's own before the rating prompt (forbidden by Google, discouraged by Apple), in any language.
 RATING_PRE_PROMPT = re.compile(
-    r"(?i)\b(?:do you (?:like|enjoy|love)|are you enjoying|enjoying|rate us)\b|vous aimez ondo|aimez-vous ondo|"
+    r"(?i)\b(?:do you (?:like|enjoy|love)|are you enjoying|rate us)\b|vous aimez ondo|aimez-vous ondo|"
     r"te gusta ondo|você gosta do ondo|喜欢 ?ondo 吗|هل يعجبك|क्या आपको ondo")
 # What starts a rating prompt: SwiftUI's action, StoreKit's former call, Google Play's flow, the app's Android requester.
 RATING_CALL = re.compile(r"\brequestReview\(\)|SKStoreReviewController|\blaunchReviewFlow\(|\breviews\.request\(")

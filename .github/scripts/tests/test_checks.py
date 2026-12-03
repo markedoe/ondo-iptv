@@ -589,9 +589,11 @@ class AppStoreTests(CheckTestCase):
         self.write("App/Features/Root/Ask.swift", "let ask = SKStoreReviewController.self\n")
         self.write("android/app/src/main/res/values/strings.xml", '<string name="ask">Do you like Ondo?</string>\n')
         self.write("android/app/src/main/res/values-fr/strings.xml", '<string name="ask">Vous aimez Ondo ?</string>\n')
+        self.write("App/Resources/Notes.xcstrings", '"Enjoying the film? Ondo keeps your place."\n')
         self.assertFails("app_store", "App/Features/Root/Ask.swift: uses SKStoreReviewController",
                          "android/app/src/main/res/values/strings.xml:1 asks the viewer's opinion",
                          "android/app/src/main/res/values-fr/strings.xml:1 asks the viewer's opinion")
+        self.assertNotIn("Notes.xcstrings", run("app_store", self.root)[1])
 
     def test_a_private_api_fails(self):
         self.write("Packages/IPTVCore/Sources/IPTVCore/Hack.swift", "let selector = NSSelectorFromString(\"_hidden\")\n")

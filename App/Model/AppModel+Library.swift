@@ -306,6 +306,7 @@ extension AppModel {
     }
 
     func recordStart(_ item: PlaybackItem) {
+        notePlaybackStartedForRatePrompt()
         let container = item.streamURL.pathExtension.lowercased()
         let time = syncStamp()
         // The item belongs to the profile open as it starts (review S5).
@@ -336,17 +337,15 @@ extension AppModel {
         // A film or an episode just watched to the end, once (the saves after it find it finished): the rating prompt
         // counts it (docs/RATING.md).
         if !finishedBefore, playbackLibrary(of: key)?.progress(for: item.reference)?.isFinished == true {
-            noteTitleFinished(owner: owner)
+            noteTitleFinished(owner: owner, key: key)
         }
     }
 
-    /// The library of the profile `playbackKey` was started in, as `updatePlaybackLibrary` changes it (nil: that profile
-    /// was deleted meanwhile).
+    /// The library of the profile `playbackKey` was started in, as held in memory (nil: not read yet, or that profile was
+    /// deleted meanwhile): never read from the disk here, on the main actor.
     func playbackLibrary(of playbackKey: String) -> UserLibrary? {
         let owner = playbackProfiles[playbackKey] ?? activeProfile.id
-        if owner == activeProfile.id { return library }
-        guard let profile = profiles.first(where: { $0.id == owner }) else { return nil }
-        return otherLibraries[owner] ?? userStore.load(UserLibrary.self, name: profile.libraryDocumentName)
+        return owner == activeProfile.id ? library : otherLibraries[owner]
     }
 
     /// Changes the library of the profile `playbackKey` was started in (`playbackProfiles`): the open one's, another's kept

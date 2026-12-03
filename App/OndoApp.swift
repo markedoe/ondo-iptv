@@ -32,7 +32,10 @@ struct OndoApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.flush() }
-            if phase == .background { model.lockParentalControl() }
+            if phase == .background {
+                model.lockParentalControl()
+                model.noteBackgroundForRatePrompt()
+            }
             // Sync on the local network runs while the app is open, and stops in the background.
             model.setInForeground(phase != .background)
         }

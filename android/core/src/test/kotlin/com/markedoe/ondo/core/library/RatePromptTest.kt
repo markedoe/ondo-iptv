@@ -48,7 +48,8 @@ class RatePromptTest {
     fun aTitleWatchedToTheEndIsCounted() {
         for (case in cases.getValue("finished").jsonArray.map { it.jsonObject }) {
             val now = case.getValue("now").jsonPrimitive.long
-            assertEquals(case.getValue("name").jsonPrimitive.content, state(case["expected"]), RatePrompt.finished(state(case["state"]), now))
+            val key = case.getValue("key").jsonPrimitive.content
+            assertEquals(case.getValue("name").jsonPrimitive.content, state(case["expected"]), RatePrompt.finished(state(case["state"]), key, now))
         }
     }
 
@@ -69,10 +70,13 @@ class RatePromptTest {
         var state = RatePromptState()
         fun moment(version: String) = RatePromptMoment(now = clock, version = version, finishedTitle = true)
         repeat(5) {
-            state = RatePrompt.finished(state, clock)
+            state = RatePrompt.finished(state, "p1|MOVIE|$it|", clock)
+            // The same title again the same day: not counted twice.
+            state = RatePrompt.finished(state, "p1|MOVIE|$it|", clock)
             assertFalse("day ${it + 1}", RatePrompt.shouldAsk(state, moment("2.3.0")))
             clock += day
         }
+        assertEquals(5, state.titlesFinished)
         clock += 2 * day
         assertTrue(RatePrompt.shouldAsk(state, moment("2.3.0")))
         state = RatePrompt.asked(state, clock, "2.3.0")

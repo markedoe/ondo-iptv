@@ -11,7 +11,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -31,7 +32,13 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 4,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ]
       },
       "moment": {
         "now": 1800000000,
@@ -51,7 +58,8 @@
         "firstFinishedAt": 1799481600,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -71,7 +79,8 @@
         "firstFinishedAt": 1799395200,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -91,7 +100,8 @@
         "firstFinishedAt": null,
         "titlesFinished": 0,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -111,7 +121,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -131,7 +142,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -151,7 +163,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -171,7 +184,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -191,7 +205,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -211,7 +226,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -231,7 +247,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": 1782720000,
-        "askedVersion": "2.3.0"
+        "askedVersion": "2.3.0",
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -251,7 +268,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": 1789718400,
-        "askedVersion": "2.2.0"
+        "askedVersion": "2.2.0",
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -271,7 +289,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": 1789632000,
-        "askedVersion": "2.2.0"
+        "askedVersion": "2.2.0",
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -291,7 +310,8 @@
         "firstFinishedAt": 1800086400,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "moment": {
         "now": 1800000000,
@@ -313,14 +333,19 @@
         "firstFinishedAt": null,
         "titlesFinished": 0,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
+      "key": "p1|MOVIE|1|",
       "now": 1800000000,
       "expected": {
         "firstFinishedAt": 1800000000,
         "titlesFinished": 1,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": [
+          "p1|MOVIE|1|"
+        ]
       }
     },
     {
@@ -329,14 +354,94 @@
         "firstFinishedAt": 1799740800,
         "titlesFinished": 3,
         "lastAskedAt": 1799913600,
-        "askedVersion": "2.2.0"
+        "askedVersion": "2.2.0",
+        "countedKeys": [
+          "p1|MOVIE|1|",
+          "p1|MOVIE|2|",
+          "p1|SERIES|3|e1"
+        ]
       },
+      "key": "p1|SERIES|3|e2",
       "now": 1800000000,
       "expected": {
         "firstFinishedAt": 1799740800,
         "titlesFinished": 4,
         "lastAskedAt": 1799913600,
-        "askedVersion": "2.2.0"
+        "askedVersion": "2.2.0",
+        "countedKeys": [
+          "p1|MOVIE|1|",
+          "p1|MOVIE|2|",
+          "p1|SERIES|3|e1",
+          "p1|SERIES|3|e2"
+        ]
+      }
+    },
+    {
+      "name": "a title watched to the end again is not counted twice",
+      "state": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 2,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": [
+          "p1|MOVIE|1|",
+          "p1|MOVIE|2|"
+        ]
+      },
+      "key": "p1|MOVIE|1|",
+      "now": 1800000000,
+      "expected": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 2,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": [
+          "p1|MOVIE|1|",
+          "p1|MOVIE|2|"
+        ]
+      }
+    },
+    {
+      "name": "the fifth title: the keys are no longer needed",
+      "state": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 4,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": [
+          "p1|MOVIE|1|",
+          "p1|MOVIE|2|",
+          "p1|SERIES|3|e1",
+          "p1|SERIES|3|e2"
+        ]
+      },
+      "key": "p1|MOVIE|5|",
+      "now": 1800000000,
+      "expected": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": []
+      }
+    },
+    {
+      "name": "past five titles nothing more is counted",
+      "state": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": []
+      },
+      "key": "p1|MOVIE|6|",
+      "now": 1800000000,
+      "expected": {
+        "firstFinishedAt": 1799740800,
+        "titlesFinished": 5,
+        "lastAskedAt": null,
+        "askedVersion": null,
+        "countedKeys": []
       }
     }
   ],
@@ -347,7 +452,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": null,
-        "askedVersion": null
+        "askedVersion": null,
+        "countedKeys": []
       },
       "now": 1800000000,
       "version": "2.3.0",
@@ -355,7 +461,8 @@
         "firstFinishedAt": 1799308800,
         "titlesFinished": 5,
         "lastAskedAt": 1800000000,
-        "askedVersion": "2.3.0"
+        "askedVersion": "2.3.0",
+        "countedKeys": []
       }
     }
   ]

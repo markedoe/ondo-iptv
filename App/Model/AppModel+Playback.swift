@@ -348,6 +348,9 @@ extension AppModel {
     func session(id: UUID) -> PlaybackSession? { sessions[id] }
 
     func endSession(_ session: PlaybackSession) {
+        // Read before `stop()`, which leaves the player idle: whether it ended on an error (the rating prompt).
+        let failed: Bool
+        if case .failed = session.controller.state { failed = true } else { failed = false }
         session.controller.stop()
         NowPlayingCenter.shared.deactivate(session)
         sessions[session.id] = nil
@@ -360,7 +363,7 @@ extension AppModel {
         }
         // Where the movie or episode was left goes to the other devices once playback ends (not at every save).
         if session.current?.isLive == false { syncSoon() }
-        notePlaybackEndedForRatePrompt(session)
+        notePlaybackEndedForRatePrompt(failed: failed)
     }
 
     /// Called when the iOS full-screen player is dismissed by the user.

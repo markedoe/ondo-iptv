@@ -17,21 +17,27 @@ non sa demande (Apple : trois fois au plus en 365 jours ; Google Play : son prop
   l'accueil.
 - Le spectateur est engagé : au moins **5 titres** regardés jusqu'au bout, le premier il y a au moins **7 jours**, et
   la playlist utilisée se charge.
-- Jamais dans un profil **Enfants** (ses titres ne sont pas comptés non plus), jamais après une erreur de lecture.
+- Jamais dans un profil **Enfants** (ses titres ne sont pas comptés non plus), jamais après une erreur de lecture
+  (une erreur est oubliée dès qu'un autre flux démarre).
+- Seulement tant qu'Ondo reste au premier plan : un titre terminé avant qu'Ondo passe en arrière-plan n'est plus un
+  moment pour demander.
 - Au plus **une fois par version** de l'app, et au moins **120 jours** entre deux demandes.
 - Jamais sur un **téléviseur**. L'In-App Review de Google ne fonctionne que sur les téléviseurs Google TV, pas sur
   tous les Android TV, et une carte devant la télécommande ne vaut pas le risque.
 
 Les règles sont une petite classe pure dans chaque cœur, `RatePrompt` (Kotlin et Swift), avec les mêmes cas pour les
-deux dans `fixtures/rate-prompt`. Un titre est compté une fois, quand il se termine (`HistoryEntry.isFinished`, la
-règle qui le marque vu) ; « Marquer comme vu » ne compte pas.
+deux dans `fixtures/rate-prompt`. Un titre est compté quand il se termine (`HistoryEntry.isFinished`, la règle qui le
+marque vu), et une seule fois : revenu en arrière après sa fin ou revu, il n'est pas compté deux fois (sa clé de
+progression est gardée jusqu'au cinquième titre, après quoi plus rien n'est compté). « Marquer comme vu » ne compte
+pas.
 
 ## Ce qui est gardé
 
-Le premier titre regardé jusqu'au bout, leur nombre, la dernière demande et la version demandée : sur cet appareil
-seulement (Apple : le document `rate-prompt` du dossier de l'app ; Android : le fichier de préférences `rate_prompt`),
-jamais synchronisés, jamais dans une sauvegarde. Rien n'est lu au lancement : seulement une fois un titre regardé
-jusqu'au bout.
+Le premier titre regardé jusqu'au bout, leur nombre (et, jusqu'au cinquième, leurs clés de progression), la dernière
+demande et la version demandée : sur cet appareil seulement (Apple : le document `rate-prompt` du dossier de l'app,
+exclu des sauvegardes de l'appareil ; Android : le fichier de préférences `rate_prompt`, l'app n'ayant pas de
+sauvegarde), jamais synchronisés. Rien n'est lu au lancement : seulement une fois un titre regardé jusqu'au bout, puis
+gardé en mémoire ; le fichier est lu et écrit hors du fil principal.
 
 ## Noter Ondo dans les Réglages
 

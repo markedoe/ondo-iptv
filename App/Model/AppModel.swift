@@ -168,11 +168,14 @@ final class AppModel {
     @ObservationIgnored var autoplayPending = false
     @ObservationIgnored var sessions: [UUID: PlaybackSession] = [:]
     /// The rating prompt (docs/RATING.md, AppModel+RatePrompt): a title watched to the end and an error since the viewer
-    /// was last back on a page, what this device keeps (read at the first title finished), the clock, and each moment
-    /// the root view may ask for the system's prompt.
+    /// was last back on a page, what this device keeps (read at the first title finished, nil until then), its read and
+    /// the changes waiting for it, its writes, the clock, and each moment the root view may ask for the system's prompt.
     @ObservationIgnored var ratePromptFinishedTitle = false
     @ObservationIgnored var ratePromptFailed = false
     @ObservationIgnored var ratePromptState: RatePromptState?
+    @ObservationIgnored var ratePromptLoad: Task<Void, Never>?
+    @ObservationIgnored var ratePromptPendingChanges: [(RatePromptState) -> RatePromptState] = []
+    @ObservationIgnored var ratePromptSave: Task<Void, Never>?
     @ObservationIgnored var ratePromptClock: () -> Date = Date.init
     var ratePromptMoment = 0
     /// Where other devices left an item playing here, received during its playback (by `playbackKey`): applied once

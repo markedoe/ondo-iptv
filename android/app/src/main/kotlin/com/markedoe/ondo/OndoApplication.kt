@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -75,6 +76,11 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         // The launch's moments in the system log, counted from the process's start (durations only).
         LaunchMarks.sink = { android.util.Log.i(LaunchMarks.TAG, it) }
         LaunchMarks.begin(agoMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
+        // Ondo in the background: a title finished before is no longer a moment for the rating prompt (docs/RATING.md).
+        // Nothing is made for it here: only a prompter that exists is told.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && ratePromptHolder.isInitialized()) ratePrompt.appBackgrounded()
+        })
     }
 
     /**
@@ -130,13 +136,14 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
      * The rating prompt (docs/RATING.md): the titles watched to the end, counted on this device only; its preferences
      * file is opened the first time one is, never at launch.
      */
-    val ratePrompt: RatePrompter by lazy {
+    private val ratePromptHolder = lazy {
         RatePrompter(
             preferences = { getSharedPreferences(RatePrompter.FILE, MODE_PRIVATE) },
             version = BuildConfig.VERSION_NAME,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
     }
+    val ratePrompt: RatePrompter by ratePromptHolder
 
     /** Google Play's own rating card (In-App Review), made at its first ask. */
     val reviews: ReviewRequester by lazy { PlayReviewRequester(this) }
@@ -156,7 +163,7 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
             mainProfileName = getString(R.string.profile_main_name),
             metadata = SqliteMetadataStore(this),
             keyStore = subtitleServices,
-        ).also { repository -> repository.onTitleFinished = { kids -> ratePrompt.titleFinished(kids) } }
+        ).also { repository -> repository.onTitleFinished = { key, kids -> ratePrompt.titleFinished(key, kids) } }
     }
 
     /** Sync on the local network, while Ondo is in front (the player included) and the setting is on. */

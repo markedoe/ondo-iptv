@@ -1707,12 +1707,15 @@ class OndoRepository(
         if (!finishedBefore && playbackLibrary().progress(key)?.isFinished == true) {
             val state = _state.value
             val kids = state.profiles.firstOrNull { it.id == playbackProfileId }?.isKids ?: state.activeProfile.isKids
-            onTitleFinished?.invoke(kids)
+            onTitleFinished?.invoke(key, kids)
         }
     }
 
-    /** Told of each film or episode watched to the end in the player, and whether its profile is a Kids one. Main thread. */
-    var onTitleFinished: ((kids: Boolean) -> Unit)? = null
+    /**
+     * Told of each film or episode watched to the end in the player (its progress key), and whether its profile is a Kids
+     * one. Main thread.
+     */
+    var onTitleFinished: ((key: String, kids: Boolean) -> Unit)? = null
 
     /** Takes a "Continue watching" card away: the movie, or the series' episodes in progress. */
     fun removeFromContinueWatching(key: String) {

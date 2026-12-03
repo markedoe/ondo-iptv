@@ -65,17 +65,34 @@ class RatePrompter(
     /** Playback ended on an error since the viewer was last on a page. */
     @Volatile private var failed = false
 
-    /** A film or an episode watched to the end in a profile ([kids]: a Kids one, which is never asked nor counted). */
-    fun titleFinished(kids: Boolean) {
+    /**
+     * A film or an episode ([key]: its progress key) watched to the end in a profile ([kids]: a Kids one, which is never
+     * asked nor counted). Each title is counted once ([RatePrompt.finished]).
+     */
+    fun titleFinished(key: String, kids: Boolean) {
         if (kids) return
         finishedTitle = true
         val at = now()
-        scope.launch(io) { lock.withLock { write(RatePrompt.finished(read(), at)) } }
+        scope.launch(io) { lock.withLock { write(RatePrompt.finished(read(), key, at)) } }
     }
 
-    /** The player showed an error: no ask when the viewer is back. */
+    /** The player showed an error: no ask when the viewer is back, unless something plays well after it. */
     fun playbackFailed() {
         failed = true
+    }
+
+    /** The player starts a stream (another title, or another address after an error): an earlier error is over. */
+    fun playbackStarted() {
+        failed = false
+    }
+
+    /**
+     * Ondo went to the background (no screen of it is seen, the player's included): a title finished before is no longer
+     * a moment to ask, hours later when Ondo comes back.
+     */
+    fun appBackgrounded() {
+        finishedTitle = false
+        failed = false
     }
 
     /** Whether a title was watched to the end since the viewer was last on a page: only then is [take] worth calling. */
@@ -117,6 +134,7 @@ class RatePrompter(
             titlesFinished = prefs.getInt(TITLES_FINISHED, 0),
             lastAskedAt = prefs.getLong(LAST_ASKED_AT, -1L).takeIf { it >= 0 },
             askedVersion = prefs.getString(ASKED_VERSION, null),
+            countedKeys = prefs.getStringSet(COUNTED_KEYS, null).orEmpty().sorted(),
         )
     }
 
@@ -126,6 +144,7 @@ class RatePrompter(
         editor.putInt(TITLES_FINISHED, state.titlesFinished)
         state.lastAskedAt?.let { editor.putLong(LAST_ASKED_AT, it) } ?: editor.remove(LAST_ASKED_AT)
         state.askedVersion?.let { editor.putString(ASKED_VERSION, it) } ?: editor.remove(ASKED_VERSION)
+        if (state.countedKeys.isEmpty()) editor.remove(COUNTED_KEYS) else editor.putStringSet(COUNTED_KEYS, state.countedKeys.toSet())
         editor.apply()
     }
 
@@ -136,6 +155,7 @@ class RatePrompter(
         private const val TITLES_FINISHED = "titles_finished"
         private const val LAST_ASKED_AT = "last_asked_at"
         private const val ASKED_VERSION = "asked_version"
+        private const val COUNTED_KEYS = "counted_keys"
     }
 }
 

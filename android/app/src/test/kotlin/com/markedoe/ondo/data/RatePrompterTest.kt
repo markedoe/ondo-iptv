@@ -37,7 +37,7 @@ class RatePrompterTest {
     private var clock = 1_800_000_000L
 
     /** A viewer engaged for long enough: five titles over more than a week, never asked. */
-    private val engaged = RatePromptState(firstFinishedAt = clock - 10 * day, titlesFinished = 5)
+    private val engaged = RatePromptState(firstFinishedAt = clock - 10 * day, titlesFinished = RatePrompt.TITLES)
 
     private fun TestScope.prompter(state: RatePromptState? = engaged): RatePrompter {
         state?.let {
@@ -54,14 +54,14 @@ class RatePrompterTest {
     @Test
     fun anEngagedViewerBackOnAPageAfterATitleIsAskedOncePerVersion() = runTest {
         val prompter = prompter()
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t1|", kids = false)
         assertTrue(prompter.pending)
         assertTrue(prompter.take(television = false) { onAPage })
         assertEquals("2.3.0", prompter.stored().askedVersion)
         assertEquals(clock, prompter.stored().lastAskedAt)
         // Another title in the same version: never again.
         clock += 200 * day
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t2|", kids = false)
         assertFalse(prompter.take(television = false) { onAPage })
     }
 
@@ -78,12 +78,12 @@ class RatePrompterTest {
     fun neverInAKidsProfile() = runTest {
         val prompter = prompter()
         // A title finished in a Kids profile is neither counted nor a moment to ask.
-        prompter.titleFinished(kids = true)
+        prompter.titleFinished("p1|MOVIE|t3|", kids = true)
         assertFalse(prompter.pending)
         assertEquals(5, prompter.stored().titlesFinished)
         assertFalse(prompter.take(television = false) { onAPage })
         // A title finished elsewhere, then the viewer back in a Kids profile.
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t4|", kids = false)
         assertFalse(prompter.take(television = false) { onAPage.copy(kids = true) })
         assertEquals(null, prompter.stored().lastAskedAt)
     }
@@ -91,7 +91,7 @@ class RatePrompterTest {
     @Test
     fun neverDuringPlayback() = runTest {
         val prompter = prompter()
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t5|", kids = false)
         // The player in picture in picture over the pages.
         assertFalse(prompter.take(television = false) { onAPage.copy(playing = true) })
         assertEquals(null, prompter.stored().lastAskedAt)
@@ -100,12 +100,12 @@ class RatePrompterTest {
     @Test
     fun neverAfterAnErrorNorWithoutAPlaylistNorOnATelevision() = runTest {
         val prompter = prompter()
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t6|", kids = false)
         prompter.playbackFailed()
         assertFalse(prompter.take(television = false) { onAPage })
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t7|", kids = false)
         assertFalse(prompter.take(television = false) { onAPage.copy(playlistLoaded = false) })
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t8|", kids = false)
         assertFalse(prompter.take(television = true) { onAPage })
         assertEquals(null, prompter.stored().lastAskedAt)
     }
@@ -114,12 +114,12 @@ class RatePrompterTest {
     fun aNewViewerIsNotAskedBeforeFiveTitlesAndAWeek() = runTest {
         val prompter = prompter(state = null)
         repeat(RatePrompt.TITLES) {
-            prompter.titleFinished(kids = false)
+            prompter.titleFinished("p1|MOVIE|t$it-9|", kids = false)
             assertFalse("title ${it + 1}", prompter.take(television = false) { onAPage })
             clock += day
         }
         clock += 3 * day
-        prompter.titleFinished(kids = false)
+        prompter.titleFinished("p1|MOVIE|t10|", kids = false)
         assertTrue(prompter.take(television = false) { onAPage })
     }
 
@@ -134,7 +134,7 @@ class RatePrompterTest {
         repository.bootstrap()
         repository.state.first { it.isReady && it.content.movies.isNotEmpty() }
         val told = mutableListOf<Boolean>()
-        repository.onTitleFinished = { kids -> told += kids }
+        repository.onTitleFinished = { _, kids -> told += kids }
 
         val movie = Fixtures.northernLights
         assertNotNull(repository.playRequest(movie))
@@ -154,5 +154,40 @@ class RatePrompterTest {
         assertNotNull(repository.playRequest(other))
         repository.recordProgress("${Fixtures.PLAYLIST_ID}|MOVIE|${other.id}|", 6000.0, 6000.0)
         assertEquals(listOf(false, true), told)
+    }
+
+    @Test
+    fun aTitleIsCountedOnceEvenWatchedToTheEndAgain() = runTest {
+        val prompter = prompter(state = null)
+        prompter.titleFinished("p1|MOVIE|1|", kids = false)
+        // Sought back, then to the end again; watched again another day.
+        prompter.titleFinished("p1|MOVIE|1|", kids = false)
+        clock += day
+        prompter.titleFinished("p1|MOVIE|1|", kids = false)
+        assertEquals(1, prompter.stored().titlesFinished)
+        prompter.titleFinished("p1|MOVIE|2|", kids = false)
+        assertEquals(2, prompter.stored().titlesFinished)
+    }
+
+    /** A title finished, then Ondo in the background for hours: no ask when it comes back. */
+    @Test
+    fun nothingIsAskedWhenOndoComesBackFromTheBackground() = runTest {
+        val prompter = prompter()
+        prompter.titleFinished("p1|MOVIE|1|", kids = false)
+        prompter.appBackgrounded()
+        assertFalse(prompter.pending)
+        clock += 6 * 3_600
+        assertFalse(prompter.take(television = false) { onAPage })
+        assertEquals(null, prompter.stored().lastAskedAt)
+    }
+
+    /** An error, then another stream that plays and a title watched to the end: the error is over. */
+    @Test
+    fun anErrorIsOverOnceAnotherStreamStarts() = runTest {
+        val prompter = prompter()
+        prompter.playbackFailed()
+        prompter.playbackStarted()
+        prompter.titleFinished("p1|MOVIE|1|", kids = false)
+        assertTrue(prompter.take(television = false) { onAPage })
     }
 }

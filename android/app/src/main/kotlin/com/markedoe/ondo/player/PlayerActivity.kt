@@ -1052,6 +1052,8 @@ class PlayerActivity : ComponentActivity() {
         val url = request.urls.getOrNull(index) ?: return
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
+        // A stream that starts (another title, or another address after an error): an earlier error is over.
+        (application as OndoApplication).ratePrompt.playbackStarted()
         reporter.attempt(index, url)
         health.restart()
         val item = MediaItem.Builder()

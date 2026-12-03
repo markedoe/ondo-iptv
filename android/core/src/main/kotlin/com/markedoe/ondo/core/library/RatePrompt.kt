@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * What the device keeps for the rating prompt (docs/RATING.md), on this device only, never synced: when the first title
- * was watched to the end, how many were, when the system's prompt was last asked for and for which version of the app.
+ * was watched to the end, how many were (each title once), when the system's prompt was last asked for and for which version of the app.
  * Times in seconds since 1970.
  */
 @Serializable
@@ -13,6 +13,8 @@ data class RatePromptState(
     val titlesFinished: Int = 0,
     val lastAskedAt: Long? = null,
     val askedVersion: String? = null,
+    /** The titles counted so far (their progress keys), each only once; emptied once [RatePrompt.TITLES] are. */
+    val countedKeys: List<String> = emptyList(),
 )
 
 /**
@@ -50,9 +52,19 @@ object RatePrompt {
 
     private const val DAY = 86_400L
 
-    /** A film or an episode watched to the end at [now]. */
-    fun finished(state: RatePromptState, now: Long): RatePromptState =
-        state.copy(firstFinishedAt = state.firstFinishedAt ?: now, titlesFinished = state.titlesFinished + 1)
+    /**
+     * A film or an episode ([key]: its progress key) watched to the end at [now]: counted once, a title watched again or
+     * sought back past its end is not counted twice. Past [TITLES] nothing more is counted, and the keys are dropped.
+     */
+    fun finished(state: RatePromptState, key: String, now: Long): RatePromptState {
+        if (state.titlesFinished >= TITLES || key in state.countedKeys) return state
+        val titles = state.titlesFinished + 1
+        return state.copy(
+            firstFinishedAt = state.firstFinishedAt ?: now,
+            titlesFinished = titles,
+            countedKeys = if (titles >= TITLES) emptyList() else state.countedKeys + key,
+        )
+    }
 
     /** The system's prompt asked for at [now], for [version]. */
     fun asked(state: RatePromptState, now: Long, version: String): RatePromptState =
