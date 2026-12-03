@@ -563,6 +563,28 @@ class AppStoreTests(CheckTestCase):
         self.write("App/Features/Root/RootView.swift", "#if TESTFLIGHT_DOWNLOADS || DEBUG\n" + self.RATE_ROOT + "#endif\n")
         self.assertFails("app_store", "must ask for the rating prompt as every edition does")
 
+    LISTING_ID = ('enum AppStoreListing {\n    static let appID = "6822389653"\n    static var writeReviewURL: URL {\n'
+                  '        URL(string: "https://apps.apple.com/app/id\\(appID)?action=write-review")!\n    }\n}\n')
+    RATE_ROW = "Button {\n    openURL(AppStoreListing.writeReviewURL)\n} label: {\n    Label(\"Rate Ondo\", systemImage: \"star\")\n}\n"
+
+    def test_the_write_a_review_row_in_every_edition_passes(self):
+        self.write("App/Model/AppStoreListing.swift", self.LISTING_ID)
+        self.write("App/Features/Settings/SettingsView.swift", self.RATE_ROW)
+        self.assertPasses("app_store")
+
+    def test_a_write_a_review_address_out_of_format_fails(self):
+        self.write("App/Features/Settings/SettingsView.swift", self.RATE_ROW)
+        for wrong, message in ((self.LISTING_ID.replace("6822389653", "com.markedoe.ondo"), "must be the app's numeric App Store ID"),
+                               (self.LISTING_ID.replace("?action=write-review", ""), "AppStoreListing.writeReviewURL must be")):
+            with self.subTest(message=message):
+                self.write("App/Model/AppStoreListing.swift", wrong)
+                self.assertFails("app_store", message)
+
+    def test_a_write_a_review_row_left_out_of_the_app_store_edition_fails(self):
+        self.write("App/Model/AppStoreListing.swift", self.LISTING_ID)
+        self.write("App/Features/Settings/SettingsView.swift", "#if TESTFLIGHT_DOWNLOADS || DEBUG\n" + self.RATE_ROW + "#endif\n")
+        self.assertFails("app_store", "must open the write-a-review page (Rate Ondo)")
+
     def test_a_custom_rating_prompt_fails(self):
         self.write("App/Features/Root/Ask.swift", "let ask = SKStoreReviewController.self\n")
         self.write("android/app/src/main/res/values/strings.xml", '<string name="ask">Do you like Ondo?</string>\n')

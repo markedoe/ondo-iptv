@@ -4,4 +4,4 @@
 • Nouveau dans Réglages, Lecteur : Langue audio et Langue des sous-titres, pour chaque profil, utilisées pour les titres où rien n'a encore été choisi
 • Les chaînes en direct s'ouvrent dans les langues de votre profil
 • Les images d'épisode qui ne se chargent pas sont redemandées, avec celle de TMDb en remplacement
-• Après quelques titres regardés jusqu'au bout, Ondo peut vous demander une fois votre note, avec la demande de l'App Store
+• Nouveau dans Réglages, À propos : Noter Ondo, pour le noter sur l'App Store

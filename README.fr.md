@@ -152,8 +152,8 @@ chaque changement de l'interface.
   appareil Android). Adresses locales uniquement ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
 - **Aide** dans l'app (Réglages, et Aide, Aide Ondo sur Mac) : une page par fonctionnalité, dans chaque langue.
 - **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via l'App Store, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
-- **Note** : la demande de note du système, rarement, après un titre regardé jusqu'au bout, jamais dans un profil
-  Enfants ([docs/RATING.fr.md](docs/RATING.fr.md)).
+- **Noter Ondo** (Réglages) : la page de l'App Store pour écrire un avis ; la demande de note du système, rarement,
+  après un titre regardé jusqu'au bout, jamais dans un profil Enfants ([docs/RATING.fr.md](docs/RATING.fr.md)).
 - **Langues** : français, anglais, espagnol, portugais, chinois (simplifié), arabe (de droite à gauche) et
   hindi.
 

@@ -4,4 +4,4 @@
 • New in Settings, Player: Audio language and Subtitle language, for each profile, used for titles where nothing was chosen yet
 • Live channels open with your profile's languages
 • Episode pictures that fail to load are asked again, with TMDb's picture as a stand-in
-• After a few titles watched to the end, Ondo may ask once for your rating, with the App Store's own prompt
+• New in Settings, About: Rate Ondo, to rate it on the App Store

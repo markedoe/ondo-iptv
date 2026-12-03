@@ -462,6 +462,14 @@ struct SettingsView: View {
                     Label("Help", systemImage: "questionmark.circle")
                 }
                 .accessibilityIdentifier("helpLink")
+                // The App Store's page to write a review, when the viewer chooses (docs/RATING.md): never the system's
+                // rating prompt, which may show nothing from a button.
+                Button {
+                    openURL(AppStoreListing.writeReviewURL)
+                } label: {
+                    Label("Rate Ondo", systemImage: "star")
+                }
+                .accessibilityIdentifier("rateRow")
                 LabeledContent("Version", value: versionText)
                 Legal.disclaimer
                     .font(.footnote)

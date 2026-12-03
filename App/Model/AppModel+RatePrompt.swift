@@ -1,6 +1,17 @@
 import Foundation
 import IPTVCore
 
+/// Ondo on the App Store: its public App Store ID (in every App Store address of the app), and the page where the viewer
+/// writes a review, which Settings, Rate Ondo opens (docs/RATING.md).
+enum AppStoreListing {
+    static let appID = "6822389653"
+
+    /// The App Store's write-a-review page of Ondo.
+    static var writeReviewURL: URL {
+        URL(string: "https://apps.apple.com/app/id\(appID)?action=write-review")!
+    }
+}
+
 /// The rating prompt (docs/RATING.md): the titles watched to the end are counted on this device only (the document
 /// `rate-prompt`, never synced nor exported), and when the viewer is back on a page after one, the root view asks the
 /// system for its own prompt (`requestReview`) if `RatePrompt` allows it. Nothing is read at launch.

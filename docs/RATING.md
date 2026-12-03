@@ -33,13 +33,14 @@ never in a backup. Nothing is read at launch: only once a title was watched to t
 
 ## Rate Ondo in Settings
 
-On Android, Settings → About → **Rate Ondo** opens Ondo's page in the Play Store (in a browser when the device has no
-Play Store). On a TV it shows only where an app opens that page. It is kept apart from the tips and never calls the
-In-App Review card, which may show nothing.
+Settings → About → **Rate Ondo** is there for the viewer who wants to rate Ondo, whenever they choose, kept apart from
+the tips. It never calls the system's prompt or Google's card, which may show nothing from a button.
 
-On iPhone, iPad and Mac, the same row is to open the App Store's write-a-review page
-(`https://apps.apple.com/app/id<App Store ID>?action=write-review`). It is not there yet: the app's App Store ID is not
-in the repository, and the row is added with it.
+- iPhone, iPad and Mac, every edition: the App Store's write-a-review page,
+  `https://apps.apple.com/app/id6822389653?action=write-review` (the public App Store ID is `AppStoreListing.appID`).
+- Android: Ondo's page in the Play Store (in a browser when the device has no Play Store). On a TV it shows only where
+  an app opens that page.
 
 `check_app_store.py` fails if an app asks for the rating prompt from a button, without the rules first, with
-`SKStoreReviewController`, with a question of its own, or in some editions only.
+`SKStoreReviewController`, with a question of its own, or in some editions only; and if Rate Ondo is not in every
+edition or its address is not the App Store's write-a-review page of a numeric App Store ID.

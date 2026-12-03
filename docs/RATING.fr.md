@@ -35,13 +35,16 @@ jusqu'au bout.
 
 ## Noter Ondo dans les Réglages
 
-Sur Android, Réglages → À propos → **Noter Ondo** ouvre la page d'Ondo dans le Play Store (dans un navigateur quand
-l'appareil n'a pas de Play Store). Sur un téléviseur, la ligne n'apparaît que si une app ouvre cette page. Elle est
-séparée des pourboires et n'appelle jamais la carte In-App Review, qui peut ne rien afficher.
+Réglages → À propos → **Noter Ondo** est là pour le spectateur qui veut noter Ondo, quand il le choisit, séparé des
+pourboires. La ligne n'appelle jamais la demande du système ni la carte de Google, qui peuvent ne rien afficher depuis
+un bouton.
 
-Sur iPhone, iPad et Mac, la même ligne ouvrira la page « Écrire un avis » de l'App Store
-(`https://apps.apple.com/app/id<identifiant App Store>?action=write-review`). Elle n'y est pas encore : l'identifiant
-App Store de l'app n'est pas dans le dépôt, et la ligne arrive avec lui.
+- iPhone, iPad et Mac, toutes les éditions : la page « Écrire un avis » de l'App Store,
+  `https://apps.apple.com/app/id6822389653?action=write-review` (l'identifiant App Store public est
+  `AppStoreListing.appID`).
+- Android : la page d'Ondo dans le Play Store (dans un navigateur quand l'appareil n'a pas de Play Store). Sur un
+  téléviseur, la ligne n'apparaît que si une app ouvre cette page.
 
 `check_app_store.py` échoue si une app demande une note depuis un bouton, sans les règles d'abord, avec
-`SKStoreReviewController`, avec une question à elle, ou dans certaines éditions seulement.
+`SKStoreReviewController`, avec une question à elle, ou dans certaines éditions seulement ; et si Noter Ondo n'est pas
+dans toutes les éditions ou si son adresse n'est pas la page « Écrire un avis » d'un identifiant App Store numérique.

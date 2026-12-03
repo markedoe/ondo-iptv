@@ -140,8 +140,8 @@ interface changes.
   ([docs/SYNC.md](docs/SYNC.md)).
 - **Help** in the app (Settings, and Help, Ondo Help on the Mac): one page per feature, in every language.
 - **Leave a tip** (Settings): three optional tips through the App Store, which unlock nothing ([docs/TIPS.md](docs/TIPS.md)).
-- **Rating**: the system's own rating prompt, rarely, after a title watched to the end, never in a Kids profile
-  ([docs/RATING.md](docs/RATING.md)).
+- **Rate Ondo** (Settings): the App Store's page to write a review; the system's own rating prompt, rarely, after a
+  title watched to the end, never in a Kids profile ([docs/RATING.md](docs/RATING.md)).
 - **Languages**: English, French, Spanish, Portuguese, Chinese (Simplified), Arabic (right to left) and Hindi.
 
 ### Android (phones, tablets and TV)

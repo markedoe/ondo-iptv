@@ -111,4 +111,30 @@ final class RatePromptAppTests: XCTestCase {
         XCTAssertFalse(model.takeRatePrompt())
         XCTAssertNil(model.ratePromptState?.lastAskedAt)
     }
+
+    /// Settings, Rate Ondo: the App Store's write-a-review page of Ondo's App Store ID.
+    func testRateOndoOpensTheAppStoresWriteAReviewPage() throws {
+        let url = AppStoreListing.writeReviewURL
+        XCTAssertEqual(url.absoluteString, "https://apps.apple.com/app/id6822389653?action=write-review")
+        XCTAssertTrue(AppStoreListing.appID.allSatisfy(\.isNumber))
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.host, "apps.apple.com")
+        XCTAssertEqual(components.queryItems, [URLQueryItem(name: "action", value: "write-review")])
+    }
+
+    /// The row is in every edition: in Settings' source, outside any `#if` (check_app_store.py checks the App Store
+    /// edition's build the same way).
+    func testRateOndoIsInEveryEdition() throws {
+        let settings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("App/Features/Settings/SettingsView.swift")
+        let lines = try String(contentsOf: settings, encoding: .utf8).components(separatedBy: "\n")
+        let row = try XCTUnwrap(lines.firstIndex { $0.contains("openURL(AppStoreListing.writeReviewURL)") }, "Settings opens the page")
+        var depth = 0
+        for line in lines[..<row] {
+            let code = line.trimmingCharacters(in: .whitespaces)
+            if code.hasPrefix("#if") { depth += 1 }
+            if code.hasPrefix("#endif") { depth -= 1 }
+        }
+        XCTAssertEqual(depth, 0, "Rate Ondo must not sit under a build condition")
+    }
 }

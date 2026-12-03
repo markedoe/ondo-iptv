@@ -49,6 +49,8 @@ submitted, its listing and its review notes are checked here, before any upload:
    apps ask no question of their own before it ("Do you like Ondo?"), never call it from a button (SwiftUI
    `requestReview` and Google Play's `launchReviewFlow`, which may show nothing), only where the rating prompt's rules
    are asked first (`takeRatePrompt`, `ratePrompt.take`), and every edition asks alike (no `#if` leaves it out).
+   Settings, Rate Ondo opens the App Store's write-a-review page of the app's numeric ID (`AppStoreListing`) in every
+   edition.
 
 The addresses of the listing are checked to answer in the release workflow, before the upload.
 
@@ -587,6 +589,19 @@ def check_rating(problems: list) -> None:
     if rules.is_file() and not any("requestReview()" in code for path, code in sources if path.suffix == ".swift"):
         problems.append("App/: the App Store edition must ask for the rating prompt as every edition does "
                         "(no `#if` around requestReview)")
+    # Settings, Rate Ondo: the App Store's write-a-review page of the app's numeric App Store ID, in every edition.
+    # Read with its comments: `//` in the address would cut it short.
+    swift = "\n".join(edition_source(path.read_text(encoding="utf-8")) for path in swift_files("App"))
+    if "enum AppStoreListing" in swift:
+        app_id = re.search(r'static let appID = "([^"]*)"', swift)
+        if not app_id or not re.fullmatch(r"\d{6,12}", app_id.group(1)):
+            problems.append("App/: AppStoreListing.appID must be the app's numeric App Store ID")
+        if 'URL(string: "https://apps.apple.com/app/id\\(appID)?action=write-review")' not in swift:
+            problems.append("App/: AppStoreListing.writeReviewURL must be https://apps.apple.com/app/id<App Store ID>"
+                            "?action=write-review, the page Apple gives to write a review")
+        if not any(re.search(r"openURL\(AppStoreListing\.writeReviewURL\)", code) for path, code in sources if path.suffix == ".swift"):
+            problems.append("App/: the App Store edition's Settings must open the write-a-review page (Rate Ondo), as "
+                            "every edition does")
 
 
 def check_local_network(problems: list) -> None:
