@@ -149,7 +149,4 @@ extension URL {
         }
         return nil
     }
-
-    /// Lowercased path extension without query, e.g. "m3u8".
-    var lowercasedExtension: String { pathExtension.lowercased() }
 }

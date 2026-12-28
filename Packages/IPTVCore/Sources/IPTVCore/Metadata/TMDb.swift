@@ -604,8 +604,7 @@ public enum CatalogueMatcher {
         a.lowercased() == "dolby" && b.lowercased() == "vision"
     }
 
-    private static let separators = CharacterSet(charactersIn: " -:|·_.,")
-    /// `separators`, as the scalars `trimmed` drops (`trimmingCharacters(in:)` without going through `NSString`).
+    /// The separators `trimmed` drops at a title's ends (" -:|·_.,"), scalar by scalar (no `NSString`).
     private static let separatorScalars = Set(" -:|·_.,".unicodeScalars)
 
     /// A provider's title as people read it, its case kept: without the provider's tags around the name.
@@ -710,8 +709,8 @@ public enum CatalogueMatcher {
         regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
     }
 
-    /// `text` without the `separators` at its ends, scalar by scalar as `trimmingCharacters(in:)` (every separator is one
-    /// UTF-16 unit).
+    /// `text` without the `separatorScalars` at its ends, scalar by scalar as `trimmingCharacters(in:)` (every separator
+    /// is one UTF-16 unit).
     static func trimmed(_ text: String) -> String {
         let scalars = text.unicodeScalars
         guard let first = scalars.firstIndex(where: { !separatorScalars.contains($0) }) else { return "" }

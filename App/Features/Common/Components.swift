@@ -120,19 +120,6 @@ struct ChannelTile: View {
     }
 }
 
-struct SectionHeader: View {
-    let title: LocalizedStringKey
-    var systemImage: String?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let systemImage { Image(systemName: systemImage).foregroundStyle(OndoColor.selected) }
-            Text(title).font(.title3.bold())
-            Spacer()
-        }
-    }
-}
-
 /// Asks for the parental PIN before opening locked content.
 struct PINPromptView: View {
     @Environment(AppModel.self) private var model
