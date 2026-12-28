@@ -74,10 +74,6 @@ enum class VersionTag(val aspect: VersionAspect) {
     VOSTFR(VersionAspect.SUBTITLES), VOST(VersionAspect.SUBTITLES),
     CAM(VersionAspect.SOURCE), TELESYNC(VersionAspect.SOURCE), TELECINE(VersionAspect.SOURCE), SCREENER(VersionAspect.SOURCE),
     R5(VersionAspect.SOURCE), WORKPRINT(VersionAspect.SOURCE),
-    ;
-
-    /** Said with the other picture tags without a dot ("4K Dolby Vision"); a language or subtitles apart ("4K · English"). */
-    val isPicture: Boolean get() = aspect < VersionAspect.LANGUAGE
 }
 
 /**

@@ -1369,12 +1369,6 @@ object UiMappers {
     )
 
     /**
-     * Longer than any genre: a field without separators in a long run of text. A genre opens its own page, and the
-     * genre goes with the page into what Android keeps of the screens (a binder transaction, 1 MB at most).
-     */
-    const val MAX_GENRE_LENGTH = Genres.MAX_LENGTH
-
-    /**
      * The genres of a genre field ("Drama, Thriller", "Action / Adventure"), each once ("Action & Adventure, Adventure"),
      * its HTML references decoded first ("Action &amp; Adventure" is no "amp; Adventure"): [Genres.split].
      */

@@ -3009,7 +3009,6 @@ class OndoRepository(
     private val personMatches = java.util.concurrent.ConcurrentHashMap<String, Triple<PlaylistContent, Long, List<TrendingMatch>>>()
 
     companion object {
-        const val REFRESH_AFTER_MS = 24 * 60 * 60 * 1000L
         const val HOUR_MS = 60 * 60 * 1000L
 
         /** How long after playback ends a refresh it put off starts. */
