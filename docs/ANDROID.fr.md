@@ -362,7 +362,7 @@ libres, chaînes inventées, adresses `example.com`) :
 
 Le workflow *Android* compare chaque capture à sa référence (`./gradlew :app:verifyRoborazziDebug`) ; au plus 0,1 %
 des pixels peuvent différer (anticrénelage, `screenshots/Baselines.kt`). Une capture qui a changé fait échouer le
-run : le résumé du job les liste et l'artefact **android-screenshot-diffs** contient, pour chacune, la référence, la
+run : le résumé du job les liste et l'artefact **android-screenshot-diffs-<partie>** de la partie où elle a tourné (`listed`, `rest`, ou `all` à l'enregistrement ; docs/CI.fr.md) contient, pour chacune, la référence, la
 nouvelle image et leur différence. Tant qu'aucune référence n'est versionnée, les captures sont enregistrées, pas
 comparées, et le résumé le dit.
 
@@ -396,7 +396,7 @@ les rangées).
 1. Lancer les tests et les captures sur la branche (le workflow *Android*) avant le changement : ils doivent passer.
 2. Faire le changement ; ajouter ou mettre à jour un test du comportement qu'il doit garder (positions, textes,
    focus), comme dans `TvLayoutRegressionTest`.
-3. Relancer le workflow. Une capture a changé : ouvrir **android-screenshot-diffs** et regarder chaque différence.
+3. Relancer le workflow. Une capture a changé : ouvrir les artefacts **android-screenshot-diffs-<partie>** et regarder chaque différence.
 4. Toutes les différences sont voulues : enregistrer de nouvelles références (*record_screenshots*) et vérifier les
    images versionnées. L'une ne l'est pas : corriger le changement, jamais la référence.
 5. Vérifier en 960 × 540 dp que chaque rangée (son nom, ses cartes et leurs lignes) tient sous l'en-tête, que la

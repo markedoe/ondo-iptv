@@ -163,6 +163,8 @@ never skipped, retried or quarantined. Only infrastructure outside the tests is 
 - **A job never given a runner** (*Runner not given*, `rerun_unacquired.py`): GitHub cancels a macOS job it found no
   runner for after about 15 min ("not acquired by Runner"); nothing of it ran. When every red job of a *CI* or *Android*
   run is one of these, the run is started again once (attempt 2); a run with a job that really failed is left as it is.
+  The jobs after such a job (*Publish screenshots* of *CI*, the *App tests* gate of *Android*) are skipped then, not
+  failed for want of its output.
 
 Flaky tests found and fixed (December 2026):
 
@@ -170,7 +172,7 @@ Flaky tests found and fixed (December 2026):
 |---|---|---|
 | `XtreamTest.theCatalogueIsAskedForTwoListsAtATime` (Kotlin core) | the overlap of two requests was measured with a virtual `delay` while the lists' files are made on `Dispatchers.IO`: the virtual clock ran past the delay before the second request left its thread | each list request is held, on a real clock, until a second one is open (or it is the last one): exactly two at a time, a serial client fails fast |
 | `TelevisionLibraryTest` and the TV Compose tests (*Detected multithreaded access to SnapshotStateObserver*) | the view model's screen states (`flowOn(computation).stateIn`) were set from a computation thread (`stateIn` fuses with the `flowOn`); a Compose test's composition collects without dispatching, so it recomposed on that thread beside the main one | the app is unchanged; the Compose tests give the view model the main thread to compute on (`composeTestComputation`), `ScreenStateThreadTest` checks each state and `test_compose_test_computation.py` every Compose test |
-| `AppStoreScreenshots.testMultiviewScreenshot` (iPad, en-US) | 30 s for the multiview, which opens after the showcase is set up: the first launch on a fresh simulator took longer | waits for the multiview (120 s), its four channels and each past loading, not a fixed sleep |
+| `AppStoreScreenshots.testMultiviewScreenshot` (iPad, en-US) | 30 s for the multiview, which opens after the showcase is set up: the first launch on a fresh simulator took longer | waits for the multiview (120 s), its four tiles (`multiviewTile`) and the spinner of each gone, not a fixed sleep |
 | `ColdStartTimingTest` (budgets, November) | timed beside the unit tests' Robolectric forks | already fixed: `coldStartTest` runs after every other test task (`test_cold_start_alone.py`); with the parts, on one runner only |
 | `HomeSnapshotTest`, `WatchedEpisodesEverywhereTest` | a conflated flow's skipped step; work of an earlier test ending after `resetMain` | already fixed (`endAndJoin`, a skipped step allowed) |
 
@@ -263,7 +265,7 @@ long jobs, medians):
 | | Before | Expected after | How |
 |---|---|---|---|
 | *Android*, a night or a run by hand (wall clock) | 15.9 min: TV launch 15.1 (release APK 4.6, emulator 10.1), app tests 14.1 (tests 10, compile 2, cold start 1) | about 13 min: app tests about 9.5 per part, TV launch about 13 | two parts; the emulator boots while the APK is built |
-| *Android*, a push (wall clock) | 2.3 min: core tests 2.1 (compiled and run again on every run) | about 1.2 min when the core did not change | build cache for the core built on its own (`android/core/gradle.properties`) |
+| *Android*, a push (wall clock) | 2.3 min: core tests 2.1 (compiled and run again on every run) | about 1.2 min when the core did not change | build cache for the core built on its own (`android/core/gradle.properties`); what its tests read by path (`fixtures/`, the app's `src/main`) is declared as test inputs, checked by `test_core_test_inputs.py` |
 | *CI*, a night or a run by hand (wall clock) | 26.5 min: iPhone tests 23.4 (picking and booting the simulator 2.5, build and tests 19.5), build job 20.8 | about 24 min | the simulator boots during `build-for-testing`, then `test-without-building` |
 | *TV release check* | 41 of 89 runs red; of the 40 read, 23 lost the emulator before the test | the boot tried again, the test once | `tv_emulator.sh` |
 | A night's macOS job never given a runner | a red night, Ship waits a day | started again once by itself | *Runner not given* |

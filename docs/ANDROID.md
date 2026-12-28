@@ -316,7 +316,7 @@ channels, `example.com` addresses):
 
 The *Android* workflow compares every screenshot with its reference (`./gradlew :app:verifyRoborazziDebug`); at most
 0.1 % of the pixels may differ (anti-aliasing, `screenshots/Baselines.kt`). A screenshot that changed fails the run:
-the job summary lists them and the **android-screenshot-diffs** artifact holds, for each, the reference, the new
+the job summary lists them and the **android-screenshot-diffs-<part>** artifact of the part the screenshot ran in (`listed`, `rest`, or `all` when recording; docs/CI.md) holds, for each, the reference, the new
 image and their difference. While no reference is committed, the screenshots are recorded, not compared, and the
 summary says so.
 
@@ -346,7 +346,7 @@ before; another tab then Movies again shows the rows; Ondo started anew shows th
 1. Run the tests and the screenshots on the branch (the *Android* workflow) before the change: they must pass.
 2. Make the change; add or update a behavioural test for what it must keep (bounds, texts, focus), as in
    `TvLayoutRegressionTest`.
-3. Run the workflow again. A screenshot that changed: open **android-screenshot-diffs** and look at each difference.
+3. Run the workflow again. A screenshot that changed: open the **android-screenshot-diffs-<part>** artifacts and look at each difference.
 4. Every difference is wanted: record the references anew (*record_screenshots*) and check the committed images.
    One is not: fix the change, never the reference.
 5. Check at 960 × 540 dp that each row (its name, its cards and their lines) fits under the header, that the top bar
