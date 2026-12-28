@@ -81,18 +81,33 @@ class XtreamTest {
     /**
      * The catalogue's six lists are asked of the panel two at a time, never all at once (they were: six requests from
      * the address that may be playing a stream, which panels count and refuse), and the catalogue is the same.
+     *
+     * Each list request is held until a second one is open (or until it is the last list), with a real-time bound:
+     * how many overlap no longer depends on how fast the IO and parsing threads run beside the test's virtual clock (a
+     * virtual delay ended before the second request had left its IO thread), a serial client fails at once on the
+     * lower bound and an unbounded one on the upper bound.
      */
     @Test
     fun theCatalogueIsAskedForTwoListsAtATime() = runTest {
         val panel = mock()
+        val lists = 6
+        val started = java.util.concurrent.atomic.AtomicInteger()
         val open = java.util.concurrent.atomic.AtomicInteger()
         val most = java.util.concurrent.atomic.AtomicInteger()
+        val heldAlone = java.util.concurrent.atomic.AtomicInteger()
         val http = object : com.markedoe.ondo.core.net.HttpClient {
             override suspend fun get(url: String, headers: Map<String, String>): ByteArray {
+                // The account comes first, alone: only the lists are gated.
+                if ("action=" !in url) return panel.get(url, headers)
+                started.incrementAndGet()
                 most.accumulateAndGet(open.incrementAndGet()) { seen, now -> maxOf(seen, now) }
                 try {
-                    // Long enough for the other lists to be asked for meanwhile, were they not held back.
-                    kotlinx.coroutines.delay(50)
+                    val paired = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                            while (open.get() < XtreamClient.CATALOGUE_REQUESTS && started.get() < lists) kotlinx.coroutines.delay(1)
+                        }
+                    }
+                    if (paired == null) heldAlone.incrementAndGet()
                     return panel.get(url, headers)
                 } finally {
                     open.decrementAndGet()
@@ -100,8 +115,9 @@ class XtreamTest {
             }
         }
         val content = XtreamClient(credentials, http, clock = { 42L }).fetchContent(XtreamOutputFormat.M3U8)
-        // Never more than the gate lets through; how many overlap at once depends on the threads' timing.
-        assertTrue(most.get() in 1..XtreamClient.CATALOGUE_REQUESTS, "at most ${XtreamClient.CATALOGUE_REQUESTS} at a time, saw ${most.get()}")
+        assertEquals(0, heldAlone.get(), "a list was asked for alone while others waited")
+        assertEquals(XtreamClient.CATALOGUE_REQUESTS, most.get())
+        assertEquals(lists, started.get())
         assertEquals(7, panel.requested.size, "the account, then each list once")
         assertEquals(4, content.channels.size)
         assertEquals(listOf("Lighthouse", "Sandstorm: Part Two"), content.movies.map { it.name })
