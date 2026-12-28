@@ -4,6 +4,8 @@
 # the boot is tried again: what runs on the emulator afterwards runs once, in the next step.
 #
 #   tv_emulator.sh boot API_LEVEL ARCH [HEAP]   install the system image, create the AVD, boot it (3 tries)
+#   tv_emulator.sh start API_LEVEL ARCH [HEAP]  the same in the background (while the APK is built), then:
+#   tv_emulator.sh wait                         wait for the background boot, fail as it failed
 #   tv_emulator.sh stop                         end the emulator
 #
 # The AVD is the one android-emulator-runner made: target android-tv, profile tv_1080p, 2 GB of RAM, a 6 GB data
@@ -78,8 +80,6 @@ boot() {
     echo $! > out/emulator.pid
     if booted 600 && prepared; then
       echo "Booted ($serial, try $try)"
-      # adb for the next steps, as android-emulator-runner gave it.
-      [ -z "${GITHUB_PATH:-}" ] || echo "$sdk/platform-tools" >> "$GITHUB_PATH"
       [ "$try" -eq 1 ] || echo "::warning::The Android TV emulator booted at try $try"
       return 0
     fi
@@ -93,8 +93,27 @@ boot() {
   exit 1
 }
 
+# adb for the next steps, as android-emulator-runner gave it.
+path_for_next_steps() { [ -z "${GITHUB_PATH:-}" ] || echo "$sdk/platform-tools" >> "$GITHUB_PATH"; }
+
+wait_for_boot() {
+  for _ in $(seq 1 2400); do [ -s out/boot.status ] && break; sleep 1; done
+  cat out/boot.log 2> /dev/null || true
+  [ -s out/boot.status ] || { echo "::error::The Android TV emulator's boot did not end in 40 min"; exit 1; }
+  [ "$(cat out/boot.status)" = "0" ] || exit 1
+  path_for_next_steps
+}
+
 case "${1:-}" in
-  boot) shift; boot "$@" ;;
+  boot) shift; boot "$@"; path_for_next_steps ;;
+  start)
+    shift
+    mkdir -p out
+    rm -f out/boot.status
+    (sh "$0" boot "$@" > out/boot.log 2>&1; echo $? > out/boot.status) &
+    echo "Booting in the background (out/boot.log)"
+    ;;
+  wait) wait_for_boot ;;
   stop) stop ;;
-  *) echo "usage: $0 boot API_LEVEL ARCH [HEAP] | stop" >&2; exit 2 ;;
+  *) echo "usage: $0 boot|start API_LEVEL ARCH [HEAP] | wait | stop" >&2; exit 2 ;;
 esac
