@@ -75,6 +75,7 @@ class TabsWorkedOutAheadTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + main)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
             val repository = OndoRepository(store, FakeHttp(mapOf(Fixtures.playlist.url to downloaded)), scope, metadata = Fixtures.metadata())
             val viewModel = runBlocking(main) { OndoViewModel(repository, Labels(), clock = clock, minutes = flowOf(Fixtures.NOW)) }
@@ -97,15 +98,21 @@ class TabsWorkedOutAheadTest {
             runBlocking(main) { viewModel.setHideWatchedMovies(true) }
             Thread.sleep(1_000)
             assertEquals("the Movies tab not worked out again", workedOut, viewModel.moviesComputations.get())
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             release.countDown()
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, scope).toTypedArray())
-            Dispatchers.resetMain()
-            main.close()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, scope).toTypedArray(), earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+            }
         }
     }
 }

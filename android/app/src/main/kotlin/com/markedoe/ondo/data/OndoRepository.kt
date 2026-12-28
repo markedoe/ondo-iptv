@@ -2514,6 +2514,12 @@ class OndoRepository(
      */
     internal val titlesAskedAhead = java.util.concurrent.atomic.AtomicInteger()
 
+    /**
+     * How many of the titles asked ahead got no answer from TMDb (out of reach, busy, failed; "not found" is an answer):
+     * what was asked for them is still unknown, and may come at a later try.
+     */
+    internal val titlesAheadUnanswered = java.util.concurrent.atomic.AtomicInteger()
+
     /** [show]: put what was found on screen (a title shown); a title prepared ahead is only kept on the device. */
     private suspend fun tmdbMetadata(key: String, keys: List<String>, series: Boolean, tmdbId: String?, title: String, year: Int?, ahead: Boolean, client: TmdbClient?, show: Boolean, changedAt: Long? = null) {
         run {
@@ -2527,6 +2533,7 @@ class OndoRepository(
                 // TMDb said it was busy a moment ago: not asked before the pause is over, asked again the next time the
                 // title shows after it.
                 metadataAsked.remove(key)
+                if (ahead) titlesAheadUnanswered.incrementAndGet()
                 return@run
             }
             val info = try {
@@ -2546,6 +2553,7 @@ class OndoRepository(
                 // seasons wait for its TMDb id), after [TMDB_BUSY_PAUSE_MS] when busy. TMDb refused or failed: not this
                 // session.
                 if (isPassingFailure(e)) metadataAsked.remove(key)
+                if (ahead) titlesAheadUnanswered.incrementAndGet()
                 noteTmdbBusy(e)
                 noteTmdbFailure(e)
                 return@run

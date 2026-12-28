@@ -7,6 +7,8 @@ import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.model.Series
+import com.markedoe.ondo.core.net.HttpClient
+import com.markedoe.ondo.core.net.HttpException
 import com.markedoe.ondo.core.sync.SyncKey
 import com.markedoe.ondo.core.sync.SyncRows
 import com.markedoe.ondo.data.AppSettings
@@ -262,6 +264,7 @@ class HomeSnapshotTest {
         kept: Boolean = true,
         /** After [act], off the main thread: free to wait for what the view model does next. */
         after: (OndoViewModel) -> Unit = {},
+        http: HttpClient = FakeHttp(emptyMap()),
         act: (OndoViewModel) -> Unit = {},
     ): Start {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "main").apply { isDaemon = true } }
@@ -270,8 +273,9 @@ class HomeSnapshotTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + main)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
-            val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, mainProfileName = "Me", metadata = Fixtures.metadata())
+            val repository = OndoRepository(store, http, scope, mainProfileName = "Me", metadata = Fixtures.metadata())
             val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(now)) }
             model = viewModel
             val homes = Collections.synchronizedList(mutableListOf<HomeUiState>())
@@ -292,15 +296,21 @@ class HomeSnapshotTest {
             Thread.sleep(300)
             after(viewModel)
             return Start(homes.toList(), viewModel.savedHomesShown.get(), requests.toList(), viewModel.homeComputations.get())
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
-            Dispatchers.resetMain()
-            main.close()
-            executor.shutdownNow()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray(), earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+                executor.shutdownNow()
+            }
         }
     }
 
@@ -420,6 +430,7 @@ class HomeSnapshotTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + main)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
             val repository = OndoRepository(gated, FakeHttp(emptyMap()), scope, mainProfileName = "Me", metadata = Fixtures.metadata())
             val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(now)) }
@@ -443,15 +454,21 @@ class HomeSnapshotTest {
             while (viewModel.activity.value != null && System.currentTimeMillis() < idle) Thread.sleep(20)
             after(viewModel)
             return requests.toList()
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             gate.countDown()
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
-            Dispatchers.resetMain()
-            main.close()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray(), earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+            }
         }
     }
 
@@ -521,39 +538,99 @@ class HomeSnapshotTest {
         assertFalse("no place kept for a carousel", home.awaitsCarousel)
     }
 
-    /**
-     * With a TMDb token, a Home without a carousel is not kept while the release dates that could bring one are still
-     * to be asked: kept then, a start after a kill would show its rows with no place for a carousel, and the carousel
-     * would push them down as it came. Once the dates were asked (here TMDb answers nothing), it is kept.
-     */
-    @Test
-    fun homeWithoutACarouselIsKeptOnlyOnceItsReleaseDatesWereAsked() {
-        val later = Fixtures.NOW + 400 * DAY
+    /** TMDb as a test answers it: nothing found for any title ([answers]), or out of reach. Every address asked is kept. */
+    private class Tmdb(private val answers: Boolean) : HttpClient {
+        val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        override suspend fun get(url: String, headers: Map<String, String>): ByteArray {
+            if (!url.startsWith("https://api.themoviedb.org/")) throw HttpException.BadStatus(404)
+            asked += url.substringBefore('?')
+            if (!answers) throw java.net.UnknownHostException("api.themoviedb.org")
+            // A title's search finds nothing: an answer, kept as "not found". Anything else: no such page.
+            if (url.startsWith("https://api.themoviedb.org/3/search/")) return """{"results":[]}""".encodeToByteArray()
+            throw HttpException.BadStatus(404)
+        }
+
+        fun searches() = asked.count { it.startsWith("https://api.themoviedb.org/3/search/") }
+    }
+
+    /** A store with a TMDb token and a movie of the year [at], which TMDb was never asked about: its release is asked. */
+    private fun storeWithATitleToAsk(at: Long): AppStore {
         val store = store(launchProfile = me.id)
         store.saveSettings(
             AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = me.id, serviceKeys = listOf(SyncKey(SyncKey.TMDB, "example-token", 1))),
         )
-        val file = folder.root.resolve("app/home-${Fixtures.PLAYLIST_ID}.json")
+        val year = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).year
+        val first = Fixtures.content.movies.first()
+        val recent = first.copy(id = "recent", name = "Example Recent Film", streamUrl = "https://example.com/movie/recent.mp4", year = year, addedAt = at / 1000 - 86_400)
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(movies = Fixtures.content.movies + recent, fetchedAt = System.currentTimeMillis()))
+        return store
+    }
+
+    private val keptHome get() = folder.root.resolve("app/home-${Fixtures.PLAYLIST_ID}.json")
+
+    /**
+     * With a TMDb token, a Home without a carousel is not kept while the release dates that could bring one are still
+     * to be asked: kept then, a start after a kill would show its rows with no place for a carousel, and the carousel
+     * would push them down as it came. Once TMDb answered for each title asked (here: not found), it is kept.
+     */
+    @Test
+    fun homeWithoutACarouselIsKeptOnlyOnceItsReleaseDatesWereAsked() {
+        val later = Fixtures.NOW + 400 * DAY
+        val tmdb = Tmdb(answers = true)
         var keptBefore = true
         var wholeBefore: HomeUiState? = null
         start(
-            store, now = later, carousel = false, kept = false,
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = tmdb,
             after = { viewModel ->
                 val asking = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
                 val deadline = System.currentTimeMillis() + 15_000
-                while (!file.isFile && System.currentTimeMillis() < deadline) Thread.sleep(20)
+                while (!keptHome.isFile && System.currentTimeMillis() < deadline) Thread.sleep(20)
                 asking.cancel()
             },
         ) { viewModel ->
             wholeBefore = viewModel.home.value
-            keptBefore = file.isFile
+            keptBefore = keptHome.isFile
         }
         val whole = requireNotNull(wholeBefore) { "Home worked out" }
         assertTrue("no carousel: ${whole.hero.size}", whole.hero.isEmpty())
         assertNull("whole", whole.pending)
         assertFalse("not kept while its release dates are still to be asked", keptBefore)
-        assertTrue("kept once they were asked", file.isFile)
+        assertTrue("TMDb was asked: ${tmdb.asked}", tmdb.searches() > 0)
+        assertTrue("kept once TMDb answered", keptHome.isFile)
         assertTrue("without a carousel", requireNotNull(AppStore(folder.root.resolve("app")).loadHomeSnapshot(Fixtures.PLAYLIST_ID)).hero.isEmpty())
+    }
+
+    /**
+     * TMDb out of reach while the release dates are asked: nothing was answered, a carousel may still come at a later
+     * try, and the Home without one is not kept (asking, failing, then keeping it all the same would be the same early
+     * keep).
+     */
+    @Test
+    fun homeWithoutACarouselIsNotKeptWhenTmdbDidNotAnswer() {
+        val later = Fixtures.NOW + 400 * DAY
+        val tmdb = Tmdb(answers = false)
+        start(
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = tmdb,
+            after = { viewModel ->
+                val asking = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                // Until every title was asked: no request for two seconds (fifteen at most).
+                val deadline = System.currentTimeMillis() + 15_000
+                var asked = -1
+                var since = System.currentTimeMillis()
+                while (System.currentTimeMillis() < deadline) {
+                    val now = tmdb.asked.size
+                    if (now != asked) {
+                        asked = now
+                        since = System.currentTimeMillis()
+                    } else if (asked > 0 && System.currentTimeMillis() - since > 2_000) break
+                    Thread.sleep(50)
+                }
+                asking.cancel()
+            },
+        )
+        assertTrue("TMDb was asked: ${tmdb.asked}", tmdb.asked.isNotEmpty())
+        assertFalse("not kept: its release dates are still unknown", keptHome.isFile)
     }
 
     /**

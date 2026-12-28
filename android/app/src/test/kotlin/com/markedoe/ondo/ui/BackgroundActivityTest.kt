@@ -2,8 +2,17 @@ package com.markedoe.ondo.ui
 
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.ui.screens.HomeUiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -78,5 +87,98 @@ class BackgroundActivityTest {
         assertNull("no Home on screen", atSortingStep(null, mine, mine))
         assertNull("a Home that waits for nothing (the one kept from the last start)", atSortingStep(waiting.copy(pending = null), mine, mine))
         assertNull("said already", atSortingStep(waiting.copy(pending = HomeStep.SORTING), mine, mine))
+    }
+
+    private fun fetching(done: Int) = BackgroundActivity(BackgroundWork.FETCHING_DETAILS, done, 300)
+
+    /**
+     * A count that goes up every 100 ms (details fetched ahead), said after 300 ms: the wait is for the change from
+     * nothing to something only, not for each new value. The line shows 300 ms after the first value, with the value of
+     * that moment, then follows every change at once, and goes at once when the work ends. (Each new value used to
+     * start the wait again: the line never showed.)
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aCountChangingFasterThanTheWaitIsSaidAfterTheWaitAndFollowed() = runTest {
+        val now = MutableStateFlow<BackgroundActivity?>(null)
+        val said = mutableListOf<Pair<Long, BackgroundActivity?>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { now.saidAfter(300).collect { said += currentTime to it } }
+        runCurrent()
+        assertEquals("nothing going on, nothing said", listOf<Pair<Long, BackgroundActivity?>>(0L to null), said)
+        // A new value at 0, 100, 200, ... 900 ms.
+        for (done in 1..10) {
+            now.value = fetching(done)
+            runCurrent()
+            advanceTimeBy(100)
+            runCurrent()
+        }
+        val shown = said.filter { it.second != null }
+        assertTrue("the line showed: $said", shown.isNotEmpty())
+        assertEquals("300 ms after the first value", 300L, shown.first().first)
+        assertEquals("with the value of that moment", fetching(3), shown.first().second)
+        assertEquals("then each change, when it came", (4..10).map { (it - 1) * 100L to fetching(it) }, shown.drop(1))
+        // The work over: the line goes at once.
+        now.value = null
+        runCurrent()
+        assertEquals(1_000L to null, said.last())
+    }
+
+    /** Short steps one after the other (reading, sorting, the guide), each under the wait: said once they have lasted it together. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun shortStepsOneAfterTheOtherAreSaidOnceTheyLastTogether() = runTest {
+        val now = MutableStateFlow<BackgroundActivity?>(null)
+        val said = mutableListOf<Pair<Long, BackgroundActivity?>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { now.saidAfter(300).collect { said += currentTime to it } }
+        val steps = listOf(BackgroundWork.READING_PLAYLIST, BackgroundWork.SORTING_TITLES, BackgroundWork.LOADING_GUIDE, BackgroundWork.FETCHING_DETAILS)
+        for (work in steps) {
+            now.value = BackgroundActivity(work)
+            runCurrent()
+            advanceTimeBy(150)
+            runCurrent()
+        }
+        assertEquals(
+            "the step under way 300 ms after the first, then each next one as it came",
+            listOf(
+                0L to null,
+                300L to BackgroundActivity(BackgroundWork.SORTING_TITLES),
+                300L to BackgroundActivity(BackgroundWork.LOADING_GUIDE),
+                450L to BackgroundActivity(BackgroundWork.FETCHING_DETAILS),
+            ),
+            said.toList(),
+        )
+    }
+
+    /** Work over before the wait is never said, and leaves nothing behind: the next one waits its own 300 ms. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun workOverInAMomentIsNotSaidAndTheNextWaitsAgain() = runTest {
+        val now = MutableStateFlow<BackgroundActivity?>(null)
+        val said = mutableListOf<Pair<Long, BackgroundActivity?>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { now.saidAfter(300).collect { said += currentTime to it } }
+        now.value = BackgroundActivity(BackgroundWork.LOADING_GUIDE)
+        runCurrent()
+        advanceTimeBy(200)
+        now.value = null
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue("over in 200 ms: never said: $said", said.all { it.second == null })
+        // Said, ended, then work again: it waits again (nothing kept from the one before).
+        now.value = BackgroundActivity(BackgroundWork.SORTING_TITLES)
+        runCurrent()
+        advanceTimeBy(400)
+        runCurrent()
+        now.value = null
+        runCurrent()
+        val from = currentTime
+        now.value = BackgroundActivity(BackgroundWork.LOADING_GUIDE)
+        runCurrent()
+        advanceTimeBy(299)
+        runCurrent()
+        assertNull("not said before its own 300 ms: $said", said.last().second)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(from + 300 to BackgroundActivity(BackgroundWork.LOADING_GUIDE), said.last())
     }
 }

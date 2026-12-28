@@ -402,7 +402,7 @@ class OndoViewModel(
      * downloaded, its titles sorted, the guide loaded, details fetched ahead. Null: nothing. It follows the state's few
      * flags only, never the catalogue: no screen is worked out again for it.
      */
-    val activity: StateFlow<BackgroundActivity?> = combine(
+    private val activityNow: StateFlow<BackgroundActivity?> = combine(
         state.map { ActivityInput(it.isReady, it.playlists.isEmpty(), it.isLoading, it.isRestoring, it.content.isEmpty) }.distinctUntilChanged(),
         sortingNow.map { it > 0 }.distinctUntilChanged(),
         repository.guideLoading,
@@ -411,17 +411,13 @@ class OndoViewModel(
     ) { input, isSorting, guide, ahead, carousel ->
         BackgroundActivity.of(input.isReady, input.noPlaylist, input.isLoading, input.isRestoring, input.noCatalogue, isSorting, guide, ahead ?: NO_COUNT.takeIf { carousel })
     }
-        .distinctUntilChanged()
-        // Work over in a moment (the guide read from the device, a small catalogue sorted) is not said: words that
-        // flash by tell nothing. Once something is said, what follows it is said at once, and its end too.
-        .transformLatest<BackgroundActivity?, BackgroundActivity?> { activity ->
-            if (activity != null && !activitySaid) delay(ACTIVITY_SAID_AFTER_MS)
-            activitySaid = activity != null
-            emit(activity)
-        }
         .stateIn(viewModelScope, sharing, null)
 
-    @Volatile private var activitySaid = false
+    /**
+     * [activityNow] as the top bar says it: work over in a moment (the guide read from the device, a small catalogue
+     * sorted) is not said; once something is said, what follows it is said at once, and its end too ([saidAfter]).
+     */
+    val activity: StateFlow<BackgroundActivity?> = activityNow.saidAfter(ACTIVITY_SAID_AFTER_MS).stateIn(viewModelScope, sharing, null)
 
     private data class ActivityInput(val isReady: Boolean, val noPlaylist: Boolean, val isLoading: Boolean, val isRestoring: Boolean, val noCatalogue: Boolean)
 
@@ -1286,6 +1282,7 @@ class OndoViewModel(
                     return@collectLatest
                 }
                 fillingCarousel.value = true
+                val unansweredBefore = repository.titlesAheadUnanswered.get()
                 try {
                     RatingFill.run(
                         ask,
@@ -1295,7 +1292,9 @@ class OndoViewModel(
                 } finally {
                     fillingCarousel.value = false
                 }
-                settleCarousel(current.content)
+                // Only when TMDb answered for each (a title it does not know is an answer): out of reach or busy, the
+                // dates are still to come, with a carousel perhaps, and a Home without one is not kept yet.
+                if (repository.titlesAheadUnanswered.get() == unansweredBefore) settleCarousel(current.content)
             }
     }
 

@@ -97,11 +97,15 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + main)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
             val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata())
             val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(Fixtures.NOW)) }
             model = viewModel
             return run(viewModel, watching)
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             release()
             model?.let { viewModel -> waitUntil(30_000) { viewModel.state.value.isReady && !viewModel.state.value.isRestoring } }
@@ -109,10 +113,13 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
-            Dispatchers.resetMain()
-            main.close()
-            executor.shutdownNow()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray(), earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+                executor.shutdownNow()
+            }
         }
     }
 

@@ -1,6 +1,15 @@
 package com.markedoe.ondo.ui
 
 import com.markedoe.ondo.ui.screens.HomeUiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * What Home still waits for before it is whole, when nothing was kept from a last start to show meanwhile (a first
@@ -48,6 +57,29 @@ fun atSortingStep(shown: HomeUiState?, shownFor: HomeOwner?, owner: HomeOwner): 
     if (shown == null || shownFor != owner) return null
     if (shown.pending == null || shown.pending == HomeStep.SORTING || shown.hero.isNotEmpty()) return null
     return shown.copy(pending = HomeStep.SORTING)
+}
+
+/**
+ * [this] (null: nothing going on), said only once something has gone on for [afterMs]: work over in a moment is never
+ * said (words that flash by tell nothing). Only the change from nothing to something waits: whatever the values that
+ * follow each other meanwhile (a count going up every moment, short steps one after the other), the latest is said
+ * [afterMs] after the first, every later change at once, and the end at once. Nothing is remembered from one
+ * collection to the next.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun <T : Any> StateFlow<T?>.saidAfter(afterMs: Long): Flow<T?> {
+    val values = this
+    return values.map { it != null }.distinctUntilChanged()
+        .transformLatest<Boolean, T?> { something ->
+            if (!something) {
+                emit(null)
+            } else {
+                delay(afterMs)
+                // Until nothing goes on any more: the end is said by the branch above, which takes this one's place.
+                emitAll(values.filterNotNull())
+            }
+        }
+        .distinctUntilChanged()
 }
 
 /** What Ondo does in the background while its screens stay in use, shown on a TV's top bar. */

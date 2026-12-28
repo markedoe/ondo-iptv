@@ -14,18 +14,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  * next `runTest` of the JVM, in another class.
  *
  * Fails when something of a scope still runs [limitMs] after it was cancelled: nothing the app starts may outlive the
- * scope it was started in (the view model's, the repository's).
+ * scope it was started in (the view model's, the repository's). Called from a test's `finally`, with `resetMain()` in a
+ * `finally` of its own after it, so a scope that does not end never leaves the main dispatcher set for the next class;
+ * [earlier] is what the test itself failed with, if it did: it stays the test's failure, this one added to it.
  */
-fun endAndJoin(vararg scopes: CoroutineScope, limitMs: Long = 20_000) {
+fun endAndJoin(vararg scopes: CoroutineScope, limitMs: Long = 20_000, earlier: Throwable? = null) {
     scopes.forEach { it.cancel() }
-    runBlocking {
-        for (scope in scopes) {
+    val running = runBlocking {
+        scopes.firstNotNullOfOrNull { scope ->
             val job = scope.coroutineContext.job
             val ended = withTimeoutOrNull(limitMs) {
                 job.join()
                 true
             }
-            if (ended != true) throw AssertionError("still running $limitMs ms after its scope was cancelled: ${job.children.toList()}")
+            if (ended == true) null else AssertionError("still running $limitMs ms after its scope was cancelled: ${job.children.toList()}")
         }
-    }
+    } ?: return
+    if (earlier == null) throw running
+    earlier.addSuppressed(running)
 }

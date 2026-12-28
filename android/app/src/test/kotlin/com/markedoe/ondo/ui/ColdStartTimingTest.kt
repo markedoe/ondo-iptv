@@ -719,6 +719,7 @@ class ColdStartTimingTest {
         val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
             LaunchMarks.begin()
             val repository = OndoRepository(store, FakeHttp(mapOf(address to list)), repositoryScope, metadata = InMemoryMetadataStore(), awardsSource = { awardsText })
@@ -772,15 +773,21 @@ class ColdStartTimingTest {
             // Nothing kept of TMDb on a first launch: no title of the catalogue is read to match nothing.
             assertEquals("the index of the catalogue's titles was built", 0, repository.titleIndexBuilds.get())
             assertTrue("the playlist was added", added.get() >= 0)
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             repositoryScope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000)
-            Dispatchers.resetMain()
-            main.close()
-            UiMappers.forgetCatalogue()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000, earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+                UiMappers.forgetCatalogue()
+            }
         }
     }
 
@@ -830,6 +837,7 @@ class ColdStartTimingTest {
         val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var model: OndoViewModel? = null
+        var failure: Throwable? = null
         try {
             val start = System.nanoTime()
             LaunchMarks.begin()
@@ -935,15 +943,21 @@ class ColdStartTimingTest {
                 ready = firstReady.get(), catalogue = firstCatalogue.get(), titleIndexBuilds = repository.titleIndexBuilds.get(),
                 requestsBeforeHero = requestsBeforeHero.get(), groupingsBeforeHero = groupingsBeforeHero.get(),
             )
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             repositoryScope.cancel()
             // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
-            endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000)
-            Dispatchers.resetMain()
-            main.close()
-            UiMappers.forgetCatalogue()
+            try {
+                endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000, earlier = failure)
+            } finally {
+                Dispatchers.resetMain()
+                main.close()
+                UiMappers.forgetCatalogue()
+            }
         }
     }
 
