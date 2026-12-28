@@ -72,6 +72,9 @@ class RecoveryDriver(
     /** Where the picture was at the first sample after an opening: the line goes once it moved on from there. */
     private var firstSampleMs: Long? = null
 
+    /** When the last sample came, in seconds. */
+    private var sampledAt: Double? = null
+
     private fun now(): Double = clock() / 1_000.0
 
     /** Where the film opens again: the last place that played, whatever the player says after a stop. */
@@ -95,7 +98,11 @@ class RecoveryDriver(
 
     /** Twice a second. */
     fun sample(positionMs: Long, receivedBytes: Long, wantsToPlay: Boolean) {
-        perform(recovery.progress(now(), positionMs / 1_000.0, receivedBytes, wantsToPlay))
+        val now = now()
+        // The device slept, or the app was held, between two samples: that time is no stall.
+        val held = sampledAt?.let { now - it > HELD_SECONDS } ?: false
+        sampledAt = now
+        perform(recovery.progress(now, positionMs / 1_000.0, receivedBytes, wantsToPlay && !held))
         // The picture moves again: nothing more to say.
         val first = firstSampleMs
         if (!isPlaying || !wantsToPlay) {
@@ -207,6 +214,9 @@ class RecoveryDriver(
 
         /** A wait the provider asked for is counted down on screen from this long. */
         const val BUSY_SHOWN_MS = 5_000L
+
+        /** Samples come twice a second: further apart than this, the app was not running. */
+        const val HELD_SECONDS = 5.0
 
         /** The picture moved this far since the stream was opened: it plays again. */
         const val MOVING_MS = 500L

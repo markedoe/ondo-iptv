@@ -1068,11 +1068,15 @@ class OndoRepository(
 
     /**
      * A refresh nobody asked for (the catalogue older than the viewer's choice, the guide no longer recent) waits while
-     * something plays: it would download from the same provider, on the same link, and work in the same memory as the
-     * stream (docs/PLAYBACK-RECOVERY.md). It starts [REFRESH_AFTER_PLAYBACK_MS] after playback ends. A refresh the viewer
-     * asks for never waits, nor one already running when playback starts. Main thread.
+     * a film, an episode or a replay plays: it would download from the same provider, on the same link, and work in the
+     * same memory as the stream (docs/PLAYBACK-RECOVERY.md). It starts [REFRESH_AFTER_PLAYBACK_MS] after playback ends.
+     * A refresh the viewer asks for never waits, nor one already running when playback starts; a channel holds nothing
+     * (its guide stays fresh under it). Main thread.
      */
     private var refreshHeld = false
+
+    /** A film, an episode or a replay plays ([playingKey]; a channel has none). */
+    private val holdsForPlayback: Boolean get() = inPlayback && playingKey != null
 
     /** The guide's download put off by playback: run after it unless a refresh of the catalogue, which loads it, runs. */
     private var heldGuide: (() -> Unit)? = null
@@ -1082,22 +1086,22 @@ class OndoRepository(
     /** Whether a refresh was put off by playback and still waits (tests, and the Home header's indicator stays off). */
     internal val holdsRefresh: Boolean get() = refreshHeld || heldGuide != null
 
-    /** Nothing plays, and nothing stopped playing in the last [REFRESH_AFTER_PLAYBACK_MS]. */
+    /** No film or episode plays, and none stopped playing in the last [REFRESH_AFTER_PLAYBACK_MS]. */
     private fun mayRefreshUnasked(): Boolean {
-        if (inPlayback) return false
+        if (holdsForPlayback) return false
         val since = playbackEndedAt?.let { now() - it } ?: return true
         return since < 0 || since >= REFRESH_AFTER_PLAYBACK_MS
     }
 
     /** What was put off runs once playback has been over for [REFRESH_AFTER_PLAYBACK_MS]. */
     private fun scheduleHeld() {
-        if (inPlayback || heldJob?.isActive == true || !holdsRefresh) return
+        if (holdsForPlayback || heldJob?.isActive == true || !holdsRefresh) return
         val since = playbackEndedAt?.let { now() - it } ?: REFRESH_AFTER_PLAYBACK_MS
         val wait = (REFRESH_AFTER_PLAYBACK_MS - since).coerceIn(0, REFRESH_AFTER_PLAYBACK_MS)
         heldJob = scope.launch {
             delay(wait)
             heldJob = null
-            if (inPlayback) return@launch
+            if (holdsForPlayback) return@launch
             val guide = heldGuide
             heldGuide = null
             val due = if (refreshHeld) staleRefresh() else null
@@ -1114,9 +1118,9 @@ class OndoRepository(
     fun playbackEnded() {
         if (!inPlayback) return
         applyParked()
+        if (playingKey != null) playbackEndedAt = now()
         inPlayback = false
         playingKey = null
-        playbackEndedAt = now()
         scheduleHeld()
         if (contentFollowsSync) {
             contentFollowsSync = false
@@ -2322,7 +2326,9 @@ class OndoRepository(
             val others = PlaybackAlternates.of(candidate(movie), versions.map(::candidate), failing).mapNotNull { found ->
                 byId[found.id]?.let { PlaySource(it.id, label(it.id), factory.item(it).urls, found.kind) }
             }
-            PlaySource(movie.id, label(movie.id), factory.item(movie).urls) to others
+            // A panel can give two rows one address: the address playing is no other source, and each other one once.
+            val own = PlaySource(movie.id, label(movie.id), factory.item(movie).urls)
+            own to others.filter { it.urls != own.urls }.distinctBy { it.urls }
         }
     }
 
@@ -2358,7 +2364,8 @@ class OndoRepository(
         val others = PlaybackAlternates.of(candidate(series, ownId, episode), found.map { (id, twin) -> candidate(twin.first, id, twin.second) }, failing).mapNotNull { other ->
             found[other.id]?.let { (show, same) -> PlaySource(other.id, label(show.id), factory.item(same, show).urls, other.kind) }
         }
-        return PlaySource(ownId, label(series.id), factory.item(episode, series).urls) to others
+        val own = PlaySource(ownId, label(series.id), factory.item(episode, series).urls)
+        return own to others.filter { it.urls != own.urls }.distinctBy { it.urls }
     }
 
     /**

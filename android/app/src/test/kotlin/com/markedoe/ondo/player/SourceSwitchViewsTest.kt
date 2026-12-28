@@ -17,6 +17,9 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
@@ -137,12 +140,28 @@ class SourceSwitchViewsTest {
 
     @Test
     fun recoverysLineSaysWhatHappensAndTakesNoFocus() {
-        var notice by mutableStateOf<RecoveryNotice>(RecoveryNotice.Reconnecting(2, 4))
-        show { RecoveryPill(notice) }
-        compose.onNodeWithTag("recoveryPill").assertTextContains("Reconnecting… 2/4").assertIsNotFocused()
+        var notice by mutableStateOf<RecoveryNotice?>(null)
+        show {
+            // As in the player: a control has the remote's focus when the line shows, and under it.
+            val control = remember { FocusRequester() }
+            LaunchedEffect(Unit) { control.requestFocus() }
+            Column {
+                notice?.let { RecoveryPill(it) }
+                Button(onClick = {}, modifier = Modifier.focusRequester(control).testTag("control")) { Text("Pause") }
+            }
+        }
+        compose.onNodeWithTag("control").assertIsFocused()
+        compose.runOnIdle { notice = RecoveryNotice.Reconnecting(2, 4) }
+        // Not merely unfocused: it has no focus to give or take (no Focused property at all), and the control keeps its own.
+        compose.onNodeWithTag("recoveryPill").assertTextContains("Reconnecting… 2/4").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Focused))
+        compose.onNodeWithTag("control").assertIsFocused()
+        // The remote does not reach it either: Up from the control under it goes nowhere.
+        press(Key.DirectionUp)
+        compose.onNodeWithTag("control").assertIsFocused()
         compose.runOnIdle { notice = RecoveryNotice.WaitingForNetwork }
         compose.onNodeWithTag("recoveryPill").assertTextContains("Waiting for the network…")
         compose.runOnIdle { notice = RecoveryNotice.Busy(12) }
         compose.onNodeWithTag("recoveryPill").assertTextContains("The provider is busy. Trying again in 12 s")
+        compose.onNodeWithTag("control").assertIsFocused()
     }
 }

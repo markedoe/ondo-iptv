@@ -139,4 +139,23 @@ class AutoRefreshTest {
         tv.state.first { !it.isLoading && it.content.fetchedAt == time }
         assertEquals(2, http.requested.count { it == list })
     }
+
+    /** A channel holds nothing: its catalogue and its guide refresh under it as they always did. */
+    @Test
+    fun aChannelPlayingHoldsNoRefresh() = runTest {
+        val http = Http(catalogue)
+        val tv = device(http)
+        tv.bootstrap()
+        tv.state.first { it.isReady }
+        tv.addPlaylist("Home", list)
+        tv.state.first { it.content.movies.isNotEmpty() && !it.isLoading }
+        time += 25 * OndoRepository.HOUR_MS
+        tv.playbackStarted(null)
+        tv.refreshIfStale()
+        testScheduler.runCurrent()
+        tv.state.first { !it.isLoading && it.content.fetchedAt == time }
+        assertEquals(2, http.requested.count { it == list })
+        assertFalse(tv.holdsRefresh)
+        tv.playbackEnded()
+    }
 }

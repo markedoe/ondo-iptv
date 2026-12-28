@@ -251,4 +251,22 @@ class RecoveryDriverTest {
         assertEquals(listOf(6_000L), player.opens)
         assertFalse(driver.gaveUp)
     }
+
+    /** The time the device slept between two samples is no stall: the film is not opened again for it. */
+    @Test
+    fun timeTheAppWasNotRunningIsNoStall() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        val reached = play(driver, 0, 10_000)
+        advanceTimeBy(10 * 60_000)
+        runCurrent()
+        driver.sample(reached, received, wantsToPlay = true)
+        play(driver, reached, 5_000, moving = false)
+        assertTrue(player.opens.isEmpty())
+        assertEquals(null, driver.notice)
+        // Still watched from there on.
+        play(driver, reached, 10_000, moving = false)
+        assertEquals(RecoveryNotice.Reconnecting(1, 4), driver.notice)
+    }
 }
