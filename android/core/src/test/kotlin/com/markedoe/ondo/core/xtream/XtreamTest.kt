@@ -82,9 +82,9 @@ class XtreamTest {
      * The catalogue's six lists are asked of the panel two at a time, never all at once (they were: six requests from
      * the address that may be playing a stream, which panels count and refuse), and the catalogue is the same.
      *
-     * Each list request is held until a second one is open (or until it is the last list), with a real-time bound:
+     * Each list request is held until a second one is open (or until it is the last list), with a real-time bound (2 s):
      * how many overlap no longer depends on how fast the IO and parsing threads run beside the test's virtual clock (a
-     * virtual delay ended before the second request had left its IO thread), a serial client fails at once on the
+     * virtual delay ended before the second request had left its IO thread), a serial client fails within seconds on the
      * lower bound and an unbounded one on the upper bound.
      */
     @Test
@@ -103,7 +103,7 @@ class XtreamTest {
                 most.accumulateAndGet(open.incrementAndGet()) { seen, now -> maxOf(seen, now) }
                 try {
                     val paired = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        kotlinx.coroutines.withTimeoutOrNull(2_000) {
                             while (open.get() < XtreamClient.CATALOGUE_REQUESTS && started.get() < lists) kotlinx.coroutines.delay(1)
                         }
                     }
