@@ -664,7 +664,10 @@ class HomeSnapshotTest {
             assertTrue("the carousel's place kept at ${home.pending} (restoring ${home.isRestoring}, rows ${home.shownRows})", home.awaitsCarousel)
             assertTrue("a step to say, not a bare wheel", home.pending != null)
         }
-        before.firstOrNull()?.let { assertEquals("the catalogue's read first", HomeStep.READING, it.pending) }
+        // Homes are sampled from a conflated flow, so a quick step may be skipped; the steps seen never go back.
+        val steps = before.mapNotNull { it.pending }
+        assertEquals("the steps come in order: $steps", steps.sortedBy { it.ordinal }, steps)
+        assertTrue("a step said before the carousel: $steps", steps.isNotEmpty())
         val whole = first.homes.last()
         assertTrue("then its carousel", whole.hero.isNotEmpty())
         assertNull("Home whole waits for nothing", whole.pending)
