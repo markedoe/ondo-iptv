@@ -109,7 +109,7 @@ class PathFilterTests(unittest.TestCase):
             part_key, whole_block = named[part], jobs[named[whole]]
             with self.subTest(whole):
                 self.assertIn(f"needs: [scope, {part_key}]", whole_block)
-                self.assertIn("if: always() && needs.scope.outputs.run == 'true'", whole_block)
+                self.assertIn(f"if: always() && needs.scope.outputs.run == 'true' && needs.{part_key}.result != 'cancelled'", whole_block)
                 self.assertIn(f"${{{{ needs.{part_key}.result }}}}", whole_block)
                 self.assertIn('[ "$PARTS" = "success" ] || {', whole_block)
 

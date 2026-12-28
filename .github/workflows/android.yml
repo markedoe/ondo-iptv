@@ -293,10 +293,12 @@ jobs:
 
   app-tests:
     # The proof the long tests passed (ci_scope.py HEAVY_JOBS, Ship and the production gates read this name): it passes
-    # only when every part above passed, and fails when one failed, was cancelled or did not run.
+    # only when every part above passed, and fails when one failed or did not run. When the parts were cancelled (a
+    # newer run, or GitHub never gave them a runner, which rerun_unacquired.py starts again), it is skipped, which
+    # proves nothing either: only "success" counts.
     name: App — unit, Compose and screenshot tests
     needs: [scope, app-tests-part]
-    if: always() && needs.scope.outputs.run == 'true'
+    if: always() && needs.scope.outputs.run == 'true' && needs.app-tests-part.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

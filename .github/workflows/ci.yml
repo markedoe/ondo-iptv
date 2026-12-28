@@ -412,7 +412,9 @@ jobs:
     # Failed runs too: the screens and the debug/ texts explain a UI test failure. A job of its own, so the
     # write token is never in reach of the build and its dependencies.
     # main only: the night's run, or a run by hand on main.
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.ui-tests.result != 'skipped' }}
+    # Only when the UI tests ran (passed or failed): not when GitHub never gave them a runner (cancelled), which
+    # rerun_unacquired.py starts again once, and which a failed publish here would hide.
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && (needs.ui-tests.result == 'success' || needs.ui-tests.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

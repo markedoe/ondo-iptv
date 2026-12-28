@@ -38,6 +38,39 @@ class RerunUnacquiredTest(unittest.TestCase):
         self.assertTrue(again, why)
         self.assertIn("App tests", why)
 
+    def test_the_night_with_its_screenshots_job_skipped(self):
+        # The night's case: the UI tests never got a runner, so the screenshots they make are not published (that job is
+        # skipped, not failed for want of them), and the run is started again.
+        night = DECEMBER + [job("Publish screenshots to the ci-screenshots branch", "skipped", job_id=6)]
+        self.assertTrue(rerun.decide({"run_attempt": 1, "conclusion": "failure"}, night, annotations_of)[0])
+
+    def test_android_parts_never_given_a_runner(self):
+        # Both parts cancelled before a runner: the job that proves them is skipped, the publishing jobs after it too.
+        parts = [
+            job("What to run", "success", "GitHub Actions 1", [{"name": "Heavy jobs needed"}], 1),
+            job("App — unit, Compose and screenshot tests (listed)", "cancelled", job_id=3),
+            job("App — unit, Compose and screenshot tests (rest)", "cancelled", job_id=4),
+            job("App — unit, Compose and screenshot tests", "skipped", job_id=5),
+            job("Publish screenshots to the android-screenshots branch", "skipped", job_id=6),
+        ]
+        again, why = rerun.decide({"run_attempt": 1, "conclusion": "failure"}, parts,
+                                  lambda item: [{"message": GITHUB}] if item["id"] in (3, 4) else [])
+        self.assertTrue(again, why)
+
+    def test_jobs_after_a_long_job_skip_when_it_never_ran(self):
+        # A job that runs whatever its long job did (always(), !cancelled()) would fail for want of what that job
+        # makes, and that failure would keep the run from being started again: it runs only when the long job ran.
+        for file, jobs in (("ci.yml", {"publish-screenshots": "ui-tests"}), ("android.yml", {"app-tests": "app-tests-part"})):
+            text = (WORKFLOWS / file).read_text(encoding="utf-8")
+            for name, producer in jobs.items():
+                block = text[text.index(f"\n  {name}:\n"):]
+                block = block[:block.index("\n    steps:")]
+                condition = next(line for line in block.splitlines() if line.startswith("    if: "))
+                with self.subTest(file=file, job=name):
+                    self.assertTrue(f"needs.{producer}.result != 'cancelled'" in condition or
+                                    (f"needs.{producer}.result == 'success'" in condition and
+                                     f"needs.{producer}.result == 'failure'" in condition), condition)
+
     def test_only_once(self):
         again, _ = rerun.decide({"run_attempt": 2, "conclusion": "failure"}, DECEMBER, annotations_of)
         self.assertFalse(again)
