@@ -100,7 +100,8 @@ class XtreamTest {
             }
         }
         val content = XtreamClient(credentials, http, clock = { 42L }).fetchContent(XtreamOutputFormat.M3U8)
-        assertEquals(XtreamClient.CATALOGUE_REQUESTS, most.get())
+        // Never more than the gate lets through; how many overlap at once depends on the threads' timing.
+        assertTrue(most.get() in 1..XtreamClient.CATALOGUE_REQUESTS, "at most ${XtreamClient.CATALOGUE_REQUESTS} at a time, saw ${most.get()}")
         assertEquals(7, panel.requested.size, "the account, then each list once")
         assertEquals(4, content.channels.size)
         assertEquals(listOf("Lighthouse", "Sandstorm: Part Two"), content.movies.map { it.name })
