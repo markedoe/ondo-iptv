@@ -55,6 +55,15 @@
     <string name="add">Ajouter</string>
     <string name="refresh">Actualiser</string>
     <string name="refreshing_playlist">Mise à jour de la playlist…</string>
+    <string name="activity_downloading_playlist">Téléchargement de la playlist…</string>
+    <string name="activity_reading_playlist">Lecture de la playlist…</string>
+    <string name="activity_sorting_titles">Tri des films et des séries…</string>
+    <string name="activity_loading_guide">Chargement du guide TV…</string>
+    <string name="activity_fetching_details">Récupération des détails et des images…</string>
+    <string name="activity_fetching_details_count">Récupération des détails et des images… %1$d/%2$d</string>
+    <string name="home_preparing">Préparation de l’accueil</string>
+    <string name="home_step_finishing">Choix des titres à la une…</string>
+    <string name="home_step_count">Étape %1$d sur %2$d</string>
     <string name="auto_refresh">Actualisation automatique</string>
     <string name="auto_refresh_manual">Seulement sur demande</string>
     <plurals name="auto_refresh_hours">

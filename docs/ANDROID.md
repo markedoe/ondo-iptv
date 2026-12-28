@@ -46,9 +46,12 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). One setting for all the playlists on Android (Apple has
   one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…".
 - **Home at once at launch** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`): each time Home is worked out with its
-  catalogue and its carousel, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
-  next to the catalogue). At the next start that Home shows at once, the splash screen gone, while the saved catalogue
-  is read and until Home is worked out anew with it; only on the same day (the carousel is a new pick each day), for the
+  catalogue, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
+  next to the catalogue), with or without a carousel (a playlist whose titles were not released lately has none: its
+  rows are kept all the same, and no place is held for a carousel at the next start). At the next start that Home
+  shows at once, the splash screen gone, while the saved catalogue
+  is read and until Home is worked out anew with it; on a later day too (the carousel and the selections' rows are a
+  new pick each day: the first start of a day shows yesterday's until today's is worked out, never a wheel), for the
   same playlist and profile, with the same hidden categories, languages and words, row order, settings and app language:
   any change leaves it unused. Its titles in
   progress and My List show as the profile's library has them at that start (what was watched since, in the player,
@@ -60,12 +63,18 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   and profile: their first opening is at once, the TV's header above their rows included (worked out with the tab: the
   first card's title, facts and backdrop). A tab opened while the catalogue is read shows its titles to continue
   watching, each with its title for the header: the one Home kept, else its name and picture from the history; never
-  an empty header over the rows. `ColdStartTimingTest`
+  an empty header over the rows. Without Home kept (a first
+  launch, a playlist that came by sync), the carousel's place never shows a wheel alone: it says "Getting Home ready",
+  the step in words ("Reading the playlist…", "Downloading the playlist…", "Sorting movies and series…", "Choosing the
+  featured titles…") and its number ("Step 2 of 3"), and it stays until the carousel is there, so the rows worked out
+  before the carousel never come up and go down again (`HomeUiState.pending`, `HomeStep`). `ColdStartTimingTest`
   (`./gradlew :app:coldStartTest`, a 100,000-movie catalogue, in a test JVM of its own with a 2 GB heap, after the other
   tests and never beside them) times the cold
-  start: it always checks that Home kept is shown and that Home is worked out 3 times at most (once with Home kept); its time targets
+  start: it always checks that Home kept is shown, on the first start of another day too, before the catalogue is read,
+  with nothing asked of the network and no catalogue grouped before it, and that Home is worked out 3 times at most
+  (once with Home kept); each of its stages has a budget, about three times what CI measured, and its time targets
   (the carousel within 300 ms with Home kept, 2.5 s without, the Movies tab and the Series tab each within 100 ms) hold
-  in the night's run and are reported otherwise. `HomeSnapshotTest` checks what the snapshot is kept for,
+  in the night's run, four times them in any other run. `HomeSnapshotTest` checks what the snapshot is kept for,
   `TabsWorkedOutAheadTest` that a tab is never watched for nothing, `TabsOpenedWhileTheCatalogueIsReadTest` and
   `TvTabsOpenWithTheirHeaderTest` that Movies and Series open alike, their rows and their header at once.
 - **A first load that does not wait** (`data/OndoRepository.kt`): a start reads its saved documents (settings,
@@ -114,6 +123,13 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   Settings: before Search, a check and how long ago the playlist was updated, short ("5 min"), a small spinner in
   the check's place while it is fetched again and a warning sign when that failed, in one slot that the remote passes
   over and that keeps its width (TalkBack reads the playlist's name and the whole sentence; `TvPlaylistStatusTest`).
+  While Ondo works in the background, the spinner turns and a few words before it say what it does
+  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading the playlist…" (the saved catalogue, Home kept on
+  screen meanwhile), "Downloading the playlist…", "Updating the playlist…", "Sorting movies and series…" (the
+  catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
+  (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
+  words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
+  or go, and the remote never stops on them.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again
   from the TV's home screen goes back to it, the player left open closed (the TV's entry, `TvLauncherActivity`,
   brings `MainActivity` back for Home; a phone's icon comes back where it was left; `TvLauncherOpensHomeTest`,

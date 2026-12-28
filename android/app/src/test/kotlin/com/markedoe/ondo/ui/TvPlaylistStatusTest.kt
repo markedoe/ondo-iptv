@@ -61,6 +61,7 @@ class TvPlaylistStatusTest {
     private val now = 1_760_000_000_000L
     private val name = "Example Playlist"
     private var status by mutableStateOf(TvPlaylistStatus(name, updatedAt = now - 5 * 60_000L, now = now))
+    private var activity by mutableStateOf<BackgroundActivity?>(null)
 
     private fun show() {
         var inputModes: InputModeManager? = null
@@ -68,7 +69,7 @@ class TvPlaylistStatusTest {
             inputModes = LocalInputModeManager.current
             OndoTheme {
                 TelevisionFrame {
-                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}, profile = Profile.main("Me"), playlist = status) {
+                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}, profile = Profile.main("Me"), playlist = status, activity = activity) {
                         Box(Modifier.fillMaxSize())
                     }
                 }
@@ -203,5 +204,66 @@ class TvPlaylistStatusTest {
         show()
         assertClearOfTheTabsAndSearch()
         assertTrue("days in French: ${ageText()}", ageText().contains("j"))
+    }
+
+    private fun text(tag: String): String =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString()
+
+    /**
+     * What Ondo does in the background is said in words before the playlist's status, with the spinner turning: the
+     * viewer knows what is going on, not only that something is. It comes, changes and goes in the room the tabs leave:
+     * the status, Search and the tabs stay where they are, and the remote never stops on it.
+     */
+    @Test
+    fun theBackgroundActivityIsSaidInWordsAndMovesNothing() {
+        show()
+        val slot = bounds("playlistStatus")
+        val search = bounds(SEARCH_TAG)
+        val lastTab = bounds(TopLevel.entries.last().tag)
+        assertFalse("nothing runs: nothing said", exists("backgroundActivity"))
+        assertTrue("nothing runs: the check", exists("playlistUpdated"))
+        val steps = listOf(
+            BackgroundActivity(BackgroundWork.READING_PLAYLIST) to string(R.string.activity_reading_playlist),
+            BackgroundActivity(BackgroundWork.DOWNLOADING_PLAYLIST) to string(R.string.activity_downloading_playlist),
+            BackgroundActivity(BackgroundWork.UPDATING_PLAYLIST) to string(R.string.refreshing_playlist),
+            BackgroundActivity(BackgroundWork.SORTING_TITLES) to string(R.string.activity_sorting_titles),
+            BackgroundActivity(BackgroundWork.LOADING_GUIDE) to string(R.string.activity_loading_guide),
+            BackgroundActivity(BackgroundWork.FETCHING_DETAILS) to string(R.string.activity_fetching_details),
+            BackgroundActivity(BackgroundWork.FETCHING_DETAILS, done = 12, total = 300) to
+                ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.activity_fetching_details_count, 12, 300),
+        )
+        for ((step, words) in steps) {
+            activity = step
+            compose.waitForIdle()
+            assertEquals("${step.work}", words, text("backgroundActivity"))
+            assertTrue("${step.work}: said in words, not a bare wheel", words.isNotBlank())
+            assertTrue("${step.work}: the spinner turns", exists("playlistRefreshing"))
+            assertFalse("${step.work}: no check meanwhile", exists("playlistUpdated"))
+            assertEquals("${step.work}: the slot", slot, bounds("playlistStatus"))
+            assertEquals("${step.work}: Search", search, bounds(SEARCH_TAG))
+            assertEquals("${step.work}: the tabs", lastTab, bounds(TopLevel.entries.last().tag))
+            val line = bounds("backgroundActivity")
+            assertTrue("${step.work}: between the tabs $lastTab and the status $slot, at $line", line.left >= lastTab.right - 0.5f && line.right <= slot.left + 0.5f)
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithTag("backgroundActivity", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            assertEquals("${step.work}: one line", 1, results.single().lineCount)
+        }
+        assertTrue("the count shows", text("backgroundActivity").contains("12") && text("backgroundActivity").contains("300"))
+        assertTrue(
+            "the remote never stops on it",
+            compose.onAllNodes(isFocusable() and hasTestTag("backgroundActivity"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithTag(TopLevel.entries.last().tag).requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(isFocused()).onLast().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        assertEquals("from the tabs straight to Search", SEARCH_TAG, compose.onAllNodes(isFocused()).fetchSemanticsNodes().last().config.getOrNull(SemanticsProperties.TestTag))
+
+        activity = null
+        compose.waitForIdle()
+        assertFalse("done: nothing said", exists("backgroundActivity"))
+        assertTrue("done: the check again", exists("playlistUpdated"))
+        assertEquals("done: the slot", slot, bounds("playlistStatus"))
+        assertEquals("done: Search", search, bounds(SEARCH_TAG))
     }
 }

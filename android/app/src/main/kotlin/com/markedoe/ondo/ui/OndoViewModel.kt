@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -132,8 +134,30 @@ class OndoViewModel(
     /** What TMDb said of the catalogue's titles and the device kept, again as more is kept; empty until read. */
     private val keptFacts: Flow<Kept> =
         combine(state.distinctUntilChanged { old, new -> old.content === new.content && old.tmdbRatings === new.tmdbRatings }, carouselVersion) { state, _ -> state }
-            .mapLatest { Kept(it.content, repository.keptPosterFacts()).also { kept -> latestKept = kept } }
+            .mapLatest { current ->
+                // The first read for a catalogue is part of getting it ready ([sortingNow]); a later one (more kept) is not.
+                val first = !current.content.isEmpty && latestKept?.content !== current.content
+                sorting(first) { Kept(current.content, repository.keptPosterFacts()).also { kept -> latestKept = kept } }
+            }
             .onStart { emit(Kept(null, emptyMap())) }
+
+    /**
+     * How many pieces of work are getting a catalogue ready now (its films and series grouped, what the device kept of
+     * it read, Home worked out for it the first time): the background activity says so ([activity]). Not the work a
+     * later change starts (a title added to My List works Home out again, in a moment): the top bar would flicker.
+     */
+    private val sortingNow = MutableStateFlow(0)
+
+    /** [block], counted in [sortingNow] while it runs when [counted]. */
+    private inline fun <T> sorting(counted: Boolean, block: () -> T): T {
+        if (!counted) return block()
+        sortingNow.update { it + 1 }
+        try {
+            return block()
+        } finally {
+            sortingNow.update { it - 1 }
+        }
+    }
 
     /** [kept] when it was read for [state]'s catalogue; else the last one read for it, if any ([latestKept]). */
     private fun keptFor(state: OndoState, kept: Kept): Kept =
@@ -192,10 +216,36 @@ class OndoViewModel(
      * worked out with it and with what the device kept of it (its carousel); then Home worked out anew.
      */
     val home: StateFlow<HomeUiState?> = combine(state, minutes, this.labels, keptFacts) { state, now, labels, kept -> HomeInput(state, now, labels, kept) }
-        // Nothing before the saved playlists and settings are read: no screen shows Home then (OndoApp).
-        .map { input -> if (!input.state.isReady) null else savedHomeShown(input) ?: workedOutHome(input) }
+        .transform<HomeInput, HomeUiState?> { input ->
+            // Nothing before the saved playlists and settings are read: no screen shows Home then (OndoApp).
+            val home = if (!input.state.isReady) null else savedHomeShown(input) ?: run {
+                // The catalogue just came and Home, drawn without it, waits for its rows: it says so before they are
+                // worked out (the long step on a large catalogue), rather than "reading" until they show.
+                sortingStep(input)?.let { emit(it) }
+                workedOutHome(input)
+            }
+            lastHome = home
+            emit(home)
+        }
         .flowOn(computation)
         .stateIn(viewModelScope, sharing, null)
+
+    /** The last Home sent to the screen, and the catalogue Home's rows were last worked out for. */
+    @Volatile private var lastHome: HomeUiState? = null
+    @Volatile private var rowsFor: PlaylistContent? = null
+
+    /**
+     * Home as it is on screen, waiting for its catalogue ([HomeUiState.pending]), once that catalogue came and before its
+     * rows are worked out: the same Home at the step "sorting". Null otherwise: nothing more to say, and never for Home
+     * kept from the last start, which waits for nothing.
+     */
+    private fun sortingStep(input: HomeInput): HomeUiState? {
+        val content = input.state.content
+        if (content.isEmpty || rowsFor === content) return null
+        val shown = lastHome ?: return null
+        if (shown.pending == null || shown.pending == HomeStep.SORTING || shown.hero.isNotEmpty()) return null
+        return shown.copy(pending = HomeStep.SORTING)
+    }
 
     /**
      * Home of the last state without a catalogue (the saved one being read, the first download), and what it was worked
@@ -214,7 +264,7 @@ class OndoViewModel(
         if (!state.isReady) return null
         // The saved Home is read as the playlists are (one small file): Home without its carousel is not shown meanwhile.
         val snapshot = savedHome.first { it.read }.snapshot
-        val fits = snapshot != null && HomeSnapshots.matches(snapshot, state, input.labels, input.now) && if (state.content.isEmpty) {
+        val fits = snapshot != null && HomeSnapshots.matches(snapshot, state, input.labels) && if (state.content.isEmpty) {
             state.isRestoring
         } else {
             input.kept.content !== state.content && state.content.fetchedAt == snapshot.fetchedAt
@@ -237,18 +287,34 @@ class OndoViewModel(
         }
         homeStarted.incrementAndGet()
         val start = System.nanoTime()
-        val home = UiMappers.home(state, input.labels, input.now, input.kept.facts)
+        // With its catalogue and what the device kept of it: Home whole.
+        val whole = !state.isRestoring && !state.content.isEmpty && input.kept.content === state.content
+        val pending = when {
+            state.content.isEmpty -> if (state.isRestoring) HomeStep.READING else if (state.isLoading) HomeStep.DOWNLOADING else null
+            whole -> null
+            // Channels only: no carousel will come, no place is kept for one.
+            state.content.movies.isEmpty() && state.content.series.isEmpty() -> null
+            else -> HomeStep.FINISHING
+        }
+        // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
+        val first = !state.content.isEmpty && (rowsFor !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
+        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         homeComputations.incrementAndGet()
         withoutCatalogue = if (state.content.isEmpty) input to home else null
-        if (!state.content.isEmpty) LaunchMarks.mark("home rows")
-        // With its catalogue and what the device kept of it: Home whole, kept for the next start, and the tabs worked out.
-        if (!state.isRestoring && !state.content.isEmpty && input.kept.content === state.content) {
+        if (!state.content.isEmpty) {
+            rowsFor = state.content
+            LaunchMarks.mark("home rows")
+        }
+        // Whole: kept for the next start, and the tabs worked out.
+        if (whole) {
             if (home.hero.isNotEmpty()) {
                 workedOutWhole.compareAndSet(0L, System.nanoTime())
                 LaunchMarks.mark("home whole")
-                keepHome(home, state, input.labels, input.kept.facts)
             }
+            // Without a carousel too (a playlist whose titles have no recent release date): its rows show at the next
+            // start as they do with one, rather than a wheel where no carousel will come.
+            if (home.hero.isNotEmpty() || home.shownRows.isNotEmpty()) keepHome(home, state, input.labels, input.kept.facts)
             homeWorkedOut.value = TabsFor(state.content, state.activeProfile.id)
         }
         return home
@@ -263,8 +329,11 @@ class OndoViewModel(
         repository.keepHomeSnapshot(snapshot)
     }
 
-    /** Whether Home can be drawn with its carousel now (the saved one while the catalogue is read): the splash screen goes. */
-    val homeShown: Boolean get() = home.value?.hero?.isNotEmpty() == true
+    /**
+     * Whether Home can be drawn with its content now (the saved one while the catalogue is read: its carousel, or its rows
+     * when it was kept without one): the splash screen goes.
+     */
+    val homeShown: Boolean get() = home.value?.let { it.hero.isNotEmpty() || (it.keptWithoutCarousel && it.shownRows.isNotEmpty()) } == true
 
     /** A catalogue and a profile, which the Movies and Series tabs are worked out for (compared by identity). */
     private class TabsFor(val content: PlaylistContent, val profileId: String) {
@@ -297,6 +366,31 @@ class OndoViewModel(
         minutes,
     ) { status, now -> status?.copy(now = now) }
         .stateIn(viewModelScope, sharing, null)
+
+    /** The titles fetched ahead so far and how many there are ([prepareAhead]), once TMDb is really asked; null: none. */
+    private val fetchingAhead = MutableStateFlow<Pair<Int, Int>?>(null)
+
+    /** Whether the carousel's release dates are being asked ([fillCarouselReleases]). */
+    private val fillingCarousel = MutableStateFlow(false)
+
+    /**
+     * What Ondo does in the background now, for a TV's top bar ([BackgroundActivity.of]): the playlist read or
+     * downloaded, its titles sorted, the guide loaded, details fetched ahead. Null: nothing. It follows the state's few
+     * flags only, never the catalogue: no screen is worked out again for it.
+     */
+    val activity: StateFlow<BackgroundActivity?> = combine(
+        state.map { ActivityInput(it.isReady, it.playlists.isEmpty(), it.isLoading, it.isRestoring, it.content.isEmpty) }.distinctUntilChanged(),
+        sortingNow.map { it > 0 }.distinctUntilChanged(),
+        repository.guideLoading,
+        fetchingAhead,
+        fillingCarousel,
+    ) { input, isSorting, guide, ahead, carousel ->
+        BackgroundActivity.of(input.isReady, input.noPlaylist, input.isLoading, input.isRestoring, input.noCatalogue, isSorting, guide, ahead ?: NO_COUNT.takeIf { carousel })
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, sharing, null)
+
+    private data class ActivityInput(val isReady: Boolean, val noPlaylist: Boolean, val isLoading: Boolean, val isRestoring: Boolean, val noCatalogue: Boolean)
 
     /** The device's date, again when it changes: a selection's row is a new pick every day. */
     private val days: Flow<String> = minutes.map { SelectionRows.day(it) }.distinctUntilChanged()
@@ -426,11 +520,13 @@ class OndoViewModel(
             state.map { Triple(it.content, it.settings.groupVersions, it.awards) }
                 .distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second && a.third === b.third }
                 .collect { (content, group, awards) ->
-                    trace("Ondo.prepareCatalogue") {
-                        if (group && content.movies.isNotEmpty()) UiMappers.films(content)
-                        // A series' versions likewise (one pass over the series, a fraction of the films' grouping).
-                        if (group && content.series.isNotEmpty()) UiMappers.shows(content)
-                        MovieAwards.prepare(content, awards)
+                    sorting(!content.isEmpty) {
+                        trace("Ondo.prepareCatalogue") {
+                            if (group && content.movies.isNotEmpty()) UiMappers.films(content)
+                            // A series' versions likewise (one pass over the series, a fraction of the films' grouping).
+                            if (group && content.series.isNotEmpty()) UiMappers.shows(content)
+                            MovieAwards.prepare(content, awards)
+                        }
                     }
                 }
         }
@@ -1105,11 +1201,19 @@ class OndoViewModel(
                 delay(PREPARE_START_DELAY_MS)
                 val now = clock()
                 val titles = withContext(computation) { UiMappers.showcase(state.value).aheadTitles(now, PREPARE_LIMIT) }
-                for (item in titles) {
-                    val details = details(state.value, item)
-                    val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
-                    val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-                    repository.prepareTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, changedAt = item.addedAt)
+                try {
+                    val askedBefore = repository.titlesAskedAhead.get()
+                    titles.forEachIndexed { index, item ->
+                        val details = details(state.value, item)
+                        val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
+                        val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
+                        // Said on the top bar from the first title TMDb is really asked about: those the device kept
+                        // are passed in a moment, and say nothing.
+                        if (repository.titlesAskedAhead.get() != askedBefore) fetchingAhead.value = index to titles.size
+                        repository.prepareTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, changedAt = item.addedAt)
+                    }
+                } finally {
+                    fetchingAhead.value = null
                 }
             }
     }
@@ -1144,11 +1248,17 @@ class OndoViewModel(
                 }
                 val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (MetadataKey.all(a.series, a.tmdbId, a.title, a.year) to item.addedAt) })
                 val ask = RatingFill.toAsk(asked, isKnown = { it.first.key !in unknown })
-                RatingFill.run(
-                    ask,
-                    fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt) },
-                    resort = { carouselVersion.value += 1 },
-                )
+                if (ask.isEmpty()) return@collectLatest
+                fillingCarousel.value = true
+                try {
+                    RatingFill.run(
+                        ask,
+                        fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt) },
+                        resort = { carouselVersion.value += 1 },
+                    )
+                } finally {
+                    fillingCarousel.value = false
+                }
             }
     }
 
@@ -1246,6 +1356,9 @@ class OndoViewModel(
         /** The carousel's candidates read at most, and the wait before asking about them (see [fillCarouselReleases]). */
         const val CAROUSEL_CANDIDATES = 2_000
         const val CAROUSEL_FILL_DELAY_MS = 2_000L
+
+        /** Details being fetched without a count to show ([fillCarouselReleases]). */
+        private val NO_COUNT = 0 to 0
 
         /** Titles prepared ahead at most, and the wait before starting (see [prepareAhead]). */
         const val PREPARE_LIMIT = 300

@@ -57,6 +57,15 @@
     <string name="add">Add</string>
     <string name="refresh">Refresh</string>
     <string name="refreshing_playlist">Updating the playlist…</string>
+    <string name="activity_downloading_playlist">Downloading the playlist…</string>
+    <string name="activity_reading_playlist">Reading the playlist…</string>
+    <string name="activity_sorting_titles">Sorting movies and series…</string>
+    <string name="activity_loading_guide">Loading the TV guide…</string>
+    <string name="activity_fetching_details">Fetching details and pictures…</string>
+    <string name="activity_fetching_details_count">Fetching details and pictures… %1$d/%2$d</string>
+    <string name="home_preparing">Getting Home ready</string>
+    <string name="home_step_finishing">Choosing the featured titles…</string>
+    <string name="home_step_count">Step %1$d of %2$d</string>
     <string name="auto_refresh">Automatic refresh</string>
     <string name="auto_refresh_manual">Only when I ask</string>
     <plurals name="auto_refresh_hours">

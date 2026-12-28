@@ -55,6 +55,15 @@
     <string name="add">जोड़ें</string>
     <string name="refresh">रीफ़्रेश करें</string>
     <string name="refreshing_playlist">प्लेलिस्ट अपडेट हो रही है…</string>
+    <string name="activity_downloading_playlist">प्लेलिस्ट डाउनलोड हो रही है…</string>
+    <string name="activity_reading_playlist">प्लेलिस्ट पढ़ी जा रही है…</string>
+    <string name="activity_sorting_titles">फ़िल्में और सीरीज़ छाँटी जा रही हैं…</string>
+    <string name="activity_loading_guide">टीवी गाइड लोड हो रही है…</string>
+    <string name="activity_fetching_details">विवरण और तस्वीरें लाई जा रही हैं…</string>
+    <string name="activity_fetching_details_count">विवरण और तस्वीरें लाई जा रही हैं… %1$d/%2$d</string>
+    <string name="home_preparing">होम तैयार हो रहा है</string>
+    <string name="home_step_finishing">चुनिंदा टाइटल चुने जा रहे हैं…</string>
+    <string name="home_step_count">चरण %1$d / %2$d</string>
     <string name="auto_refresh">स्वचालित अपडेट</string>
     <string name="auto_refresh_manual">केवल मेरे कहने पर</string>
     <plurals name="auto_refresh_hours">

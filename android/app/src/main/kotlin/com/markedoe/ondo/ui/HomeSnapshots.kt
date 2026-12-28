@@ -17,7 +17,8 @@ import java.security.MessageDigest
  * Home kept for the next start ([HomeSnapshot]): made from a Home worked out with its catalogue and its carousel, shown
  * at a cold start while the catalogue is read, only when it is the same playlist, the same profile and nothing else Home
  * is made of changed since ([fingerprint]): another playlist or profile, hidden categories, languages or words, the
- * rows' order, a setting or the app's language leave it unused. The profile's own lists are checked as it is shown
+ * rows' order, a setting or the app's language leave it unused. Kept with or without a carousel (a playlist whose titles
+ * have no recent release date has none), and shown on a later day too: Home never starts on a wheel once it was drawn. The profile's own lists are checked as it is shown
  * ([home]): only what its history and My List still hold shows, so what was watched or changed since Home was kept
  * (in the player, on a title's page) never brings back what is gone, and nothing of another profile ever shows.
  */
@@ -67,12 +68,12 @@ object HomeSnapshots {
     }
 
     /**
-     * Whether [snapshot] is Home as [state] would show it at [now], its catalogue and the profile's lists aside: made the
-     * same day (the carousel and the selections' rows are a new pick each day).
+     * Whether [snapshot] is Home as [state] would show it, its catalogue and the profile's lists aside. Whatever day it
+     * was made on: the carousel and the selections' rows are a new pick each day, and the first start of a day shows
+     * yesterday's while the catalogue is read rather than a wheel; Home worked out anew then takes its place.
      */
-    fun matches(snapshot: HomeSnapshot, state: OndoState, labels: Labels, now: Long): Boolean =
+    fun matches(snapshot: HomeSnapshot, state: OndoState, labels: Labels): Boolean =
         snapshot.version == HomeSnapshot.VERSION &&
-            snapshot.day == SelectionRows.day(now) &&
             snapshot.playlistId == state.activePlaylistId &&
             snapshot.profileId == state.activeProfile.id &&
             snapshot.fingerprint == fingerprint(state, labels)
@@ -94,12 +95,13 @@ object HomeSnapshots {
             title.series != null -> (title.ids + title.series.id).any { library.isFavorite(playlistId, ItemKind.SERIES, it) }
             else -> false
         }
+        val hero = snapshot.hero.filterNot { isWatched(it.title, watched, state) }
+            .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot) } }
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,
             updatedAt = snapshot.fetchedAt.takeIf { it > 0 },
             now = now,
-            hero = snapshot.hero.filterNot { isWatched(it.title, watched, state) }
-                .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot) } },
+            hero = hero,
             continueWatching = snapshot.continueWatching.mapNotNull { card ->
                 val kept = WatchEntry.ofKey(card.key)?.takeIf { it.playlistId == playlistId } ?: return@mapNotNull null
                 val entry = entries["${kept.kind}|${kept.itemId}"] ?: return@mapNotNull null
@@ -127,6 +129,9 @@ object HomeSnapshots {
             isLoading = state.isLoading,
             isRestoring = state.isRestoring,
             profile = state.activeProfile.takeIf { state.profiles.isNotEmpty() },
+            // Every title of its carousel watched since: its place stays until Home is worked out anew, which picks others.
+            pending = if (hero.isEmpty() && snapshot.hero.isNotEmpty()) (if (state.isRestoring) HomeStep.READING else HomeStep.FINISHING) else null,
+            keptWithoutCarousel = snapshot.hero.isEmpty(),
         )
     }
 

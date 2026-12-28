@@ -32,7 +32,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.R
 import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.ui.components.HeroPage
@@ -49,6 +51,7 @@ import com.markedoe.ondo.ui.tv.TelevisionFrame
 import com.markedoe.ondo.ui.tv.TvHomeScreen
 import com.markedoe.ondo.ui.tv.TvNavigationFrame
 import com.markedoe.ondo.ui.tv.rememberFocusMemory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -157,6 +160,64 @@ class TvHomeOpensAtTheTopTest {
         homeState = reading.copy(isRestoring = false, hero = hero, newMovies = movies, hasVod = true)
         advance(1_500)
         assertTrue("the wheel gone once the carousel is there", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val after = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue("the first row did not move: $before then $after", (after - before).value in -1f..1f)
+    }
+
+    /**
+     * Nothing kept from a last start (a first launch): the carousel's place never shows a wheel alone. It says Home is
+     * getting ready and which step it is at, in words and by its number, through the catalogue's read, its sorting and
+     * the carousel's pick; its place is kept through all of them (the rows worked out before the carousel no longer take
+     * it away), so the first row is at the same place at every step and once the carousel is there.
+     */
+    @Test
+    fun theCarouselsPlaceSaysWhatHomeIsDoingAndStaysUntilTheCarouselComes() {
+        fun text(tag: String): String =
+            compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString()
+        fun string(id: Int, vararg args: Any): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(id, *args)
+        fun rowTop() = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        fun placeholders() = compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().size
+
+        val reading = HomeUiState(playlistName = "Example Playlist", continueWatching = resume, isRestoring = true, pending = HomeStep.READING)
+        show(reading)
+        val top = rowTop()
+        assertEquals(string(R.string.home_preparing), text("homeStepTitle"))
+        val steps = listOf(
+            reading to R.string.activity_reading_playlist,
+            reading.copy(isRestoring = false, isLoading = true, pending = HomeStep.DOWNLOADING) to R.string.activity_downloading_playlist,
+            reading.copy(isRestoring = false, pending = HomeStep.SORTING) to R.string.activity_sorting_titles,
+            // The rows are worked out, the carousel is not picked yet: its place stays.
+            reading.copy(isRestoring = false, pending = HomeStep.FINISHING, newMovies = movies, hasVod = true, updatedAt = 1_760_000_000_000L) to R.string.home_step_finishing,
+        )
+        for ((state, words) in steps) {
+            homeState = state
+            advance(500)
+            val step = requireNotNull(state.pending)
+            assertEquals("$step: the carousel's place", 1, placeholders())
+            assertEquals("$step: in words", string(words), text("homeStep"))
+            assertEquals("$step: its number", string(R.string.home_step_count, step.number, HomeStep.COUNT), text("homeStepCount"))
+            assertTrue("$step: the first row did not move: $top then ${rowTop()}", (rowTop() - top).value in -1f..1f)
+        }
+        homeState = steps.last().first.copy(pending = null, hero = hero)
+        advance(1_500)
+        assertEquals("the place gives way to the carousel", 0, placeholders())
+        assertTrue("the first row did not move once the carousel came: $top then ${rowTop()}", (rowTop() - top).value in -1f..1f)
+        assertTrue("Play has the focus, not ${focusedTag()}", compose.onNodeWithTag("heroPlay").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+    }
+
+    /**
+     * Home kept from the last start for a playlist without a carousel: no place is kept for one while the catalogue is
+     * read (none is coming), the focus on the first row at once, and nothing moves once the catalogue is read.
+     */
+    @Test
+    fun homeKeptWithoutACarouselKeepsNoPlaceForOne() {
+        val kept = HomeUiState(playlistName = "Example Playlist", continueWatching = resume, newMovies = movies, hasVod = true, isRestoring = true, keptWithoutCarousel = true)
+        show(kept)
+        assertTrue("no place kept for a carousel", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("the focus in the rows at once: ${focusedTag()}", focusedIn("homeRows"))
+        val before = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        homeState = kept.copy(isRestoring = false, keptWithoutCarousel = false)
+        advance(1_000)
         val after = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
         assertTrue("the first row did not move: $before then $after", (after - before).value in -1f..1f)
     }

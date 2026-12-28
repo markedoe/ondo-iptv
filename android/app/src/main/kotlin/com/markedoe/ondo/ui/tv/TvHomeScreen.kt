@@ -79,6 +79,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
 import com.markedoe.ondo.ui.GridSource
+import com.markedoe.ondo.ui.HomeStep
 import com.markedoe.ondo.ui.selectionTitle
 import com.markedoe.ondo.ui.TagSuggestion
 import com.markedoe.ondo.ui.components.HeroPage
@@ -164,9 +165,10 @@ fun TvHomeScreen(
         actions.onRemoveResume(item)
     }
     val hasHero = state.hero.isNotEmpty()
-    // The featured titles not read yet (the saved catalogue still being read at a cold start, or the first download):
-    // the frame's place is kept, with a wheel, so the rows don't move down when the carousel comes in.
-    val heroPending = !hasHero && (state.isRestoring || (state.isLoading && state.updatedAt == null))
+    // The featured titles not there yet (the saved catalogue still being read at a cold start, the first download, the
+    // rows worked out before the carousel is picked): the frame's place is kept, saying which step Home is at, so the
+    // rows don't move down when the carousel comes in. Not for Home kept without a carousel: none is coming.
+    val heroPending = state.awaitsCarousel
     val heroRoom = hasHero || heroPending
     // The poster with the focus in the rows, which the frame above shows while the rows have the focus.
     val focus = remember { FocusedTitle() }
@@ -289,7 +291,7 @@ fun TvHomeScreen(
         }
         Column(Modifier.fillMaxSize()) {
             if (hero != null) TvHero(state.hero, hero, heroIndex, { heroIndex = it }, actions, autoAdvance, preparingKey, rowsHaveFocus, heroHeight) { heroHasFocus = it }
-            else if (heroPending) TvHeroPlaceholder(fullHeight)
+            else if (heroPending) TvHeroPlaceholder(fullHeight, state.pending ?: if (state.isLoading && !state.isRestoring) HomeStep.DOWNLOADING else HomeStep.READING)
             // The rows' list is as tall as it is under the smaller frame, the frame full size or not: its part below the
             // screen shows as the frame shrinks. The focus going down from the frame then scrolls the rows as their
             // place will be, not as it is for the moment the frame shrinks: the first row comes in whole, its name too,
@@ -544,10 +546,11 @@ private const val HERO_PENDING = "hero-pending"
 
 /**
  * The carousel's place while its titles are read: the full frame's size and corners (not smaller while the first card
- * has the focus meanwhile), a wheel in it, nothing to focus.
+ * has the focus meanwhile), nothing to focus. In it, a wheel and what Home is doing ([step]): "Getting Home ready", the
+ * step in words ("Reading the playlist…") and its place among the steps ("Step 1 of 3"), never a wheel alone.
  */
 @Composable
-private fun TvHeroPlaceholder(height: Dp) {
+private fun TvHeroPlaceholder(height: Dp, step: HomeStep) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -564,7 +567,42 @@ private fun TvHeroPlaceholder(height: Dp) {
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 3.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 3.dp)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.home_preparing),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("homeStepTitle"),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(
+                        when (step) {
+                            HomeStep.READING -> R.string.activity_reading_playlist
+                            HomeStep.DOWNLOADING -> R.string.activity_downloading_playlist
+                            HomeStep.SORTING -> R.string.activity_sorting_titles
+                            HomeStep.FINISHING -> R.string.home_step_finishing
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("homeStep"),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(R.string.home_step_count, step.number, HomeStep.COUNT),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    modifier = Modifier.testTag("homeStepCount"),
+                )
+            }
         }
     }
 }

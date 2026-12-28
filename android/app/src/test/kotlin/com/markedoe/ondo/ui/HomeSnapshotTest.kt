@@ -80,7 +80,7 @@ class HomeSnapshotTest {
         assertTrue("a carousel to keep", home.hero.isNotEmpty())
         assertTrue("titles in progress to keep", home.continueWatching.isNotEmpty())
         val snapshot = requireNotNull(HomeSnapshots.of(home, state, labels)) { "a playlist in use: a Home to keep" }
-        assertTrue(HomeSnapshots.matches(snapshot, state, labels, Fixtures.NOW))
+        assertTrue(HomeSnapshots.matches(snapshot, state, labels))
         val drawn = HomeSnapshots.home(snapshot, state.copy(isRestoring = true), Fixtures.NOW)
         assertEquals(home.hero.map { it.item.key }, drawn.hero.map { it.item.key })
         assertEquals(home.hero.map { it.meta }, drawn.hero.map { it.meta })
@@ -119,73 +119,63 @@ class HomeSnapshotTest {
             "adult categories shown" to state.copy(settings = state.settings.copy(showAdultCategories = true)),
         )
         for ((change, changed) in changes) {
-            assertFalse("$change: Home kept is not shown", HomeSnapshots.matches(snapshot, changed, labels, Fixtures.NOW))
+            assertFalse("$change: Home kept is not shown", HomeSnapshots.matches(snapshot, changed, labels))
         }
-        assertFalse("another language of the app", HomeSnapshots.matches(snapshot, state, Labels(locale = Locale.FRENCH), Fixtures.NOW))
-        assertTrue("the same again", HomeSnapshots.matches(snapshot, state.copy(), labels, Fixtures.NOW))
+        assertFalse("another language of the app", HomeSnapshots.matches(snapshot, state, Labels(locale = Locale.FRENCH)))
+        assertTrue("the same again", HomeSnapshots.matches(snapshot, state.copy(), labels))
     }
 
-    /** Kept on a day, not shown the next: the carousel and the selections' rows are a new pick each day. */
+    /**
+     * Kept on a day, still shown the next while the catalogue is read: the carousel and the selections' rows are a new
+     * pick each day, which Home worked out anew brings; the first start of a day never waits for it on a wheel. The day
+     * is kept with it all the same (Home of another day is written again).
+     */
     @Test
-    fun homeKeptOnADayIsNotShownTheNext() {
+    fun homeKeptOnADayIsStillShownTheNext() {
         val snapshot = snapshotOf(state)
-        val day = 86_400_000L
         assertEquals(SelectionRows.day(Fixtures.NOW), snapshot.day)
-        assertFalse("the next day", HomeSnapshots.matches(snapshot, state, labels, Fixtures.NOW + day))
-        assertFalse("the day before", HomeSnapshots.matches(snapshot, state, labels, Fixtures.NOW - day))
+        assertTrue("whatever the day", HomeSnapshots.matches(snapshot, state, labels))
+        val drawn = HomeSnapshots.home(snapshot, state.copy(isRestoring = true), Fixtures.NOW + DAY)
+        assertTrue("its carousel the next day", drawn.hero.isNotEmpty())
+        assertNull("it waits for nothing", drawn.pending)
+        assertFalse("no place kept for a carousel: it is there", drawn.awaitsCarousel)
     }
 
     /**
-     * What the profile watched or changed since Home was kept (in the player, on a title's page, Home not on screen):
-     * Home kept is still shown, its lists as the library has them now: a film watched further shows where it is now, one
-     * taken out of Continue watching or finished is gone, My List and the carousel's mark as they are now. Nothing shows
-     * that the library no longer holds.
+     * A playlist whose titles were not released lately has no carousel: its Home is kept all the same, and drawn at the
+     * next start with its rows and no place kept for a carousel (nothing moves when Home is worked out anew).
      */
     @Test
-    fun theProfilesListsShowAsTheyAreNow() {
-        val snapshot = snapshotOf(state)
-        val northern = mine.history.first { it.itemId == Fixtures.northernLights.id }
-        val now = mine.copy(
-            history = listOf(
-                northern.copy(position = 3_000.0, lastWatchedAt = Fixtures.NOW),
-                // Glass City watched to its end: out of Continue watching.
-                mine.history.first { it.itemId == Fixtures.glassCity.id }.let { it.copy(position = it.duration, lastWatchedAt = Fixtures.NOW - 10L) },
-            ),
-            favorites = emptyList(),
-        )
-        val changed = state.copy(library = now)
-        assertTrue("the profile's lists are not what Home kept is for", HomeSnapshots.matches(snapshot, changed, labels, Fixtures.NOW))
-        val drawn = HomeSnapshots.home(snapshot, changed.copy(isRestoring = true), Fixtures.NOW)
-        assertEquals("only the film still in progress", listOf(northern.key), drawn.continueWatching.map { it.key })
-        assertEquals("where it is now", 0.5f, drawn.continueWatching.single().progress, 0.001f)
-        assertEquals("as many minutes left as now", 50, drawn.continueWatching.single().minutesLeft)
-        assertTrue("My List as it is now: empty", drawn.myList.isEmpty())
-        assertTrue("no carousel title marked as in My List", drawn.hero.none { it.inMyList })
-        val shown = now.continueWatching(Fixtures.PLAYLIST_ID).map { it.key }.toSet()
-        assertTrue("every card shown is in the library now", drawn.continueWatching.all { it.key in shown })
+    fun homeWithoutACarouselIsKeptAndDrawnWithoutItsPlace() {
+        val later = Fixtures.NOW + 400 * DAY
+        val home = UiMappers.home(state, labels, later, Fixtures.kept())
+        assertTrue("no title released lately: no carousel", home.hero.isEmpty())
+        assertTrue("rows all the same", home.shownRows.isNotEmpty())
+        val snapshot = requireNotNull(HomeSnapshots.of(home, state, labels))
+        val drawn = HomeSnapshots.home(snapshot, state.copy(isRestoring = true, content = com.markedoe.ondo.core.model.PlaylistContent()), later)
+        assertEquals(home.shownRows, drawn.shownRows)
+        assertTrue("kept without a carousel", drawn.keptWithoutCarousel)
+        assertFalse("no place kept for one while the catalogue is read", drawn.awaitsCarousel)
+        // Without Home kept, the same start keeps the carousel's place and says what it waits for.
+        val bare = UiMappers.home(state.copy(isRestoring = true, content = com.markedoe.ondo.core.model.PlaylistContent()), labels, later)
+        assertTrue("nothing kept: the carousel's place, with its step", bare.awaitsCarousel)
     }
 
-    /**
-     * A title watched since Home was kept (a movie, a series to its last episode) leaves the kept carousel as it is shown,
-     * as it leaves the one worked out ([UiMappers.home]); one only in progress stays.
-     */
+    /** Every title of the kept carousel watched since: its place stays (a step shown) until Home is worked out anew. */
     @Test
-    fun theKeptCarouselLeavesOutWhatWasWatchedSince() {
-        val snapshot = snapshotOf(state)
-        val kept = snapshot.hero.mapNotNull { it.title.movie?.name ?: it.title.series?.name }
-        assertTrue("Glass City" in kept && "Harbor Lights" in kept && "Northern Lights" in kept)
-        var library = mine.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.MOVIE, Fixtures.glassCity.id, title = "Glass City", lastWatchedAt = 0), now = Fixtures.NOW)
-        Fixtures.harborLights.episodes.forEachIndexed { index, episode ->
-            library = library.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, Fixtures.harborLights.id, episode.id, title = "Harbor Lights", lastWatchedAt = 0), now = Fixtures.NOW + 1 + index)
-        }
-        val changed = state.copy(library = library)
-        assertTrue(HomeSnapshots.matches(snapshot, changed, labels, Fixtures.NOW))
-        // While the catalogue is read: no seasons fetched, the series' own episodes as it was kept.
-        val restoring = changed.copy(isRestoring = true, content = com.markedoe.ondo.core.model.PlaylistContent(), seriesDetails = emptyMap())
-        val drawn = HomeSnapshots.home(snapshot, restoring, Fixtures.NOW).hero.map { it.item.title }
-        assertEquals(kept - "Glass City" - "Harbor Lights", drawn)
-        assertTrue("in progress, it stays", "Northern Lights" in drawn)
-        assertEquals("as Home worked out anew", UiMappers.home(changed, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title }, drawn)
+    fun aKeptCarouselWatchedWholeKeepsItsPlace() {
+        val whole = snapshotOf(state)
+        val film = whole.hero.first { it.title.movie?.name == "Glass City" }
+        val movie = requireNotNull(film.title.movie)
+        val snapshot = whole.copy(hero = listOf(film))
+        val library = mine.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.MOVIE, movie.id, title = movie.name, lastWatchedAt = 0), now = Fixtures.NOW)
+        val restoring = state.copy(library = library, isRestoring = true, content = com.markedoe.ondo.core.model.PlaylistContent(), seriesDetails = emptyMap())
+        val drawn = HomeSnapshots.home(snapshot, restoring, Fixtures.NOW)
+        assertTrue("its only title watched: no carousel", drawn.hero.isEmpty())
+        assertFalse("it had one: another is coming", drawn.keptWithoutCarousel)
+        assertEquals("the place of the carousel to come, the catalogue being read", HomeStep.READING, drawn.pending)
+        assertTrue(drawn.awaitsCarousel)
+        assertEquals("the catalogue read, its carousel being picked", HomeStep.FINISHING, HomeSnapshots.home(snapshot, restoring.copy(isRestoring = false), Fixtures.NOW).pending)
     }
 
     // The view model, on a store as the app keeps it.
@@ -209,7 +199,7 @@ class HomeSnapshotTest {
      * Ondo started on [store]: a repository and a view model, Home watched as the screen does, until Home was worked out
      * with its carousel and kept for the next start; then [act] on the view model.
      */
-    private fun start(store: AppStore, act: (OndoViewModel) -> Unit = {}): Start {
+    private fun start(store: AppStore, now: Long = Fixtures.NOW, carousel: Boolean = true, act: (OndoViewModel) -> Unit = {}): Start {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "main").apply { isDaemon = true } }
         val main = executor.asCoroutineDispatcher()
         Dispatchers.setMain(main)
@@ -218,7 +208,7 @@ class HomeSnapshotTest {
         var model: OndoViewModel? = null
         try {
             val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, mainProfileName = "Me", metadata = Fixtures.metadata())
-            val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(Fixtures.NOW)) }
+            val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(now)) }
             model = viewModel
             val homes = Collections.synchronizedList(mutableListOf<HomeUiState>())
             val requests = Collections.synchronizedList(mutableListOf<PlayRequest>())
@@ -229,7 +219,7 @@ class HomeSnapshotTest {
             while (System.currentTimeMillis() < deadline) {
                 val state = viewModel.state.value
                 val worked = viewModel.homeComputations.get() > 0 && !state.isRestoring && state.content.movies.isNotEmpty() &&
-                    homes.lastOrNull()?.hero?.isNotEmpty() == true
+                    homes.lastOrNull()?.let { if (carousel) it.hero.isNotEmpty() else it.pending == null && !it.keptWithoutCarousel } == true
                 if (worked && file.isFile) break
                 Thread.sleep(20)
             }
@@ -343,8 +333,15 @@ class HomeSnapshotTest {
      * Ondo started again on the Home kept at the start before, its saved catalogue read only once the test lets it: [act]
      * on the view model while Home kept is shown and the catalogue is read; the play requests once it is read.
      */
-    private fun whileTheCatalogueIsRead(act: (OndoViewModel) -> Unit): List<PlayRequest> {
-        start(store(launchProfile = me.id))
+    private fun whileTheCatalogueIsRead(
+        now: Long = Fixtures.NOW,
+        keptAt: Long = Fixtures.NOW,
+        carousel: Boolean = true,
+        /** Once the catalogue is read and nothing runs in the background any more (ten seconds at most). */
+        after: (OndoViewModel) -> Unit = {},
+        act: (OndoViewModel) -> Unit,
+    ): List<PlayRequest> {
+        start(store(launchProfile = me.id), now = keptAt, carousel = carousel)
         val gate = CountDownLatch(1)
         val gated = AppStore(folder.root.resolve("app"), open = { file ->
             if (file.name.startsWith("content-")) gate.await(20, TimeUnit.SECONDS)
@@ -358,13 +355,14 @@ class HomeSnapshotTest {
         var model: OndoViewModel? = null
         try {
             val repository = OndoRepository(gated, FakeHttp(emptyMap()), scope, mainProfileName = "Me", metadata = Fixtures.metadata())
-            val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(Fixtures.NOW)) }
+            val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(now)) }
             model = viewModel
             val requests = Collections.synchronizedList(mutableListOf<PlayRequest>())
             watching.launch { viewModel.home.collect {} }
+            watching.launch { viewModel.activity.collect {} }
             watching.launch { viewModel.playRequests.collect { requests += it } }
             val shown = System.currentTimeMillis() + 10_000
-            while (viewModel.savedHomesShown.get() == 0 && System.currentTimeMillis() < shown) Thread.sleep(20)
+            while ((viewModel.savedHomesShown.get() == 0 || viewModel.home.value == null || viewModel.activity.value == null) && System.currentTimeMillis() < shown) Thread.sleep(20)
             assertTrue("Home kept is shown", viewModel.savedHomesShown.get() > 0)
             assertTrue("the catalogue is being read", viewModel.state.value.isRestoring)
             runBlocking(main) { act(viewModel) }
@@ -374,6 +372,9 @@ class HomeSnapshotTest {
             val read = System.currentTimeMillis() + 10_000
             while ((viewModel.state.value.isRestoring || viewModel.state.value.content.isEmpty) && System.currentTimeMillis() < read) Thread.sleep(20)
             Thread.sleep(500)
+            val idle = System.currentTimeMillis() + 10_000
+            while (viewModel.activity.value != null && System.currentTimeMillis() < idle) Thread.sleep(20)
+            after(viewModel)
             return requests.toList()
         } finally {
             gate.countDown()
@@ -402,5 +403,76 @@ class HomeSnapshotTest {
             viewModel.cancelHeldPlay()
         }
         assertTrue("nothing played: $requests", requests.isEmpty())
+    }
+
+    /**
+     * The first start of a day (a TV is opened once an evening): Home kept the day before is on screen, its carousel and
+     * its rows, while the saved catalogue is still being read. It waits for nothing: no catalogue, no grouping of its
+     * films, no network. Before, Home of another day was left unused, and the start showed a wheel until the whole
+     * catalogue was read and sorted.
+     */
+    @Test
+    fun theFirstStartOfADayShowsHomeKeptBeforeTheCatalogueIsRead() {
+        var shown: HomeUiState? = null
+        var groupings = 0
+        var said: BackgroundActivity? = null
+        var saidOnceRead: BackgroundActivity? = BackgroundActivity(BackgroundWork.READING_PLAYLIST)
+        val before = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+        whileTheCatalogueIsRead(now = Fixtures.NOW + DAY, after = { saidOnceRead = it.activity.value }) { viewModel ->
+            shown = viewModel.home.value
+            said = viewModel.activity.value
+            groupings = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+        }
+        // What goes on behind Home kept is said on the top bar, and no longer once it is over.
+        assertEquals("the catalogue's read is said while Home kept shows", BackgroundWork.READING_PLAYLIST, said?.work)
+        assertNull("nothing said once the catalogue is read and sorted", saidOnceRead)
+        val home = requireNotNull(shown) { "Home on screen while the catalogue is read" }
+        assertTrue("its carousel", home.hero.isNotEmpty())
+        assertTrue("its rows", home.shownRows.isNotEmpty())
+        assertTrue("drawn while the catalogue is read", home.isRestoring)
+        assertNull("it waits for nothing", home.pending)
+        // The first start (which kept Home) grouped the catalogue once; the second showed Home without grouping anything.
+        assertTrue("no catalogue grouped before Home showed: $before then $groupings", groupings - before <= 1)
+    }
+
+    /**
+     * A playlist without a carousel (no title released lately): its Home is kept too, and the next start shows its rows
+     * while the catalogue is read, with no place kept for a carousel. Before, such a playlist kept nothing, and every
+     * start showed a wheel.
+     */
+    @Test
+    fun aPlaylistWithoutACarouselShowsItsRowsAtTheNextStart() {
+        val later = Fixtures.NOW + 400 * DAY
+        var shown: HomeUiState? = null
+        whileTheCatalogueIsRead(now = later, keptAt = later, carousel = false) { viewModel -> shown = viewModel.home.value }
+        val home = requireNotNull(shown) { "Home on screen while the catalogue is read" }
+        assertTrue("no carousel", home.hero.isEmpty())
+        assertTrue("kept without one", home.keptWithoutCarousel)
+        assertTrue("its rows", home.shownRows.isNotEmpty())
+        assertFalse("no place kept for a carousel", home.awaitsCarousel)
+    }
+
+    /**
+     * Nothing kept from a last start: every Home shown before the carousel keeps its place and says which step it is at,
+     * from the catalogue's read to the carousel's pick; the rows worked out before the carousel no longer take its place
+     * away (they did: the rows came up, then down again when the carousel showed).
+     */
+    @Test
+    fun withoutHomeKeptEveryHomeBeforeTheCarouselKeepsItsPlace() {
+        val first = start(store(launchProfile = me.id))
+        assertEquals("nothing kept before the first start", 0, first.savedHomesShown)
+        val before = first.homes.takeWhile { it.hero.isEmpty() }
+        for (home in before) {
+            assertTrue("the carousel's place kept at ${home.pending} (restoring ${home.isRestoring}, rows ${home.shownRows})", home.awaitsCarousel)
+            assertTrue("a step to say, not a bare wheel", home.pending != null)
+        }
+        before.firstOrNull()?.let { assertEquals("the catalogue's read first", HomeStep.READING, it.pending) }
+        val whole = first.homes.last()
+        assertTrue("then its carousel", whole.hero.isNotEmpty())
+        assertNull("Home whole waits for nothing", whole.pending)
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
     }
 }

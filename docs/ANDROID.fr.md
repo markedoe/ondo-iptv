@@ -54,7 +54,10 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   est calculé avec son catalogue et son carrousel, ses titres à la une et les premiers titres de chaque rangée sont
   gardés (`home-<playlist>.json`, à côté du catalogue). Au démarrage suivant, cet Accueil s'affiche aussitôt, l'écran de
   démarrage parti, pendant la lecture du catalogue enregistré et jusqu'à ce que l'Accueil soit recalculé avec lui ;
-  seulement le même jour (le carrousel est un nouveau choix chaque jour), pour la même playlist et le même profil, avec
+  avec ou sans carrousel (une playlist dont les titres ne sont pas sortis récemment n'en a pas : ses rangées sont
+  gardées quand même, et aucune place n'est réservée à un carrousel au démarrage suivant) ; un autre jour aussi (le
+  carrousel et les rangées des sélections sont un nouveau choix chaque jour : le premier démarrage d'une journée montre
+  celui de la veille jusqu'à ce que celui du jour soit calculé, jamais une roue), pour la même playlist et le même profil, avec
   les mêmes catégories, langues et mots masqués, le même ordre des rangées, les mêmes réglages et la même langue de
   l'app : tout changement le laisse de côté. Ses titres en cours
   et Ma liste s'affichent comme la bibliothèque du profil les a à ce démarrage (ce qui a été regardé depuis, dans le
@@ -67,11 +70,18 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   est immédiate, l'en-tête TV au-dessus de leurs rangées compris (calculé avec l'onglet : le titre de la première carte,
   ses infos et son image de fond). Un onglet ouvert pendant la lecture du catalogue montre ses titres à reprendre,
   chacun avec son titre pour l'en-tête : celui que l'Accueil a gardé, sinon son nom et son image tirés de l'historique ;
-  jamais d'en-tête vide au-dessus des rangées. `ColdStartTimingTest` (`./gradlew :app:coldStartTest`, un catalogue de 100 000 films, dans
+  jamais d'en-tête vide au-dessus des rangées. Sans Accueil gardé (un premier lancement, une playlist arrivée par la
+  synchronisation), la place du carrousel ne montre jamais une roue seule : elle dit « Préparation de l'accueil »,
+  l'étape en mots (« Lecture de la playlist… », « Téléchargement de la playlist… », « Tri des films et des séries… »,
+  « Choix des titres à la une… ») et son numéro (« Étape 2 sur 3 »), et elle reste jusqu'à l'arrivée du carrousel : les
+  rangées calculées avant lui ne montent plus pour redescendre ensuite (`HomeUiState.pending`, `HomeStep`).
+  `ColdStartTimingTest` (`./gradlew :app:coldStartTest`, un catalogue de 100 000 films, dans
   une JVM de test à part avec un tas de 2 Go, après les autres tests et jamais à côté d'eux) mesure le démarrage à froid : il vérifie toujours que l'Accueil gardé
-  s'affiche et que l'Accueil est calculé 3 fois au plus (une avec l'Accueil gardé) ; ses objectifs de temps (le carrousel en 300 ms
+  s'affiche, au premier démarrage d'un autre jour aussi, avant la lecture du catalogue, sans rien demander au réseau ni
+  regrouper de catalogue avant lui, et que l'Accueil est calculé 3 fois au plus (une avec l'Accueil gardé) ; chacune de
+  ses étapes a un budget, environ trois fois ce que la CI a mesuré, et ses objectifs de temps (le carrousel en 300 ms
   avec l'Accueil gardé, 2,5 s sans, l'onglet Films et l'onglet Séries chacun en 100 ms) sont exigés dans le run de la
-  nuit et rapportés sinon. `HomeSnapshotTest` vérifie pour quoi l'instantané est gardé, `TabsWorkedOutAheadTest` qu'un
+  nuit, et quatre fois plus larges dans tout autre run. `HomeSnapshotTest` vérifie pour quoi l'instantané est gardé, `TabsWorkedOutAheadTest` qu'un
   onglet n'est jamais observé pour rien, `TabsOpenedWhileTheCatalogueIsReadTest` et `TvTabsOpenWithTheirHeaderTest` que
   Films et Séries s'ouvrent de la même façon, leurs rangées et leur en-tête aussitôt.
 - **Un premier chargement qui n'attend pas** (`data/OndoRepository.kt`) : un démarrage lit ses documents enregistrés
@@ -127,7 +137,15 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Réglages : avant Recherche, une coche et depuis quand la playlist a été mise à jour, en bref (« 5 min »), un petit
   indicateur de chargement à la place de la coche pendant qu'elle est téléchargée de nouveau et un signe
   d'avertissement quand cela a échoué, dans un emplacement que la télécommande saute et qui garde sa largeur (TalkBack
-  lit le nom de la playlist et la phrase entière ; `TvPlaylistStatusTest`). L'Accueil s'ouvre en haut, Lire
+  lit le nom de la playlist et la phrase entière ; `TvPlaylistStatusTest`). Pendant qu'Ondo travaille en arrière-plan,
+  l'indicateur tourne et quelques mots avant lui disent ce qu'il fait (`ui/BackgroundActivity.kt`,
+  `OndoViewModel.activity`) : « Lecture de la playlist… » (le catalogue enregistré, l'Accueil gardé à l'écran pendant
+  ce temps), « Téléchargement de la playlist… », « Mise à jour de la playlist… », « Tri des films et des séries… » (le
+  catalogue regroupé et l'Accueil calculé pour lui), « Chargement du guide TV… », « Récupération des détails et des
+  images… 12/300 » (les titres vraiment demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
+  celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (coupés quand elle est
+  étroite) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la télécommande ne s'y arrête
+  jamais. L'Accueil s'ouvre en haut, Lire
   sélectionné, même quand ses titres à la une arrivent après ses rangées, et Ondo rouvert depuis l'écran d'accueil de
   la TV y revient, le lecteur laissé ouvert fermé (l'entrée TV, `TvLauncherActivity`, ramène `MainActivity` sur
   l'Accueil ; l'icône d'un téléphone revient là où on l'avait laissé ; `TvLauncherOpensHomeTest`,

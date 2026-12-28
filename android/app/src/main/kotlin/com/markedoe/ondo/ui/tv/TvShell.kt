@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -77,6 +78,8 @@ import androidx.tv.material3.Text
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.ui.screens.ProfileAvatar
+import com.markedoe.ondo.ui.BackgroundActivity
+import com.markedoe.ondo.ui.BackgroundWork
 import com.markedoe.ondo.ui.TopLevel
 import com.markedoe.ondo.ui.screens.OndoLogo
 import com.markedoe.ondo.ui.theme.OndoColors
@@ -177,6 +180,8 @@ fun TvNavigationFrame(
     onProfiles: () -> Unit = {},
     /** The playlist in use and when it was updated, at the bar's end before Search ([TvPlaylistStatusSlot]). */
     playlist: TvPlaylistStatus? = null,
+    /** What Ondo does in the background now, said in the room the tabs leave before the playlist's status; null: nothing. */
+    activity: BackgroundActivity? = null,
     content: @Composable () -> Unit,
 ) {
     val requesters = remember { HashMap<String, FocusRequester>() }
@@ -288,7 +293,12 @@ fun TvNavigationFrame(
                             )
                         }
                     }
-                    playlist?.let { TvPlaylistStatusSlot(it, Modifier.padding(end = 10.dp)) }
+                    // What runs in the background, in words, then the playlist's status: the words take only the room
+                    // the tabs leave (cut short when it is narrow), so the status, Search and Settings never move.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (activity != null) TvBackgroundActivityLine(activity, Modifier.weight(1f, fill = false).padding(start = ACTIVITY_START, end = 10.dp))
+                        playlist?.let { TvPlaylistStatusSlot(it, Modifier.padding(end = 10.dp), busy = activity != null) }
+                    }
                 }
                 BarIcon(stringResource(R.string.search), Icons.Rounded.Search, shown, SEARCH_TAG, requester(SEARCH_TAG), ::below, onSearch)
                 BarIcon(stringResource(R.string.settings), Icons.Rounded.Settings, shown, SETTINGS_TAG, requester(SETTINGS_TAG), ::below, onSettings)
@@ -474,7 +484,12 @@ data class TvPlaylistStatus(val name: String, val updatedAt: Long?, val now: Lon
  * playlist's name, which is not written.
  */
 @Composable
-fun TvPlaylistStatusSlot(status: TvPlaylistStatus, modifier: Modifier = Modifier) {
+fun TvPlaylistStatusSlot(
+    status: TvPlaylistStatus,
+    modifier: Modifier = Modifier,
+    /** Other work runs in the background ([TvBackgroundActivityLine] says which): the spinner shows for it too. */
+    busy: Boolean = false,
+) {
     val resources = LocalResources.current
     val locale = resources.configuration.locales[0]
     val age = status.updatedAt?.let { shortAge(it, status.now, locale) }
@@ -504,7 +519,7 @@ fun TvPlaylistStatusSlot(status: TvPlaylistStatus, modifier: Modifier = Modifier
     ) {
         Box(Modifier.size(STATUS_ICON), contentAlignment = Alignment.Center) {
             when {
-                status.refreshing -> androidx.compose.material3.CircularProgressIndicator(
+                status.refreshing || busy -> androidx.compose.material3.CircularProgressIndicator(
                     color = tint,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(STATUS_ICON - 2.dp).semantics { hideFromAccessibility() }.testTag("playlistRefreshing"),
@@ -525,6 +540,41 @@ fun TvPlaylistStatusSlot(status: TvPlaylistStatus, modifier: Modifier = Modifier
         }
     }
 }
+
+/**
+ * What Ondo does in the background, in a few words before the playlist's status ("Reading the playlist…", "Loading the
+ * TV guide…", "Fetching details and pictures… 12/300"): the viewer knows why the spinner turns, and that the screen is
+ * theirs meanwhile. One line, cut short when the room is narrow; not focusable, and no room of its own: nothing moves
+ * when it comes, changes or goes.
+ */
+@Composable
+fun TvBackgroundActivityLine(activity: BackgroundActivity, modifier: Modifier = Modifier) {
+    Text(
+        backgroundActivityText(activity),
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.testTag("backgroundActivity"),
+    )
+}
+
+/** [activity] in the app's language, with its count when it has one. */
+@Composable
+fun backgroundActivityText(activity: BackgroundActivity): String = when (activity.work) {
+    BackgroundWork.DOWNLOADING_PLAYLIST -> stringResource(R.string.activity_downloading_playlist)
+    BackgroundWork.UPDATING_PLAYLIST -> stringResource(R.string.refreshing_playlist)
+    BackgroundWork.READING_PLAYLIST -> stringResource(R.string.activity_reading_playlist)
+    BackgroundWork.SORTING_TITLES -> stringResource(R.string.activity_sorting_titles)
+    BackgroundWork.LOADING_GUIDE -> stringResource(R.string.activity_loading_guide)
+    BackgroundWork.FETCHING_DETAILS ->
+        if (activity.total > 0) stringResource(R.string.activity_fetching_details_count, activity.done, activity.total)
+        else stringResource(R.string.activity_fetching_details)
+}
+
+/** The room kept after the tabs before the background activity's words (a tab about to open shows its spinner there). */
+private val ACTIVITY_START = 34.dp
 
 private val STATUS_ICON = 16.dp
 private val STATUS_GAP = 6.dp

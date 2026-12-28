@@ -107,7 +107,19 @@ data class HomeUiState(
     val tagSuggestion: TagSuggestion? = null,
     /** The profile in use: its avatar next to Settings opens the switcher (docs/PROFILES.md). */
     val profile: Profile? = null,
+    /**
+     * What Home still waits for before it is whole (its catalogue read, its titles sorted, its carousel picked); null
+     * once it is, and for Home kept from the last start with its carousel. A TV keeps the carousel's place meanwhile and
+     * says which step it is at.
+     */
+    val pending: com.markedoe.ondo.ui.HomeStep? = null,
+    /** Home kept from the last start, which had no carousel: no place is kept for one while the catalogue is read. */
+    val keptWithoutCarousel: Boolean = false,
 ) {
+    /** Whether a TV keeps the carousel's place: no featured title yet, and Home still waits for them. */
+    val awaitsCarousel: Boolean
+        get() = hero.isEmpty() && !keptWithoutCarousel && (pending != null || isRestoring || (isLoading && updatedAt == null))
+
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
     val shownRows: List<String>
         get() = (order ?: RowOrder.homeBuiltIns(hasVod, collections = false)).distinct().filter { key ->

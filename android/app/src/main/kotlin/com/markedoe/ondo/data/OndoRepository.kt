@@ -282,6 +282,18 @@ class OndoRepository(
     private var refreshJob: Job? = null
     private var openJob: Job? = null
     private var guideJob: Job? = null
+
+    /** How many guide loads were started: only the last one says when the guide is no longer being loaded. */
+    private val guideLoads = java.util.concurrent.atomic.AtomicInteger()
+
+    private val _guideLoading = MutableStateFlow(false)
+
+    /**
+     * Whether the playlist's guide is being read from the device or downloaded ([loadGuide]). Apart from [OndoState]: the
+     * screens are not worked out again for it, only the background activity shown on a TV's top bar follows it.
+     */
+    val guideLoading: StateFlow<Boolean> = _guideLoading.asStateFlow()
+
     private var bootstrapping = false
 
     /**
@@ -1519,33 +1531,40 @@ class OndoRepository(
         val sources = guideSources(playlist, content)
         // A newer catalogue or another playlist replaces the guide being loaded.
         guideJob?.cancel()
-        guideJob = scope.launch {
-            suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) }?.takeIf { it.sources == sources }
-            suspend fun show(data: EpgData) {
-                val guide = withContext(guideWork) { EpgIndex(data) }
-                if (_state.value.activePlaylistId == playlist.id) _state.update { it.copy(guide = guide) }
+        val load = guideLoads.incrementAndGet()
+        _guideLoading.value = true
+        guideJob = scope.launch { loadGuide(playlist, content, core, sources, download) }.also { job ->
+            // However it ends (shown, failed, cancelled before it started); not when a newer load took over meanwhile.
+            job.invokeOnCompletion { if (guideLoads.get() == load) _guideLoading.value = false }
+        }
+    }
+
+    private suspend fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, core: Playlist, sources: String, download: Boolean) {
+        suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) }?.takeIf { it.sources == sources }
+        suspend fun show(data: EpgData) {
+            val guide = withContext(guideWork) { EpgIndex(data) }
+            if (_state.value.activePlaylistId == playlist.id) _state.update { it.copy(guide = guide) }
+        }
+        if (!download) {
+            val stored = kept()
+            if (stored != null && now() - stored.data.fetchedAt in 0 until GUIDE_FRESH_MS) {
+                show(stored.data)
+                return
             }
-            if (!download) {
-                val stored = kept()
-                if (stored != null && now() - stored.data.fetchedAt in 0 until GUIDE_FRESH_MS) {
-                    show(stored.data)
-                    return@launch
-                }
-            }
-            // With little memory (a guide budget under 48 MB), the guide shown leaves before the new one is read: two
-            // large guides at once, with the catalogue just refreshed, leave a TV's app no room (Android stops it).
-            if (download && (guideBudgetBytes ?: Long.MAX_VALUE) < SMALL_GUIDE_BUDGET && _state.value.activePlaylistId == playlist.id) {
-                _state.update { it.copy(guide = null) }
-            }
-            // Downloading, matching to the catalogue's channels, merging and indexing: all of it off the main thread.
-            val data = loadCatching { withContext(guideWork) { loader(files = guideFiles).loadEpg(core, content).data } }.getOrNull()
-            if (data != null && data.programs.isNotEmpty()) {
-                show(data)
-                persist { saveGuide(playlist.id, StoredGuide(sources, data)) }
-            } else {
-                // Out of reach, or nothing came: the kept guide, however old, rather than none.
-                (kept()?.data ?: data)?.let { show(it) }
-            }
+        }
+        // With little memory (a guide budget under 48 MB), the guide shown leaves before the new one is read: two
+        // large guides at once, with the catalogue just refreshed, leave a TV's app no room (Android stops it).
+        if (download && (guideBudgetBytes ?: Long.MAX_VALUE) < SMALL_GUIDE_BUDGET && _state.value.activePlaylistId == playlist.id) {
+            _state.update { it.copy(guide = null) }
+        }
+        // Downloading, matching to the catalogue's channels, merging and indexing: all of it off the main thread.
+        val data = loadCatching { withContext(guideWork) { loader(files = guideFiles).loadEpg(core, content).data } }.getOrNull()
+        if (data != null && data.programs.isNotEmpty()) {
+            show(data)
+            persist { saveGuide(playlist.id, StoredGuide(sources, data)) }
+        } else {
+            // Out of reach, or nothing came: the kept guide, however old, rather than none.
+            (kept()?.data ?: data)?.let { show(it) }
         }
     }
 
@@ -2489,6 +2508,12 @@ class OndoRepository(
         titles.filterValues { keys -> keys.none { it in kept } }.keys
     }
 
+    /**
+     * How many titles TMDb was asked about ahead of their page ([prepareTmdbMetadata], a backdrop wanted): one kept on
+     * the device and recent is not asked, so the background activity shown counts only what goes to the network.
+     */
+    internal val titlesAskedAhead = java.util.concurrent.atomic.AtomicInteger()
+
     /** [show]: put what was found on screen (a title shown); a title prepared ahead is only kept on the device. */
     private suspend fun tmdbMetadata(key: String, keys: List<String>, series: Boolean, tmdbId: String?, title: String, year: Int?, ahead: Boolean, client: TmdbClient?, show: Boolean, changedAt: Long? = null) {
         run {
@@ -2506,6 +2531,7 @@ class OndoRepository(
             }
             val info = try {
                 if (ahead) {
+                    titlesAskedAhead.incrementAndGet()
                     tmdbSlots.withPermit {
                         withContext(io) { client.titleInfo(series, tmdbId, title, year) }.also { delay(PACE_MS) }
                     }
