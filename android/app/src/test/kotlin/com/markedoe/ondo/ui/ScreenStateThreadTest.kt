@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui
 
+import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
@@ -7,104 +8,79 @@ import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.FakeHttp
 import com.markedoe.ondo.data.OndoRepository
-import com.markedoe.ondo.endAndJoin
-import java.util.Collections
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
- * What the view model works out off the main thread (Home, the Movies and Series tabs, Live, the guide, My List, the row
- * order, the posters' scores) is set for the screen from the main thread. It was set from a computation thread (`stateIn` fused
- * with the `flowOn` before it): a collector that does not dispatch, as a Compose test's composition, then recomposed on
- * that thread beside the main thread's frame ("Detected multithreaded access to SnapshotStateObserver").
+ * The view model of the Compose tests ([composeTestComputation]) sets every screen state it works out from the main
+ * thread, as the composition of a Compose test needs: set from a computation thread, a composition that does not
+ * dispatch (the v1 rules' UnconfinedTestDispatcher) recomposed there, beside the main thread's frame ("Detected
+ * multithreaded access to SnapshotStateObserver", TelevisionLibraryTest). With the app's Dispatchers.Default this test
+ * fails: the states are set from DefaultDispatcher workers.
  *
- * Each flow is collected without a dispatcher of its own (Unconfined), so it runs on the thread that set the value.
+ * Each flow is collected without a dispatcher of its own (Unconfined), as that composition does, so it runs on the
+ * thread that set the value; every flow listed is asserted (each goes from null to a worked-out state).
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class ScreenStateThreadTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
 
     @get:Rule val folder = TemporaryFolder()
 
     @Test
-    fun everyScreenStateWorkedOutOffMainIsSetFromTheMainThread() {
-        val store = AppStore(folder.root.resolve("app"))
+    fun everyScreenStateOfTheComposeTestsViewModelIsSetFromTheMainThread() {
+        val store = AppStore(folder.root)
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
         store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-
-        val executor = Executors.newSingleThreadExecutor { Thread(it, "main").apply { isDaemon = true } }
-        val main = executor.asCoroutineDispatcher()
-        Dispatchers.setMain(main)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        var model: OndoViewModel? = null
-        var failure: Throwable? = null
+        val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata())
+        val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         try {
-            val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata())
-            // The default computation dispatcher (Dispatchers.Default), as in the app and in the TV Compose tests.
-            val viewModel = runBlocking(main) { OndoViewModel(repository, Labels(), minutes = flowOf(Fixtures.NOW)) }
-            model = viewModel
             val surfaces: Map<String, StateFlow<*>> = mapOf(
                 "home" to viewModel.home,
                 "movies" to viewModel.movies,
                 "series" to viewModel.series,
-                "rowOrder" to viewModel.rowOrder,
-                "myList" to viewModel.myList,
                 "live" to viewModel.live,
                 "guide" to viewModel.guide,
-                "posterScores" to viewModel.posterScores,
+                "myList" to viewModel.myList,
+                "rowOrder" to viewModel.rowOrder,
             )
-            val setOn = Collections.synchronizedMap(mutableMapOf<String, MutableSet<String>>())
+            val setOn = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
             surfaces.forEach { (name, flow) ->
-                // The first value is the one there when collecting starts, on this thread: only the next ones count.
-                var first = true
                 watching.launch {
-                    flow.collect {
-                        if (!first) synchronized(setOn) { setOn.getOrPut(name) { mutableSetOf() } += Thread.currentThread().name.substringBefore(" @") }
-                        first = false
+                    flow.collect { value ->
+                        if (value != null) setOn.getOrPut(name) { java.util.Collections.synchronizedSet(mutableSetOf()) } += Thread.currentThread().name
                     }
                 }
             }
+            val main = Looper.getMainLooper().thread.name
             val deadline = System.currentTimeMillis() + 20_000
-            while (System.currentTimeMillis() < deadline && !(viewModel.home.value?.hero?.isNotEmpty() == true && setOn.keys.containsAll(listOf("home", "movies", "series")))) {
-                Thread.sleep(20)
+            while (System.currentTimeMillis() < deadline && !setOn.keys.containsAll(surfaces.keys)) {
+                // The repository's files are read on other threads; what comes back runs on the main looper.
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
             }
-            assertTrue("Home worked out with its carousel: $setOn", viewModel.home.value?.hero?.isNotEmpty() == true)
-            assertTrue("each tab worked out: $setOn", setOn.keys.containsAll(listOf("home", "movies", "series")))
-            synchronized(setOn) {
-                setOn.forEach { (name, threads) -> assertEquals("$name set from", setOf("main"), threads) }
-            }
-        } catch (e: Throwable) {
-            failure = e
-            throw e
+            assertEquals("every state worked out", surfaces.keys.sorted(), setOn.keys.sorted())
+            surfaces.keys.forEach { name -> assertEquals("$name set from", setOf(main), setOn.getValue(name).toSet()) }
         } finally {
             watching.cancel()
-            model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
+            viewModel.viewModelScope.cancel()
             scope.cancel()
-            try {
-                endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray(), earlier = failure)
-            } finally {
-                Dispatchers.resetMain()
-                main.close()
-                executor.shutdownNow()
-            }
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 }

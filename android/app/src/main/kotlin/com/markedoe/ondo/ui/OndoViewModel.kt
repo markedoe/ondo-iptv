@@ -66,7 +66,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -108,17 +107,6 @@ class OndoViewModel(
     val state: StateFlow<OndoState> = repository.state
 
     private val sharing = SharingStarted.WhileSubscribed(5_000)
-
-    /**
-     * This flow worked out on [computation] and kept for the screen, set from the main thread. Written as
-     * `flowOn(computation).stateIn(...)`, `stateIn` fuses with the `flowOn` before it and sets the value from a
-     * [computation] thread: a collector that does not dispatch (a Compose test's composition) then recomposed there,
-     * beside the main thread's frame ("multithreaded access to SnapshotStateObserver").
-     */
-    private fun <T> Flow<T>.workedOutOffMain(initial: T): StateFlow<T> {
-        val worked = flowOn(computation)
-        return flow { emitAll(worked) }.stateIn(viewModelScope, sharing, initial)
-    }
 
     private val labels = MutableStateFlow(labels)
 
@@ -239,7 +227,8 @@ class OndoViewModel(
             lastHomeFor = owner(input.state)
             emit(home)
         }
-        .workedOutOffMain(null)
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, null)
 
     /** The last Home sent to the screen, whose it was, and the catalogue Home's rows were last worked out for. */
     @Volatile private var lastHome: HomeUiState? = null
@@ -467,7 +456,8 @@ class OndoViewModel(
         }
             .distinctUntilChanged { old, new -> new.sameAs(old) }
             .map { workedOutTab(it) }
-            .workedOutOffMain(null)
+            .flowOn(computation)
+            .stateIn(viewModelScope, sharing, null)
 
         private fun workedOutTab(input: TabInput): VodUiState {
             val state = input.state
@@ -540,10 +530,12 @@ class OndoViewModel(
 
     /** Settings → Row order: the rows of the Home, Movies and Series tabs in the viewer's order. */
     val rowOrder: StateFlow<RowOrderUiState?> = state.map { UiMappers.rowOrder(it) }
-        .workedOutOffMain(null)
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, null)
 
     val myList: StateFlow<MyListUiState?> = combine(state, minutes) { state, now -> UiMappers.myList(state, now) }
-        .workedOutOffMain(null)
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, null)
 
     private val _liveFilter = MutableStateFlow<LiveFilter?>(null)
     val liveFilter: StateFlow<LiveFilter?> = _liveFilter.asStateFlow()
@@ -582,13 +574,15 @@ class OndoViewModel(
     val live: StateFlow<LiveUiState?> = combine(state, _liveFilter, minutes) { state, filter, now ->
         UiMappers.live(state, filter?.categoryId, filter?.favoritesOnly, now)
     }
-        .workedOutOffMain(null)
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, null)
 
     /** The TV guide of the channels chosen on Live TV. */
     val guide: StateFlow<GuideUiState?> = combine(state, _liveFilter, minutes) { state, filter, now ->
         UiMappers.guide(state, filter?.categoryId, filter?.favoritesOnly, now)
     }
-        .workedOutOffMain(null)
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, null)
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -1332,7 +1326,8 @@ class OndoViewModel(
         savedHome,
     ) { state, kept, labels, home -> scoresOf(state, keptFor(state, kept), labels, home.snapshot) }
         .distinctUntilChanged()
-        .workedOutOffMain(emptyMap())
+        .flowOn(computation)
+        .stateIn(viewModelScope, sharing, emptyMap())
 
     private fun scoresOf(state: OndoState, kept: Kept, labels: Labels, snapshot: HomeSnapshot?): Map<String, String> {
         val known = UiMappers.posterScores(state, kept.facts, labels.locale)

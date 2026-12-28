@@ -90,7 +90,7 @@ class TelevisionLibraryTest {
         library?.let(store::saveLibrary)
         playlists.forEach { store.saveContent(it.id, Fixtures.content.copy(fetchedAt = System.currentTimeMillis())) }
         repository = OndoRepository(store, FakeHttp(answers), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.Fixtures.metadata())
-        viewModel = OndoViewModel(repository, Labels(), minutes = flowOf(Fixtures.NOW))
+        viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current

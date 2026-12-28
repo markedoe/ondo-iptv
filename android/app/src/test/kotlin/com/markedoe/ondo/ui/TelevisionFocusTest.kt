@@ -123,7 +123,7 @@ class TelevisionFocusTest {
             guideBudgetBytes = Runtime.getRuntime().maxMemory() / 4,
             metadata = com.markedoe.ondo.ReleasedLately(now = System::currentTimeMillis) { repository.state.value.content },
         )
-        compose.runOnIdle { app.value = OndoViewModel(repository, Labels()) }
+        compose.runOnIdle { app.value = OndoViewModel(repository, Labels(), computation = composeTestComputation) }
         waitFor { exists("hero") }
         settle(500)
     }
@@ -145,7 +145,7 @@ class TelevisionFocusTest {
             guideBudgetBytes = Runtime.getRuntime().maxMemory() / 4,
             metadata = com.markedoe.ondo.ReleasedLately(now = System::currentTimeMillis) { repository.state.value.content },
         )
-        app.value = OndoViewModel(repository, Labels())
+        app.value = OndoViewModel(repository, Labels(), computation = composeTestComputation)
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current

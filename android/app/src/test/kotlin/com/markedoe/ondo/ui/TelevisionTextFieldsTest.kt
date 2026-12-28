@@ -89,7 +89,7 @@ class TelevisionTextFieldsTest {
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
         store.saveContent(Fixtures.PLAYLIST_ID, content)
         repository = OndoRepository(store, FakeHttp(answers), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.ReleasedLately { repository.state.value.content })
-        val viewModel = OndoViewModel(repository, Labels(), minutes = flowOf(Fixtures.NOW))
+        val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current

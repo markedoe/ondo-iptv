@@ -98,7 +98,7 @@ class TvHomeDownAfterTheFirstPlaylistTest(private val run: Int) {
             guideBudgetBytes = Runtime.getRuntime().maxMemory() / 4,
             metadata = com.markedoe.ondo.ReleasedLately(now = System::currentTimeMillis) { repository.state.value.content },
         )
-        app.value = OndoViewModel(repository, Labels())
+        app.value = OndoViewModel(repository, Labels(), computation = composeTestComputation)
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current

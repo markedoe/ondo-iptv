@@ -118,7 +118,7 @@ class TelevisionCatalogueTest {
         store.saveSettings(AppSettings(activePlaylistId = playlists.firstOrNull()?.id, syncOnLocalNetwork = syncOn))
         if (demo in playlists) store.saveContent(demo.id, demoContent)
         repository = OndoRepository(store, FakeHttp(BigPanel.answers()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.ReleasedLately { repository.state.value.content })
-        val viewModel = OndoViewModel(repository, Labels(), minutes = flowOf(Fixtures.NOW))
+        val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current

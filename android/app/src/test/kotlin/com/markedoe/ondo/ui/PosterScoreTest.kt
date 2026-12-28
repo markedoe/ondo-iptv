@@ -474,7 +474,7 @@ class PosterScoreAppTest {
             ),
         )
         val repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = metadata)
-        viewModel = OndoViewModel(repository, Labels(), minutes = flowOf(Fixtures.NOW))
+        viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current
