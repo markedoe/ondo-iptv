@@ -20,6 +20,16 @@ final class AppStoreScreenshots: XCTestCase {
         app.launch()
     }
 
+    /// Whether `condition` holds within `timeout` seconds, asked twice a second.
+    private func waitUntil(timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        return condition()
+    }
+
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -48,7 +58,8 @@ final class AppStoreScreenshots: XCTestCase {
     func testScreenshots() {
         launch()
         let navigation = isPad ? app.collectionViews.firstMatch : app.tabBars.firstMatch
-        XCTAssertTrue(navigation.waitForExistence(timeout: 30), "main interface")
+        // The first launch on a fresh simulator is the slow one (see testMultiviewScreenshot).
+        XCTAssertTrue(navigation.waitForExistence(timeout: 120), "main interface")
         XCTAssertTrue(app.buttons["heroPlay"].waitForExistence(timeout: 15), "home carousel")
         sleep(6)
         capture("01-home")
@@ -135,8 +146,15 @@ final class AppStoreScreenshots: XCTestCase {
     func testMultiviewScreenshot() throws {
         try XCTSkipUnless(isPad, "multiview is an iPad / Mac feature")
         launch(["-uitest-multiview"])
-        XCTAssertTrue(app.buttons["multiviewClose"].waitForExistence(timeout: 30))
-        sleep(8)
+        // The multiview opens once the showcase is set up (UITestFixture.decorate: the guide, then the showcase's
+        // titles), which the first launch on a fresh simulator took more than 30 s to reach: waited for, not timed.
+        XCTAssertTrue(app.buttons["multiviewClose"].waitForExistence(timeout: 120), "the multiview")
+        // Its four channels (the Add Channel button goes once it is full), each one past loading and buffering.
+        let add = app.buttons.matching(NSPredicate(format: "label == 'Add Channel' OR label == 'Ajouter une chaîne'")).firstMatch
+        XCTAssertTrue(waitUntil(timeout: 60) { !add.exists }, "four channels")
+        XCTAssertTrue(waitUntil(timeout: 60) { app.activityIndicators.count == 0 }, "every channel playing")
+        // Their first pictures drawn once playing.
+        sleep(2)
         capture("07-multiview")
     }
 }
