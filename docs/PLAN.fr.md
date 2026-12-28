@@ -33,7 +33,8 @@ ondo-iptv/
 │   ├── Catchup/       CatchupURLBuilder (default/append/shift/flussonic/xtream)
 │   ├── Library/       PlaylistLoader, SearchEngine, UserLibrary (favoris, historique, reprise), FileStore, DetailsArchive
 │   ├── Metadata/      TMDbClient, People, AwardsCatalogue, MetadataStore (SQLite)
-│   ├── Playback/      PlaybackHealth, PlaybackLog, ProblemReport, BufferPolicy
+│   ├── Playback/      PlaybackHealth, PlaybackRecovery, PlaybackAlternates, TrackMemory, PlaybackLog, ProblemReport,
+│   │                  BufferPolicy
 │   ├── Remux/         MatroskaRemux (MKV → HLS en MP4 fragmenté), EBML, Matroska, FragmentWriter
 │   ├── Subtitles/     OnlineSubtitles, OpenSubtitles, SubDL, SubSource, Addic7ed
 │   ├── Sync/          SyncSnapshot, SyncMerge, SyncNetwork (synchronisation sur le réseau local, SYNC.fr.md)
@@ -74,7 +75,8 @@ raccourcis, lecteur dans sa propre fenêtre (plusieurs fenêtres = multi-écran)
 - [x] Recherche normalisée (accents, casse, préfixes, classement)
 - [x] Stockage JSON versionné avec copie de secours, décodage tolérant, sauvegarde/restauration
 - [x] Sous-titres SRT / WebVTT, tendances TMDb + rapprochement avec le catalogue
-- [x] Tests unitaires : 66 à la fin de la phase 1, 260 aujourd'hui (+ garde-fous de performance : 60 000 entrées, 100 000 programmes)
+- [x] Tests unitaires : 66 à la fin de la phase 1, plus de 600 aujourd'hui (+ garde-fous de performance : 60 000
+  entrées, 100 000 programmes)
 
 ### Phase 2 — App MVP iPhone + Mac (P1) ✅
 - [x] Projet XcodeGen, Info.plist (ATS, audio en arrière-plan), sandbox Mac, icône originale
@@ -127,6 +129,9 @@ Fonctions jugées indispensables pour un lecteur moderne, traitées par jalons :
 - [x] **M4** association manuelle chaîne ↔ guide (suggestions, aperçu, « pas de guide ») ; recherche
       dans les programmes (en cours, à venir, replay)
 - [x] **M5** gestion des chaînes : masquer (par profil), renommer, renuméroter (par playlist)
+- [x] Une seule carte par film et par série, ses versions sur sa fiche ([VERSIONS.fr.md](VERSIONS.fr.md))
+- [x] Les films et épisodes qui s'arrêtent sont repris ; une autre version est demandée et annulable
+      ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md))
 - [x] Multivue (iPad / Mac : 2 à 4 flux, un seul audio)
 - [x] Téléchargements hors ligne : édition TestFlight uniquement (testeurs internes) ; l'édition App Store est
       compilée sans eux (`#if TESTFLIGHT_DOWNLOADS || DEBUG`, règles 2.5.19 et 5.2.3)

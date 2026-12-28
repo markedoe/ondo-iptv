@@ -16,9 +16,10 @@ the specification; behaviour and edge cases are kept unless listed under *Differ
 | `xtream` | `XtreamClient` (account, catalogue, details, short EPG), `XtreamUrlBuilder` (incl. timeshift), lenient DTO decoding |
 | `epg` | Streaming SAX `XmltvParser` (gzip, window / channel filters, time shift), `EpgFilter`, `EpgIndex` (matching, now/next, suggestions, programme search) |
 | `catchup` | `CatchupUrlBuilder` (default / append / shift / flussonic / xtream, template tokens) |
-| `library` | `PlaylistLoader`, `PlaybackFactory`, `UserLibrary` (favourites, history, lists, reminders, hidden channels, deterministic merge), `SearchEngine`, `ChannelNumbering`, `ChannelZapping` (the remote's channel keys), `People` (actors and directors), `Awards` (film awards and festival selections, series awards), `CategoryStyles` and `CategoryTags` (hiding categories by style, word, language or country), `JsonFileStore`, `BackupArchive`, TMDb (`TmdbClient`, `CatalogueMatcher`), `ErrorAttribution` |
+| `subtitles` | Online subtitle search: `OnlineSubtitles`, the OpenSubtitles, SubDL, SubSource and Addic7ed clients |
+| `library` | `PlaylistLoader`, `PlaybackFactory`, `UserLibrary` (favourites, history, lists, reminders, hidden channels, deterministic merge), `SearchEngine`, `ChannelNumbering`, `ChannelZapping` (the remote's channel keys), `People` (actors and directors), `Awards` (film awards and festival selections, series awards), `CategoryStyles` and `CategoryTags` (hiding categories by style, word, language or country), `FilmVersions` and `SeriesVersions` (one card per film and series), `Selections` and `RowOrder`, `RatePrompt`, `JsonFileStore`, `BackupArchive`, TMDb (`TmdbClient`, `CatalogueMatcher`), `ErrorAttribution` |
 | `net` | `HttpClient` interface, `OkHttpClientAdapter`, `HttpException`, `Gzip`, `Urls` |
-| `playback` | `PlaybackBuffer` (buffer settings → Media3 buffer durations), `PlaybackHealth` (freezes, data rate, pictures lost), `MediaFormat` (MKV, MP4, HLS… for Stream Statistics), `PlaybackLog` and `PrivacyScrubber`, `ProblemReport` (the playback problem report, with no address, login or title) |
+| `playback` | `PlaybackBuffer` (buffer settings → Media3 buffer durations), `PlaybackHealth` (freezes, data rate, pictures lost), `PlaybackRecovery` and `PlaybackAlternates` (films and episodes that stop, [docs/PLAYBACK-RECOVERY.md](../../docs/PLAYBACK-RECOVERY.md)), `TrackMemory`, `MediaFormat` (MKV, MP4, HLS… for Stream Statistics), `PlaybackLog` and `PrivacyScrubber`, `Redaction`, `ProblemReport` (the playback problem report, with no address, login or title) |
 | `sync` | Sync on the local network ([docs/SYNC.md](../../docs/SYNC.md)): `SyncSnapshot` (what a device sends), `SyncMerge` (the deterministic merge), `SyncNetwork` (local addresses, frames), `SyncSession` (one exchange, server and client) |
 
 ## Conventions
@@ -52,6 +53,7 @@ cd android
 ```
 
 Tests live in `src/test/kotlin` (JUnit 4 + kotlin-test, `kotlinx-coroutines-test`, OkHttp `MockWebServer`) and use
-the Swift fixtures copied to `src/test/resources/fixtures`. The Swift test cases of the ported parts are ported,
+the Swift fixtures copied to `src/test/resources/fixtures` and the fixtures shared by both cores in `/fixtures`. The
+Swift test cases of the ported parts are ported,
 plus tests for the adapted parts and performance guards (60 000 playlist entries, 100 000 guide programmes, merging
 two large guides).

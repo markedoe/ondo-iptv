@@ -2,9 +2,9 @@
 
 [English](ANDROID.md) · **Français**
 
-## État (v1, octobre 2026)
+## État (version 2.3.1, décembre 2026)
 
-La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDROID.fr.md) :
+L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDROID.fr.md) :
 
 - **Cœur** `android/core` : port Kotlin d'IPTVCore (M3U, XSPF, JSON, Xtream, XMLTV, catch-up, recherche,
   éléments de lecture), testé avec les mêmes cas que les tests Swift.
@@ -22,6 +22,15 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   à une, aide, réglages (playlists, catégories adultes masquées par défaut, Mettre à jour les prix
   automatiquement, Langues et catégories, Langue de l'app, mémoires tampons du lecteur, jeton TMDb), accueil pour
   ajouter la première playlist (aucune chaîne ni démo embarquée) et avertissement « lecteur sans contenu ».
+- **Profils** ([PROFILES.fr.md](PROFILES.fr.md)) : « Qui regarde ? », PIN de profil, profils enfant, collections
+  partagées.
+- **Versions** ([VERSIONS.fr.md](VERSIONS.fr.md)) : les versions d'un film ou d'une série font une seule carte, ses
+  versions sur sa fiche.
+- **Reprise après une panne** ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)) : un film ou un épisode qui
+  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable ; une actualisation
+  non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
+- **Note** ([RATING.fr.md](RATING.fr.md)) : la carte de Google Play, rarement, sur téléphones et tablettes ; Noter
+  Ondo dans les Réglages.
 - **Recherche** : un mot est trouvé n'importe où dans un titre (« dust » trouve « Stardust ») : le titre exact
   d'abord, puis les titres qui commencent par le mot, puis ceux dont un mot commence par lui, puis les autres. Les
   titres et chaînes dont le nom porte lui-même une étiquette de langue masquée (comme « |DE| … », « [DE] … »,
@@ -281,8 +290,8 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   qu'Ondo est au premier plan, l'appareil s'annonce avec Bonjour (`NsdManager`, `_ondo._tcp`), répond aux sessions
   sur un port TCP, trouve les autres appareils Android et se synchronise avec eux ; iPhone, iPad et Mac s'y
   connectent. Playlists, Ma liste (avec les acteurs et réalisateurs gardés), collections (avec leurs personnes),
-  progression et jeton TMDb ; seules des adresses locales sont
-  contactées ou acceptées.
+  progression, profils, ordre des rangées, présélections, catégories masquées, jeton TMDb et clés des services de
+  sous-titres ; seules des adresses locales sont contactées ou acceptées.
 - **Langues** : anglais, français, espagnol, portugais, chinois (simplifié), arabe (de droite à gauche) et
   hindi (`res/values-*`), proposées aussi dans le réglage de langue par app d'Android 13
   (`res/xml/locales_config.xml`).
@@ -328,8 +337,8 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   fixé sur un nouveau niveau de SDK, ou une nouvelle version de Robolectric, demande d'y ajouter son jar (la version
   donnée par `DefaultSdkProvider` de Robolectric) : `test_robolectric_offline.py` (CI) échoue tant qu'il manque.
 
-Prévu ensuite (non inclus en v1) : Chromecast, téléchargements, profils et PIN,
-second moteur libVLC ; sur une TV, chaînes du lanceur et recherche vocale.
+Prévu ensuite (pas encore inclus) : Chromecast, téléchargements, un second moteur libVLC ; sur une TV, chaînes du
+lanceur et recherche vocale.
 
 ## Captures d'écran et régressions
 

@@ -17,9 +17,10 @@ bas sous *Différences*.
 | `xtream` | `XtreamClient` (compte, catalogue, fiches, guide court), `XtreamUrlBuilder` (timeshift compris), décodage tolérant des réponses |
 | `epg` | `XmltvParser` SAX en flux (gzip, filtres de période et de chaînes, décalage horaire), `EpgFilter`, `EpgIndex` (correspondance, en cours / à suivre, suggestions, recherche de programmes) |
 | `catchup` | `CatchupUrlBuilder` (default / append / shift / flussonic / xtream, jetons des modèles d'adresse) |
-| `library` | `PlaylistLoader`, `PlaybackFactory`, `UserLibrary` (favoris, historique, listes, rappels, chaînes masquées, fusion déterministe), `SearchEngine`, `ChannelNumbering`, `ChannelZapping` (les touches de chaîne de la télécommande), `People` (acteurs et réalisateurs), `Awards` (prix et sélections des festivals pour les films, prix des séries), `CategoryStyles` et `CategoryTags` (masquer des catégories par style, mot, langue ou pays), `JsonFileStore`, `BackupArchive`, TMDb (`TmdbClient`, `CatalogueMatcher`), `ErrorAttribution` |
+| `subtitles` | Recherche de sous-titres en ligne : `OnlineSubtitles`, les clients OpenSubtitles, SubDL, SubSource et Addic7ed |
+| `library` | `PlaylistLoader`, `PlaybackFactory`, `UserLibrary` (favoris, historique, listes, rappels, chaînes masquées, fusion déterministe), `SearchEngine`, `ChannelNumbering`, `ChannelZapping` (les touches de chaîne de la télécommande), `People` (acteurs et réalisateurs), `Awards` (prix et sélections des festivals pour les films, prix des séries), `CategoryStyles` et `CategoryTags` (masquer des catégories par style, mot, langue ou pays), `FilmVersions` et `SeriesVersions` (une carte par film et par série), `Selections` et `RowOrder`, `RatePrompt`, `JsonFileStore`, `BackupArchive`, TMDb (`TmdbClient`, `CatalogueMatcher`), `ErrorAttribution` |
 | `net` | Interface `HttpClient`, `OkHttpClientAdapter`, `HttpException`, `Gzip`, `Urls` |
-| `playback` | `PlaybackBuffer` (réglages du tampon → durées du tampon Media3), `PlaybackHealth` (gels, débit, images perdues), `MediaFormat` (MKV, MP4, HLS… pour Statistiques du flux), `PlaybackLog` et `PrivacyScrubber`, `ProblemReport` (le rapport de problème de lecture, sans adresse, identifiant ni titre) |
+| `playback` | `PlaybackBuffer` (réglages du tampon → durées du tampon Media3), `PlaybackHealth` (gels, débit, images perdues), `PlaybackRecovery` et `PlaybackAlternates` (films et épisodes qui s'arrêtent, [docs/PLAYBACK-RECOVERY.fr.md](../../docs/PLAYBACK-RECOVERY.fr.md)), `TrackMemory`, `MediaFormat` (MKV, MP4, HLS… pour Statistiques du flux), `PlaybackLog` et `PrivacyScrubber`, `Redaction`, `ProblemReport` (le rapport de problème de lecture, sans adresse, identifiant ni titre) |
 | `sync` | Synchronisation sur le réseau local ([docs/SYNC.fr.md](../../docs/SYNC.fr.md)) : `SyncSnapshot` (ce qu'envoie un appareil), `SyncMerge` (la fusion déterministe), `SyncNetwork` (adresses locales, trames), `SyncSession` (un échange, serveur et client) |
 
 ## Conventions
@@ -56,6 +57,7 @@ cd android
 ```
 
 Les tests sont dans `src/test/kotlin` (JUnit 4 + kotlin-test, `kotlinx-coroutines-test`, `MockWebServer` d'OkHttp)
-et utilisent les fixtures Swift copiées dans `src/test/resources/fixtures`. Les cas de test Swift des parties
+et utilisent les fixtures Swift copiées dans `src/test/resources/fixtures` et les fixtures partagées par les deux
+cœurs, dans `/fixtures`. Les cas de test Swift des parties
 portées le sont aussi, avec des tests des parties adaptées et des garde-fous de performance (60 000 entrées de
 playlist, 100 000 programmes de guide, fusion de deux grands guides).

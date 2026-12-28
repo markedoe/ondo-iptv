@@ -33,7 +33,8 @@ ondo-iptv/
 │   ├── Catchup/       CatchupURLBuilder (default/append/shift/flussonic/xtream)
 │   ├── Library/       PlaylistLoader, SearchEngine, UserLibrary (favorites, history, resume), FileStore, DetailsArchive
 │   ├── Metadata/      TMDbClient, People, AwardsCatalogue, MetadataStore (SQLite)
-│   ├── Playback/      PlaybackHealth, PlaybackLog, ProblemReport, BufferPolicy
+│   ├── Playback/      PlaybackHealth, PlaybackRecovery, PlaybackAlternates, TrackMemory, PlaybackLog, ProblemReport,
+│   │                  BufferPolicy
 │   ├── Remux/         MatroskaRemux (MKV → HLS of fragmented MP4), EBML, Matroska, FragmentWriter
 │   ├── Subtitles/     OnlineSubtitles, OpenSubtitles, SubDL, SubSource, Addic7ed
 │   ├── Sync/          SyncSnapshot, SyncMerge, SyncNetwork (sync on the local network, SYNC.md)
@@ -74,7 +75,7 @@ windows = multi-screen).
 - [x] Normalized search (accents, case, prefixes, ranking)
 - [x] Versioned JSON storage with a fallback copy, tolerant decoding, backup/restore
 - [x] SRT / WebVTT subtitles, TMDb trending + matching against the catalogue
-- [x] Unit tests: 66 at the end of phase 1, 260 today (+ performance guards: 60,000 entries, 100,000 programmes)
+- [x] Unit tests: 66 at the end of phase 1, over 600 today (+ performance guards: 60,000 entries, 100,000 programmes)
 
 ### Phase 2 — iPhone + Mac MVP app (P1) ✅
 - [x] XcodeGen project, Info.plist (ATS, background audio), Mac sandbox, original icon
@@ -127,6 +128,9 @@ Features deemed essential for a modern player, handled in milestones:
 - [x] **M4** manual channel ↔ guide matching (suggestions, preview, "No guide"); search
       in programmes (on now, upcoming, catch-up)
 - [x] **M5** channel management: hide (per profile), rename, renumber (per playlist)
+- [x] One card per film and per series, its versions on its page ([VERSIONS.md](VERSIONS.md))
+- [x] Films and episodes that stop are recovered; another version is asked and can be undone
+      ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md))
 - [x] Multiview (iPad / Mac: 2 to 4 streams, only one with audio)
 - [x] Offline downloads: TestFlight edition only (internal testers); the App Store edition is built without them
       (`#if TESTFLIGHT_DOWNLOADS || DEBUG`, guidelines 2.5.19 and 5.2.3)

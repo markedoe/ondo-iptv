@@ -94,10 +94,15 @@ chaque changement de l'interface.
   noms, tailles et dates des fichiers, jamais leur contenu), à
   partager ou envoyer dans un ticket GitHub. Les fiches des films et séries indiquent le format qu'envoie le
   fournisseur.
+- **Un film ou un épisode qui s'arrête** est rouvert là où il en était (image figée, connexion coupée, retour du
+  réseau), avec une petite ligne « Reconnexion… » ; une autre version n'est lue que si vous dites oui, le changement
+  est affiché et peut être annulé, et les actualisations de playlist et de guide non demandées attendent la fin
+  ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
 - **Diffusion** : **AirPlay** (iPhone, iPad, Mac : la vidéo part vers la TV, pas seulement le son) et
   **Chromecast** (iPhone, iPad).
 - **Multivue** (iPad, Mac) : jusqu'à 4 chaînes, un seul son actif.
-- **Profils** (« Qui regarde ? »), PIN de profil, **profils enfant**, contrôle parental par PIN.
+- **Profils** (« Qui regarde ? »), PIN de profil, **profils enfant**, contrôle parental par PIN
+  ([docs/PROFILES.fr.md](docs/PROFILES.fr.md)).
 - **Ma liste** (un onglet sur iPhone) : films, séries et chaînes au même endroit, réordonnables ;
   **collections** pour les regrouper à votre façon.
 - **Catégories** : masquez d'un coup une langue ou un pays (les fournisseurs commencent le nom des catégories
@@ -147,8 +152,9 @@ chaque changement de l'interface.
   arrière-plan jusqu'à 100 de ses titres jamais demandés, et se retrie deux fois, pas à chaque réponse. Sans jeton,
   la note du fournisseur.
 - **Synchroniser sur ce réseau** (Réglages, désactivé tant qu'on ne l'active pas) : iPhone, iPad et Mac se
-  connectent aux appareils Android du même réseau où Ondo est ouvert et gardent les mêmes playlists, Ma liste,
-  collections, progression, jeton TMDb et clés des services de sous-titres (profil principal uniquement ; deux appareils Apple se synchronisent via un
+  connectent aux appareils Android du même réseau où Ondo est ouvert et gardent les mêmes playlists, les profils avec
+  leur Ma liste, leurs collections, leur progression, l'ordre des rangées, les présélections et les catégories
+  masquées, le jeton TMDb et les clés des services de sous-titres (deux appareils Apple se synchronisent via un
   appareil Android). Adresses locales uniquement ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
 - **Aide** dans l'app (Réglages, et Aide, Aide Ondo sur Mac) : une page par fonctionnalité, dans chaque langue.
 - **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via l'App Store, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
@@ -167,7 +173,9 @@ chaque changement de l'interface.
   les autres après eux par date ; films et séries en alternance ; jamais un titre déjà vu (un film, une série vue jusqu'à son
   dernier épisode ; un titre en cours reste) ; masqué quand rien n'est sorti récemment ; chaque
   titre indique le jour de sa sortie (une série : « Nouvel
-  épisode » et le jour) au lieu de son année. Films et séries en
+  épisode » et le jour) au lieu de son année. L'Accueil s'affiche aussitôt au lancement tel qu'il était la dernière
+  fois, puis est recalculé derrière ; sur une TV, un premier démarrage dit à quelle étape il en est (« Préparation de
+  l'accueil », « Étape 2 sur 3 ») et la barre du haut dit ce qui tourne en arrière-plan. Films et séries en
   cours (une rangée chacun ; appuyez longuement sur une carte, ou
   maintenez OK sur une TV, pour la retirer), Ma liste, nouveautés, chaînes ; la date de dernière mise à jour de la
   playlist, au-dessus de son nom.
@@ -210,6 +218,8 @@ chaque changement de l'interface.
   ou d'une série), comme sur Apple.
 - **Catégories** : masquées par code de langue ou de pays (`|PT|`, `FR:`…), par style ou par mot (manga,
   Bollywood…) ou une par une, comme sur Apple.
+- **Profils** (« Qui regarde ? »), PIN de profil, **profils enfant**, collections partagées, comme sur Apple
+  ([docs/PROFILES.fr.md](docs/PROFILES.fr.md)) ; les catégories adultes sont masquées par défaut.
 - **Aide** dans les Réglages.
 - **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via Google Play, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
 - **Noter Ondo** (Réglages) : la page d'Ondo dans le Play Store ; la carte de note de Google Play sur téléphones et
@@ -218,6 +228,8 @@ chaque changement de l'interface.
   embarquées, mises à jour une fois par semaine sauf si c'est désactivé dans les Réglages.
 - **Sources** : playlists M3U / M3U8, XSPF, JSON et comptes **Xtream Codes** (même cœur, porté en Kotlin et
   testé avec les mêmes cas).
+- **Un film ou un épisode qui s'arrête** est rouvert là où il en était, et une autre version n'est lue que si vous
+  dites oui, comme sur Apple ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
 - **Lecteur** (Media3 / ExoPlayer) : HLS, MPEG-TS, MP4, MKV, en-têtes du fournisseur, adresses de secours,
   reprise, image dans l'image, commandes multimédia ; une chaîne qui prend du retard revient d'elle-même au
   direct ; les **langues de l'audio et des sous-titres** que vous choisissez servent pour les flux suivants (les
@@ -242,8 +254,10 @@ chaque changement de l'interface.
   Apple : elles s'affichent tout de suite au lancement suivant, et les pages s'ouvrent même quand le fournisseur
   ne répond pas.
 - **Synchroniser sur ce réseau** (Réglages, désactivé tant qu'on ne l'active pas) : tant qu'Ondo est ouvert, les
-  appareils Android d'un réseau domestique gardent les mêmes playlists, Ma liste, collections, progression et jeton
-  TMDb, et iPhone, iPad et Mac se synchronisent avec eux ; directement entre les appareils, vers des adresses locales
+  appareils Android d'un réseau domestique gardent les mêmes playlists, les profils avec leur Ma liste, leurs
+  collections, leur progression, l'ordre des rangées, les présélections et les catégories masquées, le jeton TMDb et
+  les clés des services de sous-titres, et iPhone, iPad et Mac se synchronisent avec eux ; directement entre les
+  appareils, vers des adresses locales
   uniquement, rien ne passe par internet ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
 - **TMDb**, avec votre propre jeton (Réglages → TMDb, vérifié auprès de TMDb à l'enregistrement, transmis par la
   synchronisation) : une rangée Tendances sur l'accueil, les dates de sortie et les votes du carrousel de l'accueil,
@@ -276,8 +290,7 @@ chaque changement de l'interface.
 - Sous-titres → Rechercher en ligne… pour les films et les épisodes, avec votre propre clé d'API OpenSubtitles,
   SubDL ou SubSource (vérifiée auprès du service à l'enregistrement, synchronisée avec vos autres appareils comme le jeton TMDb) ou Addic7ed ; une piste
   de sous-titres que l'appareil ne peut pas afficher est listée avec la raison.
-- À venir : Chromecast, téléchargements, profils et PIN, un second moteur
-  (libVLC). Détails : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
+- À venir : Chromecast, téléchargements, un second moteur (libVLC). Détails : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
 
 ## Langues
 
@@ -314,7 +327,7 @@ android/app/            Application Android (Jetpack Compose, Media3)
 android/core/           Logique métier en Kotlin pur (port d'IPTVCore, mêmes cas de test)
 fastlane/               Publication App Store et Google Play, fiches des deux stores
 funding/                Pages de soutien sur Stripe, par app (docs/FUNDING.fr.md)
-docs/                   Plan, publication (App Store, Google Play), version Android, pages de soutien
+docs/                   Plan, version Android, fonctions (versions, profils, synchro…), publication, CI, pages de soutien
 site/                   Site web (GitHub Pages) : accueil, assistance, confidentialité
 tools/                  Générateur des données de prix, banc de test de la lecture
 project.yml             Projet XcodeGen
