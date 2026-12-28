@@ -419,6 +419,8 @@ class HomeSnapshotTest {
         act: (OndoViewModel) -> Unit,
     ): List<PlayRequest> {
         start(store(launchProfile = me.id), now = keptAt, carousel = carousel)
+        // That first start is over (its scopes ended, [start]): what is counted from here is the second start's only.
+        secondStartFrom = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
         val gate = CountDownLatch(1)
         val gated = AppStore(folder.root.resolve("app"), open = { file ->
             if (file.name.startsWith("content-")) gate.await(20, TimeUnit.SECONDS)
@@ -492,6 +494,13 @@ class HomeSnapshotTest {
     }
 
     /**
+     * The catalogues grouped (by reading their titles or from groups kept) when the second start of
+     * [whileTheCatalogueIsRead] began, the first one over: the counters are the app's, shared by every view model, and
+     * the first start groups its catalogue as often as its catalogue is replaced.
+     */
+    private var secondStartFrom = 0
+
+    /**
      * The first start of a day (a TV is opened once an evening): Home kept the day before is on screen, its carousel and
      * its rows, while the saved catalogue is still being read. It waits for nothing: no catalogue, no grouping of its
      * films, no network. Before, Home of another day was left unused, and the start showed a wheel until the whole
@@ -503,8 +512,14 @@ class HomeSnapshotTest {
         var groupings = 0
         var said: BackgroundActivity? = null
         var saidOnceRead: BackgroundActivity? = BackgroundActivity(BackgroundWork.READING_PLAYLIST)
-        val before = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
-        whileTheCatalogueIsRead(now = Fixtures.NOW + DAY, after = { saidOnceRead = it.activity.value }) { viewModel ->
+        var groupedOnceRead = 0
+        whileTheCatalogueIsRead(
+            now = Fixtures.NOW + DAY,
+            after = {
+                saidOnceRead = it.activity.value
+                groupedOnceRead = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+            },
+        ) { viewModel ->
             shown = viewModel.home.value
             said = viewModel.activity.value
             groupings = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
@@ -517,8 +532,10 @@ class HomeSnapshotTest {
         assertTrue("its rows", home.shownRows.isNotEmpty())
         assertTrue("drawn while the catalogue is read", home.isRestoring)
         assertNull("it waits for nothing", home.pending)
-        // The first start (which kept Home) grouped the catalogue once; the second showed Home without grouping anything.
-        assertTrue("no catalogue grouped before Home showed: $before then $groupings", groupings - before <= 1)
+        // Counted from the second start's beginning: Home kept showed before any catalogue was grouped, by any path.
+        assertEquals("no catalogue grouped before Home kept showed", secondStartFrom, groupings)
+        // The count does see this start's grouping: it moved once the catalogue was read (so the zero above is not empty).
+        assertTrue("the catalogue grouped once read: $secondStartFrom then $groupedOnceRead", groupedOnceRead > secondStartFrom)
     }
 
     /**
