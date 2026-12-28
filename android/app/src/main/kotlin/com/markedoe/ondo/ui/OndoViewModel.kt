@@ -4,7 +4,6 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tracing.trace
-import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.core.TextNormalizer
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.SeriesVersions
