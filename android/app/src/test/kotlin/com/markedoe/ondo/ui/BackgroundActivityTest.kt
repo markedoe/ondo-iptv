@@ -1,6 +1,7 @@
 package com.markedoe.ondo.ui
 
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.ui.screens.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -59,5 +60,23 @@ class BackgroundActivityTest {
         assertEquals(2, HomeStep.SORTING.number)
         assertEquals(3, HomeStep.FINISHING.number)
         assertEquals(HomeStep.entries.maxOf { it.number }, HomeStep.COUNT)
+    }
+
+    /**
+     * The step "sorting" is said on the Home that waits on screen, for the profile and the playlist it was made for
+     * only: a profile or a playlist changed while that Home waited never shows its rows again under the new one's steps.
+     */
+    @Test
+    fun theSortingStepIsNeverSaidOnAnotherProfilesOrPlaylistsHome() {
+        val mine = HomeOwner("playlist-a", "me")
+        val waiting = HomeUiState(playlistName = "Example Playlist", isRestoring = true, pending = HomeStep.READING)
+        assertEquals("the same Home, at the step sorting", waiting.copy(pending = HomeStep.SORTING), atSortingStep(waiting, mine, mine))
+        assertEquals(HomeStep.SORTING, atSortingStep(waiting.copy(pending = HomeStep.DOWNLOADING), mine, mine)?.pending)
+        assertNull("another profile's Home", atSortingStep(waiting, mine, HomeOwner("playlist-a", "kids")))
+        assertNull("another playlist's Home", atSortingStep(waiting, mine, HomeOwner("playlist-b", "me")))
+        assertNull("whose it was is not known", atSortingStep(waiting, null, mine))
+        assertNull("no Home on screen", atSortingStep(null, mine, mine))
+        assertNull("a Home that waits for nothing (the one kept from the last start)", atSortingStep(waiting.copy(pending = null), mine, mine))
+        assertNull("said already", atSortingStep(waiting.copy(pending = HomeStep.SORTING), mine, mine))
     }
 }

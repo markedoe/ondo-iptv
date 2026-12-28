@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui
 
+import com.markedoe.ondo.ui.screens.HomeUiState
+
 /**
  * What Home still waits for before it is whole, when nothing was kept from a last start to show meanwhile (a first
  * launch, a playlist just added on another device): a TV keeps the carousel's place and says which step it is at,
@@ -31,6 +33,21 @@ enum class HomeStep {
         /** How many steps a start goes through. */
         const val COUNT = 3
     }
+}
+
+/** Whose Home it is: a playlist's, for a profile. */
+data class HomeOwner(val playlistId: String?, val profileId: String)
+
+/**
+ * Home as it is on screen ([shown], made for [shownFor]), waiting for its catalogue ([HomeUiState.pending]), once that
+ * catalogue came and before its rows are worked out: the same Home at the step "sorting". Null when there is nothing
+ * more to say (no Home on screen, none waiting, its carousel there), and when the Home on screen is another profile's
+ * or another playlist's than [owner]: its rows are never shown again under the Home being worked out.
+ */
+fun atSortingStep(shown: HomeUiState?, shownFor: HomeOwner?, owner: HomeOwner): HomeUiState? {
+    if (shown == null || shownFor != owner) return null
+    if (shown.pending == null || shown.pending == HomeStep.SORTING || shown.hero.isNotEmpty()) return null
+    return shown.copy(pending = HomeStep.SORTING)
 }
 
 /** What Ondo does in the background while its screens stay in use, shown on a TV's top bar. */

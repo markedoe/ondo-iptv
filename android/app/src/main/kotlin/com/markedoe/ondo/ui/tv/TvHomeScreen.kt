@@ -35,10 +35,10 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -173,7 +173,12 @@ fun TvHomeScreen(
     // The poster with the focus in the rows, which the frame above shows while the rows have the focus.
     val focus = remember { FocusedTitle() }
     var rowsHaveFocus by remember { mutableStateOf(false) }
-    var heroIndex by rememberSaveable { mutableIntStateOf(0) }
+    // The carousel's page by its title, not its place: a carousel worked out anew under the one on screen (today's
+    // pick after the one kept from the last start, more release dates known) stays on the title shown when it still
+    // has it, and starts from its first otherwise. Play acts on the title on screen either way.
+    var heroKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val heroIndex = state.hero.indexOfFirst { it.item.key == heroKey }.coerceAtLeast(0)
+    val setHeroIndex: (Int) -> Unit = { heroKey = state.hero.getOrNull(it)?.item?.key }
     val hero = if (hasHero) rememberHeroShown(state.hero, heroIndex, rowsHaveFocus, focus) else null
     // The frame's height: smaller while the remote is in the rows. Only the change between full and compact is
     // animated: the window's size, known from the first layout, is not.
@@ -253,6 +258,19 @@ fun TvHomeScreen(
         if (viewerMoved || bar?.browsing == true) return@LaunchedEffect
         toTop()
     }
+    // The carousel's place gone with the focus on it, a key pressed meanwhile (so Home no longer moves to its top by
+    // itself): the focus goes where Home starts now, Play, or the first card when no carousel came (a profile with
+    // nothing recent), rather than nowhere.
+    val placeHadFocus = remember { PlaceFocus() }
+    val stillPending by rememberUpdatedState(heroPending)
+    LaunchedEffect(heroPending) {
+        if (heroPending || !placeHadFocus.on) return@LaunchedEffect
+        placeHadFocus.on = false
+        if (!viewerMoved) return@LaunchedEffect
+        withFrameNanos { }
+        val key = initialKey ?: return@LaunchedEffect
+        if (memory?.focusNow(key) != true) memory?.handTo(key)
+    }
     // Back on the frame's buttons (Up from the first row), the rows at their top again: under the smaller frame the
     // first row came up to keep its focused card clear of the screen's bottom, and would stay so under the full one.
     var heroHasFocus by remember { mutableStateOf(false) }
@@ -264,7 +282,7 @@ fun TvHomeScreen(
         if (launch == 0L || launch == handledLaunch) return@LaunchedEffect
         handledLaunch = launch
         viewerMoved = false
-        heroIndex = 0
+        heroKey = null
         toTop()
     }
     // The picture runs under the top bar too: the bar's band is a shade over it.
@@ -290,8 +308,13 @@ fun TvHomeScreen(
             TvPageBackdrop(hero.art.item, hero.art.backdropUrl, Modifier.matchParentSize()) { item, url -> actions.onBackdropFailed(item, url) }
         }
         Column(Modifier.fillMaxSize()) {
-            if (hero != null) TvHero(state.hero, hero, heroIndex, { heroIndex = it }, actions, autoAdvance, preparingKey, rowsHaveFocus, heroHeight) { heroHasFocus = it }
-            else if (heroPending) TvHeroPlaceholder(fullHeight, state.pending ?: if (state.isLoading && !state.isRestoring) HomeStep.DOWNLOADING else HomeStep.READING)
+            if (hero != null) TvHero(state.hero, hero, heroIndex, setHeroIndex, actions, autoAdvance, preparingKey, rowsHaveFocus, heroHeight) { heroHasFocus = it }
+            else if (heroPending) {
+                TvHeroPlaceholder(fullHeight, state.pending ?: if (state.isLoading && !state.isRestoring) HomeStep.DOWNLOADING else HomeStep.READING) { focused ->
+                    // Its focus lost as it leaves the screen is not a focus the viewer took away.
+                    if (focused) placeHadFocus.on = true else if (stillPending) placeHadFocus.on = false
+                }
+            }
             // The rows' list is as tall as it is under the smaller frame, the frame full size or not: its part below the
             // screen shows as the frame shrinks. The focus going down from the frame then scrolls the rows as their
             // place will be, not as it is for the moment the frame shrinks: the first row comes in whole, its name too,
@@ -534,6 +557,9 @@ private fun TvHero(
     }
 }
 
+/** Whether the carousel's place had the focus when it was last asked. */
+private class PlaceFocus(var on: Boolean = false)
+
 /** The key of the first item of Home's list, as last composed. */
 private class FirstItem(var key: String?)
 
@@ -550,11 +576,12 @@ private const val HERO_PENDING = "hero-pending"
  * step in words ("Reading the playlist…") and its place among the steps ("Step 1 of 3"), never a wheel alone.
  */
 @Composable
-private fun TvHeroPlaceholder(height: Dp, step: HomeStep) {
+private fun TvHeroPlaceholder(height: Dp, step: HomeStep, onFocus: (Boolean) -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
             .padding(start = TvTokens.ContentStart, top = tvTopBarSpace(), end = TvTokens.EdgeEnd)
+            .onFocusChanged { onFocus(it.hasFocus) }
             .focusMemory(HERO_PENDING, initial = true)
             .focusable()
             .testTag("heroPlaceholder"),

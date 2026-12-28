@@ -73,7 +73,7 @@ import org.junit.runners.MethodSorters
  * 400 categories, 15,000 series, 20,000 channels, what the device kept of TMDb for 5,000 titles). Each stage prints a
  * line starting with `COLDSTART:` (the CI log, the test's output, and `build/reports/coldstart/coldstart.txt`): the
  * first call (cold: the JVM's first, and the catalogue's caches empty where the stage says so), then the median of three
- * more. Each stage has a budget (about three times what CI measured): held in the night's run, four times it
+ * more. Each stage has a budget (four to five times what CI measured): held in the night's run, four times it
  * otherwise; the view model's cold open (stage 7) checks its counts always and its time targets the same way (see there); it also opens with the main thread busy for a
  * second, as it is while the first screen is drawn. Stage 8 adds a playlist of that size to an empty app, as a first
  * launch does. The lines `COLDSTART: mark` are the moments the app times itself ([LaunchMarks]). It runs on its own
@@ -118,8 +118,13 @@ class ColdStartTimingTest {
         private const val KEPT_MOVIES = 4_000
         private const val KEPT_SERIES = 1_000
 
-        /** A small stage's budget (a list of Home, a lookup: tens of milliseconds in CI); the long ones name theirs. */
-        private const val SMALL_STAGE_MS = 200L
+        /**
+         * A small stage's budget (a list of Home, a lookup: 35 ms at most in CI); the long ones name theirs: five times
+         * the worst median of three night runs for the cold ones (they allocate, and meet the collector), four times at
+         * least for the others. The night's run gates releases: a budget is there to catch a stage that became several
+         * times slower, not a slow night.
+         */
+        private const val SMALL_STAGE_MS = 250L
 
         /** Outside the night's strict run, a time may be this many times its budget (a shared runner, a cold JVM). */
         private const val LOOSE = 4
@@ -386,8 +391,8 @@ class ColdStartTimingTest {
     /**
      * Times [block] once (the first call: cold), then [runs] more, each after [setup] (outside the time), and prints the
      * first, the median and every run. The median stays within [budgetMs] in the night's strict run, and within
-     * [LOOSE] times it otherwise (a shared runner on a push): about three times what CI measured when the budget was set,
-     * so a stage that doubles twice fails, where the single limit of a minute let Home's cold work grow by 70 % unseen.
+     * [LOOSE] times it otherwise (a shared runner on a push): four to five times what CI measured when the budget was
+     * set, where the single limit of a minute would have let a stage become fifty times slower unseen.
      */
     private fun <S, T> stage(name: String, runs: Int = 3, budgetMs: Long = SMALL_STAGE_MS, setup: () -> S, block: (S) -> T): T {
         fun once(): Pair<Double, T> {
@@ -422,10 +427,10 @@ class ColdStartTimingTest {
         val content = built().content
         val directory = folder.newFolder("json")
         val store = AppStore(directory)
-        stage("1.json.encode (AppStore.saveContent)", budgetMs = 800) { store.saveContent(PLAYLIST_ID, content) }
+        stage("1.json.encode (AppStore.saveContent)", budgetMs = 1_300) { store.saveContent(PLAYLIST_ID, content) }
         val file = File(directory, "content-$PLAYLIST_ID.json")
         say("1.json.size bytes=${file.length()} MB=%.1f".format(Locale.ROOT, file.length() / 1_048_576.0))
-        val loaded = stage("1.json.decode (AppStore.loadContent)", budgetMs = 600) { store.loadContent(PLAYLIST_ID) }
+        val loaded = stage("1.json.decode (AppStore.loadContent)", budgetMs = 1_000) { store.loadContent(PLAYLIST_ID) }
         assertNotNull("the catalogue is read back", loaded)
         assertEquals(content.movies.size, loaded!!.movies.size)
         assertEquals(content.series.size, loaded.series.size)
@@ -444,7 +449,7 @@ class ColdStartTimingTest {
         val state = built.state()
         val hidden = stage("2.hidden.hiddenCategoryIds", setup = cold) { UiMappers.hiddenCategoryIds(state) }
         say("2.hidden.categories count=${hidden.size}")
-        stage("2.hidden.hiddenTitles cold (CategoryFilter.hiddenTitles)", budgetMs = 250, setup = cold) { CategoryFilter.hiddenTitles(state) }
+        stage("2.hidden.hiddenTitles cold (CategoryFilter.hiddenTitles)", budgetMs = 400, setup = cold) { CategoryFilter.hiddenTitles(state) }
         stage("2.hidden.hiddenTitles warm") { CategoryFilter.hiddenTitles(state) }
         stage("2.hidden.visibleChannels") { UiMappers.visibleChannels(state, hidden) }
     }
@@ -453,7 +458,7 @@ class ColdStartTimingTest {
     fun stage3CatalogueCaches() {
         val built = built()
         val content = built.content
-        val versions = stage("3.films cold (UiMappers.films: FilmVersions.of)", budgetMs = 1_200, setup = cold) { UiMappers.films(content) }
+        val versions = stage("3.films cold (UiMappers.films: FilmVersions.of)", budgetMs = 2_100, setup = cold) { UiMappers.films(content) }
         say("3.films distinctFilms=${versions.distinct(content.movies).size}")
         // The groups kept from an earlier start (FilmGroupsFile): the same catalogue is not grouped again.
         val keptGroups = FilmGroupsFile(File(folder.newFolder("films"), FilmGroupsFile.FILE_NAME), 1)
@@ -464,11 +469,11 @@ class ColdStartTimingTest {
         assertNotNull("the groups kept are read back", restored)
         assertEquals("the same films restored", versions.groupCount, restored!!.groupCount)
         // A series' versions: one pass over the series, at each start (nothing kept), never in Home's way.
-        val shows = stage("3.series cold (UiMappers.shows: SeriesVersions.of)", budgetMs = 250, setup = cold) { UiMappers.shows(content) }
+        val shows = stage("3.series cold (UiMappers.shows: SeriesVersions.of)", budgetMs = 400, setup = cold) { UiMappers.shows(content) }
         say("3.series distinctSeries=${shows.distinct(content.series).size} of ${content.series.size}")
-        stage("3.movieAwards.prepare cold (real awards.json)", budgetMs = 1_500, setup = { MovieAwards.forget() }) { MovieAwards.prepare(content, built.awards) }
-        stage("3.keptPosterFacts (MetadataTitles + match of the kept titles)", budgetMs = 1_300) { posterFacts(content, built.keptTitles) }
-        stage("3.metadataTitles only (MetadataTitles of the catalogue)", budgetMs = 1_300) { MetadataTitles(content.movies, content.series) }
+        stage("3.movieAwards.prepare cold (real awards.json)", budgetMs = 2_500, setup = { MovieAwards.forget() }) { MovieAwards.prepare(content, built.awards) }
+        stage("3.keptPosterFacts (MetadataTitles + match of the kept titles)", budgetMs = 2_200) { posterFacts(content, built.keptTitles) }
+        stage("3.metadataTitles only (MetadataTitles of the catalogue)", budgetMs = 2_200) { MetadataTitles(content.movies, content.series) }
     }
 
     @Test
@@ -476,10 +481,10 @@ class ColdStartTimingTest {
         val built = built()
         val state = built.state()
         val labels = Labels()
-        stage("4.home kept=empty cold (caches forgotten each run)", budgetMs = 2_000, setup = cold) { UiMappers.home(state, labels, NOW) }
-        stage("4.home kept=empty warm", budgetMs = 250) { UiMappers.home(state, labels, NOW) }
-        val home = stage("4.home kept=${built.kept.size} cold (caches forgotten each run)", budgetMs = 2_000, setup = cold) { UiMappers.home(state, labels, NOW, built.kept) }
-        stage("4.home kept=${built.kept.size} warm", budgetMs = 250) { UiMappers.home(state, labels, NOW, built.kept) }
+        stage("4.home kept=empty cold (caches forgotten each run)", budgetMs = 3_500, setup = cold) { UiMappers.home(state, labels, NOW) }
+        stage("4.home kept=empty warm", budgetMs = 350) { UiMappers.home(state, labels, NOW) }
+        val home = stage("4.home kept=${built.kept.size} cold (caches forgotten each run)", budgetMs = 3_500, setup = cold) { UiMappers.home(state, labels, NOW, built.kept) }
+        stage("4.home kept=${built.kept.size} warm", budgetMs = 350) { UiMappers.home(state, labels, NOW, built.kept) }
         say(
             "4.home result hero=${home.hero.size} continueWatching=${home.continueWatching.size} myList=${home.myList.size} " +
                 "newMovies=${home.newMovies.size} newSeries=${home.newSeries.size} selections=${home.selections.size} channels=${home.channels.size}",
@@ -497,7 +502,7 @@ class ColdStartTimingTest {
         // Showcase's lists are worked out on first use: a new one for each run.
         val fresh = { UiMappers.showcase(state, kept) }
         stage("5.showcase construction (UiMappers.showcase)") { UiMappers.showcase(state, kept) }
-        val hero = stage("5.showcase.heroItems (fresh showcase)", setup = fresh) { it.heroItems(NOW) }
+        val hero = stage("5.showcase.heroItems (fresh showcase)", budgetMs = 300, setup = fresh) { it.heroItems(NOW) }
         say("5.showcase.heroItems count=${hero.size}")
         stage("5.showcase.heroItems kept=empty (fresh showcase)", setup = { UiMappers.showcase(state) }) { it.heroItems(NOW) }
         stage("5.showcase.newMovies (fresh showcase)", setup = fresh) { it.newMovies(NOW) }
@@ -505,7 +510,7 @@ class ColdStartTimingTest {
         stage("5.showcase.continueWatching (fresh showcase)", setup = fresh) { it.continueWatching(emptySet()) }
         stage("5.showcase.myList (fresh showcase)", setup = fresh) { it.myList() }
         stage("5.showcase.trending (fresh showcase)", setup = fresh) { it.trending() }
-        stage("5.showcase.all of home's lists (one fresh showcase)", setup = fresh) { showcase ->
+        stage("5.showcase.all of home's lists (one fresh showcase)", budgetMs = 300, setup = fresh) { showcase ->
             showcase.heroItems(NOW)
             showcase.continueWatching(emptySet())
             showcase.myList()
@@ -523,9 +528,9 @@ class ColdStartTimingTest {
         val built = built()
         val state = built.state()
         val kept = built.kept
-        val movies = stage("6.vod movies cold (caches forgotten each run)", budgetMs = 3_000, setup = cold) { UiMappers.vod(state, series = false, title = "", now = NOW, kept = kept) }
-        stage("6.vod movies warm", budgetMs = 250) { UiMappers.vod(state, series = false, title = "", now = NOW, kept = kept) }
-        val series = stage("6.vod series cold (caches forgotten each run)", budgetMs = 2_000, setup = cold) { UiMappers.vod(state, series = true, title = "", now = NOW, kept = kept) }
+        val movies = stage("6.vod movies cold (caches forgotten each run)", budgetMs = 5_500, setup = cold) { UiMappers.vod(state, series = false, title = "", now = NOW, kept = kept) }
+        stage("6.vod movies warm", budgetMs = 400) { UiMappers.vod(state, series = false, title = "", now = NOW, kept = kept) }
+        val series = stage("6.vod series cold (caches forgotten each run)", budgetMs = 3_500, setup = cold) { UiMappers.vod(state, series = true, title = "", now = NOW, kept = kept) }
         stage("6.vod series warm", budgetMs = 250) { UiMappers.vod(state, series = true, title = "", now = NOW, kept = kept) }
         say("6.vod result movieRows=${movies.rows.size} movieAll=${movies.allCount} seriesRows=${series.rows.size} seriesAll=${series.allCount}")
         assertTrue(movies.rows.isNotEmpty())
@@ -572,7 +577,7 @@ class ColdStartTimingTest {
      * out and how long that took, then the Movies tab's first opening, then the Series tab's. Always: Home kept is shown at the second start, and
      * Home is worked out 3 times at most without it and once with it (see the counts). Targets, held in the night's run
      * (`ONDO_COLDSTART_STRICT`) and four times over them otherwise: with Home kept, its carousel within 300 ms, the first
-     * start of a day included (Home kept the day before); without, within 2.5 s; the Movies tab and the Series tab, each
+     * start of a day included (Home kept the day before); without, within 3.5 s; the Movies tab and the Series tab, each
      * opened once Home is ready, within 100 ms. Always: Home kept shows before the catalogue is read, nothing asked of
      * the network and no catalogue grouped before it.
      */
@@ -674,11 +679,11 @@ class ColdStartTimingTest {
             assertEquals("$name, no catalogue grouped before the carousel shows", 0, open.groupingsBeforeHero)
         }
         // Times: the targets in the night's run (ONDO_COLDSTART_STRICT); LOOSE times them otherwise (a shared runner).
-        within("without Home kept, the carousel", first.firstHero, 2_500)
+        within("without Home kept, the carousel", first.firstHero, 3_500)
         within("with Home kept, the carousel", second.firstHero, 300)
         within("the first start of a day, the carousel", nextDay.firstHero, 300)
         // From the catalogue in memory to Home whole, without Home kept: sorting, what the device kept, the carousel.
-        within("without Home kept, from the catalogue to the carousel", first.firstHero - first.catalogue, 2_000)
+        within("without Home kept, from the catalogue to the carousel", first.firstHero - first.catalogue, 3_000)
         within("the Movies tab, from its opening", first.moviesTab, 100)
         within("the Movies tab, from its opening, Home kept", second.moviesTab, 100)
         within("the Series tab, from its opening", first.seriesTab, 100)

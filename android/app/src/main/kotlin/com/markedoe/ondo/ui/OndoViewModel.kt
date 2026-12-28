@@ -225,26 +225,28 @@ class OndoViewModel(
                 workedOutHome(input)
             }
             lastHome = home
+            lastHomeFor = owner(input.state)
             emit(home)
         }
         .flowOn(computation)
         .stateIn(viewModelScope, sharing, null)
 
-    /** The last Home sent to the screen, and the catalogue Home's rows were last worked out for. */
+    /** The last Home sent to the screen, whose it was, and the catalogue Home's rows were last worked out for. */
     @Volatile private var lastHome: HomeUiState? = null
+    @Volatile private var lastHomeFor: HomeOwner? = null
     @Volatile private var rowsFor: PlaylistContent? = null
+
+    private fun owner(state: OndoState) = HomeOwner(state.activePlaylistId, state.activeProfile.id)
 
     /**
      * Home as it is on screen, waiting for its catalogue ([HomeUiState.pending]), once that catalogue came and before its
-     * rows are worked out: the same Home at the step "sorting". Null otherwise: nothing more to say, and never for Home
-     * kept from the last start, which waits for nothing.
+     * rows are worked out: the same Home at the step "sorting". Null otherwise: nothing more to say, never for Home
+     * kept from the last start, which waits for nothing, and never the Home of another profile or playlist.
      */
     private fun sortingStep(input: HomeInput): HomeUiState? {
         val content = input.state.content
         if (content.isEmpty || rowsFor === content) return null
-        val shown = lastHome ?: return null
-        if (shown.pending == null || shown.pending == HomeStep.SORTING || shown.hero.isNotEmpty()) return null
-        return shown.copy(pending = HomeStep.SORTING)
+        return atSortingStep(lastHome, lastHomeFor, owner(input.state))
     }
 
     /**
@@ -313,11 +315,33 @@ class OndoViewModel(
                 LaunchMarks.mark("home whole")
             }
             // Without a carousel too (a playlist whose titles have no recent release date): its rows show at the next
-            // start as they do with one, rather than a wheel where no carousel will come.
-            if (home.hero.isNotEmpty() || home.shownRows.isNotEmpty()) keepHome(home, state, input.labels, input.kept.facts)
+            // start as they do with one, rather than a wheel where no carousel will come. Only once it is known that
+            // none will come ([carouselSettled]): kept before TMDb gave the release dates, the next start would show
+            // the rows, then the carousel pushing them down.
+            if (home.hero.isNotEmpty() || (home.shownRows.isNotEmpty() && carouselSettled(state))) keepHome(home, state, input.labels, input.kept.facts)
             homeWorkedOut.value = TabsFor(state.content, state.activeProfile.id)
         }
         return home
+    }
+
+    /** The catalogue whose carousel's release dates were all asked ([fillCarouselReleases]): no more will come. */
+    @Volatile private var carouselSettledFor: PlaylistContent? = null
+
+    /**
+     * Whether [state]'s carousel is all it will be: without a TMDb token nothing is asked ([fillCarouselReleases]);
+     * with one, once the release dates were asked for this catalogue.
+     */
+    private fun carouselSettled(state: OndoState): Boolean =
+        state.settings.tmdbToken == null || state.tmdbRefused || carouselSettledFor === state.content
+
+    /**
+     * [content]'s release dates were asked. A Home still without a carousel was not kept while they could bring one
+     * ([workedOutHome]): it is worked out once more, and kept as it then is.
+     */
+    private fun settleCarousel(content: PlaylistContent) {
+        if (carouselSettledFor === content) return
+        carouselSettledFor = content
+        if (state.value.content === content && lastHome?.hero.isNullOrEmpty()) carouselVersion.value += 1
     }
 
     private fun keepHome(home: HomeUiState, state: OndoState, labels: Labels, kept: Map<String, TitleMetadata>) {
@@ -388,7 +412,16 @@ class OndoViewModel(
         BackgroundActivity.of(input.isReady, input.noPlaylist, input.isLoading, input.isRestoring, input.noCatalogue, isSorting, guide, ahead ?: NO_COUNT.takeIf { carousel })
     }
         .distinctUntilChanged()
+        // Work over in a moment (the guide read from the device, a small catalogue sorted) is not said: words that
+        // flash by tell nothing. Once something is said, what follows it is said at once, and its end too.
+        .transformLatest<BackgroundActivity?, BackgroundActivity?> { activity ->
+            if (activity != null && !activitySaid) delay(ACTIVITY_SAID_AFTER_MS)
+            activitySaid = activity != null
+            emit(activity)
+        }
         .stateIn(viewModelScope, sharing, null)
+
+    @Volatile private var activitySaid = false
 
     private data class ActivityInput(val isReady: Boolean, val noPlaylist: Boolean, val isLoading: Boolean, val isRestoring: Boolean, val noCatalogue: Boolean)
 
@@ -1209,7 +1242,7 @@ class OndoViewModel(
                         val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
                         // Said on the top bar from the first title TMDb is really asked about: those the device kept
                         // are passed in a moment, and say nothing.
-                        if (repository.titlesAskedAhead.get() != askedBefore) fetchingAhead.value = index to titles.size
+                        if (repository.titlesAskedAhead.get() != askedBefore) fetchingAhead.value = index + 1 to titles.size
                         repository.prepareTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, changedAt = item.addedAt)
                     }
                 } finally {
@@ -1248,7 +1281,10 @@ class OndoViewModel(
                 }
                 val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (MetadataKey.all(a.series, a.tmdbId, a.title, a.year) to item.addedAt) })
                 val ask = RatingFill.toAsk(asked, isKnown = { it.first.key !in unknown })
-                if (ask.isEmpty()) return@collectLatest
+                if (ask.isEmpty()) {
+                    settleCarousel(current.content)
+                    return@collectLatest
+                }
                 fillingCarousel.value = true
                 try {
                     RatingFill.run(
@@ -1259,6 +1295,7 @@ class OndoViewModel(
                 } finally {
                     fillingCarousel.value = false
                 }
+                settleCarousel(current.content)
             }
     }
 
@@ -1356,6 +1393,9 @@ class OndoViewModel(
         /** The carousel's candidates read at most, and the wait before asking about them (see [fillCarouselReleases]). */
         const val CAROUSEL_CANDIDATES = 2_000
         const val CAROUSEL_FILL_DELAY_MS = 2_000L
+
+        /** How long background work must last before the top bar says it ([activity]). */
+        const val ACTIVITY_SAID_AFTER_MS = 300L
 
         /** Details being fetched without a count to show ([fillCarouselReleases]). */
         private val NO_COUNT = 0 to 0

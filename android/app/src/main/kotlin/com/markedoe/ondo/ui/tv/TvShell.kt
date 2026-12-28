@@ -180,8 +180,11 @@ fun TvNavigationFrame(
     onProfiles: () -> Unit = {},
     /** The playlist in use and when it was updated, at the bar's end before Search ([TvPlaylistStatusSlot]). */
     playlist: TvPlaylistStatus? = null,
-    /** What Ondo does in the background now, said in the room the tabs leave before the playlist's status; null: nothing. */
-    activity: BackgroundActivity? = null,
+    /**
+     * What Ondo does in the background now, said in the room the tabs leave before the playlist's status; null: nothing.
+     * Read only where it is drawn ([TvBackgroundStatus]): the bar and the pages are not drawn again as it changes.
+     */
+    activity: () -> BackgroundActivity? = { null },
     content: @Composable () -> Unit,
 ) {
     val requesters = remember { HashMap<String, FocusRequester>() }
@@ -295,10 +298,7 @@ fun TvNavigationFrame(
                     }
                     // What runs in the background, in words, then the playlist's status: the words take only the room
                     // the tabs leave (cut short when it is narrow), so the status, Search and Settings never move.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (activity != null) TvBackgroundActivityLine(activity, Modifier.weight(1f, fill = false).padding(start = ACTIVITY_START, end = 10.dp))
-                        playlist?.let { TvPlaylistStatusSlot(it, Modifier.padding(end = 10.dp), busy = activity != null) }
-                    }
+                    TvBackgroundStatus(activity, playlist)
                 }
                 BarIcon(stringResource(R.string.search), Icons.Rounded.Search, shown, SEARCH_TAG, requester(SEARCH_TAG), ::below, onSearch)
                 BarIcon(stringResource(R.string.settings), Icons.Rounded.Settings, shown, SETTINGS_TAG, requester(SETTINGS_TAG), ::below, onSettings)
@@ -538,6 +538,16 @@ fun TvPlaylistStatusSlot(
                 modifier = Modifier.semantics { hideFromAccessibility() }.testTag("playlistAge"),
             )
         }
+    }
+}
+
+/** The background activity's words, then the playlist's status: the only place [activity] is read. */
+@Composable
+private fun TvBackgroundStatus(activity: () -> BackgroundActivity?, playlist: TvPlaylistStatus?) {
+    val now = activity()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (now != null) TvBackgroundActivityLine(now, Modifier.weight(1f, fill = false).padding(start = ACTIVITY_START, end = 10.dp))
+        playlist?.let { TvPlaylistStatusSlot(it, Modifier.padding(end = 10.dp), busy = now != null) }
     }
 }
 

@@ -69,7 +69,7 @@ class TvPlaylistStatusTest {
             inputModes = LocalInputModeManager.current
             OndoTheme {
                 TelevisionFrame {
-                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}, profile = Profile.main("Me"), playlist = status, activity = activity) {
+                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}, profile = Profile.main("Me"), playlist = status, activity = { activity }) {
                         Box(Modifier.fillMaxSize())
                     }
                 }

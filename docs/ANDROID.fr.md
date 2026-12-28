@@ -55,7 +55,9 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   gardés (`home-<playlist>.json`, à côté du catalogue). Au démarrage suivant, cet Accueil s'affiche aussitôt, l'écran de
   démarrage parti, pendant la lecture du catalogue enregistré et jusqu'à ce que l'Accueil soit recalculé avec lui ;
   avec ou sans carrousel (une playlist dont les titres ne sont pas sortis récemment n'en a pas : ses rangées sont
-  gardées quand même, et aucune place n'est réservée à un carrousel au démarrage suivant) ; un autre jour aussi (le
+  gardées quand même, et aucune place n'est réservée à un carrousel au démarrage suivant ; avec un jeton TMDb,
+  seulement une fois demandées les dates de sortie qui pourraient en amener un ; le carrousel recalculé sous celui à
+  l'écran reste sur le titre affiché s'il l'a encore, sinon sur son premier, Lire gardant le focus) ; un autre jour aussi (le
   carrousel et les rangées des sélections sont un nouveau choix chaque jour : le premier démarrage d'une journée montre
   celui de la veille jusqu'à ce que celui du jour soit calculé, jamais une roue), pour la même playlist et le même profil, avec
   les mêmes catégories, langues et mots masqués, le même ordre des rangées, les mêmes réglages et la même langue de
@@ -79,8 +81,8 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   une JVM de test à part avec un tas de 2 Go, après les autres tests et jamais à côté d'eux) mesure le démarrage à froid : il vérifie toujours que l'Accueil gardé
   s'affiche, au premier démarrage d'un autre jour aussi, avant la lecture du catalogue, sans rien demander au réseau ni
   regrouper de catalogue avant lui, et que l'Accueil est calculé 3 fois au plus (une avec l'Accueil gardé) ; chacune de
-  ses étapes a un budget, environ trois fois ce que la CI a mesuré, et ses objectifs de temps (le carrousel en 300 ms
-  avec l'Accueil gardé, 2,5 s sans, l'onglet Films et l'onglet Séries chacun en 100 ms) sont exigés dans le run de la
+  ses étapes a un budget, quatre à cinq fois ce que la CI a mesuré, et ses objectifs de temps (le carrousel en 300 ms
+  avec l'Accueil gardé, 3,5 s sans, l'onglet Films et l'onglet Séries chacun en 100 ms) sont exigés dans le run de la
   nuit, et quatre fois plus larges dans tout autre run. `HomeSnapshotTest` vérifie pour quoi l'instantané est gardé, `TabsWorkedOutAheadTest` qu'un
   onglet n'est jamais observé pour rien, `TabsOpenedWhileTheCatalogueIsReadTest` et `TvTabsOpenWithTheirHeaderTest` que
   Films et Séries s'ouvrent de la même façon, leurs rangées et leur en-tête aussitôt.
@@ -145,7 +147,8 @@ La v1 est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   images… 12/300 » (les titres vraiment demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
   celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (coupés quand elle est
   étroite) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la télécommande ne s'y arrête
-  jamais. L'Accueil s'ouvre en haut, Lire
+  jamais. Un travail fini en moins de 300 ms n'est pas annoncé (pas de mots qui clignotent), et les mots ne sont lus
+  que là où ils sont dessinés : la barre et les pages ne sont pas redessinées quand le compteur avance. L'Accueil s'ouvre en haut, Lire
   sélectionné, même quand ses titres à la une arrivent après ses rangées, et Ondo rouvert depuis l'écran d'accueil de
   la TV y revient, le lecteur laissé ouvert fermé (l'entrée TV, `TvLauncherActivity`, ramène `MainActivity` sur
   l'Accueil ; l'icône d'un téléphone revient là où on l'avait laissé ; `TvLauncherOpensHomeTest`,

@@ -290,7 +290,8 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
     // The bar's playlist status: when it was updated, again each minute (not the whole state either).
     val playlistStatus by viewModel.playlistStatus.collectAsStateWithLifecycle()
     // What runs in the background (the playlist read or updated, its titles sorted, the guide, details): said on the bar.
-    val backgroundActivity by viewModel.activity.collectAsStateWithLifecycle()
+    // Read where it is drawn only ([TvNavigationFrame]'s line): its count changes often, the tabs are not drawn again for it.
+    val backgroundActivity = viewModel.activity.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     var selected by rememberSaveable { mutableStateOf(TopLevel.HOME) }
@@ -323,7 +324,7 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                 profile = activeProfile,
                 onProfiles = { navController.navigate(Routes.Profiles) },
                 playlist = playlistStatus,
-                activity = backgroundActivity,
+                activity = { backgroundActivity.value },
                 content = pages,
             )
         }

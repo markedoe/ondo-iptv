@@ -48,7 +48,9 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
 - **Home at once at launch** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`): each time Home is worked out with its
   catalogue, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
   next to the catalogue), with or without a carousel (a playlist whose titles were not released lately has none: its
-  rows are kept all the same, and no place is held for a carousel at the next start). At the next start that Home
+  rows are kept all the same, and no place is held for a carousel at the next start; with a TMDb token, only once the
+  release dates that could bring one were asked). The carousel worked out anew under the one on screen stays on the
+  title shown when it still has it, else on its first, Play keeping the focus. At the next start that Home
   shows at once, the splash screen gone, while the saved catalogue
   is read and until Home is worked out anew with it; on a later day too (the carousel and the selections' rows are a
   new pick each day: the first start of a day shows yesterday's until today's is worked out, never a wheel), for the
@@ -72,8 +74,8 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   tests and never beside them) times the cold
   start: it always checks that Home kept is shown, on the first start of another day too, before the catalogue is read,
   with nothing asked of the network and no catalogue grouped before it, and that Home is worked out 3 times at most
-  (once with Home kept); each of its stages has a budget, about three times what CI measured, and its time targets
-  (the carousel within 300 ms with Home kept, 2.5 s without, the Movies tab and the Series tab each within 100 ms) hold
+  (once with Home kept); each of its stages has a budget, four to five times what CI measured, and its time targets
+  (the carousel within 300 ms with Home kept, 3.5 s without, the Movies tab and the Series tab each within 100 ms) hold
   in the night's run, four times them in any other run. `HomeSnapshotTest` checks what the snapshot is kept for,
   `TabsWorkedOutAheadTest` that a tab is never watched for nothing, `TabsOpenedWhileTheCatalogueIsReadTest` and
   `TvTabsOpenWithTheirHeaderTest` that Movies and Series open alike, their rows and their header at once.
@@ -129,7 +131,8 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
   (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
   words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
-  or go, and the remote never stops on them.
+  or go, and the remote never stops on them. Work over within 300 ms is not said (no words flashing by), and the
+  words are read only where they are drawn: the bar and the pages are not drawn again as the count goes up.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again
   from the TV's home screen goes back to it, the player left open closed (the TV's entry, `TvLauncherActivity`,
   brings `MainActivity` back for Home; a phone's icon comes back where it was left; `TvLauncherOpensHomeTest`,

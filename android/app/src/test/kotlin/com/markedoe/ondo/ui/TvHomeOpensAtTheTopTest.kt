@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
@@ -85,6 +86,7 @@ class TvHomeOpensAtTheTopTest {
 
     private var homeState by mutableStateOf(HomeUiState(playlistName = "Example Playlist"))
     private var memory: FocusMemory? = null
+    private val played = mutableListOf<ShowcaseItem>()
 
     private fun show(initial: HomeUiState, settleMs: Long = 1_500) {
         homeState = initial
@@ -95,7 +97,7 @@ class TvHomeOpensAtTheTopTest {
                 TelevisionFrame {
                     TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}) {
                         CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory().also { memory = it }) {
-                            FocusEntry { TvHomeScreen(homeState, HomeActions(), autoAdvance = false) }
+                            FocusEntry { TvHomeScreen(homeState, HomeActions(onPlay = { played += it }), autoAdvance = false) }
                         }
                     }
                 }
@@ -221,6 +223,90 @@ class TvHomeOpensAtTheTopTest {
         val after = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
         assertTrue("the first row did not move: $before then $after", (after - before).value in -1f..1f)
     }
+
+    /**
+     * The carousel's place has the focus while Home gets ready, and Home turns out to have no carousel (a profile for
+     * children, movies and series hidden, nothing released lately): the place goes and the focus lands on the first
+     * card of the first row, never nowhere. Also when a key was pressed on the place meanwhile (OK, which does nothing
+     * there): Home no longer moves to its top by itself then, and the focus must still not be lost.
+     */
+    @Test
+    fun thePlaceGoneWithoutACarouselTheFocusLandsOnTheFirstCard() = assertTheFocusLandsOnTheFirstCard(keyPressed = false)
+
+    @Test
+    fun thePlaceGoneWithoutACarouselAfterAKeyTheFocusLandsOnTheFirstCard() = assertTheFocusLandsOnTheFirstCard(keyPressed = true)
+
+    private fun assertTheFocusLandsOnTheFirstCard(keyPressed: Boolean) {
+        val finishing = HomeUiState(
+            playlistName = "Example Playlist", continueWatching = resume, newMovies = movies, hasVod = true, updatedAt = 1_760_000_000_000L, pending = HomeStep.FINISHING,
+        )
+        show(finishing)
+        assertEquals("the carousel's place through the last step", 1, compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertFalse("the focus waits on the place, not in the rows: ${focusedTag()}", focusedIn("homeRows"))
+        if (keyPressed) {
+            compose.onAllNodes(isFocused()).onLast().performKeyInput { pressKey(Key.DirectionCenter) }
+            advance(200)
+            assertFalse("OK on the place goes nowhere: ${focusedTag()}", focusedIn("homeRows"))
+        }
+        // Home whole, without a carousel.
+        homeState = finishing.copy(pending = null)
+        advance(1_500)
+        assertTrue("the place gone", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        assertTrue("on its first card", firstCardFocused("shelfResumeMovies"))
+    }
+
+    /**
+     * Home kept from the last start shows yesterday's carousel, Play focused; the catalogue read, today's takes its
+     * place: Play keeps the focus, the carousel is on its first title, the rows have not moved, and OK plays the title
+     * on screen, today's, never the one that was there.
+     */
+    @Test
+    fun todaysCarouselTakesTheKeptOnesPlaceUnderPlay() {
+        fun page(item: ShowcaseItem) = HeroPage(item, meta = "Movie · 2024", inMyList = false, resumable = false, plot = "A keeper counts the ships that never come.")
+        fun title(): String = compose.onNodeWithTag("heroTitle", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString()
+        fun playFocused() = compose.onNodeWithTag("heroPlay").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        fun rowTop() = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val kept = HomeUiState(
+            playlistName = "Example Playlist", continueWatching = resume, newMovies = movies, hasVod = true, isRestoring = true,
+            hero = listOf(page(movies[5]), page(movies[6])),
+        )
+        show(kept)
+        assertTrue("Play has the focus on Home kept, not ${focusedTag()}", playFocused())
+        assertTrue("yesterday's first title: ${title()}", title().contains("Example Film 6"))
+        val top = rowTop()
+
+        // Today's carousel: other titles, another order. OK pressed as it arrives.
+        val today = kept.copy(isRestoring = false, hero = listOf(page(movies[2]), page(movies[5]), page(movies[7])))
+        homeState = today
+        compose.onNodeWithTag("heroPlay").performKeyInput { pressKey(Key.DirectionCenter) }
+        advance(1_000)
+        assertTrue("Play still has the focus, not ${focusedTag()}", playFocused())
+        assertTrue("today's first title: ${title()}", title().contains("Example Film 3"))
+        assertTrue("the rows did not move: $top then ${rowTop()}", (rowTop() - top).value in -1f..1f)
+        assertEquals("OK played once", 1, played.size)
+        assertEquals("the title on screen, today's first", movies[2].key, played.single().key)
+
+        // The carousel turned to another title by the viewer, then worked out again with that title elsewhere in it:
+        // the title on screen stays, and OK plays it.
+        compose.onNodeWithTag("heroPlay").performKeyInput { pressKey(if (rtl()) Key.DirectionRight else Key.DirectionLeft) }
+        advance(500)
+        assertTrue("turned back to the last title: ${title()}", title().contains("Example Film 8"))
+        homeState = today.copy(hero = listOf(page(movies[7]), page(movies[2])))
+        advance(1_000)
+        assertTrue("the same title on screen: ${title()}", title().contains("Example Film 8"))
+        assertTrue("Play still has the focus, not ${focusedTag()}", playFocused())
+        compose.onNodeWithTag("heroPlay").performKeyInput { pressKey(Key.DirectionCenter) }
+        advance(200)
+        assertEquals("the title on screen", movies[7].key, played.last().key)
+        // A title that left the carousel: back to its first.
+        homeState = today.copy(hero = listOf(page(movies[2]), page(movies[5])))
+        advance(1_000)
+        assertTrue("its title gone, the carousel's first: ${title()}", title().contains("Example Film 3"))
+        assertTrue("Play still has the focus, not ${focusedTag()}", playFocused())
+    }
+
+    private fun rtl() = ApplicationProvider.getApplicationContext<android.content.Context>().resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
 
     @Test
     fun continueWatchingFirstThenTheFeaturedTitles() = assertOpensAtTheTop(
