@@ -53,9 +53,6 @@ data class Profile(
         /** At most this many profiles: as many as sync carries (`SyncProfile.MAX_PROFILES`). */
         const val MAX_PROFILES = 16
 
-        /** How many colours the palette has. */
-        const val COLOR_COUNT = 8
-
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 8
 
