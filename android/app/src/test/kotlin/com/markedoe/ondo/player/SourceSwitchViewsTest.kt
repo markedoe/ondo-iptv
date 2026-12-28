@@ -75,12 +75,11 @@ class SourceSwitchViewsTest {
         var kept = 0
         show { SwitchPromptCard(hd, television = true, onSwitch = { switched++ }, onKeepTrying = { kept++ }) }
         compose.onNodeWithTag("switchPromptText").assertTextContains("HD · French", substring = true)
-        compose.onNodeWithTag("switchAccept").assertIsFocused()
-        press(Key.DirectionRight)
+        // OK pressed on a picture that froze, as the question appears, must not change the source: it keeps trying.
         compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, kept)
-        assertEquals("nothing switched by moving through the buttons", 0, switched)
+        assertEquals("no switch by an OK meant for the player", 0, switched)
         press(Key.DirectionLeft)
         compose.onNodeWithTag("switchAccept").assertIsFocused()
         press(Key.DirectionCenter)

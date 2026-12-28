@@ -251,6 +251,10 @@ final class AppModel {
     @ObservationIgnored var heldRefreshTask: Task<Void, Never>?
     /// How long after a film or an episode ends what waited for it starts (tests shorten it).
     @ObservationIgnored var refreshAfterPlayback: Duration = .seconds(30)
+    /// Since when something waits, and the longest it does: a film left paused for days holds nothing back for days.
+    @ObservationIgnored var heldSince: ContinuousClock.Instant?
+    @ObservationIgnored var heldCapTask: Task<Void, Never>?
+    @ObservationIgnored var maxRefreshHold: Duration = .seconds(3 * 3_600)
     /// What each title is tagged with for the selections, worked out once per catalogue and what is known of it
     /// (AppModel+Selections).
     @ObservationIgnored var selectionTagsCache: SelectionTags?
@@ -835,6 +839,7 @@ final class AppModel {
             loadEPG(for: playlist, force: false)
             if holdsUnaskedRefresh() {
                 heldRefresh = playlist.id
+                refreshHeld()
                 return
             }
             Task { await refreshContent(of: playlist, silent: true) }
@@ -851,14 +856,32 @@ final class AppModel {
     /// episode plays: it would download from the same provider, on the same link, as the stream
     /// (docs/PLAYBACK-RECOVERY.md). It starts `refreshAfterPlayback` after the last one ends (`runHeldRefreshes`). A
     /// refresh the viewer asks for never waits, nor one already running when playback starts; a channel holds nothing.
+    /// Nothing waits behind the app either (`setInForeground`), nor longer than `maxRefreshHold`: a film left paused, or
+    /// a player left open, must not keep the catalogue old for days.
     func holdsUnaskedRefresh() -> Bool {
-        sessions.values.contains { session in
+        guard isInForeground else { return false }
+        if let heldSince, ContinuousClock.now - heldSince >= maxRefreshHold { return false }
+        return sessions.values.contains { session in
             guard let item = session.playingItem else { return false }
             return !item.isLive
         }
     }
 
-    /// Playback ended: what waited for it starts after `refreshAfterPlayback`, unless a film or an episode plays again.
+    /// Something waits for the player from now: at most `maxRefreshHold`.
+    func refreshHeld() {
+        if heldSince == nil { heldSince = .now }
+        guard heldCapTask == nil else { return }
+        let longest = maxRefreshHold
+        heldCapTask = Task { [weak self] in
+            try? await Task.sleep(for: longest)
+            guard !Task.isCancelled, let self else { return }
+            self.heldCapTask = nil
+            self.runHeldRefreshes()
+        }
+    }
+
+    /// Playback ended (or the app left the screen, or the wait was long enough): what waited starts after
+    /// `refreshAfterPlayback`, unless a film or an episode plays again.
     func runHeldRefreshes() {
         guard heldRefresh != nil || heldGuide != nil, !holdsUnaskedRefresh() else { return }
         heldRefreshTask?.cancel()
@@ -870,6 +893,9 @@ final class AppModel {
             let guide = self.heldGuide
             self.heldRefresh = nil
             self.heldGuide = nil
+            self.heldSince = nil
+            self.heldCapTask?.cancel()
+            self.heldCapTask = nil
             guard let playlist = self.activePlaylist else { return }
             if playlist.id == catalogue {
                 await self.refreshContent(of: playlist, silent: true)
@@ -996,6 +1022,7 @@ final class AppModel {
             // Nobody asked: the guide kept shows while a film or an episode plays, and the download follows it.
             if !force, cached != nil, holdsUnaskedRefresh() {
                 heldGuide = playlist.id
+                refreshHeld()
                 epgPhase = .loaded
                 return
             }

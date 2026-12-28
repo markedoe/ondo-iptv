@@ -33,7 +33,10 @@ and blocks nothing:
 1. Three times, the connection is closed, then opened again after a wait that doubles each time (1 s, 2 s, 4 s…
    30 s at most), with a random part so that many players do not come back together.
 2. The fourth time the player itself is rebuilt before the source opens again.
-3. After that the error shows, with Retry, which starts the ladder again.
+3. After that the error shows, with Retry, which starts the ladder again. The connection is closed behind it.
+
+Nothing is tried while the app is not on screen: a wait is cut, the network coming back is only noted, and what was
+waiting is done when the app is back.
 
 A decoder error has its own two steps: the source is prepared again at once, then the player is rebuilt.
 
@@ -44,7 +47,7 @@ Rules that hold at every step:
   account, and a second one is refused or cuts the first.
 - **The provider's word is kept**: a "busy" answer (429, 503) waits the time its `Retry-After` asks for (two minutes
   at most) and says so ("The provider is busy. Trying again in 12 s"). A refusal (401, 403) is tried twice only,
-  three seconds apart; a missing file (404, 410) or one that cannot be read is not tried again: the error shows with the other sources.
+  three seconds apart; a missing file (404, 410) is not tried again: the error shows with the other sources. An answer that cannot be read as a film is opened again twice first: a busy provider often answers a page or nothing where the film should be.
 - **Without a network nothing is tried and no step is spent**: "Waiting for the network…", then the film goes on
   when the network is back, from the error screen too.
 - **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
@@ -57,7 +60,7 @@ A title often has several sources: the other streams of its chip, its other qual
 
 - **Asked.** The player never changes source by itself. After the second fault in a row, or as soon as an answer of the server puts the source in question, it asks, over the video,
   which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
-  trying**. On a TV, Switch has the focus and Back keeps trying. A source refused is not asked about again for this
+  trying**. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
   title. Another language is said in the question ("HD · English (another language)") and comes after the same
   language. When every try failed, the error lists up to three other sources under Retry.
 - **Shown.** A change is said for eight seconds: "Switched: Full HD · French → HD · French". The title block then
@@ -77,7 +80,8 @@ only changes the order of the offers: a source that failed is offered last.
 A catalogue or a guide due for its unasked refresh is not downloaded while a film or an episode plays: the download
 would share the provider's connection and the device's network with the stream. It runs 30 seconds after playback
 ends. A refresh the user asks for runs at once, and a refresh already running is not interrupted. Channels hold
-nothing.
+nothing. Nothing waits behind the app either, nor longer than three hours (Apple): a film left paused does not keep
+the catalogue old.
 
 The Xtream catalogue is asked for two lists at a time instead of all six together.
 

@@ -71,13 +71,14 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
 }
 
 /**
- * The question about another source, over the video, which goes on: Switch, or Keep trying. On a TV, Switch has the
- * focus, the arrows move between the two and Back keeps trying (the activity's keys).
+ * The question about another source, over the video, which goes on: Switch, or Keep trying. On a TV, Keep trying has
+ * the focus (OK pressed on a picture that froze must not change the source), the arrows move between the two and Back
+ * keeps trying (the activity's keys).
  */
 @Composable
 fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Unit, onKeepTrying: () -> Unit, modifier: Modifier = Modifier) {
-    val switchFocus = remember { FocusRequester() }
-    if (television) LaunchedEffect(source.id) { takeFocus(switchFocus) }
+    val keepFocus = remember { FocusRequester() }
+    if (television) LaunchedEffect(source.id) { takeFocus(keepFocus) }
     Column(
         modifier
             .widthIn(max = 480.dp)
@@ -96,9 +97,9 @@ fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Un
             Button(
                 onClick = onSwitch,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                modifier = Modifier.focusRequester(switchFocus).testTag("switchAccept"),
+                modifier = Modifier.testTag("switchAccept"),
             ) { Text(stringResource(R.string.switch_source)) }
-            OutlinedButton(onClick = onKeepTrying, modifier = Modifier.testTag("switchKeepTrying")) {
+            OutlinedButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
                 Text(stringResource(R.string.keep_trying), color = Color.White)
             }
         }

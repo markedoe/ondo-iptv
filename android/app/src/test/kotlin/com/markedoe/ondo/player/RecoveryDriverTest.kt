@@ -252,6 +252,93 @@ class RecoveryDriverTest {
         assertFalse(driver.gaveUp)
     }
 
+    /**
+     * Before the fix the player kept its connection open behind the error: the provider counted it, and the next title
+     * was refused. The error shows on a closed connection, and Try Again opens where the film was.
+     */
+    @Test
+    fun nothingStaysOpenBehindTheError() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 8_000)
+        assertTrue(player.connected)
+        driver.error(RecoveryFault.HTTP_GONE)
+        assertEquals(listOf(RecoveryFault.HTTP_GONE), player.gaveUp)
+        assertFalse("closed with the error", player.connected)
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        assertEquals("where the film was", 6_000L, driver.resumeMs)
+        driver.reopen(driver.resumeMs)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(listOf(6_000L), player.opens)
+    }
+
+    /**
+     * Before the fix a wait went on after the app left the screen and opened a connection with nobody watching, and the
+     * network coming back did too. Nothing is opened until the app is back; then the opening that waited is done.
+     */
+    @Test
+    fun nothingIsOpenedWhileTheAppIsNotOnScreen() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 10_000)
+        // A retry is waiting when the app leaves.
+        driver.error(RecoveryFault.CONNECTION)
+        assertFalse(player.connected)
+        driver.suspend()
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertTrue("no connection behind the app", player.opens.isEmpty())
+        // The network goes and comes back meanwhile: listened to, not acted on.
+        driver.network(false)
+        driver.network(true)
+        driver.error(RecoveryFault.CONNECTION)
+        driver.sample(8_000, received, wantsToPlay = true)
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        assertTrue(player.gaveUp.isEmpty())
+        // Back on screen: the film opens where it was, once.
+        driver.resume()
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(listOf(8_000L), player.opens)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, player.opens.size)
+    }
+
+    /** The network lost while the app was away is known when it is back: nothing is opened without it. */
+    @Test
+    fun theNetworkLostWhileAwayIsKnownOnTheWayBack() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 10_000)
+        driver.suspend()
+        driver.network(false)
+        driver.resume()
+        driver.error(RecoveryFault.CONNECTION)
+        assertEquals(RecoveryNotice.WaitingForNetwork, driver.notice)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        // An error on screen is not tried again behind the app when the network returns.
+        driver.suspend()
+        driver.network(true)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        driver.resume()
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(listOf(8_000L), player.opens)
+    }
+
     /** The time the device slept between two samples is no stall: the film is not opened again for it. */
     @Test
     fun timeTheAppWasNotRunningIsNoStall() = runTest {

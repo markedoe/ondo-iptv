@@ -117,6 +117,7 @@ class PlaybackRecovery(
         val maxDelay: Double = 30.0,
         val refusedDelay: Double = 3.0,
         val refusedTries: Int = 2,
+        val formatTries: Int = 2,
         val maxRetryAfter: Double = 120.0,
         val freshAfter: Double = 60.0,
         val maxActions: Int = 12,
@@ -312,7 +313,11 @@ class PlaybackRecovery(
         if (fault.blamesSource || attempts >= 2) offersAlternate = true
         val n = attempts
         val action = when (fault) {
-            RecoveryFault.HTTP_GONE, RecoveryFault.FORMAT -> return giveUp(fault)
+            RecoveryFault.HTTP_GONE -> return giveUp(fault)
+            // A busy provider answers a page or nothing where the film should be: opened again before it is given up.
+            RecoveryFault.FORMAT ->
+                if (n > rules.formatTries) return giveUp(fault)
+                else RecoveryAction(RecoveryAction.Kind.RECONNECT, backoff(n), n, rules.formatTries, fault)
             RecoveryFault.HTTP_REFUSED ->
                 if (n > rules.refusedTries) return giveUp(fault)
                 else RecoveryAction(RecoveryAction.Kind.RECONNECT, rules.refusedDelay * n * jitter(), n, rules.refusedTries, fault)

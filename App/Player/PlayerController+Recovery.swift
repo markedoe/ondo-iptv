@@ -106,7 +106,7 @@ extension PlayerController {
         // long bound applies then, not the one for a picture and a network both still.
         let bytes = receivedBytes > 0 ? Int64(receivedBytes) : -Int64((now * 10).rounded())
         // Until the resume point is reached the position shown stands still: nothing has played yet.
-        let action = recovery?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay) ?? .none
+        let action = recovery?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay) ?? RecoveryAction.none
         perform(action)
         guard wantsToPlay, recovery?.phase == .playing else {
             recoveryMovedFrom = nil
@@ -125,7 +125,7 @@ extension PlayerController {
         guard recovery != nil else { return false }
         lastFailure = (message: message.0, attribution: message.1)
         note("recovery: \(fault.rawValue)")
-        perform(recovery?.error(now: clock, fault: fault) ?? .none)
+        perform(recovery?.error(now: clock, fault: fault) ?? RecoveryAction.none)
         return true
     }
 
@@ -133,7 +133,7 @@ extension PlayerController {
     func networkChanged(_ available: Bool) {
         networkAvailable = available
         guard recovery != nil else { return }
-        let action = recovery?.network(now: clock, available: available) ?? .none
+        let action = recovery?.network(now: clock, available: available) ?? RecoveryAction.none
         if action.kind != .none { note("recovery: the network is back") }
         perform(action)
     }
@@ -151,7 +151,7 @@ extension PlayerController {
     /// `source` plays from `position` (the viewer's choice, `SourceSwitching`): the title, its progress and its tracks
     /// stay; only the addresses change.
     func play(_ source: PlaySource, at position: Double) {
-        guard var current = item, recovery != nil else { return }
+        guard var current = item, Self.hasSources(current) else { return }
         current.streamURL = source.streamURL
         current.fallbackURLs = source.fallbackURLs
         current.startPosition = position > 5 ? position : nil
@@ -159,8 +159,8 @@ extension PlayerController {
         candidates = current.candidateURLs
         currentTime = max(position, 0)
         lastFailure = nil
-        // Nothing is held against a source just chosen.
-        recovery = freshRecovery()
+        // Nothing is held against a source just chosen. Automatic reconnection off: it has no recovery either.
+        if recovery != nil { recovery = freshRecovery() }
         playsWhenReady = true
         health.restart()
         reopen(after: Self.recoveryGap, rebuilding: true, notice: nil)
@@ -253,7 +253,7 @@ extension PlayerController {
     /// The source playing is not responding: the title's other sources are looked up (once), and the viewer is asked
     /// about the first. Nothing changes until they answer. Over the error they are listed under Retry instead.
     func lookUpSources() {
-        guard let item, recovery != nil else { return }
+        guard let item, Self.hasSources(item) else { return }
         if sourcesKnown {
             if !isFailed { sources.offer() }
             return
@@ -267,6 +267,9 @@ extension PlayerController {
             if !self.isFailed { self.sources.offer() }
         }
     }
+
+    /// A film or an episode: what has other sources to ask about, with or without automatic reconnection.
+    static func hasSources(_ item: PlaybackItem) -> Bool { !item.isLive && !item.isCatchup }
 
     var isFailed: Bool {
         if case .failed = state { return true }

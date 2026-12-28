@@ -35,7 +35,10 @@ ne prend pas le focus et ne bloque rien :
 1. Trois fois, la connexion est fermée, puis rouverte après une attente qui double à chaque fois (1 s, 2 s, 4 s…
    30 s au plus), avec une part de hasard pour que beaucoup de lecteurs ne reviennent pas ensemble.
 2. La quatrième fois, le lecteur lui-même est reconstruit avant que la source rouvre.
-3. Ensuite l'erreur s'affiche, avec Réessayer, qui reprend l'échelle au début.
+3. Ensuite l'erreur s'affiche, avec Réessayer, qui reprend l'échelle au début. La connexion est fermée derrière elle.
+
+Rien n'est tenté quand l'app n'est pas à l'écran : une attente est coupée, le retour du réseau est seulement noté, et
+ce qui attendait est fait au retour de l'app.
 
 Une erreur de décodeur a ses deux marches à elle : la source est préparée de nouveau tout de suite, puis le lecteur
 est reconstruit.
@@ -47,7 +50,7 @@ Des règles qui valent à chaque marche :
   autorisent une connexion par compte, et une seconde est refusée ou coupe la première.
 - **La parole du fournisseur est respectée** : une réponse « occupé » (429, 503) attend le temps que demande son
   `Retry-After` (deux minutes au plus) et le dit (« Le fournisseur est occupé. Nouvel essai dans 12 s »). Un refus
-  (401, 403) n'est essayé que deux fois, à trois secondes d'écart ; un fichier absent (404, 410) ou illisible n'est pas réessayé : l'erreur s'affiche avec les autres sources.
+  (401, 403) n'est essayé que deux fois, à trois secondes d'écart ; un fichier absent (404, 410) n'est pas réessayé : l'erreur s'affiche avec les autres sources. Une réponse qui ne se lit pas comme un film est d'abord rouverte deux fois : un fournisseur occupé répond souvent une page, ou rien, à la place du film.
 - **Sans réseau rien n'est tenté et aucune marche n'est dépensée** : « En attente du réseau… », puis le film continue
   au retour du réseau, depuis l'écran d'erreur aussi.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
@@ -60,7 +63,7 @@ versions de la série.
 
 - **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
-  **Continuer d'essayer**. Sur une TV, Changer a le focus et Retour continue d'essayer. Une source refusée n'est plus
+  **Continuer d'essayer**. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
   la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
 - **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc
@@ -80,7 +83,8 @@ synchronisée). Elle ne change que l'ordre des propositions : une source qui a �
 Un catalogue ou un guide dont la mise à jour automatique est due n'est pas téléchargé pendant qu'un film ou un épisode
 est lu : le téléchargement partagerait la connexion du fournisseur et le réseau de l'appareil avec le flux. Il part
 30 secondes après la fin de la lecture. Une mise à jour demandée par l'utilisateur part tout de suite, et une mise à
-jour déjà en cours n'est pas interrompue. Les chaînes ne retiennent rien.
+jour déjà en cours n'est pas interrompue. Les chaînes ne retiennent rien. Rien n'attend non plus derrière l'app, ni
+plus de trois heures (Apple) : un film laissé en pause ne garde pas le catalogue ancien.
 
 Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble.
 

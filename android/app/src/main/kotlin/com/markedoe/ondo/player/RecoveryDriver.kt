@@ -69,6 +69,15 @@ class RecoveryDriver(
     private var job: Job? = null
     private var suspected = false
 
+    /** The opening a wait leads to, until it is done: what [resume] does when the wait was cut by [suspend]. */
+    private var pendingOpen: (() -> Unit)? = null
+
+    /** The app is not on screen ([suspend]): nothing is opened, and the network is only listened to. */
+    private var suspended = false
+
+    /** What the network last said while [suspended]. */
+    private var heardNetwork: Boolean? = null
+
     /** Where the picture was at the first sample after an opening: the line goes once it moved on from there. */
     private var firstSampleMs: Long? = null
 
@@ -98,6 +107,7 @@ class RecoveryDriver(
 
     /** Twice a second. */
     fun sample(positionMs: Long, receivedBytes: Long, wantsToPlay: Boolean) {
+        if (suspended) return
         val now = now()
         // The device slept, or the app was held, between two samples: that time is no stall.
         val held = sampledAt?.let { now - it > HELD_SECONDS } ?: false
@@ -124,6 +134,10 @@ class RecoveryDriver(
     fun ended(positionMs: Long, durationMs: Long?) = perform(recovery.ended(now(), positionMs / 1_000.0, durationMs?.let { it / 1_000.0 }))
 
     fun network(available: Boolean) {
+        if (suspended) {
+            heardNetwork = available
+            return
+        }
         val action = recovery.network(now(), available)
         if (action.retries) host.note("recovery: the network is back")
         perform(action)
@@ -139,8 +153,7 @@ class RecoveryDriver(
         suspected = false
         notice = null
         host.close()
-        job = scope.launch {
-            delay(GAP_MS)
+        after(GAP_MS) {
             host.open(positionMs)
             opened(positionMs)
         }
@@ -150,20 +163,66 @@ class RecoveryDriver(
     fun cancel() {
         job?.cancel()
         job = null
+        pendingOpen = null
         notice = null
     }
+
+    /**
+     * The app left the screen: no wait goes on behind it and nothing is opened (a connection, and the refreshes held
+     * for it, with nobody watching). What the network says is kept for [resume].
+     */
+    fun suspend() {
+        if (suspended) return
+        suspended = true
+        job?.cancel()
+        job = null
+    }
+
+    /** The app is back: the network as it is now, then the opening that was waiting, after the usual gap. */
+    fun resume() {
+        if (!suspended) return
+        suspended = false
+        // The time away is no stall.
+        sampledAt = null
+        heardNetwork?.let(::network)
+        heardNetwork = null
+        val waiting = pendingOpen
+        if (job == null && waiting != null && recovery.phase == PlaybackRecovery.Phase.RECOVERING) after(GAP_MS, waiting)
+    }
+
+    /** [open] once [waiting] is over; kept for [resume] when the app is not on screen. */
+    private fun after(waiting: suspend () -> Unit, open: () -> Unit) {
+        job?.cancel()
+        job = null
+        pendingOpen = open
+        if (suspended) return
+        job = scope.launch {
+            waiting()
+            pendingOpen = null
+            open()
+        }
+    }
+
+    private fun after(waitMs: Long, open: () -> Unit) = after({ delay(waitMs) }, open)
 
     private fun perform(action: RecoveryAction) {
         when (action.kind) {
             RecoveryAction.Kind.NONE -> Unit
             RecoveryAction.Kind.FINISHED -> host.finished()
             RecoveryAction.Kind.GIVE_UP -> {
+                job?.cancel()
+                job = null
+                pendingOpen = null
                 notice = null
+                // Nothing stays open behind the error: the provider counts that connection too.
+                host.close()
                 host.note("recovery: gave up (${action.fault})")
                 host.gaveUp(action.fault ?: RecoveryFault.OTHER)
             }
             RecoveryAction.Kind.WAIT_FOR_NETWORK -> {
                 job?.cancel()
+                job = null
+                pendingOpen = null
                 host.close()
                 host.note("recovery: no network, waiting")
                 notice = RecoveryNotice.WaitingForNetwork
@@ -183,8 +242,8 @@ class RecoveryDriver(
         if (!again) host.close()
         val waitMs = if (again) 0L else maxOf(GAP_MS, (action.after * 1_000).toLong())
         host.note("recovery: ${action.kind} ${action.attempt}/${action.of} in ${waitMs / 1_000.0} s at ${position / 1_000} s")
-        job?.cancel()
-        job = scope.launch {
+        notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
+        val waiting: suspend () -> Unit = {
             if (action.fault == RecoveryFault.HTTP_BUSY && waitMs >= BUSY_SHOWN_MS) {
                 var left = ceil(waitMs / 1_000.0).toInt()
                 val spare = waitMs - (left - 1) * 1_000L
@@ -195,10 +254,11 @@ class RecoveryDriver(
                     delay(1_000)
                 }
             } else {
-                notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
                 delay(waitMs)
             }
             notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
+        }
+        after(waiting) {
             when (action.kind) {
                 RecoveryAction.Kind.REPREPARE -> host.prepareAgain()
                 RecoveryAction.Kind.REBUILD -> host.rebuild(position)

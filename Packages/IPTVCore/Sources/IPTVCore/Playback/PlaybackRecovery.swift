@@ -95,6 +95,7 @@ public struct PlaybackRecovery {
         public var maxDelay: Double = 30
         public var refusedDelay: Double = 3
         public var refusedTries = 2
+        public var formatTries = 2
         public var maxRetryAfter: Double = 120
         public var freshAfter: Double = 60
         public var maxActions = 12
@@ -300,8 +301,12 @@ public struct PlaybackRecovery {
         let n = attempts
         let action: RecoveryAction
         switch fault {
-        case .httpGone, .format:
+        case .httpGone:
             return giveUp(fault)
+        case .format:
+            // A busy provider answers a page or nothing where the film should be: opened again before it is given up.
+            if n > rules.formatTries { return giveUp(fault) }
+            action = RecoveryAction(.reconnect, after: backoff(n), attempt: n, of: rules.formatTries, fault: fault)
         case .httpRefused:
             if n > rules.refusedTries { return giveUp(fault) }
             action = RecoveryAction(.reconnect, after: rules.refusedDelay * Double(n) * jitter(), attempt: n, of: rules.refusedTries, fault: fault)

@@ -758,6 +758,8 @@ extension AppModel {
         refreshLocalSync()
         // TMDb's background prefetch too.
         if foreground { resumeMetadataPrefetch() } else { pauseMetadataPrefetch() }
+        // Behind the app nothing waits for the player any more (docs/PLAYBACK-RECOVERY.md).
+        if !foreground { runHeldRefreshes() }
     }
 
     /// Starts or stops looking for devices: only while sync is on and the app in the foreground (every profile syncs).

@@ -278,21 +278,81 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         let early = controller.recovery?.ended(now: controller.clock, position: 1_200, duration: 6_000)
         XCTAssertEqual(early?.kind, .reconnect)
         XCTAssertEqual(early?.fault, .endedEarly)
-        controller.perform(early ?? .none)
+        controller.perform(early ?? RecoveryAction.none)
         XCTAssertEqual(ended, 0)
         XCTAssertEqual(controller.state, .loading)
         controller.recoveryOpened()
         let real = controller.recovery?.ended(now: controller.clock, position: 5_990, duration: 6_000)
-        controller.perform(real ?? .none)
+        controller.perform(real ?? RecoveryAction.none)
         XCTAssertEqual(ended, 1)
         XCTAssertEqual(controller.state, .ended)
     }
 
+    /// VLC says "ended" for a stream that broke as well. Without a known length that is a failure (it was taken for
+    /// the end: the episode marked as watched and the next one started); with one, recovery compares the place.
+    func testAnEndOfUnknownLengthOnTheSecondEngineIsAFailure() {
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: false, recovers: true, duration: 0, position: 1_200), .failure)
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: false, recovers: false, duration: 0, position: 1_200), .failure)
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: false, recovers: true, duration: 6_000, position: 5_998), .recovery)
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: false, recovers: false, duration: 6_000, position: 5_998), .finished)
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: false, recovers: false, duration: 6_000, position: 1_200), .failure)
+        XCTAssertEqual(PlayerController.vlcEnd(isLive: true, recovers: false, duration: 0, position: 0), .liveClosed)
+        // A failure on a film is recovery's: tried again, never the end.
+        let controller = player()
+        var ended = 0
+        controller.onEnded = { _ in ended += 1 }
+        controller.load(film())
+        XCTAssertTrue(controller.recover(from: .other, saying: ("Playback failed.", .provider)))
+        XCTAssertEqual(ended, 0)
+        XCTAssertEqual(controller.state, .loading)
+    }
+
+    /// Automatic reconnection off (Settings): the film is not tried again, but its other sources are still listed
+    /// under Retry, and the one chosen plays where the film was. Before, the error had nothing but Retry.
+    func testWithAutomaticReconnectionOffTheOtherSourcesAreStillOffered() async throws {
+        let controller = player()
+        controller.autoRetry = false
+        controller.load(film())
+        XCTAssertNil(controller.recovery)
+        controller.state = .failed(message: "Playback failed.", attribution: .provider)
+        controller.lookUpSources()
+        try await settle { !controller.sources.alternates.isEmpty }
+        XCTAssertEqual(controller.sources.alternates.map(\.id), ["hd", "en"])
+        XCTAssertNil(controller.sources.prompt, "listed, not asked over the error")
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"), "none taken")
+        controller.currentTime = 900
+        controller.sources.choose(hd)
+        XCTAssertEqual(controller.item?.streamURL, address("hd.mp4"))
+        XCTAssertEqual(controller.item?.startPosition, 900)
+        XCTAssertEqual(controller.state, .loading)
+        XCTAssertNil(controller.recovery, "still no automatic reconnection")
+        // A channel has none.
+        var channel = film()
+        channel.isLive = true
+        controller.load(channel)
+        controller.lookUpSources()
+        XCTAssertNil(controller.sourcesTask)
+    }
+
+    /// A playlist that names its user agent in lowercase: sent once, as the film's user agent, not again among the
+    /// other headers.
+    func testAUserAgentInAnyCaseIsSentOnce() {
+        let lower = PlayerController.filmHeaders(["user-agent": "Panel/1.0", "X-Token": "abc"])
+        XCTAssertEqual(lower.agent, "Panel/1.0")
+        XCTAssertEqual(lower.fields, ["X-Token": "abc"])
+        let both = PlayerController.filmHeaders(["User-Agent": "Named/2", "USER-AGENT": "Other/1", "Referer": "http://example.com/"])
+        XCTAssertEqual(both.agent, "Named/2")
+        XCTAssertEqual(both.fields, ["Referer": "http://example.com/"])
+        let none = PlayerController.filmHeaders(["Referer": "http://example.com/"])
+        XCTAssertEqual(none.agent, defaultIPTVUserAgent)
+        XCTAssertEqual(none.fields, ["Referer": "http://example.com/"])
+    }
+
     // MARK: Refreshes
 
-    /// A catalogue due for its refresh is not downloaded while a film plays (it was, under the stream), and is once the
-    /// film has been over for a while.
-    func testADueRefreshWaitsForTheFilmAndFollowsIt() async throws {
+    /// A model whose catalogue (one film) is due for its refresh, the provider's list having gained a film since, and
+    /// the session of a film that plays (not started: nothing is opened for real). The refresh is held.
+    private func modelHoldingARefresh() async throws -> (AppModel, Playlist, PlaybackSession) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OndoRecovery-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         folders.append(folder)
@@ -318,7 +378,13 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(model.content.movies.count, 1, "nothing under the player")
         XCTAssertEqual(model.heldRefresh, due.id)
+        return (model, due, session)
+    }
 
+    /// A catalogue due for its refresh is not downloaded while a film plays (it was, under the stream), and is once the
+    /// film has been over for a while.
+    func testADueRefreshWaitsForTheFilmAndFollowsIt() async throws {
+        let (model, _, session) = try await modelHoldingARefresh()
         model.endSession(session)
         try await settle { model.content.movies.count == 2 }
         XCTAssertEqual(model.content.movies.count, 2, "once the film is over")
@@ -331,5 +397,38 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         model.sessions[live.id] = live
         XCTAssertFalse(model.holdsUnaskedRefresh())
         model.sessions[live.id] = nil
+    }
+
+    /// The hold was only released by the end of the session: a film left paused behind the app, or for days, kept the
+    /// catalogue old for as long. Behind the app nothing waits.
+    func testNothingWaitsForTheFilmBehindTheApp() async throws {
+        let (model, _, session) = try await modelHoldingARefresh()
+        model.setInForeground(false)
+        XCTAssertFalse(model.holdsUnaskedRefresh())
+        try await settle { model.content.movies.count == 2 }
+        XCTAssertEqual(model.content.movies.count, 2, "the session is still there")
+        XCTAssertNotNil(model.sessions[session.id])
+        XCTAssertNil(model.heldRefresh)
+        model.setInForeground(true)
+        model.sessions[session.id] = nil
+    }
+
+    /// Nor longer than the cap (three hours; shortened here), with the film still open on screen.
+    func testARefreshWaitsNoLongerThanItsCap() async throws {
+        let (model, due, session) = try await modelHoldingARefresh()
+        XCTAssertTrue(model.holdsUnaskedRefresh())
+        XCTAssertEqual(model.maxRefreshHold, .seconds(3 * 3_600))
+        // The same hold, with a cap that is over: asked again, it waits no more.
+        model.heldRefresh = nil
+        model.heldSince = nil
+        model.heldCapTask?.cancel()
+        model.heldCapTask = nil
+        model.maxRefreshHold = .milliseconds(150)
+        await model.activate(due)
+        XCTAssertEqual(model.heldRefresh, due.id)
+        try await settle { model.content.movies.count == 2 }
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertNotNil(model.sessions[session.id])
+        model.sessions[session.id] = nil
     }
 }

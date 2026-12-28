@@ -165,10 +165,16 @@
       ]
     },
     {
-      "name": "an unknown format gives up at once",
+      "name": "what cannot be read is opened again twice before the error shows: a busy provider answers a page where the film should be",
       "steps": [
         { "do": "opened", "t": 0 },
-        { "do": "error", "t": 1, "fault": "FORMAT", "expect": { "kind": "GIVE_UP", "fault": "FORMAT" }, "state": { "offers": true } }
+        { "do": "error", "t": 1, "fault": "FORMAT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 2, "fault": "FORMAT" }, "state": { "offers": true, "phase": "RECOVERING" } },
+        { "do": "opened", "t": 2 },
+        { "do": "error", "t": 2.5, "fault": "FORMAT", "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 2, "fault": "FORMAT" } },
+        { "do": "opened", "t": 4.5 },
+        { "do": "error", "t": 5, "fault": "FORMAT", "expect": { "kind": "GIVE_UP", "fault": "FORMAT" }, "state": { "offers": true, "phase": "GAVE_UP" } },
+        { "do": "network", "t": 6, "available": false, "expect": { "kind": "NONE" } },
+        { "do": "network", "t": 9, "available": true, "expect": { "kind": "NONE" } }
       ]
     },
     {

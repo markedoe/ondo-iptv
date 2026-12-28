@@ -321,8 +321,7 @@ final class PlayerController: NSObject {
             // A film or an episode goes out under the name the catalogue was fetched with (the default IPTV user agent)
             // unless the playlist names one, as on Android: a provider that sees two names for one account may refuse
             // the second. The user agent has a public key; only other headers still need the unnamed one.
-            var fields = headers
-            let agent = fields.removeValue(forKey: "User-Agent") ?? defaultIPTVUserAgent
+            let (agent, fields) = Self.filmHeaders(headers)
             if !url.isFileURL { options[AVURLAssetHTTPUserAgentKey] = agent }
             if !fields.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = fields }
         }
@@ -439,6 +438,8 @@ final class PlayerController: NSObject {
         }
         let (message, attribution) = Self.describe(error, item: playerItem)
         state = .failed(message: message, attribution: attribution)
+        // Automatic reconnection off: the other sources of a film are still listed under Retry.
+        lookUpSources()
     }
 
     /// Turns AVFoundation errors into a readable message and says who is responsible.
@@ -616,6 +617,25 @@ extension PlayerController {
             return
         }
         finishPlayback(atTheEnd: true)
+    }
+
+    /// A film's user agent (the playlist's, else the default IPTV one) and its other headers. The name is matched
+    /// whatever its case ("user-agent" in a playlist's options): left among the others it would be sent twice.
+    nonisolated static func filmHeaders(_ headers: [String: String]) -> (agent: String, fields: [String: String]) {
+        let named = headers.keys.filter { $0.caseInsensitiveCompare("User-Agent") == .orderedSame }.sorted()
+        let agent = (headers["User-Agent"] ?? named.compactMap { headers[$0] }.first).flatMap { $0.isEmpty ? nil : $0 }
+        return (agent ?? defaultIPTVUserAgent, headers.filter { !named.contains($0.key) })
+    }
+
+    /// What VLC's "ended" is. It says it for a stream that broke too, so an end is believed only against a known
+    /// length: without one it is a failure (never "watched", never the next episode), as it always was.
+    enum VLCEnd: Equatable { case liveClosed, recovery, finished, failure }
+
+    nonisolated static func vlcEnd(isLive: Bool, recovers: Bool, duration: Double, position: Double) -> VLCEnd {
+        if isLive { return .liveClosed }
+        guard duration > 0 else { return .failure }
+        if recovers { return .recovery }
+        return position >= duration - 5 ? .finished : .failure
     }
 
     /// The end of a film or an episode: it counts as watched, and the next episode follows.
@@ -1036,16 +1056,17 @@ extension PlayerController {
         case .ended:
             isBuffering = false
             guard state != .idle else { return }
-            if isLive {
+            switch Self.vlcEnd(isLive: isLive, recovers: recovery != nil, duration: duration, position: currentTime) {
+            case .liveClosed:
                 if autoRetry { retry() }
-            } else if let action = recovery?.ended(now: clock, position: currentTime, duration: duration > 0 ? duration : nil) {
-                // Far from the end, the server closed the connection: not over.
-                perform(action)
-            } else if duration > 0 && currentTime >= duration - 5 {
+            case .recovery:
+                // Recovery says whether it is the end, or the server closing the connection far from it.
+                perform(recovery?.ended(now: clock, position: currentTime, duration: duration) ?? RecoveryAction.none)
+            case .finished:
                 state = .ended
                 reportProgress(force: true)
                 if let item { onEnded?(item) }
-            } else {
+            case .failure:
                 handleVLCFailure()
             }
         case .error:
@@ -1149,6 +1170,7 @@ extension PlayerController {
             return
         }
         state = .failed(message: message, attribution: .provider)
+        lookUpSources()
     }
 
     private func startVLC(url: URL, item: PlaybackItem) {
