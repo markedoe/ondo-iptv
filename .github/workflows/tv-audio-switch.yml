@@ -85,23 +85,24 @@ jobs:
             --log out/panel-requests.log --media media > out/panel.log 2>&1 &
           for _ in $(seq 1 120); do grep -q "panel on" out/panel.log && break; sleep 1; done
           cat out/panel.log
+      - name: Android TV emulator booted
+        # Infrastructure only: a failed boot is tried again from a wiped device, at most three times (tv_emulator.sh).
+        env:
+          API_LEVEL: ${{ inputs.api-level }}
+          ARCH: ${{ inputs.arch }}
+        run: sh .github/scripts/tv_emulator.sh boot "$API_LEVEL" "$ARCH"
       - name: Play, switch the audio language, measure
         env:
           CASES: ${{ inputs.cases }}
           CONTROL: ${{ inputs.control && '--audio-control' || '' }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ inputs.api-level }}
-          target: android-tv
-          arch: ${{ inputs.arch }}
-          profile: tv_1080p
-          ram-size: 2048M
-          disk-size: 6000M
-          disable-animations: true
-          script: |
-            adb install -r build-src/android/app/build/outputs/apk/release/app-release.apk
-            adb reverse tcp:8080 tcp:8080
-            python3 -I .github/scripts/tv_drive.py out/tv --paths=audioswitch --audio-media media --audio-cases "$CASES" $CONTROL --film-seconds "$FILM_SECONDS"
+        run: |
+          adb install -r build-src/android/app/build/outputs/apk/release/app-release.apk
+          adb reverse tcp:8080 tcp:8080
+          # shellcheck disable=SC2086
+          python3 -I .github/scripts/tv_drive.py out/tv --paths=audioswitch --audio-media media --audio-cases "$CASES" $CONTROL --film-seconds "$FILM_SECONDS"
+      - name: Emulator ended
+        if: always()
+        run: sh .github/scripts/tv_emulator.sh stop
       - name: Summary
         if: always()
         env:

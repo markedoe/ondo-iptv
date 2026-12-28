@@ -389,20 +389,18 @@ jobs:
             --log out/panel-requests.log --media "" > out/panel.log 2>&1 &
           for _ in $(seq 1 300); do grep -q "panel on" out/panel.log && break; sleep 1; done
           cat out/panel.log
+      - name: Android TV emulator booted
+        # Infrastructure only: a boot that fails (the emulator offline, emulator-5554 lost) is tried again from a wiped
+        # device, at most three times (tv_emulator.sh). What runs on the emulator, the next step, runs once.
+        run: sh .github/scripts/tv_emulator.sh boot 30 x86
       - name: Launch, add a playlist, start again from the stored catalogue
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 30
-          target: android-tv
-          arch: x86
-          profile: tv_1080p
-          ram-size: 2048M
-          disk-size: 6000M
-          disable-animations: true
-          script: |
-            adb install -r android/app/build/outputs/apk/release/app-release.apk
-            adb reverse tcp:8080 tcp:8080
-            python3 -I .github/scripts/tv_drive.py out/tv --paths=rows
+        run: |
+          adb install -r android/app/build/outputs/apk/release/app-release.apk
+          adb reverse tcp:8080 tcp:8080
+          python3 -I .github/scripts/tv_drive.py out/tv --paths=rows
+      - name: Emulator ended
+        if: always()
+        run: sh .github/scripts/tv_emulator.sh stop
       - name: Crash with the app's names (R8 mapping)
         if: always()
         run: |

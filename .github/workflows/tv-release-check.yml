@@ -103,25 +103,26 @@ jobs:
           for _ in $(seq 1 300); do grep -q "panel on" out/panel.log && break; sleep 1; done
           cat out/panel.log
           head -1 out/panel-requests.log
+      - name: Android TV emulator booted
+        # Infrastructure only: a failed boot is tried again from a wiped device, at most three times (tv_emulator.sh).
+        env:
+          API_LEVEL: ${{ inputs.api-level }}
+          HEAP: ${{ inputs.heap-size }}
+        run: sh .github/scripts/tv_emulator.sh boot "$API_LEVEL" x86 "$HEAP"
       - name: Add a playlist on the TV with the remote
         env:
           PATHS: ${{ inputs.paths }}
           HEAP: ${{ inputs.heap-size }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ inputs.api-level }}
-          target: android-tv
-          arch: x86
-          profile: tv_1080p
-          ram-size: 2048M
-          heap-size: ${{ inputs.heap-size }}
-          disk-size: 6000M
-          disable-animations: true
-          script: |
-            sh .github/scripts/tv_heap_limit.sh "$HEAP"
-            adb install -r build-src/android/app/build/outputs/apk/release/app-release.apk
-            adb reverse tcp:8080 tcp:8080
-            python3 -I .github/scripts/tv_drive.py out/tv --paths="$PATHS" ${{ inputs.wrong-password-first && '--wrong-password-first' || '' }}
+          WRONG_FIRST: ${{ inputs.wrong-password-first && '--wrong-password-first' || '' }}
+        run: |
+          sh .github/scripts/tv_heap_limit.sh "$HEAP"
+          adb install -r build-src/android/app/build/outputs/apk/release/app-release.apk
+          adb reverse tcp:8080 tcp:8080
+          # shellcheck disable=SC2086
+          python3 -I .github/scripts/tv_drive.py out/tv --paths="$PATHS" $WRONG_FIRST
+      - name: Emulator ended
+        if: always()
+        run: sh .github/scripts/tv_emulator.sh stop
       - name: Crash with the app's names (R8 mapping)
         if: always()
         run: |
