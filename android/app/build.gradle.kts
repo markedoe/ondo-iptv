@@ -176,9 +176,14 @@ tasks.withType<Test>().configureEach {
     // The cold start's timing runs on its own (coldStartTest below): the other tests keep Gradle's default heap, which
     // their timings and memory budgets were made with.
     if (name != "coldStartTest") filter { excludeTestsMatching("*ColdStartTimingTest") }
-    // The store screenshots read the demo catalogue: a change there runs them again.
-    inputs.dir(rootProject.file("../fixtures/showcase"))
-        .withPropertyName("showcase")
+    // The shared fixtures the tests read by path (the store screenshots' demo catalogue in fixtures/showcase, the sync
+    // keys in fixtures/sync…): a change there runs them again rather than restoring them from the build cache.
+    inputs.dir(rootProject.file("../fixtures"))
+        .withPropertyName("fixtures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The app's own sources, manifest, resources and assets, which some tests read as files (src/main/...).
+    inputs.dir(layout.projectDirectory.dir("src/main"))
+        .withPropertyName("mainSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // The reference screenshots verifyRoborazziDebug compares with (docs/ANDROID.md): new ones compare again.
     inputs.files(fileTree("src/test/snapshots"))

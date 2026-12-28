@@ -37,6 +37,16 @@ tasks.test {
 // Each test named as it starts and ends in the log; one over its time (HangGuard, 120 s) fails with every thread's
 // stack there and in build/reports/tests/hang-guard; whatever else hangs, Gradle stops before the CI job's 20 minutes.
 tasks.withType<Test>().configureEach {
+    // What the tests read from outside the core, by path: Gradle sees it only declared here, and the build cache
+    // (gradle.properties) would otherwise restore the result of a test whose file changed. The shared fixtures
+    // (fixtures/film-versions, genres, playback-recovery…), and the app's main sources: SeriesAwardsTest reads its
+    // awards.json, PortableRegexTest every module's source files (test_core_test_inputs.py checks the list).
+    inputs.dir(layout.projectDirectory.dir("../../fixtures"))
+        .withPropertyName("fixtures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("../app/src/main"))
+        .withPropertyName("appMainSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("ondo.hangGuard.dir", "build/reports/tests/hang-guard")
     timeout.set(Duration.ofMinutes(12))
     testLogging {
