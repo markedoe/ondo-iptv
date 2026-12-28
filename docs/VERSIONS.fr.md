@@ -85,9 +85,10 @@ chaînes ne sont jamais regroupées).
   `FilmVersions.nameKey`) forment une pastille, nommée comme une seule version : « |FR| Copper Vallée », « |FR| COPPER
   VALLÉE » et « |FR| Copper Vallée 4K DV » se lisent « Standard » et « 4K Dolby Vision ». La pastille lit son flux
   préféré, selon les règles de la version montrée d'abord (plus bas) : celui en cours, sinon le dernier choisi, sinon le
-  premier dans l'ordre du catalogue. Ses autres flux sont ses secours : quand le préféré ne démarre pas, le lecteur les
-  essaie tour à tour (les adresses suivantes de la demande de lecture) avant d'afficher une erreur. La progression reste
-  celle du flux lancé : une version en cours reprend là où elle en était.
+  premier dans l'ordre du catalogue. Ses autres flux ne sont jamais lus d'eux-mêmes : quand le préféré ne
+  répond plus, le lecteur le réessaie, puis demande avant de lire un autre flux de la pastille ou une autre version
+  ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)). La progression reste celle du flux lancé : une version en
+  cours reprend là où elle en était.
 
   Une pastille ne nomme que ce qui diffère entre les versions, dans cet ordre (« 4K Dolby Vision », « HD · VO,
   sous-titres français ») : un tag que toutes les versions ont est omis. Deux versions qui se liraient pareil ajoutent

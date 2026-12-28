@@ -78,9 +78,10 @@ grouped).
   `FilmVersions.nameKey`) make one chip, labelled as one version: "|FR| Copper Vallée", "|FR| COPPER VALLÉE" and "|FR|
   Copper Vallée 4K DV" read "Standard" and "4K Dolby Vision". The chip plays its preferred stream, by the rules of the
   version shown first (below): the one in progress, else the one chosen last, else the first in catalogue order. Its
-  other streams are its fallbacks: when the preferred one fails to start, the player tries them in turn (the next
-  addresses of the playback request) before showing an error. The progress stays the stream's that was started, so a
-  version in progress resumes where it was.
+  other streams are never played by themselves: when the preferred one stops responding, the player tries it again,
+  then asks before it plays another stream of the chip or another version
+  ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)). The progress stays the stream's that was started, so a version in
+  progress resumes where it was.
 
   A chip names only what differs between the versions, in that order ("4K Dolby Vision", "HD · Original, French
   subtitles"): a tag every version has is left out. Two versions that would read the same add the words of their names

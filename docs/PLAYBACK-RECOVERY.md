@@ -1,0 +1,96 @@
+# Playback recovery
+
+*[Version française](PLAYBACK-RECOVERY.fr.md)*
+
+A film or an episode that stops must start again by itself, and must never be replaced by something else without the
+viewer saying yes. This page says how the players do it. It covers films and series episodes only: channels and
+replays keep the reconnection they had, unchanged.
+
+The decisions are in the cores, with the same cases on both platforms: `PlaybackRecovery`, `PlaybackAlternates` and
+`SourceMemory` in IPTVCore (`Packages/IPTVCore/Sources/IPTVCore/Playback/`) and in the Kotlin core
+(`android/core/src/main/kotlin/com/markedoe/ondo/core/playback/`). Both test suites replay one file,
+`fixtures/playback-recovery/ladder.json`. The apps only carry the decisions out: `RecoveryDriver` and
+`SourceSwitching` on Android (`android/app/src/main/kotlin/com/markedoe/ondo/player/`), `PlayerController+Recovery`
+and `SourceSwitching` on Apple (`App/Player/`).
+
+## What is noticed
+
+- **An error** of the player: the connection, a timeout, an answer of the server (403, 404, 429, 5xx…), the decoder.
+- **A film that never starts**: nothing played 25 seconds after it was opened (30 when it resumes far into the file).
+- **A film that stops without an error**: the picture has not moved for 12 seconds and nothing has arrived from the
+  network either, or the picture has not moved for 30 seconds whatever arrives. A pause, a seek and the time the
+  device slept are not a stall.
+- **An end far from the end**: the server closed the connection and the player took it for the end of the file. More
+  than 30 seconds (or 2 % of the length) before the end is a fault, and the film is not marked as watched. A stream
+  of unknown length ends when it ends.
+- **The network** going away and coming back.
+
+## What is tried, on the same source
+
+Each fault takes the next step of a short ladder, shown as "Reconnecting… 2/4" in a small line that takes no focus
+and blocks nothing:
+
+1. Three times, the connection is closed, then opened again after a wait that doubles each time (1 s, 2 s, 4 s…
+   30 s at most), with a random part so that many players do not come back together.
+2. The fourth time the player itself is rebuilt before the source opens again.
+3. After that the error shows, with Retry, which starts the ladder again.
+
+A decoder error has its own two steps: the source is prepared again at once, then the player is rebuilt.
+
+Rules that hold at every step:
+
+- **Never from the beginning**: the film opens again two seconds before the last place that played.
+- **Never two connections**: the old one is closed before the new one opens. Many providers allow one connection per
+  account, and a second one is refused or cuts the first.
+- **The provider's word is kept**: a "busy" answer (429, 503) waits the time its `Retry-After` asks for (two minutes
+  at most) and says so ("The provider is busy. Trying again in 12 s"). A refusal (401, 403) is tried twice only,
+  three seconds apart; a missing file (404, 410) or one that cannot be read is not tried again: the error shows with the other sources.
+- **Without a network nothing is tried and no step is spent**: "Waiting for the network…", then the film goes on
+  when the network is back, from the error screen too.
+- **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
+  happens.
+
+## Another source: asked, shown, undone
+
+A title often has several sources: the other streams of its chip, its other qualities, its other languages
+([VERSIONS.md](VERSIONS.md)); for an episode, the same season and episode number in the series' other versions.
+
+- **Asked.** The player never changes source by itself. After the second fault in a row, or as soon as an answer of the server puts the source in question, it asks, over the video,
+  which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
+  trying**. On a TV, Switch has the focus and Back keeps trying. A source refused is not asked about again for this
+  title. Another language is said in the question ("HD · English (another language)") and comes after the same
+  language. When every try failed, the error lists up to three other sources under Retry.
+- **Shown.** A change is said for eight seconds: "Switched: Full HD · French → HD · French". The title block then
+  carries the source playing.
+- **Undone.** "Back to the previous version" is in that notice and stays in the player's menu until the title is
+  closed. It plays the previous source where the film is now.
+- **Nothing kept.** A change lasts for this playback. The version chosen for the title, the one its page opens and
+  its progress are not touched.
+- **Recorded.** Each change (time, from, to, why) is in the player's information panel and in the problem report,
+  without any address.
+
+A source that failed every try is remembered for 30 minutes, per playlist, on the device only (never synced). It
+only changes the order of the offers: a source that failed is offered last.
+
+## Refreshes wait for the film
+
+A catalogue or a guide due for its unasked refresh is not downloaded while a film or an episode plays: the download
+would share the provider's connection and the device's network with the stream. It runs 30 seconds after playback
+ends. A refresh the user asks for runs at once, and a refresh already running is not interrupted. Channels hold
+nothing.
+
+The Xtream catalogue is asked for two lists at a time instead of all six together.
+
+## Open items
+
+- Apple: AVFoundation does not give the answer's `Retry-After`, so a busy provider is waited for with the ordinary
+  delays. Its status codes are read from the error log when it has them.
+- Apple: the second engine (VLC) takes the user agent and the referrer only; other playlist headers are not sent
+  with it.
+- Apple: for films and episodes the user agent now goes through the public `AVURLAssetHTTPUserAgentKey`. Other
+  playlist headers, and every header of a channel, still go through the `"AVURLAssetHTTPHeaderFieldsKey"` option,
+  which AVFoundation does not document. Its use was not widened; replacing it (a resource loader) is to be decided.
+- A refresh already running when a film starts goes on to its end.
+- A source is not taken out of the 30-minute memory when it plays again later.
+- Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
+  playlist are not handled.

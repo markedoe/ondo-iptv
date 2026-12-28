@@ -1,0 +1,100 @@
+# Reprise de la lecture
+
+*[English version](PLAYBACK-RECOVERY.md)*
+
+Un film ou un épisode qui s'arrête doit repartir tout seul, et ne doit jamais être remplacé par autre chose sans que
+le spectateur dise oui. Cette page explique comment les lecteurs s'y prennent. Elle ne concerne que les films et les
+épisodes de séries : les chaînes et les replays gardent la reconnexion qu'ils avaient, inchangée.
+
+Les décisions sont dans les cœurs, avec les mêmes cas sur les deux plateformes : `PlaybackRecovery`,
+`PlaybackAlternates` et `SourceMemory` dans IPTVCore (`Packages/IPTVCore/Sources/IPTVCore/Playback/`) et dans le cœur
+Kotlin (`android/core/src/main/kotlin/com/markedoe/ondo/core/playback/`). Les deux suites de tests rejouent un même
+fichier, `fixtures/playback-recovery/ladder.json`. Les apps ne font qu'exécuter les décisions : `RecoveryDriver` et
+`SourceSwitching` sur Android (`android/app/src/main/kotlin/com/markedoe/ondo/player/`), `PlayerController+Recovery`
+et `SourceSwitching` sur Apple (`App/Player/`).
+
+## Ce qui est remarqué
+
+- **Une erreur** du lecteur : la connexion, un délai dépassé, une réponse du serveur (403, 404, 429, 5xx…), le
+  décodeur.
+- **Un film qui ne démarre jamais** : rien n'a été lu 25 secondes après son ouverture (30 quand il reprend loin dans
+  le fichier).
+- **Un film qui s'arrête sans erreur** : l'image n'a pas bougé depuis 12 secondes et rien n'est arrivé du réseau non
+  plus, ou l'image n'a pas bougé depuis 30 secondes quoi qu'il arrive. Une pause, un déplacement et le temps où
+  l'appareil dormait ne sont pas un blocage.
+- **Une fin loin de la fin** : le serveur a fermé la connexion et le lecteur l'a prise pour la fin du fichier. Plus de
+  30 secondes (ou 2 % de la durée) avant la fin, c'est une panne, et le film n'est pas marqué comme vu. Un flux de
+  durée inconnue se termine quand il se termine.
+- **Le réseau** qui part et qui revient.
+
+## Ce qui est tenté, sur la même source
+
+Chaque panne prend la marche suivante d'une courte échelle, affichée « Reconnexion… 2/4 » dans une petite ligne qui
+ne prend pas le focus et ne bloque rien :
+
+1. Trois fois, la connexion est fermée, puis rouverte après une attente qui double à chaque fois (1 s, 2 s, 4 s…
+   30 s au plus), avec une part de hasard pour que beaucoup de lecteurs ne reviennent pas ensemble.
+2. La quatrième fois, le lecteur lui-même est reconstruit avant que la source rouvre.
+3. Ensuite l'erreur s'affiche, avec Réessayer, qui reprend l'échelle au début.
+
+Une erreur de décodeur a ses deux marches à elle : la source est préparée de nouveau tout de suite, puis le lecteur
+est reconstruit.
+
+Des règles qui valent à chaque marche :
+
+- **Jamais depuis le début** : le film rouvre deux secondes avant le dernier endroit lu.
+- **Jamais deux connexions** : l'ancienne est fermée avant que la nouvelle s'ouvre. Beaucoup de fournisseurs
+  autorisent une connexion par compte, et une seconde est refusée ou coupe la première.
+- **La parole du fournisseur est respectée** : une réponse « occupé » (429, 503) attend le temps que demande son
+  `Retry-After` (deux minutes au plus) et le dit (« Le fournisseur est occupé. Nouvel essai dans 12 s »). Un refus
+  (401, 403) n'est essayé que deux fois, à trois secondes d'écart ; un fichier absent (404, 410) ou illisible n'est pas réessayé : l'erreur s'affiche avec les autres sources.
+- **Sans réseau rien n'est tenté et aucune marche n'est dépensée** : « En attente du réseau… », puis le film continue
+  au retour du réseau, depuis l'écran d'erreur aussi.
+- **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
+
+## Une autre source : demandée, montrée, annulable
+
+Un titre a souvent plusieurs sources : les autres flux de sa pastille, ses autres qualités, ses autres langues
+([VERSIONS.fr.md](VERSIONS.fr.md)) ; pour un épisode, la même saison et le même numéro d'épisode dans les autres
+versions de la série.
+
+- **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
+  la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
+  **Continuer d'essayer**. Sur une TV, Changer a le focus et Retour continue d'essayer. Une source refusée n'est plus
+  proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
+  la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
+- **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc
+  du titre porte ensuite la source en lecture.
+- **Annulable.** « Revenir à la version précédente » est dans cet avis et reste dans le menu du lecteur jusqu'à la
+  fermeture du titre. Il lit la source précédente là où le film en est.
+- **Rien n'est gardé.** Un changement vaut pour cette lecture. La version choisie pour le titre, celle que sa fiche
+  ouvre et sa progression ne sont pas touchées.
+- **Noté.** Chaque changement (heure, de, vers, pourquoi) est dans le panneau d'informations du lecteur et dans le
+  rapport de problème, sans aucune adresse.
+
+Une source qui a échoué à tous les essais est retenue 30 minutes, par playlist, sur l'appareil seulement (jamais
+synchronisée). Elle ne change que l'ordre des propositions : une source qui a échoué est proposée en dernier.
+
+## Les mises à jour attendent le film
+
+Un catalogue ou un guide dont la mise à jour automatique est due n'est pas téléchargé pendant qu'un film ou un épisode
+est lu : le téléchargement partagerait la connexion du fournisseur et le réseau de l'appareil avec le flux. Il part
+30 secondes après la fin de la lecture. Une mise à jour demandée par l'utilisateur part tout de suite, et une mise à
+jour déjà en cours n'est pas interrompue. Les chaînes ne retiennent rien.
+
+Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble.
+
+## Points ouverts
+
+- Apple : AVFoundation ne donne pas le `Retry-After` de la réponse, donc un fournisseur occupé est attendu avec les
+  délais ordinaires. Ses codes de réponse sont lus dans le journal d'erreurs quand il les a.
+- Apple : le second moteur (VLC) ne prend que l'agent utilisateur et le référent ; les autres en-têtes de la playlist
+  ne sont pas envoyés avec lui.
+- Apple : pour les films et les épisodes, l'agent utilisateur passe désormais par la clé publique
+  `AVURLAssetHTTPUserAgentKey`. Les autres en-têtes de la playlist, et tous les en-têtes d'une chaîne, passent encore
+  par l'option `"AVURLAssetHTTPHeaderFieldsKey"`, qu'AVFoundation ne documente pas. Son usage n'a pas été étendu ; la
+  remplacer (un chargeur de ressources) reste à décider.
+- Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
+- Une source n'est pas retirée de la mémoire de 30 minutes quand elle relit plus tard.
+- Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
+  playlist ne sont pas traitées.
