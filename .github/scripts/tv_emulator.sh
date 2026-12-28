@@ -8,8 +8,8 @@
 #   tv_emulator.sh wait                         wait for the background boot, fail as it failed
 #   tv_emulator.sh stop                         end the emulator
 #
-# The AVD is the one android-emulator-runner made: target android-tv, profile tv_1080p, 2 GB of RAM, a 6 GB data
-# partition, animations off, the screen never off. Its log is in out/emulator.log.
+# The AVD is the one android-emulator-runner v2.38.0 made: target android-tv, profile tv_1080p, 2 cores, 2 GB of RAM, a
+# 6 GB data partition, its emulator options, animations off. Its log is in out/emulator.log.
 set -eu
 
 serial=emulator-5554
@@ -43,13 +43,13 @@ booted() {
   return 1
 }
 
-# Animations off, the screen never off, the lock screen gone: a device that refuses these is a failed boot too.
+# What android-emulator-runner did after the boot (disable-animations: true): the lock screen gone, animations off. A
+# device that refuses these is a failed boot too.
 prepared() {
   "$adb" -s "$serial" shell input keyevent 82 &&
     "$adb" -s "$serial" shell settings put global window_animation_scale 0.0 &&
     "$adb" -s "$serial" shell settings put global transition_animation_scale 0.0 &&
-    "$adb" -s "$serial" shell settings put global animator_duration_scale 0.0 &&
-    "$adb" -s "$serial" shell settings put system screen_off_timeout 2147483647
+    "$adb" -s "$serial" shell settings put global animator_duration_scale 0.0
 }
 
 boot() {
@@ -68,7 +68,9 @@ boot() {
   done
   echo no | "$tools/avdmanager" create avd --force -n "$avd" --package "$image" --device tv_1080p > /dev/null
   config="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$avd.avd/config.ini"
-  printf 'hw.ramSize=2048M\ndisk.dataPartition.size=6000M\n' >> "$config"
+  # The keys android-emulator-runner v2.38.0 wrote (src/emulator-manager.ts), with the values the workflows gave it:
+  # cores 2 (its default), ram-size 2048M, disk-size 6000M, heap-size as hw.heapSize.
+  printf 'hw.cpu.ncore=2\nhw.ramSize=2048M\ndisk.dataPartition.size=6000M\n' >> "$config"
   [ -z "$heap" ] || printf 'hw.heapSize=%s\n' "$heap" >> "$config"
 
   for try in 1 2 3; do
