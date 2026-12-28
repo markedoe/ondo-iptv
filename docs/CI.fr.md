@@ -14,7 +14,7 @@ que la nuit et à la main :
 | | Courts : chaque push sur `main` et pull request (et tout autre run) | Longs : la nuit sur `main`, et à la main |
 |---|---|---|
 | *CI* | *Lint + IPTVCore tests (Linux)* : SwiftLint, les contrôles de configuration et leurs tests, les tests du cœur Swift sur Linux (environ 2 min) | *Build iOS + macOS (Debug, App Store edition)* et *App tests — unit + UI (iPhone simulator)*, tous deux sur macOS (environ 20 min de durée réelle, 38 minutes de jobs) |
-| *Android* | *Core (Kotlin) tests* (environ 2 min), *App — lint, debug APK, release bundle* (lint, l'APK debug et le bundle release réduit par R8 : environ 6 min), *Google Play listing limits* | *App — unit, Compose and screenshot tests* : les tests unitaires et Compose de l'app avec Robolectric et les captures Roborazzi comparées aux références (environ 14 min) ; *App — release APK launched on an Android TV emulator* : l'APK release sur le runtime d'Android lui-même, ce que les tests JVM ne sont pas (une playlist de films en plusieurs versions ajoutée à la télécommande, chaque onglet, un démarrage à froid depuis le catalogue enregistré) |
+| *Android* | *Core (Kotlin) tests* (environ 2 min, quelques secondes quand le cœur n'a pas changé : cache de build), *App — lint, debug APK, release bundle* (lint, l'APK debug et le bundle release réduit par R8 : environ 6 min), *Google Play listing limits* | *App — unit, Compose and screenshot tests* : les tests unitaires et Compose de l'app avec Robolectric et les captures Roborazzi comparées aux références, réparties sur deux machines (plus bas ; environ 9 min chacune, 14 sur une seule) ; *App — release APK launched on an Android TV emulator* : l'APK release sur le runtime d'Android lui-même, ce que les tests JVM ne sont pas (une playlist de films en plusieurs versions ajoutée à la télécommande, chaque onglet, un démarrage à froid depuis le catalogue enregistré) |
 
 (Durées : les mesures plus bas, 4 novembre 2026.) *TV release check* (le build release sur un émulateur Android TV,
 avec ses catalogues plus grands et plus de parcours) reste un run à la main, hors de la nuit.
@@ -68,6 +68,7 @@ lance quand même `check_app_store.py`).
 | *App Store screenshots* (`appstore-screenshots.yml`) | appelé par *Release* ; à la main | un job macOS par appareil (iPhone, iPad, Mac), *Publish* (Linux) | prend les captures de la fiche en anglais et en français et les publie sur la branche `appstore-screenshots` ; le job iPhone prend aussi la capture des pourboires pour la review (artefact `iap-review-screenshot`, hors de la branche) |
 | *Release Android*, *Promote Android*, *Play catch-up*, *Google Play status* | tag, *Deliver*, toutes les heures ou à la main | Linux | voir RELEASE-ANDROID.fr.md |
 | *Website* (`pages.yml`) | push sur `main` touchant `site/` ; chaque semaine ; à la main | Linux | GitHub Pages |
+| *Runner not given* (`rerun-unacquired.yml`) | après un run rouge de *CI* ou *Android* (pas celui d'une pull request) | Linux | relance le run une fois quand GitHub n'a donné de machine à aucun de ses jobs rouges (plus bas) |
 | *Playback lab*, *TV release check*, *Mutation testing*, *Awards data*, *App Store header and search results*, *Support pages* | leurs chemins, leurs horaires ou à la main | Linux | voir l'en-tête de chaque workflow |
 
 Chaque job macOS utilise le même Xcode (`DEVELOPER_DIR`, à relever dans chaque job macOS et dans RELEASE.fr.md à la fois).
@@ -142,6 +143,48 @@ Le seul changement d'une branche de travail, et ce que lance un run à la main (
 | `docs/RELEASE.md` seulement | sautés | sautés |
 | `.github/workflows/…` seulement | lancés | lancés |
 | `docs/SYNC.md` seulement | lancés | lancés |
+
+## Les tests de l'app Android en deux parties
+
+*App — unit, Compose and screenshot tests* est un job qui attend ses parties et ne réussit que si toutes ont réussi (une
+partie en échec, annulée ou sautée le fait échouer) : c'est le nom que lisent `ci_scope.py` (`HEAVY_JOBS`), Ship et les
+garde-fous de production, qui demandent donc ce qu'ils demandaient avant. Ses parties, côte à côte sur deux machines,
+lancent la même commande Gradle avec `-Pondo.testPart` : `listed` lance les classes de `android/app/test-parts.txt` (les
+plus longues : `TelevisionCatalogueTest` seule prenait un tiers du temps des tests) puis la mesure du démarrage à froid,
+`rest` toutes les autres classes (`app/build.gradle.kts`). Une classe est dans une seule partie, une nouvelle dans
+`rest` ; `test_test_parts.py` vérifie que chaque classe listée existe. Enregistrer les captures de référence à la main
+lance tout dans une seule partie (`all`), pour que les références viennent d'une seule machine. Chaque partie a ses
+propres artefacts (`app-test-reports-<partie>`, `android-screenshot-diffs-<partie>`, `android-screenshots-<partie>`) ;
+la nuit publie ensemble les captures des parties.
+
+## Tests instables et infrastructure
+
+Un test qui échoue une fois et réussit sur le même commit est un bug, dans le test ou dans l'app : il est corrigé là où
+il y a course, jamais sauté, relancé ni mis en quarantaine. Seule l'infrastructure hors des tests est réessayée :
+
+- **L'émulateur Android TV** (`tv_emulator.sh`, le lancement TV d'*Android*, *TV release check*, *TV audio switch*) : il
+  démarre dans une étape à lui, en arrière-plan pendant la compilation de l'APK release ; un démarrage raté (l'émulateur
+  *offline*, `emulator-5554` perdu, environ un run de *TV release check* sur quatre) est réessayé depuis un appareil
+  effacé, trois fois au plus, et le téléchargement de l'image système aussi. Ce qui tourne sur l'émulateur tourne une
+  fois.
+- **Un job à qui GitHub n'a jamais donné de machine** (*Runner not given*, `rerun_unacquired.py`) : GitHub annule un job
+  macOS pour lequel il n'a pas trouvé de machine au bout d'environ 15 min (« not acquired by Runner ») ; rien n'en a
+  tourné. Quand tous les jobs rouges d'un run de *CI* ou *Android* sont de ceux-là, le run est relancé une fois
+  (tentative 2) ; un run dont un job a vraiment échoué est laissé tel quel.
+
+Tests instables trouvés et corrigés (décembre 2026) :
+
+| Test | Cause | Correction |
+|---|---|---|
+| `XtreamTest.theCatalogueIsAskedForTwoListsAtATime` (cœur Kotlin) | le chevauchement de deux requêtes se mesurait avec un `delay` virtuel alors que les fichiers des listes sont créés sur `Dispatchers.IO` : l'horloge virtuelle dépassait le délai avant que la deuxième requête ait quitté son thread | chaque requête de liste est retenue, sur une vraie horloge, jusqu'à ce qu'une deuxième soit ouverte (ou qu'elle soit la dernière) : exactement deux à la fois, un client en série échoue vite |
+| `TelevisionLibraryTest` et les tests Compose TV (*Detected multithreaded access to SnapshotStateObserver*) | les états d'écran du view model (`flowOn(computation).stateIn`) étaient posés depuis un thread de calcul (`stateIn` fusionne avec le `flowOn`) ; la composition d'un test Compose collecte sans changer de thread, elle recomposait donc sur ce thread à côté du principal | ils sont posés depuis le thread principal (`workedOutOffMain`) ; `ScreenStateThreadTest` vérifie chacun |
+| `AppStoreScreenshots.testMultiviewScreenshot` (iPad, en-US) | 30 s pour le multiview, qui s'ouvre une fois la vitrine prête : le premier lancement sur un simulateur neuf prenait plus | attend le multiview (120 s), ses quatre chaînes et chacune sortie du chargement, pas une pause fixe |
+| `ColdStartTimingTest` (budgets, novembre) | mesuré à côté des forks Robolectric des tests unitaires | déjà corrigé : `coldStartTest` tourne après toutes les autres tâches de tests (`test_cold_start_alone.py`) ; avec les parties, sur une seule machine |
+| `HomeSnapshotTest`, `WatchedEpisodesEverywhereTest` | une étape sautée par un flow conflaté ; le travail d'un test précédent qui finissait après `resetMain` | déjà corrigés (`endAndJoin`, une étape sautée admise) |
+
+Les échecs sur des branches de travail qui venaient de la branche elle-même (un test écrit rouge d'abord, une capture
+de référence enregistrée à la main) ne sont pas des instabilités : un run qui *enregistre* les références réussit quelles
+que soient les captures, donc une comparaison rouge puis un enregistrement vert sur le même commit n'en est pas une.
 
 ## Ship : la version suivante après une nuit au vert
 
@@ -224,6 +267,22 @@ gh api "repos/$repo/actions/runs/<id du run>/jobs" \
 L'attente d'un job est `started_at − created_at`, sa durée `completed_at − started_at` ; les `steps` de chaque job
 donnent la même chose pour ses étapes.
 
+## Mesures (28 décembre 2026) et le changement de décembre
+
+Les 200 derniers runs de *CI*, *Android*, *Release*, *Ship*, *Release Android* et *TV release check* (runs verts avec
+leurs jobs longs, médianes) :
+
+| | Avant | Attendu après | Comment |
+|---|---|---|---|
+| *Android*, une nuit ou un run à la main (durée réelle) | 15,9 min : lancement TV 15,1 (APK release 4,6, émulateur 10,1), tests de l'app 14,1 (tests 10, compilation 2, démarrage à froid 1) | environ 13 min : tests de l'app environ 9,5 par partie, lancement TV environ 13 | deux parties ; l'émulateur démarre pendant la compilation de l'APK |
+| *Android*, un push (durée réelle) | 2,3 min : tests du cœur 2,1 (recompilés et relancés à chaque run) | environ 1,2 min quand le cœur n'a pas changé | cache de build pour le cœur compilé seul (`android/core/gradle.properties`) |
+| *CI*, une nuit ou un run à la main (durée réelle) | 26,5 min : tests iPhone 23,4 (choix et démarrage du simulateur 2,5, compilation et tests 19,5), job de build 20,8 | environ 24 min | le simulateur démarre pendant `build-for-testing`, puis `test-without-building` |
+| *TV release check* | 41 runs rouges sur 89 ; sur les 40 lus, 23 avaient perdu l'émulateur avant le test | le démarrage réessayé, le test une fois | `tv_emulator.sh` |
+| Un job macOS de la nuit sans machine | une nuit rouge, Ship attend un jour | relancé une fois de lui-même | *Runner not given* |
+
+Les minutes Linux augmentent d'environ 5 par nuit *Android* (la deuxième partie ; gratuites pour un dépôt public) ; les
+minutes macOS ne changent pas.
+
 ## Ce que fait ce changement, et pourquoi
 
 | Changement | Pourquoi | Gain attendu |
@@ -239,9 +298,8 @@ donnent la même chose pour ses étapes.
 
 | Proposition | Gain attendu | Risque | Comment |
 |---|---|---|---|
-| Démarrer le simulateur pendant le build (`ui-tests`) | 2 à 6 min de durée réelle par run | faible : `bootstatus` attend de toute façon | lancer `xcrun simctl boot` avant le build, `xcodebuild build-for-testing`, puis `bootstatus -b` et `test-without-building` |
 | Lancer un run à la main une fois par lot de commits, ou passer par une pull request | l'essentiel des 37 % de minutes macOS perdues dans des runs annulés | aucun | pousser les commits, lancer *CI* une fois après le dernier ; ou ouvrir une pull request brouillon : filtres de chemins et annulation par branche s'appliquent d'eux-mêmes (ses runs ne comptent pas pour le saut des doublons) |
-| Répartir les tests de l'app Android sur 2 ou 3 jobs Linux | durée réelle 19 → environ 10 min ; les minutes Linux sont gratuites ici | une classe de tests oubliée par les filtres | découper `:app:verifyRoborazziDebug` par filtres de tests, lint et bundle dans un job à part ; un contrôle que les comptes de tests des morceaux font le total |
+| Une troisième partie des tests Android, ou plus de forks | une partie : environ 9 → 6 min | la classe la plus longue (environ 5 min) borne une partie ; plus de forks sur quatre cœurs ralentissent les tests mesurés | découper `TelevisionCatalogueTest`, ou lister les classes les plus longues suivantes dans `test-parts.txt` d'après le rapport d'une nuit |
 | `cache-encryption-key` de Gradle | 10 à 20 s par run Android (cache de configuration réutilisé) | c'est un secret du dépôt : un job qui le lit ne peut pas tourner sur les machines auto-hébergées (docs/RUNNERS.md sur la branche des runners) | `openssl rand -base64 16` dans un secret, passé à `setup-gradle` comme `cache-encryption-key` |
 
 ## Écarté
