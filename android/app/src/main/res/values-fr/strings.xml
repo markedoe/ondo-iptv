@@ -672,4 +672,18 @@
     <string name="help_watched_body">Un film ou une série que vous avez vu affiche une coche sur son affiche, partout dans l’app. Un film est vu une fois regardé jusqu’au bout (ou jusqu’à son générique de fin), dans l’une de ses versions ; une série, une fois tous ses épisodes vus.\n\nSur la fiche d’un film ou d’une série, Marquer comme vu fait de même sans le lire et retire le titre de Continuer à regarder ; Marquer comme non vu retire la marque, et le titre repart du début. Sur la fiche d’une série, la coche à côté de chaque épisode marque cet épisode ; sur un téléviseur, maintenez OK sur un épisode. Avec plusieurs saisons, Marquer la saison comme vue, à côté des saisons, marque la saison affichée. Jusqu’à 200 épisodes sont marqués d’un coup : une série plus longue se marque saison par saison, et une saison plus longue épisode par épisode.\n\nCe que vous avez vu appartient au profil ouvert et suit sur vos autres appareils avec la synchronisation. Masquer les films déjà vus, dans Réglages, écarte les films vus là où vous parcourez les films.</string>
     <string name="mark_season_watched">Marquer la saison comme vue</string>
     <string name="mark_season_unwatched">Marquer la saison comme non vue</string>
+    <string name="reconnecting_attempt">Reconnexion… %1$d/%2$d</string>
+    <string name="waiting_for_network">En attente du réseau…</string>
+    <string name="provider_busy_retry">Le fournisseur est occupé. Nouvel essai dans %1$d s</string>
+    <string name="switch_source_prompt">Cette source ne répond pas. Passer à %1$s ?</string>
+    <string name="switch_source">Changer</string>
+    <string name="keep_trying">Continuer d\'essayer</string>
+    <string name="switched_from_to">Changement : %1$s → %2$s</string>
+    <string name="back_to_previous_version">Revenir à la version précédente</string>
+    <string name="version_stream_number">%1$s (flux %2$d)</string>
+    <string name="version_other_language">%1$s (autre langue)</string>
+    <string name="switch_to_source">Passer à %1$s</string>
+    <string name="playing_version">Lecture : %1$s</string>
+    <string name="switch_reason_not_responding">la source ne répondait pas</string>
+    <string name="switch_reason_back">retour en arrière</string>
 </resources>

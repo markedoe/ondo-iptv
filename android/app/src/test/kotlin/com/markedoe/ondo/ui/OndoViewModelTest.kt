@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.InMemoryMetadataStore
 import com.markedoe.ondo.core.library.TmdbRating
+import com.markedoe.ondo.core.library.VersionWords
+import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.core.model.ContentType
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.PlaylistContent
@@ -603,11 +605,13 @@ class OndoViewModelTest {
 
     /**
      * One film a panel files under two categories (a prefix, another letter case) next to a 4K Dolby Vision version: its
-     * page's "Standard" chip plays its first stream, and the other one follows as a fallback address, so the player tries
-     * it before showing an error (PlayerActivity's next address). The progress stays the first one's.
+     * page's "Standard" chip plays its first stream, and that stream only. The other one and the 4K version are never
+     * played by themselves (the other stream once followed as a fallback address): they are the sources the player asks
+     * the viewer about when the film stops, the same version first, and asking changes nothing the viewer chose
+     * (docs/PLAYBACK-RECOVERY.md). The progress stays the first one's.
      */
     @Test
-    fun theStandardChipPlaysItsPreferredStreamAndFallsBackToTheOther() = runTest {
+    fun theStandardChipPlaysItsStreamOnlyAndTheOthersAreAskedAbout() = runTest {
         val filedTwice = """
             #EXTM3U
             #EXTINF:6000 group-title="|FR| DRAME | THRILLER",|FR| COPPER VALLÉE (2024)
@@ -633,8 +637,24 @@ class OndoViewModelTest {
                 UiMappers.films(viewModel.state.value)
                 viewModel.playMovie(standard.plays)
                 val request = awaitItem()
-                assertEquals(listOf("http://provider.example.com/movie/cv-801.mkv", "http://provider.example.com/movie/cv-803.mkv"), request.urls)
+                assertEquals("its own address only: no other source without the viewer's yes", listOf("http://provider.example.com/movie/cv-801.mkv"), request.urls)
                 assertTrue(request.progressKey!!.contains(first.id))
+                val chosenBefore = repository.state.value.settings.chosenVersions
+                val (playing, others) = requireNotNull(repository.playSources(request, VersionWords()) { label, number -> "$label (stream $number)" })
+                assertEquals(first.id, playing.id)
+                assertEquals("Standard (stream 1)", playing.label)
+                assertEquals(null, playing.kind)
+                assertEquals(listOf(again.id, state.content.movies[1].id), others.map { it.id })
+                assertEquals(listOf("Standard (stream 2)", "4K Dolby Vision"), others.map { it.label })
+                assertEquals(listOf(AlternateSource.Kind.SAME_VERSION, AlternateSource.Kind.QUALITY), others.map { it.kind })
+                assertEquals(listOf(listOf("http://provider.example.com/movie/cv-803.mkv"), listOf("http://provider.example.com/movie/cv-802.mkv")), others.map { it.urls })
+                assertEquals("asking chooses nothing", chosenBefore, repository.state.value.settings.chosenVersions)
+                // A source that gave up lately is asked about last, never left out; still nothing is chosen.
+                repository.sourceFailed(request, again.id)
+                testScheduler.runCurrent()
+                val later = requireNotNull(repository.playSources(request, VersionWords()) { label, number -> "$label (stream $number)" }).second
+                assertEquals(listOf(state.content.movies[1].id, again.id), later.map { it.id })
+                assertEquals(chosenBefore, repository.state.value.settings.chosenVersions)
                 cancelAndIgnoreRemainingEvents()
             }
         } finally {

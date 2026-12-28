@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -842,6 +843,14 @@ private fun LazyListScope.moreRows(
                     onToggleStatistics()
                 },
         )
+    }
+    controls.previousVersion?.let { previous ->
+        item(key = "previousVersion") {
+            SheetRow(Icons.Rounded.Replay, stringResource(R.string.back_to_previous_version), previous.label, tag = "menuPreviousVersion", chevron = false) {
+                controls.closePanel()
+                previous.onBack()
+            }
+        }
     }
     item(key = "report") {
         SheetRow(Icons.Rounded.BugReport, stringResource(R.string.report_problem), null, tag = "reportProblem", chevron = false) {

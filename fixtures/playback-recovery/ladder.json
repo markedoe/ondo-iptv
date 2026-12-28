@@ -1,0 +1,291 @@
+{
+  "about": "What the player does when a film or an episode stops (PlaybackRecovery), and the other sources it may ask the viewer about (PlaybackAlternates). Replayed by Android's PlaybackRecoveryTest and Apple's PlaybackRecoveryTests. Times in seconds. A 'play' step samples every half second from 'from' to 'to': the position gains 0.5 s per sample while 'moving', the bytes 1000 while 'receiving'; it stops at the first action, which 'expect' describes ('at': when). 'state' checks follow the step.",
+  "cases": [
+    {
+      "name": "connection errors climb the ladder, then the error shows",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 10, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": false, "phase": "RECOVERING" } },
+        { "do": "opened", "t": 11, "position": 8 },
+        { "do": "error", "t": 11.5, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 4, "fault": "CONNECTION" }, "state": { "offers": true } },
+        { "do": "opened", "t": 13.5, "position": 8 },
+        { "do": "error", "t": 14, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 4, "attempt": 3, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 18, "position": 8 },
+        { "do": "error", "t": 18.5, "fault": "CONNECTION", "expect": { "kind": "REBUILD", "after": 8, "attempt": 4, "of": 4, "fault": "CONNECTION" } },
+        { "do": "opened", "t": 26.5, "position": 8 },
+        { "do": "error", "t": 27, "fault": "CONNECTION", "expect": { "kind": "GIVE_UP", "fault": "CONNECTION" }, "state": { "phase": "GAVE_UP", "offers": true } },
+        { "do": "error", "t": 28, "fault": "CONNECTION", "expect": { "kind": "NONE" } }
+      ]
+    },
+    {
+      "name": "a stall with no byte is caught after 12 s, and the opening that follows is watched too",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 20, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 20.5, "to": 40, "moving": false, "receiving": false, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "STALLED", "at": 32 } },
+        { "do": "opened", "t": 33, "position": 18 },
+        { "do": "play", "from": 33, "to": 70, "moving": false, "receiving": false, "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 4, "fault": "NOT_STARTED", "at": 63 } }
+      ]
+    },
+    {
+      "name": "bytes trickle in and the picture stays still: caught after 30 s",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 10.5, "to": 60, "moving": false, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "STALLED", "at": 40 } }
+      ]
+    },
+    {
+      "name": "a film from the start that never plays is caught after 25 s",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 40, "moving": false, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "NOT_STARTED", "at": 25 } }
+      ]
+    },
+    {
+      "name": "paused, no watchdog runs",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 5, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 5.5, "to": 200, "moving": false, "receiving": false, "plays": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 200.5, "to": 211.5, "moving": false, "receiving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 212, "to": 215, "moving": false, "receiving": false, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "STALLED", "at": 212 } }
+      ]
+    },
+    {
+      "name": "a minute of good playback forgets the tries",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 5, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 5, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 6, "position": 3 },
+        { "do": "error", "t": 6.5, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 4, "fault": "TIMEOUT" }, "state": { "offers": true, "attempts": 2 } },
+        { "do": "opened", "t": 8.5, "position": 3 },
+        { "do": "play", "from": 8.5, "to": 68.5, "expect": { "kind": "NONE" }, "state": { "attempts": 2 } },
+        { "do": "play", "from": 69, "to": 80, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": false } },
+        { "do": "error", "t": 80, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } }
+      ]
+    },
+    {
+      "name": "a refusal waits for the account's connection to be freed, twice, then the error shows",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "HTTP_REFUSED", "expect": { "kind": "RECONNECT", "after": 3, "attempt": 1, "of": 2, "fault": "HTTP_REFUSED" }, "state": { "offers": true } },
+        { "do": "opened", "t": 4 },
+        { "do": "error", "t": 4.5, "fault": "HTTP_REFUSED", "expect": { "kind": "RECONNECT", "after": 6, "attempt": 2, "of": 2, "fault": "HTTP_REFUSED" } },
+        { "do": "opened", "t": 10.5 },
+        { "do": "error", "t": 11, "fault": "HTTP_REFUSED", "expect": { "kind": "GIVE_UP", "fault": "HTTP_REFUSED" } }
+      ]
+    },
+    {
+      "name": "a busy provider is given the wait it asks for, two minutes at most",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "HTTP_BUSY", "retryAfter": 20, "expect": { "kind": "RECONNECT", "after": 20, "attempt": 1, "of": 4, "fault": "HTTP_BUSY" }, "state": { "offers": false } },
+        { "do": "opened", "t": 21 },
+        { "do": "error", "t": 21.5, "fault": "HTTP_BUSY", "retryAfter": 500, "expect": { "kind": "RECONNECT", "after": 120, "attempt": 2, "of": 4, "fault": "HTTP_BUSY" } },
+        { "do": "opened", "t": 141.5 },
+        { "do": "error", "t": 142, "fault": "HTTP_BUSY", "expect": { "kind": "RECONNECT", "after": 4, "attempt": 3, "of": 4, "fault": "HTTP_BUSY" } }
+      ]
+    },
+    {
+      "name": "a file that is gone gives up at once, and the network coming back changes nothing",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "HTTP_GONE", "expect": { "kind": "GIVE_UP", "fault": "HTTP_GONE" }, "state": { "offers": true, "phase": "GAVE_UP" } },
+        { "do": "network", "t": 5, "available": false, "expect": { "kind": "NONE" } },
+        { "do": "network", "t": 9, "available": true, "expect": { "kind": "NONE" } }
+      ]
+    },
+    {
+      "name": "without a network nothing is tried and no try is spent; it goes on when the network is back",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "network", "t": 10, "available": false, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 15, "fault": "CONNECTION", "expect": { "kind": "WAIT_FOR_NETWORK", "fault": "CONNECTION" }, "state": { "attempts": 0, "offers": false, "phase": "WAITING_FOR_NETWORK" } },
+        { "do": "network", "t": 300, "available": true, "expect": { "kind": "RECONNECT", "after": 0, "attempt": 1, "of": 4 }, "state": { "phase": "RECOVERING" } },
+        { "do": "opened", "t": 300, "position": 8 },
+        { "do": "play", "from": 300, "to": 310, "expect": { "kind": "NONE" }, "state": { "phase": "PLAYING" } }
+      ]
+    },
+    {
+      "name": "a stall while the network is down waits for it",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "network", "t": 10, "available": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 10.5, "to": 60, "moving": false, "receiving": false, "expect": { "kind": "WAIT_FOR_NETWORK", "fault": "STALLED", "at": 22 } }
+      ]
+    },
+    {
+      "name": "the error on screen is tried again once when the network is back",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 2 },
+        { "do": "error", "t": 3, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 5 },
+        { "do": "error", "t": 6, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 4, "attempt": 3, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 10 },
+        { "do": "error", "t": 11, "fault": "TIMEOUT", "expect": { "kind": "REBUILD", "after": 8, "attempt": 4, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 19 },
+        { "do": "error", "t": 20, "fault": "TIMEOUT", "expect": { "kind": "GIVE_UP", "fault": "TIMEOUT" } },
+        { "do": "network", "t": 100, "available": false, "expect": { "kind": "NONE" } },
+        { "do": "network", "t": 130, "available": true, "expect": { "kind": "RECONNECT", "after": 0, "attempt": 1, "of": 4 }, "state": { "phase": "RECOVERING", "attempts": 1 } }
+      ]
+    },
+    {
+      "name": "a film closed by its server at 40 % is not finished; near its end it is",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 5, "expect": { "kind": "NONE" } },
+        { "do": "ended", "t": 5, "position": 2400, "duration": 6000, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "ENDED_EARLY" }, "state": { "resume": 2398 } },
+        { "do": "opened", "t": 6, "position": 2398 },
+        { "do": "ended", "t": 10, "position": 5990, "duration": 6000, "expect": { "kind": "FINISHED" }, "state": { "phase": "FINISHED" } }
+      ]
+    },
+    {
+      "name": "a stream of unknown length ends when it ends",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "ended", "t": 50, "position": 50, "expect": { "kind": "FINISHED" } }
+      ]
+    },
+    {
+      "name": "a decoder error prepares again at once, then builds a new player, then the error shows",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "DECODER", "expect": { "kind": "REPREPARE", "after": 0, "attempt": 1, "of": 2, "fault": "DECODER" } },
+        { "do": "opened", "t": 1 },
+        { "do": "error", "t": 2, "fault": "DECODER", "expect": { "kind": "REBUILD", "after": 1, "attempt": 2, "of": 2, "fault": "DECODER" } },
+        { "do": "opened", "t": 3 },
+        { "do": "error", "t": 4, "fault": "DECODER", "expect": { "kind": "GIVE_UP", "fault": "DECODER" } }
+      ]
+    },
+    {
+      "name": "an unknown format gives up at once",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "FORMAT", "expect": { "kind": "GIVE_UP", "fault": "FORMAT" }, "state": { "offers": true } }
+      ]
+    },
+    {
+      "name": "never more actions than the limit in its window, however often playback comes back",
+      "rules": { "maxActions": 3, "freshAfter": 5 },
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 2 },
+        { "do": "play", "from": 2, "to": 10, "expect": { "kind": "NONE" }, "state": { "attempts": 0 } },
+        { "do": "error", "t": 10, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 11 },
+        { "do": "play", "from": 11, "to": 20, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 20, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 21 },
+        { "do": "play", "from": 21, "to": 30, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 30, "fault": "TIMEOUT", "expect": { "kind": "GIVE_UP", "fault": "TIMEOUT" } }
+      ]
+    },
+    {
+      "name": "the waits carry the jitter",
+      "jitter": 1.2,
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "error", "t": 1, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 1.2, "attempt": 1, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 3 },
+        { "do": "error", "t": 4, "fault": "TIMEOUT", "expect": { "kind": "RECONNECT", "after": 2.4, "attempt": 2, "of": 4, "fault": "TIMEOUT" } },
+        { "do": "opened", "t": 7 },
+        { "do": "error", "t": 8, "fault": "HTTP_BUSY", "retryAfter": 20, "expect": { "kind": "RECONNECT", "after": 20, "attempt": 3, "of": 4, "fault": "HTTP_BUSY" } }
+      ]
+    },
+    {
+      "name": "a seek is not a stall, and the film resumes from where the viewer went",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "seeked", "t": 10, "position": 3000 },
+        { "do": "play", "from": 10.5, "to": 21.5, "moving": false, "receiving": false, "expect": { "kind": "NONE" }, "state": { "resume": 3000 } }
+      ]
+    },
+    {
+      "name": "the film opens again a little before the last place that played, never at the start",
+      "steps": [
+        { "do": "opened", "t": 0, "position": 100 },
+        { "do": "progress", "t": 0.5, "position": 100, "bytes": 1000, "expect": { "kind": "NONE" }, "state": { "resume": 100 } },
+        { "do": "progress", "t": 1, "position": 100.5, "bytes": 2000, "expect": { "kind": "NONE" }, "state": { "resume": 98.5 } },
+        { "do": "error", "t": 1.5, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "resume": 98.5 } },
+        { "do": "restart" },
+        { "do": "opened", "t": 3, "position": 98.5 },
+        { "do": "error", "t": 4, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "resume": 98.5, "offers": false } }
+      ]
+    }
+  ],
+  "statuses": { "200": "OTHER", "401": "HTTP_REFUSED", "403": "HTTP_REFUSED", "404": "HTTP_GONE", "410": "HTTP_GONE", "429": "HTTP_BUSY", "500": "HTTP_SERVER", "502": "HTTP_SERVER", "503": "HTTP_BUSY" },
+  "retryAfter": [
+    { "header": "20", "seconds": 20 },
+    { "header": " 5 ", "seconds": 5 },
+    { "header": "Wed, 21 Oct 2026 07:28:00 GMT", "seconds": null },
+    { "header": "-3", "seconds": null },
+    { "header": null, "seconds": null }
+  ],
+  "alternates": [
+    {
+      "name": "the same chip first, then the same language by picture, then the other languages",
+      "playing": { "id": "fhd-vf", "chip": "Full HD · French", "language": "VF", "quality": 3 },
+      "candidates": [
+        { "id": "4k-vf", "chip": "4K · French", "language": "VF", "quality": 4 },
+        { "id": "fhd-vo", "chip": "Full HD · Original language", "language": "VO", "quality": 3 },
+        { "id": "sd-vf", "chip": "SD · French", "language": "VF", "quality": 1 },
+        { "id": "fhd-vf-2", "chip": "Full HD · French", "language": "VF", "quality": 3 },
+        { "id": "hd-vf", "chip": "HD · French", "language": "VF", "quality": 2 },
+        { "id": "hd-vostfr", "chip": "HD · Original, French subtitles", "language": "VOSTFR", "quality": 2 }
+      ],
+      "failing": [],
+      "expect": [
+        { "id": "fhd-vf-2", "kind": "SAME_VERSION" },
+        { "id": "hd-vf", "kind": "QUALITY" },
+        { "id": "sd-vf", "kind": "QUALITY" },
+        { "id": "4k-vf", "kind": "QUALITY" },
+        { "id": "fhd-vo", "kind": "LANGUAGE" },
+        { "id": "hd-vostfr", "kind": "LANGUAGE" }
+      ]
+    },
+    {
+      "name": "never the stream playing, a hidden one, one with other headers, or the same one twice",
+      "playing": { "id": "a", "chip": "Standard", "language": "", "quality": 0 },
+      "candidates": [
+        { "id": "a", "chip": "Standard", "language": "", "quality": 0 },
+        { "id": "hidden", "chip": "Standard", "language": "", "quality": 0, "hidden": true },
+        { "id": "headers", "chip": "Standard", "language": "", "quality": 0, "sameHeaders": false },
+        { "id": "b", "chip": "Standard", "language": "", "quality": 0 },
+        { "id": "b", "chip": "Standard", "language": "", "quality": 0 }
+      ],
+      "failing": [],
+      "expect": [ { "id": "b", "kind": "SAME_VERSION" } ]
+    },
+    {
+      "name": "a source that failed lately is asked about last, never left out",
+      "playing": { "id": "fhd", "chip": "Full HD", "language": "", "quality": 3 },
+      "candidates": [
+        { "id": "fhd-2", "chip": "Full HD", "language": "", "quality": 3 },
+        { "id": "hd", "chip": "HD", "language": "", "quality": 2 },
+        { "id": "en", "chip": "HD · English", "language": "ENGLISH", "quality": 2 }
+      ],
+      "failing": [ "fhd-2" ],
+      "expect": [
+        { "id": "hd", "kind": "QUALITY" },
+        { "id": "en", "kind": "LANGUAGE" },
+        { "id": "fhd-2", "kind": "SAME_VERSION" }
+      ]
+    },
+    {
+      "name": "nothing else, nothing to ask",
+      "playing": { "id": "only", "chip": "Standard", "language": "", "quality": 0 },
+      "candidates": [],
+      "failing": [],
+      "expect": []
+    }
+  ]
+}

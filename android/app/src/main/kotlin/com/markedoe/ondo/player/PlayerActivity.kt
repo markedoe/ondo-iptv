@@ -14,6 +14,8 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -104,6 +106,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -133,6 +136,8 @@ import com.markedoe.ondo.core.playback.MediaChapter
 import com.markedoe.ondo.core.playback.MediaFormat
 import com.markedoe.ondo.core.playback.PlaybackBuffer
 import com.markedoe.ondo.core.playback.PlaybackHealth
+import com.markedoe.ondo.core.playback.PlaybackRecovery
+import com.markedoe.ondo.core.playback.RecoveryFault
 import com.markedoe.ondo.core.playback.PlaybackSample
 import com.markedoe.ondo.core.playback.ProblemReport
 import com.markedoe.ondo.core.playback.TitleTracks
@@ -196,6 +201,97 @@ class PlayerActivity : ComponentActivity() {
     private var urlIndex = 0
     private var errorMessage by mutableStateOf<String?>(null)
     private val liveRecovery = LiveRecovery()
+
+    /**
+     * What a film or an episode does when it stops (docs/PLAYBACK-RECOVERY.md): watched for stalls, opened again after a
+     * wait, never switched to another source by itself. Null for a channel or a replay, which keep [liveRecovery] and
+     * their addresses in turn.
+     */
+    private var recovery by mutableStateOf<RecoveryDriver?>(null)
+
+    /** The source the film or the episode plays from during this playback: changed only by the viewer, and reversible. */
+    private val switching = SourceSwitching(
+        host = object : SourceSwitching.Host {
+            // After a stop the player no longer says where the film was: the last place that played does.
+            override fun positionMs(): Long = recovery?.takeUnless { it.isPlaying }?.resumeMs ?: player?.currentPosition ?: 0
+
+            override fun play(source: PlaySource, positionMs: Long) {
+                errorMessage = null
+                recovery?.reopen(positionMs)
+                showSwitchNotice()
+            }
+
+            override fun note(text: String) {
+                reporter.note(text)
+            }
+        },
+    )
+
+    /** The title's sources are being looked up, or were ([askAboutAnotherSource]): once per title. */
+    private var sourcesJob: Job? = null
+    private var switchNoticeJob: Job? = null
+
+    /** On a TV, the remote went up to the notice of a change of source: its Back to the previous version has the focus. */
+    private var switchNoticeFocused by mutableStateOf(false)
+
+    /** On a TV, Back answers "Keep trying" to the question about another source, and closes the notice of a change. */
+    private val closeSwitchOnBack: OnBackPressedCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (switching.prompt != null) switching.keepTrying() else closeSwitchNotice()
+        }
+    }
+
+    /** The device's network comes and goes: a film waiting for it goes on, an error on screen is tried again. */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = runOnUiThread { if (!isDestroyed) recovery?.network(true) }
+
+        override fun onLost(network: Network) = runOnUiThread { if (!isDestroyed) recovery?.network(false) }
+    }
+
+    private val recoveryHost = object : RecoveryDriver.Host {
+        override fun close() {
+            player?.stop()
+        }
+
+        override fun open(positionMs: Long) {
+            errorMessage = null
+            play(0, positionMs)
+        }
+
+        override fun prepareAgain() {
+            errorMessage = null
+            health.restart()
+            player?.prepare()
+        }
+
+        override fun rebuild(positionMs: Long) {
+            errorMessage = null
+            rebuildPlayer()
+            play(0, positionMs)
+        }
+
+        override fun finished() = playbackFinished()
+
+        override fun gaveUp(fault: RecoveryFault) {
+            // Kept for this playlist a while: this source is asked about last when another title's stops.
+            repository.sourceFailed(request, switching.current?.id)
+            val message = when (fault) {
+                RecoveryFault.HTTP_GONE, RecoveryFault.HTTP_REFUSED, RecoveryFault.HTTP_BUSY, RecoveryFault.HTTP_SERVER -> R.string.error_provider_refused
+                RecoveryFault.TIMEOUT, RecoveryFault.CONNECTION -> R.string.error_network
+                RecoveryFault.FORMAT, RecoveryFault.DECODER -> R.string.error_format
+                else -> R.string.error_generic
+            }
+            showError(getString(message))
+            // The other sources, under Try Again.
+            askAboutAnotherSource()
+        }
+
+        override fun sourceSuspect() = askAboutAnotherSource()
+
+        override fun note(text: String) {
+            reporter.note(text)
+        }
+    }
     private var shownReport by mutableStateOf<String?>(null)
     private lateinit var reporter: PlaybackReporter
     private var inPictureInPicture by mutableStateOf(false)
@@ -383,6 +479,9 @@ class PlayerActivity : ComponentActivity() {
         repository.bootstrap()
         onBackPressedDispatcher.addCallback(this, hideControlsOnBack)
         onBackPressedDispatcher.addCallback(this, declineUpNextOnBack)
+        onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
+        runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
+        startRecovery()
         nextEpisode = repository.nextEpisode(request)
         episodes = episodeList(request)
         startOnlineSubtitles()
@@ -415,6 +514,7 @@ class PlayerActivity : ComponentActivity() {
         }
         // Prepared first: the media session starts from a player that is already loading.
         play(urlIndex, request.startPositionMs)
+        recovery?.opened(request.startPositionMs)
         openSession(exoPlayer)
 
         setContent {
@@ -457,7 +557,7 @@ class PlayerActivity : ComponentActivity() {
                                 player = shownPlayer,
                                 controls = controls,
                                 // Looked up once a minute and for each channel, not on each frame of the controls.
-                                info = remember(request, minute) { playerInfo(minute * 60_000) },
+                                info = remember(request, minute, switching.current) { playerInfo(minute * 60_000) },
                                 statisticsShown = showsStatistics,
                                 onToggleStatistics = ::toggleStatistics,
                                 onReportProblem = { shownReport = problemReport() },
@@ -494,7 +594,13 @@ class PlayerActivity : ComponentActivity() {
                             Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = if (television) 96.dp else 64.dp, end = 16.dp, bottom = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            StreamStatisticsPanel(it)
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                StreamStatisticsPanel(it)
+                                // What plays, and every change of source of this playback.
+                                switching.current?.takeIf { switching.history.isNotEmpty() }?.let { playing ->
+                                    SourceSwitchesPanel(playing.label, switching.history)
+                                }
+                            }
                             titleData?.let { data ->
                                 // A new title starts at the top of its panel; the remote's Up and Down reach it through
                                 // remoteKey while the controls are hidden (never the focus, which stays the controls').
@@ -515,7 +621,7 @@ class PlayerActivity : ComponentActivity() {
                         PhonePlayerOverlay(
                             player = shownPlayer,
                             controls = controls,
-                            info = remember(request, minute) { playerInfo(minute * 60_000) },
+                            info = remember(request, minute, switching.current) { playerInfo(minute * 60_000) },
                             statisticsShown = showsStatistics,
                             onToggleStatistics = ::toggleStatistics,
                             onReportProblem = { shownReport = problemReport() },
@@ -571,10 +677,43 @@ class PlayerActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(message, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                            Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus)) {
+                            Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus).testTag("tryAgain")) {
                                 Text(stringResource(R.string.try_again))
                             }
+                            // The other sources of the film or the episode: the viewer's to choose, never taken alone.
+                            SourceChoices(switching.alternates, switching.previous, onChoose = switching::choose, onBack = switching::back)
                         }
+                    }
+                    // What recovery is doing, said without taking the remote or stopping anything.
+                    recovery?.notice?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
+                        RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp))
+                    }
+                    val asked = switching.prompt?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
+                    val changed = switching.notice?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
+                    // On a TV, Back answers the question (Keep trying) or closes the notice.
+                    LaunchedEffect(asked, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || changed != null) }
+                    asked?.let { source ->
+                        SwitchPromptCard(
+                            source,
+                            television = television,
+                            onSwitch = switching::accept,
+                            onKeepTrying = switching::keepTrying,
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                        )
+                    }
+                    changed?.takeIf { asked == null }?.let { change ->
+                        SwitchNoticeCard(
+                            change,
+                            television = television,
+                            focused = switchNoticeFocused,
+                            onBack = switching::back,
+                            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(top = 64.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+                    // More, Back to the previous version: for the rest of this playback.
+                    val before = switching.previous
+                    LaunchedEffect(before) {
+                        controls.previousVersion = before?.let { PreviousVersion(it.label) { switching.back() } }
                     }
                     banner?.takeIf { !inPictureInPicture }?.let {
                         ChannelBannerView(it, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp))
@@ -692,6 +831,7 @@ class PlayerActivity : ComponentActivity() {
         health.restart()
         exoPlayer.setMediaItem(item.buildUpon().setSubtitleConfigurations(listOf(SideLoadedSubtitle.configuration(chosen))).build(), position)
         exoPlayer.prepare()
+        recovery?.opened(position)
         controls.closePanel()
     }
 
@@ -713,7 +853,9 @@ class PlayerActivity : ComponentActivity() {
         return PlayerInfo(
             // A title without the provider's tags; a channel's name as the provider writes it.
             title = channel?.let { listOfNotNull(it.number?.toString(), it.name).joinToString("  ") } ?: current.title.let { if (current.isLive) it else CatalogueMatcher.displayTitle(it) },
-            subtitle = programme?.title ?: current.title.takeIf { channel != null && current.isReplay } ?: current.subtitle,
+            // Another source than the one started is said with the title for as long as it plays.
+            subtitle = programme?.title ?: current.title.takeIf { channel != null && current.isReplay }
+                ?: listOfNotNull(current.subtitle, switching.current?.takeIf { switching.switched }?.label).joinToString(" · ").ifEmpty { null },
             live = current.isLive,
             programmeStart = programme?.start?.takeIf { current.isLive },
             programmeEnd = programme?.end?.takeIf { current.isLive },
@@ -906,7 +1048,13 @@ class PlayerActivity : ComponentActivity() {
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
         val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)).apply {
+                    // A film or an episode: a refusal or "busy" is not asked again within the second; recovery decides
+                    // when (docs/PLAYBACK-RECOVERY.md). A channel keeps Media3's own retries.
+                    if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
+                },
+            )
             .setLoadControl(loadControl())
             // A key frame within 1 s of the target, else the exact position: providers often space key frames
             // 10 s apart, and the closest one can land 5 to 10 s away from a 10 s skip.
@@ -975,21 +1123,21 @@ class PlayerActivity : ComponentActivity() {
                             reporter.seek(oldPosition.positionMs, newPosition.positionMs)
                             // The wait until the picture moves again is not a freeze.
                             health.restart()
+                            if (player === exoPlayer) recovery?.seeked(newPosition.positionMs)
                         }
                     }
 
                     override fun onPlaybackStateChanged(state: Int) {
                         reporter.playbackState(state, exoPlayer.playWhenReady)
                         if (state != Player.STATE_ENDED) return
+                        val watched = recovery
                         if (request.isLive) {
                             reopenLive()
-                        } else if (nextEpisode != null && !upNextDeclined) {
-                            // The end of an episode: the next one plays.
-                            playNextEpisode()
+                        } else if (watched != null) {
+                            // A film or an episode whose server closed the connection far from the end is not over.
+                            if (player === exoPlayer) watched.ended(exoPlayer.currentPosition, exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 })
                         } else {
-                            // The end of a movie or an episode: it counts as watched, back to the app.
-                            saveProgress(ended = true)
-                            finish()
+                            playbackFinished()
                         }
                     }
                 })
@@ -1048,8 +1196,81 @@ class PlayerActivity : ComponentActivity() {
         PlaybackBuffer.targetBytes(runtime.maxMemory(), usedBytes) to usedBytes
     }
 
+    /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
+    private val playingUrls: List<String> get() = switching.current?.urls ?: request.urls
+
+    /** The end of a movie or an episode: the next episode plays, else it counts as watched, back to the app. */
+    private fun playbackFinished() {
+        if (nextEpisode != null && !upNextDeclined) {
+            playNextEpisode()
+        } else {
+            saveProgress(ended = true)
+            finish()
+        }
+    }
+
+    /** The recovery of the title in [request], and its sources from nothing. */
+    private fun startRecovery() {
+        recovery?.cancel()
+        sourcesJob?.cancel()
+        sourcesJob = null
+        switchNoticeJob?.cancel()
+        switchNoticeFocused = false
+        switching.reset()
+        recovery = if (request.isLive || request.isReplay) null else RecoveryDriver(lifecycleScope, SystemClock::elapsedRealtime, recoveryHost)
+    }
+
+    /** A new player for the title playing (a decoder that no longer works): the controls follow it. */
+    private fun rebuildPlayer() {
+        player?.release()
+        session?.release()
+        videoDecoderName = null
+        audioDecoderName = null
+        val exoPlayer = buildPlayer()
+        player = exoPlayer
+        playerView?.player = exoPlayer
+        openSession(exoPlayer)
+    }
+
+    /**
+     * The source playing is not responding: the title's other sources are looked up (once), and the viewer is asked
+     * about the first. Nothing changes until they answer; the source playing keeps being tried meanwhile.
+     */
+    private fun askAboutAnotherSource() {
+        val asked = request
+        val pending = sourcesJob
+        if (pending != null) {
+            if (pending.isCompleted && recovery?.gaveUp != true) switching.offer()
+            return
+        }
+        sourcesJob = lifecycleScope.launch {
+            val words = resources.versionWords()
+            val sources = repository.playSources(asked, words) { label, number -> getString(R.string.version_stream_number, label, number) }
+            if (request !== asked || sources == null) return@launch
+            switching.known(sources.first, sources.second)
+            // Over the error, the sources are listed under Try Again instead.
+            if (recovery?.gaveUp != true) switching.offer()
+        }
+    }
+
+    /** The notice of a change of source stays a few seconds, longer while the remote is on it. */
+    private fun showSwitchNotice() {
+        switchNoticeFocused = false
+        switchNoticeJob?.cancel()
+        switchNoticeJob = lifecycleScope.launch {
+            delay(SWITCH_NOTICE_MS)
+            closeSwitchNotice()
+        }
+    }
+
+    private fun closeSwitchNotice() {
+        switchNoticeJob?.cancel()
+        switchNoticeFocused = false
+        switching.dismissNotice()
+    }
+
     private fun play(index: Int, startMs: Long) {
-        val url = request.urls.getOrNull(index) ?: return
+        val url = playingUrls.getOrNull(index) ?: return
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
         // A stream that starts (another title, or another address after an error): an earlier error is over.
@@ -1099,6 +1320,7 @@ class PlayerActivity : ComponentActivity() {
         setIntent(PlayerActivity.intent(this, next))
         urlIndex = 0
         liveRecovery.reset()
+        startRecovery()
         livePausedAt = null
         frameRateAsked = false
         frameRateWait?.cancel()
@@ -1122,6 +1344,7 @@ class PlayerActivity : ComponentActivity() {
         player = exoPlayer
         playerView?.player = exoPlayer
         play(0, request.startPositionMs)
+        recovery?.opened(request.startPositionMs)
         openSession(exoPlayer)
     }
 
@@ -1159,6 +1382,11 @@ class PlayerActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_UP) return handledKeys.remove(event.keyCode)
         if (event.action != KeyEvent.ACTION_DOWN) return false
         val exoPlayer = player ?: return false
+        if (reachesSwitchNotice(event)) {
+            handledKeys += event.keyCode
+            return true
+        }
+        if (switchKeys(event)) return false
         // Up next on a TV: OK plays the next episode now.
         if (television && upNext != null && !controls.shown && (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
             playNextEpisode()
@@ -1207,6 +1435,33 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
+     * On a TV with the controls hidden, the keys that belong to the question about another source (its buttons have the
+     * focus: the arrows and OK are theirs), or to the notice of a change once Up reached its Back to the previous
+     * version. The video goes on meanwhile; every other key keeps its meaning.
+     */
+    private fun switchKeys(event: KeyEvent): Boolean {
+        if (!television || controls.shown || errorMessage != null) return false
+        val moves = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        val presses = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (switching.prompt != null) return moves || presses
+        return switching.notice != null && switchNoticeFocused && (moves || presses)
+    }
+
+    /**
+     * On a TV, Up reaches the notice of a change of source at the top, which then stays while the remote is on it: OK
+     * goes back to the previous version, Back closes it. Until then the remote's keys keep their meaning (a second OK
+     * after "Switch" does not undo it).
+     */
+    private fun reachesSwitchNotice(event: KeyEvent): Boolean {
+        if (!television || controls.shown || errorMessage != null || event.keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
+        if (switching.prompt != null || switching.notice == null || switchNoticeFocused) return false
+        switchNoticeFocused = true
+        switchNoticeJob?.cancel()
+        return true
+    }
+
+    /**
      * The title data panel shown (More, Stream Statistics) on a film or an episode, the controls hidden: Up and Down
      * scroll it while it can still move that way (held, they go on); at its top Up, at its bottom Down, do what they do
      * without it (the controls, the Episodes row). A channel keeps them for zapping.
@@ -1242,6 +1497,8 @@ class PlayerActivity : ComponentActivity() {
      * thread. Its own stream only: not a fallback's (another version's address, [urlIndex] past the first), not a channel.
      */
     private fun recordSpecs(tracks: androidx.media3.common.Tracks) {
+        // Another source the viewer switched to is another stream: its specs are not this film's.
+        if (switching.switched) return
         val (playlistId, movieId) = MeasuredTracks.recordedFilm(request, urlIndex) ?: return
         val specs = MeasuredTracks.specs(tracks) ?: return
         // Once read, a stream is read again only when its picture grew (an adaptive stream climbing), not on every change
@@ -1328,12 +1585,17 @@ class PlayerActivity : ComponentActivity() {
     private fun retry() {
         errorMessage = null
         reporter.retry()
+        // A film or an episode: the same source again, where it was, its tries from nothing.
+        recovery?.let {
+            it.reopen(it.resumeMs)
+            return
+        }
         urlIndex = 0
         liveRecovery.reset()
         play(0, if (request.isLive) 0 else player?.currentPosition ?: 0)
     }
 
-    private val hasNextAddress: Boolean get() = urlIndex + 1 < request.urls.size
+    private val hasNextAddress: Boolean get() = urlIndex + 1 < playingUrls.size
 
     /** Another address of the title (format or version of the channel): its tries start again. */
     private fun playNextAddress() {
@@ -1364,6 +1626,12 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun handleError(error: PlaybackException) {
+        // A film or an episode: the same source again after a wait, never another one by itself.
+        recovery?.let {
+            val (fault, retryAfter) = recoveryFault(error)
+            it.error(fault, retryAfter)
+            return
+        }
         // A live stream fell behind its window: back to the live edge, a few times in a row at most.
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             when (liveRecovery.behindWindow(SystemClock.elapsedRealtime(), hasNextAddress)) {
@@ -1439,6 +1707,9 @@ class PlayerActivity : ComponentActivity() {
             ),
         )
         if (showsStatistics) statistics = currentStatistics()
+        // The watchdogs of a film or an episode: paused by the viewer or the system, none runs.
+        val wantsToPlay = exoPlayer.playWhenReady && exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        recovery?.sample(exoPlayer.currentPosition, receivedBytes.get(), wantsToPlay)
     }
 
     /**
@@ -1470,7 +1741,7 @@ class PlayerActivity : ComponentActivity() {
     private fun currentStatistics(): StreamStatistics = StreamStatistics.of(
         health,
         engine = "ExoPlayer",
-        format = request.urls.getOrNull(urlIndex)?.let(MediaFormat::label),
+        format = playingUrls.getOrNull(urlIndex)?.let(MediaFormat::label),
         video = player?.videoSize?.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}×${it.height}" },
         locale = resources.configuration.locales[0],
     )
@@ -1734,6 +2005,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        recovery?.cancel()
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
         (application as OndoApplication).repository.playbackEnded()
         playerView?.player = null
@@ -1760,6 +2033,29 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** How long the notice of a change of source stays. */
+        private const val SWITCH_NOTICE_MS = 8_000L
+
+        /** What [error] is for the recovery of a film or an episode, and the wait its answer asks for ("Retry-After"). */
+        internal fun recoveryFault(error: PlaybackException): Pair<RecoveryFault, Double?> {
+            val refused = generateSequence<Throwable>(error) { it.cause }.take(6).filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+            if (refused != null) {
+                val wait = refused.headerFields.entries.firstOrNull { "Retry-After".equals(it.key, ignoreCase = true) }?.value?.firstOrNull()
+                return PlaybackRecovery.fault(refused.responseCode) to PlaybackRecovery.retryAfter(wait)
+            }
+            val fault = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_TIMEOUT -> RecoveryFault.TIMEOUT
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> RecoveryFault.CONNECTION
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> RecoveryFault.DECODER
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> RecoveryFault.FORMAT
+                else -> RecoveryFault.OTHER
+            }
+            return fault to null
+        }
+
         /**
          * Where the player reads from: the stream over HTTP with [http] (the player's identity, the provider's
          * headers, the byte count), a subtitle downloaded from a service from its file in [subtitles], nothing else

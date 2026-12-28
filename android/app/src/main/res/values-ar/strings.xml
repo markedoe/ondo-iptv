@@ -714,4 +714,18 @@
     <string name="help_watched_body">يظهر على ملصق الفيلم أو المسلسل الذي شاهدته علامة اختيار، في كل مكان في التطبيق. يُعدّ الفيلم مُشاهَدًا حين تشاهده حتى النهاية (أو حتى شارة النهاية)، بأي من نسخه؛ ويُعدّ المسلسل مُشاهَدًا حين تُشاهَد كل حلقاته.\n\nفي صفحة فيلم أو مسلسل، يفعل «تعليم كمُشاهَد» الشيء نفسه دون تشغيله ويُخرج العنوان من «متابعة المشاهدة»؛ ويُزيل «تعليم كغير مُشاهَد» العلامة، فيُشغَّل العنوان من البداية. في صفحة المسلسل، تُعلِّم علامة الاختيار بجانب كل حلقة تلك الحلقة؛ وعلى التلفاز، اضغط مطوّلًا على OK فوق الحلقة. ومع وجود عدة مواسم، يُعلِّم «تعليم الموسم كمُشاهَد» بجانب المواسم الموسمَ المعروض. يُعلَّم ما يصل إلى 200 حلقة دفعة واحدة: يُعلَّم المسلسل الأطول موسمًا تلو الآخر، والموسم الأطول حلقةً تلو الأخرى.\n\nما شاهدته يخص الملف الشخصي المفتوح ويتبعك على أجهزتك الأخرى مع المزامنة. يُبعد خيار «إخفاء الأفلام التي شاهدتها» في الإعدادات الأفلام المُشاهَدة حيث تتصفح الأفلام.</string>
     <string name="mark_season_watched">تعليم الموسم كمُشاهَد</string>
     <string name="mark_season_unwatched">تعليم الموسم كغير مُشاهَد</string>
+    <string name="reconnecting_attempt">جارٍ إعادة الاتصال… %1$d/%2$d</string>
+    <string name="waiting_for_network">في انتظار الشبكة…</string>
+    <string name="provider_busy_retry">المزوّد مشغول. إعادة المحاولة بعد %1$d ث</string>
+    <string name="switch_source_prompt">هذا المصدر لا يستجيب. هل تريد التبديل إلى %1$s؟</string>
+    <string name="switch_source">تبديل</string>
+    <string name="keep_trying">متابعة المحاولة</string>
+    <string name="switched_from_to">تم التبديل: %1$s ← %2$s</string>
+    <string name="back_to_previous_version">العودة إلى النسخة السابقة</string>
+    <string name="version_stream_number">%1$s (البث %2$d)</string>
+    <string name="version_other_language">%1$s (لغة أخرى)</string>
+    <string name="switch_to_source">التبديل إلى %1$s</string>
+    <string name="playing_version">يُعرض الآن: %1$s</string>
+    <string name="switch_reason_not_responding">المصدر لا يستجيب</string>
+    <string name="switch_reason_back">تمت العودة</string>
 </resources>

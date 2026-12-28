@@ -954,14 +954,14 @@ class OndoViewModel(
     // Playback
 
     /**
-     * Plays the movie [id]; the other streams of its chip (versions that play the same thing, `UiMappers.fallbacks`) are
-     * tried in turn when it fails to start. Main thread: the grouping only when already built.
+     * Plays the movie [id]: that stream only. When it stops, the player asks before it plays another stream or version
+     * (docs/PLAYBACK-RECOVERY.md). Main thread: the grouping only when already built.
      */
     fun playMovie(id: String, fromStart: Boolean = false) {
         val current = state.value
         current.content.movies.firstOrNull { it.id == id }?.let { movie ->
             val films = UiMappers.filmsIfReady(current)
-            emit(repository.playRequest(movie, fromStart, UiMappers.fallbacks(current, movie, films), films.versions(movie)))
+            emit(repository.playRequest(movie, fromStart, films.versions(movie)))
         }
     }
 

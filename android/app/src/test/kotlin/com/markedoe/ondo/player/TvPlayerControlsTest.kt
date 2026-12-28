@@ -440,6 +440,31 @@ class TvPlayerControlsTest {
         assertEquals("the first at once, then one for the rest", listOf(610_000L, 660_000L), movie.seeks)
     }
 
+    /**
+     * Once the viewer switched to another source, More offers Back to the previous version for the rest of the playback,
+     * within the remote's reach; before any switch the row is not there.
+     */
+    @Test
+    fun moreReachesBackToThePreviousVersion() {
+        var wentBack = 0
+        start()
+        press(Key.DirectionRight, 5)
+        compose.onNodeWithTag("tvMore").assertIsFocused()
+        press(Key.DirectionCenter)
+        row("tvPreviousVersion").assertDoesNotExist()
+        compose.runOnIdle { controls.closePanel() }
+        compose.runOnIdle { controls.previousVersion = PreviousVersion("Full HD · French") { wentBack++ } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tvMore").assertIsFocused()
+        press(Key.DirectionCenter)
+        row("tvAspect").assertIsFocused()
+        press(Key.DirectionDown, 3)
+        row("tvPreviousVersion").assertIsFocused().assertTextContains("Back to the previous version").assertTextContains("Full HD · French")
+        press(Key.DirectionCenter)
+        assertEquals(1, wentBack)
+        compose.onNodeWithTag("tvTrackPanel").assertDoesNotExist()
+    }
+
     /** More, then Aspect ratio: the three ways the picture fills the screen, the one in use ticked; Back returns to More. */
     @Test
     fun moreSetsTheAspectRatio() {

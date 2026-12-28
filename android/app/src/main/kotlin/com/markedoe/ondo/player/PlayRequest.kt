@@ -8,7 +8,10 @@ import kotlinx.serialization.Serializable
 data class PlayRequest(
     val title: String,
     val subtitle: String? = null,
-    /** Main address first, then fallbacks (another format or another version of the channel). */
+    /**
+     * Main address first, then a channel's or a replay's fallbacks (another format). A film or an episode has its own
+     * address only: another stream or version is the viewer's to choose (docs/PLAYBACK-RECOVERY.md).
+     */
     val urls: List<String>,
     val headers: Map<String, String> = emptyMap(),
     val isLive: Boolean,

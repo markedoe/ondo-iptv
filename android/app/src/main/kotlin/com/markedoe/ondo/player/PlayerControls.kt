@@ -57,6 +57,9 @@ class PlayerControls(
     var panel by mutableStateOf<PlayerPanel?>(null)
         private set
 
+    /** More, Back to the previous version: there once the viewer switched to another source of the film or the episode. */
+    var previousVersion by mutableStateOf<PreviousVersion?>(null)
+
     /** The panel Back just left for its [PlayerPanel.parent]: the parent's remote starts on the row that opened it. */
     var cameBackFrom by mutableStateOf<PlayerPanel?>(null)
         private set

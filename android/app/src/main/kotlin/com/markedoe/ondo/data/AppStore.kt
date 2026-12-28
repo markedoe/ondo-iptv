@@ -9,6 +9,8 @@ import java.io.InputStream
 import java.net.URI
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -149,6 +151,18 @@ class AppStore(
         write("details-$playlistId.json", DetailsArchive.serializer(), archive, keepPrevious = false)
     fun deleteDetails(playlistId: String) {
         File(directory, "details-$playlistId.json").delete()
+    }
+
+    /**
+     * The sources of a playlist that failed lately and when (`SourceMemory`: half an hour's worth), on this device only:
+     * never synced, and gone with the playlist.
+     */
+    fun loadFailingSources(playlistId: String): Map<String, Double>? =
+        read("failing-sources-$playlistId.json", MapSerializer(String.serializer(), Double.serializer()), disposable = true)
+    fun saveFailingSources(playlistId: String, failedAt: Map<String, Double>) =
+        write("failing-sources-$playlistId.json", MapSerializer(String.serializer(), Double.serializer()), failedAt, keepPrevious = false)
+    fun deleteFailingSources(playlistId: String) {
+        File(directory, "failing-sources-$playlistId.json").delete()
     }
 
     /**

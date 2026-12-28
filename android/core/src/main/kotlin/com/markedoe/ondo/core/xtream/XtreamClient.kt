@@ -35,6 +35,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
@@ -193,8 +195,9 @@ class XtreamClient(
         }.distinctBy { it.id }
 
     /**
-     * Downloads the whole catalogue: account first, then the six lists in parallel. A section the panel
-     * does not offer is empty; any other failure fails the load (see [section]).
+     * Downloads the whole catalogue: account first, then the six lists, [CATALOGUE_REQUESTS] at a time (busy panels
+     * refuse more requests at once, and count them against the address that may be playing a stream). A section the
+     * panel does not offer is empty; any other failure fails the load (see [section]).
      */
     suspend fun fetchContent(format: XtreamOutputFormat): PlaylistContent {
         val account = authenticate()
@@ -206,22 +209,23 @@ class XtreamClient(
             format
         }
         return coroutineScope {
-            val liveCats = async { attempt { liveCategories() } }
-            val movieCats = async { attempt { movieCategories() } }
-            val seriesCats = async { attempt { seriesCategories() } }
-            val channels = async { attempt { liveStreams(effectiveFormat) } }
-            val movies = async { attempt { movies() } }
-            val series = async { attempt { series() } }
-            val resolvedChannels = section(channels.await()) { liveStreams(effectiveFormat) }
-            val resolvedMovies = section(movies.await()) { movies() }
-            val resolvedSeries = section(series.await()) { series() }
+            val gate = Semaphore(CATALOGUE_REQUESTS)
+            val liveCats = async { gate.withPermit { attempt { liveCategories() } } }
+            val movieCats = async { gate.withPermit { attempt { movieCategories() } } }
+            val seriesCats = async { gate.withPermit { attempt { seriesCategories() } } }
+            val channels = async { gate.withPermit { attempt { liveStreams(effectiveFormat) } } }
+            val movies = async { gate.withPermit { attempt { movies() } } }
+            val series = async { gate.withPermit { attempt { series() } } }
+            val resolvedChannels = section(channels.await()) { gate.withPermit { liveStreams(effectiveFormat) } }
+            val resolvedMovies = section(movies.await()) { gate.withPermit { movies() } }
+            val resolvedSeries = section(series.await()) { gate.withPermit { series() } }
             PlaylistContent(
                 channels = resolvedChannels,
                 movies = resolvedMovies,
                 series = resolvedSeries,
-                liveCategories = categoriesWithOrphans(section(liveCats.await()) { liveCategories() }, resolvedChannels.map { it.categoryId }, ContentType.LIVE),
-                movieCategories = categoriesWithOrphans(section(movieCats.await()) { movieCategories() }, resolvedMovies.map { it.categoryId }, ContentType.MOVIE),
-                seriesCategories = categoriesWithOrphans(section(seriesCats.await()) { seriesCategories() }, resolvedSeries.map { it.categoryId }, ContentType.SERIES),
+                liveCategories = categoriesWithOrphans(section(liveCats.await()) { gate.withPermit { liveCategories() } }, resolvedChannels.map { it.categoryId }, ContentType.LIVE),
+                movieCategories = categoriesWithOrphans(section(movieCats.await()) { gate.withPermit { movieCategories() } }, resolvedMovies.map { it.categoryId }, ContentType.MOVIE),
+                seriesCategories = categoriesWithOrphans(section(seriesCats.await()) { gate.withPermit { seriesCategories() } }, resolvedSeries.map { it.categoryId }, ContentType.SERIES),
                 providerEpgUrls = listOf(urls.xmltvUrl),
                 account = account,
                 fetchedAt = clock(),
@@ -359,6 +363,9 @@ class XtreamClient(
     }
 
     companion object {
+        /** How many of the catalogue's lists are asked of the panel at once ([fetchContent]). */
+        const val CATALOGUE_REQUESTS = 2
+
         /**
          * Items sometimes reference categories the panel does not list: add "Other" buckets for them. A category
          * listed twice is kept once (the first), as the lists of the app show one row per id.

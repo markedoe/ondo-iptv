@@ -672,4 +672,18 @@
     <string name="help_watched_body">Um filme ou uma série que você assistiu mostra uma marca de seleção no pôster, em todo o app. Um filme é assistido quando você o vê até o fim (ou até os créditos finais), em qualquer uma de suas versões; uma série, quando todos os episódios forem assistidos.\n\nNa página de um filme ou de uma série, Marcar como assistido faz o mesmo sem reproduzi-lo e tira o título de Continuar assistindo; Marcar como não assistido tira a marca, e o título começa do início. Na página de uma série, a marca ao lado de cada episódio marca esse episódio; em uma TV, mantenha OK pressionado em um episódio. Com várias temporadas, Marcar temporada como assistida, ao lado das temporadas, marca a temporada exibida. Até 200 episódios são marcados de uma vez: uma série mais longa é marcada temporada por temporada, e uma temporada mais longa episódio por episódio.\n\nO que você assistiu pertence ao perfil aberto e acompanha você nos outros dispositivos com a sincronização. Ocultar filmes assistidos, em Configurações, deixa os filmes assistidos de fora onde você navega pelos filmes.</string>
     <string name="mark_season_watched">Marcar temporada como assistida</string>
     <string name="mark_season_unwatched">Marcar temporada como não assistida</string>
+    <string name="reconnecting_attempt">Reconectando… %1$d/%2$d</string>
+    <string name="waiting_for_network">Aguardando a rede…</string>
+    <string name="provider_busy_retry">O provedor está ocupado. Nova tentativa em %1$d s</string>
+    <string name="switch_source_prompt">Esta fonte não está respondendo. Trocar para %1$s?</string>
+    <string name="switch_source">Trocar</string>
+    <string name="keep_trying">Continuar tentando</string>
+    <string name="switched_from_to">Troca: %1$s → %2$s</string>
+    <string name="back_to_previous_version">Voltar à versão anterior</string>
+    <string name="version_stream_number">%1$s (fluxo %2$d)</string>
+    <string name="version_other_language">%1$s (outro idioma)</string>
+    <string name="switch_to_source">Trocar para %1$s</string>
+    <string name="playing_version">Reproduzindo: %1$s</string>
+    <string name="switch_reason_not_responding">a fonte não respondia</string>
+    <string name="switch_reason_back">voltou atrás</string>
 </resources>

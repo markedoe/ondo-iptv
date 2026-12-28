@@ -1,0 +1,254 @@
+package com.markedoe.ondo.player
+
+import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.PlaybackRecovery
+import com.markedoe.ondo.core.playback.RecoveryFault
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The recovery of a film or an episode on the player (docs/PLAYBACK-RECOVERY.md): a stall is caught and the film opens
+ * again where it was; a film closed by its server far from the end is not over; the error on screen is tried again when
+ * the network is back; the provider never sees two connections; no source is ever changed here.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RecoveryDriverTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
+    /** A player as the provider sees it: one connection, open or closed. */
+    private class Player : RecoveryDriver.Host {
+        var connected = true
+        val opens = mutableListOf<Long>()
+        var rebuilt = 0
+        var prepared = 0
+        var finished = 0
+        var suspected = 0
+        val gaveUp = mutableListOf<RecoveryFault>()
+        val closedAt = mutableListOf<Long>()
+        var now: () -> Long = { 0 }
+        var lastClose = Long.MIN_VALUE / 2
+
+        override fun close() {
+            if (connected) lastClose = now()
+            connected = false
+            closedAt += now()
+        }
+
+        override fun open(positionMs: Long) {
+            assertFalse("the old connection is closed before a new one opens", connected)
+            assertTrue("and the provider had time to see it closed", now() - lastClose >= RecoveryDriver.GAP_MS)
+            connected = true
+            opens += positionMs
+        }
+
+        override fun prepareAgain() {
+            prepared++
+        }
+
+        override fun rebuild(positionMs: Long) {
+            rebuilt++
+            open(positionMs)
+        }
+
+        override fun finished() {
+            finished++
+        }
+
+        override fun gaveUp(fault: RecoveryFault) {
+            gaveUp += fault
+        }
+
+        override fun sourceSuspect() {
+            suspected++
+        }
+
+        override fun note(text: String) = Unit
+    }
+
+    private fun TestScope.driver(player: Player): RecoveryDriver {
+        player.now = { testScheduler.currentTime }
+        return RecoveryDriver(backgroundScope, { testScheduler.currentTime }, player, PlaybackRecovery { 1.0 })
+    }
+
+    /** The bytes the player received so far. */
+    private var received = 0L
+
+    /** Plays (or not) for [ms], sampled twice a second as the player does; returns where the film is. */
+    private fun TestScope.play(driver: RecoveryDriver, from: Long, ms: Long, moving: Boolean = true): Long {
+        var position = from
+        repeat((ms / 500).toInt()) {
+            advanceTimeBy(500)
+            runCurrent()
+            if (moving) {
+                position += 500
+                received += 1_000
+            }
+            driver.sample(position, received, wantsToPlay = true)
+        }
+        return position
+    }
+
+    /** Before the fix nothing watched a film that stopped without an error: the spinner stayed for good. */
+    @Test
+    fun aFilmThatStopsWithoutAnErrorIsOpenedAgainWhereItWas() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(600_000)
+        val reached = play(driver, 600_000, 20_000)
+        assertEquals(620_000L, reached)
+        assertTrue(player.opens.isEmpty())
+        // No picture and no byte: caught after 12 s, the connection closed, then opened again a little before.
+        play(driver, reached, 12_500, moving = false)
+        assertFalse("closed first", player.connected)
+        assertTrue(player.opens.isEmpty())
+        assertEquals(RecoveryNotice.Reconnecting(1, 4), driver.notice)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals("where it was, never the start", listOf(618_000L), player.opens)
+        // It plays again: the line goes.
+        play(driver, 618_000, 2_000)
+        assertNull(driver.notice)
+        assertEquals("nothing was switched, nothing given up", 0, player.gaveUp.size)
+    }
+
+    /** The second stall of a playback is watched like the first, and so is a reconnection that never plays. */
+    @Test
+    fun everyOpeningIsWatchedUntilTheErrorShows() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        val reached = play(driver, 0, 10_000)
+        play(driver, reached, 13_000, moving = false)
+        // Four tries that never play, each watched; then the error.
+        play(driver, reached, 200_000, moving = false)
+        assertEquals("three reconnections and a new player", 4, player.opens.size)
+        assertEquals(1, player.rebuilt)
+        assertEquals(listOf(RecoveryFault.NOT_STARTED), player.gaveUp)
+        assertTrue("the viewer may be asked about another source", player.suspected >= 1)
+        assertNull(driver.notice)
+        assertTrue(driver.gaveUp)
+    }
+
+    /** Before the fix a film whose server closed the connection at 40 % was marked watched and the player closed. */
+    @Test
+    fun aFilmClosedByItsServerFarFromTheEndIsNotFinished() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 2_390_000, 5_000)
+        driver.ended(2_400_000, 6_000_000)
+        assertEquals(0, player.finished)
+        advanceTimeBy(1_100)
+        runCurrent()
+        assertEquals(listOf(2_398_000L), player.opens)
+        // The real end.
+        play(driver, 5_990_000, 2_000)
+        driver.ended(5_995_000, 6_000_000)
+        assertEquals(1, player.finished)
+    }
+
+    /** Before the fix the error screen waited for a key press for good. */
+    @Test
+    fun theErrorOnScreenIsTriedAgainWhenTheNetworkIsBack() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 5_000)
+        repeat(5) {
+            driver.error(RecoveryFault.CONNECTION)
+            advanceTimeBy(10_000)
+            runCurrent()
+        }
+        assertEquals(listOf(RecoveryFault.CONNECTION), player.gaveUp)
+        val opened = player.opens.size
+        driver.network(false)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("nothing is tried without a network", opened, player.opens.size)
+        driver.network(true)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(opened + 1, player.opens.size)
+        assertEquals("where the film was", 3_000L, player.opens.last())
+    }
+
+    /** A network cut spends no try and shows no error: the film waits, then goes on. */
+    @Test
+    fun withoutANetworkTheFilmWaitsAndGoesOn() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 30_000)
+        driver.network(false)
+        driver.error(RecoveryFault.CONNECTION)
+        assertEquals(RecoveryNotice.WaitingForNetwork, driver.notice)
+        advanceTimeBy(600_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        assertTrue(player.gaveUp.isEmpty())
+        driver.network(true)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(listOf(28_000L), player.opens)
+        assertEquals(0, player.suspected)
+    }
+
+    /** A busy provider is left alone for as long as it asks, counted down on screen. */
+    @Test
+    fun aBusyProviderIsGivenTheWaitItAsksFor() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        driver.error(RecoveryFault.HTTP_BUSY, retryAfter = 20.0)
+        runCurrent()
+        assertEquals(RecoveryNotice.Busy(20), driver.notice)
+        advanceTimeBy(19_000)
+        runCurrent()
+        assertTrue("no request while it asked to wait", player.opens.isEmpty())
+        assertEquals(RecoveryNotice.Busy(1), driver.notice)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, player.opens.size)
+    }
+
+    /** A decoder that fell over prepares again on the same player, then gets a new one. */
+    @Test
+    fun aDecoderErrorPreparesAgainThenRebuildsThePlayer() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        driver.error(RecoveryFault.DECODER)
+        runCurrent()
+        assertEquals(1, player.prepared)
+        assertTrue("the connection stays for a decoder", player.connected)
+        driver.error(RecoveryFault.DECODER)
+        advanceTimeBy(1_100)
+        runCurrent()
+        assertEquals(1, player.rebuilt)
+    }
+
+    /** Try Again: the same source, where the film was, its tries from nothing. */
+    @Test
+    fun tryAgainOpensTheSameSourceWhereTheFilmWas() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 8_000)
+        driver.error(RecoveryFault.HTTP_GONE)
+        assertTrue(driver.gaveUp)
+        driver.reopen(driver.resumeMs)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(listOf(6_000L), player.opens)
+        assertFalse(driver.gaveUp)
+    }
+}

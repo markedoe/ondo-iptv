@@ -1,0 +1,214 @@
+package com.markedoe.ondo.player
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.markedoe.ondo.core.playback.PlaybackRecovery
+import com.markedoe.ondo.core.playback.RecoveryAction
+import com.markedoe.ondo.core.playback.RecoveryFault
+import kotlin.math.ceil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What the small line at the top of the player says while a film or an episode is being recovered. */
+sealed interface RecoveryNotice {
+    data class Reconnecting(val attempt: Int, val of: Int) : RecoveryNotice
+
+    data object WaitingForNetwork : RecoveryNotice
+
+    /** The provider asked to wait: [seconds] are left. */
+    data class Busy(val seconds: Int) : RecoveryNotice
+}
+
+/**
+ * Runs [PlaybackRecovery]'s decisions on the player of a film or an episode (docs/PLAYBACK-RECOVERY.md): the player
+ * tells it what happens, it closes the connection first, waits, then opens the same address again where the film was.
+ * Never two connections: [Host.close] always comes before [Host.open], with at least [GAP_MS] between them for the
+ * provider to see the first one closed. It never changes the source: [Host.sourceSuspect] only says when the viewer may
+ * be asked. Main thread.
+ */
+class RecoveryDriver(
+    private val scope: CoroutineScope,
+    /** Milliseconds that never go back (the time since the device started). */
+    private val clock: () -> Long,
+    private val host: Host,
+    private val recovery: PlaybackRecovery = PlaybackRecovery(),
+) {
+    interface Host {
+        /** The stream's connection is closed (the player stops loading); where the film is stays. */
+        fun close()
+
+        /** The address playing opens at [positionMs], on the same player; an error on screen goes. */
+        fun open(positionMs: Long)
+
+        /** The same player prepares again where it is. */
+        fun prepareAgain()
+
+        /** A new player, which opens the address playing at [positionMs]. */
+        fun rebuild(positionMs: Long)
+
+        /** The real end of the film or the episode. */
+        fun finished()
+
+        /** Every try failed: the error shows. */
+        fun gaveUp(fault: RecoveryFault)
+
+        /** There is evidence against the source: the viewer may be asked about another one. */
+        fun sourceSuspect()
+
+        /** A line for the problem report. */
+        fun note(text: String)
+    }
+
+    /** What the line at the top says; null while the film plays. */
+    var notice by mutableStateOf<RecoveryNotice?>(null)
+        private set
+
+    private var job: Job? = null
+    private var suspected = false
+
+    /** Where the picture was at the first sample after an opening: the line goes once it moved on from there. */
+    private var firstSampleMs: Long? = null
+
+    private fun now(): Double = clock() / 1_000.0
+
+    /** Where the film opens again: the last place that played, whatever the player says after a stop. */
+    val resumeMs: Long get() = (recovery.resumePosition * 1_000).toLong()
+
+    /** The film plays, or tries to by itself: where it is, is the player's to say. */
+    val isPlaying: Boolean get() = recovery.phase == PlaybackRecovery.Phase.PLAYING
+
+    val gaveUp: Boolean get() = recovery.phase == PlaybackRecovery.Phase.GAVE_UP
+
+    /** The address was opened at [positionMs] by the app itself (the title starts, a subtitle was loaded). */
+    fun opened(positionMs: Long) {
+        firstSampleMs = null
+        recovery.opened(now(), positionMs / 1_000.0)
+    }
+
+    fun seeked(positionMs: Long) {
+        firstSampleMs = null
+        recovery.seeked(now(), positionMs / 1_000.0)
+    }
+
+    /** Twice a second. */
+    fun sample(positionMs: Long, receivedBytes: Long, wantsToPlay: Boolean) {
+        perform(recovery.progress(now(), positionMs / 1_000.0, receivedBytes, wantsToPlay))
+        // The picture moves again: nothing more to say.
+        val first = firstSampleMs
+        if (!isPlaying || !wantsToPlay) {
+            firstSampleMs = null
+        } else if (first == null) {
+            firstSampleMs = positionMs
+        } else if (notice != null && positionMs > first + MOVING_MS) {
+            notice = null
+        }
+        if (!recovery.offersAlternate) suspected = false
+    }
+
+    fun error(fault: RecoveryFault, retryAfter: Double? = null) {
+        host.note("recovery: $fault")
+        perform(recovery.error(now(), fault, retryAfter))
+    }
+
+    /** The player reached the end at [positionMs] of [durationMs] (null when unknown). */
+    fun ended(positionMs: Long, durationMs: Long?) = perform(recovery.ended(now(), positionMs / 1_000.0, durationMs?.let { it / 1_000.0 }))
+
+    fun network(available: Boolean) {
+        val action = recovery.network(now(), available)
+        if (action.retries) host.note("recovery: the network is back")
+        perform(action)
+    }
+
+    /**
+     * Try Again, or a source the viewer chose: the connection closes, then the address playing (the host's) opens at
+     * [positionMs], with the tries starting from nothing.
+     */
+    fun reopen(positionMs: Long) {
+        job?.cancel()
+        recovery.restart()
+        suspected = false
+        notice = null
+        host.close()
+        job = scope.launch {
+            delay(GAP_MS)
+            host.open(positionMs)
+            opened(positionMs)
+        }
+    }
+
+    /** Another title, or the player closes: nothing more is tried. */
+    fun cancel() {
+        job?.cancel()
+        job = null
+        notice = null
+    }
+
+    private fun perform(action: RecoveryAction) {
+        when (action.kind) {
+            RecoveryAction.Kind.NONE -> Unit
+            RecoveryAction.Kind.FINISHED -> host.finished()
+            RecoveryAction.Kind.GIVE_UP -> {
+                notice = null
+                host.note("recovery: gave up (${action.fault})")
+                host.gaveUp(action.fault ?: RecoveryFault.OTHER)
+            }
+            RecoveryAction.Kind.WAIT_FOR_NETWORK -> {
+                job?.cancel()
+                host.close()
+                host.note("recovery: no network, waiting")
+                notice = RecoveryNotice.WaitingForNetwork
+            }
+            RecoveryAction.Kind.REPREPARE, RecoveryAction.Kind.RECONNECT, RecoveryAction.Kind.REBUILD -> retry(action)
+        }
+        if (recovery.offersAlternate && !suspected) {
+            suspected = true
+            host.sourceSuspect()
+        }
+    }
+
+    private fun retry(action: RecoveryAction) {
+        val position = resumeMs
+        val again = action.kind == RecoveryAction.Kind.REPREPARE
+        // The old connection closes before anything is opened again.
+        if (!again) host.close()
+        val waitMs = if (again) 0L else maxOf(GAP_MS, (action.after * 1_000).toLong())
+        host.note("recovery: ${action.kind} ${action.attempt}/${action.of} in ${waitMs / 1_000.0} s at ${position / 1_000} s")
+        job?.cancel()
+        job = scope.launch {
+            if (action.fault == RecoveryFault.HTTP_BUSY && waitMs >= BUSY_SHOWN_MS) {
+                var left = ceil(waitMs / 1_000.0).toInt()
+                val spare = waitMs - (left - 1) * 1_000L
+                notice = RecoveryNotice.Busy(left)
+                delay(spare)
+                while (--left > 0) {
+                    notice = RecoveryNotice.Busy(left)
+                    delay(1_000)
+                }
+            } else {
+                notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
+                delay(waitMs)
+            }
+            notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
+            when (action.kind) {
+                RecoveryAction.Kind.REPREPARE -> host.prepareAgain()
+                RecoveryAction.Kind.REBUILD -> host.rebuild(position)
+                else -> host.open(position)
+            }
+            opened(position)
+        }
+    }
+
+    companion object {
+        /** Between a connection closed and the next one opened: the provider counts connections with a delay. */
+        const val GAP_MS = 300L
+
+        /** A wait the provider asked for is counted down on screen from this long. */
+        const val BUSY_SHOWN_MS = 5_000L
+
+        /** The picture moved this far since the stream was opened: it plays again. */
+        const val MOVING_MS = 500L
+    }
+}

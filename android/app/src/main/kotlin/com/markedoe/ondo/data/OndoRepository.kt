@@ -23,7 +23,12 @@ import com.markedoe.ondo.core.library.TmdbGenre
 import com.markedoe.ondo.core.library.TmdbItem
 import com.markedoe.ondo.core.library.ErrorAttribution
 import com.markedoe.ondo.core.library.PlaceholderNames
+import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.PlaybackFactory
+import com.markedoe.ondo.core.library.SeriesVersions
+import com.markedoe.ondo.core.library.VersionAspect
+import com.markedoe.ondo.core.library.VersionTag
+import com.markedoe.ondo.core.library.VersionWords
 import com.markedoe.ondo.core.library.PlaylistLoader
 import com.markedoe.ondo.core.library.TmdbClient
 import com.markedoe.ondo.core.library.TmdbEpisode
@@ -47,7 +52,10 @@ import com.markedoe.ondo.core.model.StreamSpecs
 import com.markedoe.ondo.core.model.XtreamCredentials
 import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.net.HttpException
+import com.markedoe.ondo.core.playback.PlaybackAlternates
 import com.markedoe.ondo.core.playback.ProblemReport
+import com.markedoe.ondo.core.playback.SourceCandidate
+import com.markedoe.ondo.core.playback.SourceMemory
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -65,6 +73,7 @@ import com.markedoe.ondo.core.sync.SyncSnapshot
 import com.markedoe.ondo.core.xtream.XtreamClient
 import com.markedoe.ondo.player.LivePause
 import com.markedoe.ondo.player.PlayRequest
+import com.markedoe.ondo.player.PlaySource
 import com.markedoe.ondo.player.SubtitleSearchHint
 import com.markedoe.ondo.ui.UiMappers
 import java.io.File
@@ -688,6 +697,7 @@ class OndoRepository(
             deleteContent(id)
             deleteDetails(id)
             deleteGuide(id)
+            deleteFailingSources(id)
             deleteHomeSnapshot(id)
         }
         val wasActive = _state.value.activePlaylistId == id
@@ -1051,6 +1061,50 @@ class OndoRepository(
         applyParked()
         inPlayback = true
         playingKey = key
+        // What was put off for the player stays put off.
+        heldJob?.cancel()
+        heldJob = null
+    }
+
+    /**
+     * A refresh nobody asked for (the catalogue older than the viewer's choice, the guide no longer recent) waits while
+     * something plays: it would download from the same provider, on the same link, and work in the same memory as the
+     * stream (docs/PLAYBACK-RECOVERY.md). It starts [REFRESH_AFTER_PLAYBACK_MS] after playback ends. A refresh the viewer
+     * asks for never waits, nor one already running when playback starts. Main thread.
+     */
+    private var refreshHeld = false
+
+    /** The guide's download put off by playback: run after it unless a refresh of the catalogue, which loads it, runs. */
+    private var heldGuide: (() -> Unit)? = null
+    private var heldJob: Job? = null
+    private var playbackEndedAt: Long? = null
+
+    /** Whether a refresh was put off by playback and still waits (tests, and the Home header's indicator stays off). */
+    internal val holdsRefresh: Boolean get() = refreshHeld || heldGuide != null
+
+    /** Nothing plays, and nothing stopped playing in the last [REFRESH_AFTER_PLAYBACK_MS]. */
+    private fun mayRefreshUnasked(): Boolean {
+        if (inPlayback) return false
+        val since = playbackEndedAt?.let { now() - it } ?: return true
+        return since < 0 || since >= REFRESH_AFTER_PLAYBACK_MS
+    }
+
+    /** What was put off runs once playback has been over for [REFRESH_AFTER_PLAYBACK_MS]. */
+    private fun scheduleHeld() {
+        if (inPlayback || heldJob?.isActive == true || !holdsRefresh) return
+        val since = playbackEndedAt?.let { now() - it } ?: REFRESH_AFTER_PLAYBACK_MS
+        val wait = (REFRESH_AFTER_PLAYBACK_MS - since).coerceIn(0, REFRESH_AFTER_PLAYBACK_MS)
+        heldJob = scope.launch {
+            delay(wait)
+            heldJob = null
+            if (inPlayback) return@launch
+            val guide = heldGuide
+            heldGuide = null
+            val due = if (refreshHeld) staleRefresh() else null
+            refreshHeld = false
+            // A catalogue downloaded again loads its guide itself.
+            if (due != null) load(due) else guide?.invoke()
+        }
     }
 
     /**
@@ -1062,6 +1116,8 @@ class OndoRepository(
         applyParked()
         inPlayback = false
         playingKey = null
+        playbackEndedAt = now()
+        scheduleHeld()
         if (contentFollowsSync) {
             contentFollowsSync = false
             followSyncedPlaylist(contentBeforeSync)
@@ -1204,6 +1260,7 @@ class OndoRepository(
                     deleteContent(it.id)
                     deleteDetails(it.id)
                     deleteGuide(it.id)
+                    deleteFailingSources(it.id)
                 }
             }
         }
@@ -1369,11 +1426,27 @@ class OndoRepository(
      * than the viewer's choice. Nothing while it is being read or downloaded.
      */
     fun refreshIfStale() {
+        val playlist = staleRefresh() ?: return
+        refreshUnasked(playlist)
+    }
+
+    /** The playlist in use when its catalogue is due for a refresh and none is being read or downloaded. */
+    private fun staleRefresh(): SavedPlaylist? {
         val state = _state.value
-        val playlist = state.activePlaylist ?: return
-        if (state.isLoading || state.isRestoring || openJob?.isActive == true || refreshJob?.isActive == true) return
-        if (state.content.isEmpty || !isStale(state.content.fetchedAt)) return
-        load(playlist)
+        val playlist = state.activePlaylist ?: return null
+        if (state.isLoading || state.isRestoring || openJob?.isActive == true || refreshJob?.isActive == true) return null
+        if (state.content.isEmpty || !isStale(state.content.fetchedAt)) return null
+        return playlist
+    }
+
+    /** A refresh nobody asked for: now, or once playback is over ([refreshHeld]). */
+    private fun refreshUnasked(playlist: SavedPlaylist) {
+        if (mayRefreshUnasked()) {
+            load(playlist)
+        } else {
+            refreshHeld = true
+            scheduleHeld()
+        }
     }
 
     /**
@@ -1490,11 +1563,15 @@ class OndoRepository(
                 loadGuide(playlist, cached)
                 loadTrending()
             }
-            if (cached == null || isStale(cached.fetchedAt)) load(playlist)
+            // Without a catalogue there is nothing to show: downloaded at once. An old one waits for the player.
+            if (cached == null) load(playlist) else if (isStale(cached.fetchedAt)) refreshUnasked(playlist)
         }
     }
 
     private fun load(playlist: SavedPlaylist, newGuide: Boolean = false) {
+        // This download is the one that was waiting, if one was.
+        refreshHeld = false
+        heldGuide = null
         refreshJob?.cancel()
         refreshJob = scope.launch {
             _state.update { it.copy(isLoading = true, isRestoring = false, error = null) }
@@ -1551,6 +1628,16 @@ class OndoRepository(
                 show(stored.data)
                 return
             }
+        }
+        // No guide is downloaded under the player unless the viewer asked: the kept one, however old, shows meanwhile,
+        // and the download follows once playback is over.
+        if (!download && !mayRefreshUnasked()) {
+            kept()?.let { show(it.data) }
+            if (_state.value.activePlaylistId == playlist.id) {
+                heldGuide = { if (_state.value.activePlaylistId == playlist.id) loadGuide(playlist, content) }
+                scheduleHeld()
+            }
+            return
         }
         // With little memory (a guide budget under 48 MB), the guide shown leaves before the new one is read: two
         // large guides at once, with the catalogue just refreshed, leave a TV's app no room (Android stops it).
@@ -2123,14 +2210,12 @@ class OndoRepository(
     // MARK: Playback
 
     /**
-     * [movie]'s request; the addresses of [fallbacks] (the other streams of its chip, which play the same thing) follow
-     * its own, so the player tries them before showing an error. The progress stays [movie]'s.
+     * [movie]'s request: its own address only. Its other streams and versions are never played by themselves: when it
+     * stops, the player asks the viewer about them ([playSources]).
      */
-    fun playRequest(movie: Movie, fromStart: Boolean = false, fallbacks: List<Movie> = emptyList(), versions: List<Movie> = emptyList()): PlayRequest? {
+    fun playRequest(movie: Movie, fromStart: Boolean = false, versions: List<Movie> = emptyList()): PlayRequest? {
         val playlist = _state.value.activePlaylist ?: return null
-        val factory = PlaybackFactory(playlist.toCorePlaylist())
-        val own = factory.item(movie)
-        val item = if (fallbacks.isEmpty()) own else own.copy(urls = (own.urls + fallbacks.flatMap { factory.item(it).urls }).distinct())
+        val item = PlaybackFactory(playlist.toCorePlaylist()).item(movie)
         val entry = WatchEntry(playlist.id, ItemKind.MOVIE, movie.id, null, movie.name, movie.year?.toString(), movie.posterUrl, lastWatchedAt = 0)
         val tmdbId = movie.tmdbId ?: _state.value.movieDetails[movie.id]?.tmdbId?.toIntOrNull()
         val request = start(item, entry, fromStart)
@@ -2151,6 +2236,129 @@ class OndoRepository(
         // versions grouped already, never grouped here.
         val versionKeys = UiMappers.showsIfReady(_state.value).versions(series).map { "${playlist.id}|${ItemKind.SERIES.name}|${it.id}" }
         return request.copy(subtitleSearch = hint, trackKeys = (request.trackKeys + versionKeys).distinct())
+    }
+
+    // MARK: Other sources of what plays (docs/PLAYBACK-RECOVERY.md)
+
+    /** The sources that failed lately, per playlist: read once from the device, kept half an hour. Main thread. */
+    private val sourceMemories = HashMap<String, SourceMemory>()
+
+    private suspend fun sourceMemory(playlistId: String): SourceMemory {
+        sourceMemories[playlistId]?.let { return it }
+        val kept = withContext(io) { runCatching { store.loadFailingSources(playlistId) }.getOrNull() }.orEmpty()
+        return sourceMemories.getOrPut(playlistId) { SourceMemory(kept) }
+    }
+
+    /**
+     * The source [sourceId] of what [request] plays (null: the one it started) gave up with the network up: remembered
+     * for its playlist, on this device, so that it is asked about last for a while. It changes nothing by itself.
+     */
+    fun sourceFailed(request: PlayRequest, sourceId: String?) {
+        val parts = request.progressKey?.split('|') ?: return
+        if (parts.size != 4 || parts[2].isEmpty()) return
+        val id = sourceId ?: if (parts[3].isEmpty()) parts[2] else "${parts[2]}/${parts[3]}"
+        scope.launch {
+            val memory = sourceMemory(parts[0])
+            val seconds = now() / 1_000.0
+            memory.failed(id, seconds)
+            memory.failing(seconds)
+            val entries = memory.entries
+            persist { saveFailingSources(parts[0], entries) }
+        }
+    }
+
+    /**
+     * The source the film or the episode of [request] started from, and the others the viewer may be asked about when it
+     * stops, in order (`PlaybackAlternates`): a film's other streams and versions; an episode's same season and number
+     * in its series' other versions (their episodes as kept, else asked of the provider, [MAX_EPISODE_VERSIONS] at
+     * most). Labels in [words]; [numbered] says a stream's place in a chip of several. Null for anything else. Main
+     * thread; the grouping off it.
+     */
+    suspend fun playSources(request: PlayRequest, words: VersionWords, numbered: (String, Int) -> String): Pair<PlaySource, List<PlaySource>>? {
+        val parts = request.progressKey?.split('|') ?: return null
+        val state = _state.value
+        val playlist = state.activePlaylist ?: return null
+        if (parts.size != 4 || parts[0] != playlist.id) return null
+        val failing = sourceMemory(playlist.id).failing(now() / 1_000.0)
+        val factory = PlaybackFactory(playlist.toCorePlaylist())
+        return when {
+            parts[1] == ItemKind.MOVIE.name && parts[3].isEmpty() -> filmSources(state, factory, parts[2], words, numbered, failing)
+            parts[1] == ItemKind.SERIES.name && parts[3].isNotEmpty() -> episodeSources(state, factory, request, words, numbered, failing)
+            else -> null
+        }
+    }
+
+    private fun sourceCandidate(id: String, chip: String, tags: List<VersionTag>, sameHeaders: Boolean) = SourceCandidate(
+        id = id,
+        chip = chip,
+        language = tags.filter { it.aspect == VersionAspect.LANGUAGE || it.aspect == VersionAspect.SUBTITLES }.joinToString("+") { it.name },
+        quality = when {
+            VersionTag.UHD in tags -> 4
+            VersionTag.FHD in tags -> 3
+            VersionTag.HD in tags -> 2
+            VersionTag.SD in tags -> 1
+            else -> 0
+        },
+        sameHeaders = sameHeaders,
+    )
+
+    private suspend fun filmSources(
+        state: OndoState, factory: PlaybackFactory, movieId: String, words: VersionWords, numbered: (String, Int) -> String, failing: Set<String>,
+    ): Pair<PlaySource, List<PlaySource>>? {
+        val movie = state.content.movies.firstOrNull { it.id == movieId } ?: return null
+        return withContext(matching) {
+            // The versions the viewer can see: none from a hidden category.
+            val versions = UiMappers.visibleVersions(state, movie)
+            val choices = UiMappers.versionChoices(state, versions, words)
+            val categoryName = FilmVersions.categoryNames(state.content.movieCategories)
+            fun chip(id: String) = choices.firstOrNull { id in it }
+            fun label(id: String): String {
+                val choice = chip(id) ?: return words.standard
+                return if (choice.members.size > 1) numbered(choice.label, choice.members.indexOfFirst { it.id == id } + 1) else choice.label
+            }
+            fun candidate(version: Movie) =
+                sourceCandidate(version.id, chip(version.id)?.label ?: words.standard, FilmVersions.tags(version.name, categoryName(version.categoryId)), version.headers == movie.headers)
+            val byId = versions.associateBy { it.id }
+            val others = PlaybackAlternates.of(candidate(movie), versions.map(::candidate), failing).mapNotNull { found ->
+                byId[found.id]?.let { PlaySource(it.id, label(it.id), factory.item(it).urls, found.kind) }
+            }
+            PlaySource(movie.id, label(movie.id), factory.item(movie).urls) to others
+        }
+    }
+
+    private suspend fun episodeSources(
+        state: OndoState, factory: PlaybackFactory, request: PlayRequest, words: VersionWords, numbered: (String, Int) -> String, failing: Set<String>,
+    ): Pair<PlaySource, List<PlaySource>>? {
+        val playing = playingSeries(request) ?: return null
+        val series = playing.series
+        val episode = playing.seasons.flatMap { it.episodes }.firstOrNull { it.id == playing.episodeId } ?: return null
+        val categoryName = FilmVersions.categoryNames(state.content.seriesCategories)
+        val (versions, choices) = withContext(matching) {
+            val visible = UiMappers.visibleSeriesVersions(state, series)
+            visible to SeriesVersions.choices(visible, categoryName, words, chosen = state.settings.chosenSeriesVersions)
+        }
+        fun chip(id: String) = choices.firstOrNull { id in it }
+        fun label(id: String): String {
+            val choice = chip(id) ?: return words.standard
+            return if (choice.members.size > 1) numbered(choice.label, choice.members.indexOfFirst { it.id == id } + 1) else choice.label
+        }
+        fun candidate(show: Series, id: String, same: Episode) =
+            sourceCandidate(id, chip(show.id)?.label ?: words.standard, FilmVersions.tags(show.name, categoryName(show.categoryId)), same.headers == episode.headers)
+        // The same season and number only, in a version that has it: an episode without a number has no twin.
+        val found = LinkedHashMap<String, Pair<Series, Episode>>()
+        if (episode.number > 0) {
+            for (sibling in versions.filter { it.id != series.id }.take(MAX_EPISODE_VERSIONS)) {
+                val kept = sibling.episodes.ifEmpty { state.seriesDetails[sibling.id]?.seasons.orEmpty().flatMap { it.episodes } }
+                val episodes = kept.ifEmpty { loadCatching { details(sibling) }.getOrNull()?.seasons.orEmpty().flatMap { it.episodes } }
+                val same = episodes.firstOrNull { it.season == episode.season && it.number == episode.number } ?: continue
+                found["${sibling.id}/${same.id}"] = sibling to same
+            }
+        }
+        val ownId = "${series.id}/${episode.id}"
+        val others = PlaybackAlternates.of(candidate(series, ownId, episode), found.map { (id, twin) -> candidate(twin.first, id, twin.second) }, failing).mapNotNull { other ->
+            found[other.id]?.let { (show, same) -> PlaySource(other.id, label(show.id), factory.item(same, show).urls, other.kind) }
+        }
+        return PlaySource(ownId, label(series.id), factory.item(episode, series).urls) to others
     }
 
     /**
@@ -2796,6 +3004,12 @@ class OndoRepository(
     companion object {
         const val REFRESH_AFTER_MS = 24 * 60 * 60 * 1000L
         const val HOUR_MS = 60 * 60 * 1000L
+
+        /** How long after playback ends a refresh it put off starts. */
+        const val REFRESH_AFTER_PLAYBACK_MS = 30_000L
+
+        /** A series' other versions looked into for the same episode, when one stops (a request each at most). */
+        const val MAX_EPISODE_VERSIONS = 3
 
         /** The choices of automatic refresh, in hours (0: only when asked), as on Apple devices. */
         val AUTO_REFRESH_CHOICES = listOf(0, 6, 12, 24, 168)

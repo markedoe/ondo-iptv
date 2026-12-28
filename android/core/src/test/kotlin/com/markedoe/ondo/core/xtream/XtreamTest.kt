@@ -78,6 +78,34 @@ class XtreamTest {
         assertFailsWith<XtreamException.InvalidResponse> { XtreamClient(credentials, http).authenticate() }
     }
 
+    /**
+     * The catalogue's six lists are asked of the panel two at a time, never all at once (they were: six requests from
+     * the address that may be playing a stream, which panels count and refuse), and the catalogue is the same.
+     */
+    @Test
+    fun theCatalogueIsAskedForTwoListsAtATime() = runTest {
+        val panel = mock()
+        val open = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val http = object : com.markedoe.ondo.core.net.HttpClient {
+            override suspend fun get(url: String, headers: Map<String, String>): ByteArray {
+                most.accumulateAndGet(open.incrementAndGet()) { seen, now -> maxOf(seen, now) }
+                try {
+                    // Long enough for the other lists to be asked for meanwhile, were they not held back.
+                    kotlinx.coroutines.delay(50)
+                    return panel.get(url, headers)
+                } finally {
+                    open.decrementAndGet()
+                }
+            }
+        }
+        val content = XtreamClient(credentials, http, clock = { 42L }).fetchContent(XtreamOutputFormat.M3U8)
+        assertEquals(XtreamClient.CATALOGUE_REQUESTS, most.get())
+        assertEquals(7, panel.requested.size, "the account, then each list once")
+        assertEquals(4, content.channels.size)
+        assertEquals(listOf("Lighthouse", "Sandstorm: Part Two"), content.movies.map { it.name })
+    }
+
     @Test
     fun fetchContentWithMessyTypes() = runTest {
         val content = XtreamClient(credentials, mock(), clock = { 42L }).fetchContent(XtreamOutputFormat.M3U8)

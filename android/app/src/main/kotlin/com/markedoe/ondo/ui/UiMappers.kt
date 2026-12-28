@@ -313,8 +313,9 @@ object UiMappers {
     }
 
     /**
-     * The other streams of [movie]'s chip, tried in turn when [movie] fails to start ([VersionChoice.playOrder]): the
-     * versions that play the same thing, visible ones of the same headers only. Empty when its chip has one stream.
+     * The other streams of [movie]'s chip ([VersionChoice.playOrder]): the versions that play the same thing, visible
+     * ones of the same headers only. Empty when its chip has one stream. Never played by themselves: the player asks
+     * the viewer first (`OndoRepository.playSources`).
      */
     fun fallbacks(state: OndoState, movie: Movie, grouped: FilmVersions = films(state)): List<Movie> {
         val versions = visibleVersions(state, movie, grouped)
