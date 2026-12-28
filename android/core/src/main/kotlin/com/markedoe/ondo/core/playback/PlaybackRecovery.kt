@@ -142,6 +142,14 @@ class PlaybackRecovery(
     var offersAlternate = false
         private set
 
+    /**
+     * Since the last opening the source played [Rules.freshAfter] in a row, the moment the tries are forgotten: it plays
+     * well again, and the app forgets it failed lately (`SourceMemory.recovered`). Not at the first picture: a source
+     * that stutters and comes back for a moment stays a source that failed.
+     */
+    var playedWell = false
+        private set
+
     /** The fault the error on screen is about ([Phase.GAVE_UP]). */
     var gaveUpFor: RecoveryFault? = null
         private set
@@ -176,6 +184,7 @@ class PlaybackRecovery(
         lastBytes = -1
         lastBytesAt = now
         goodSince = null
+        playedWell = false
         if (played == null && position > 0) played = position + rules.resumeBack
     }
 
@@ -215,9 +224,12 @@ class PlaybackRecovery(
             lastMovedAt = now
             played = position
             val since = goodSince ?: now.also { goodSince = it }
-            if (now - since >= rules.freshAfter && attempts > 0) {
-                attempts = 0
-                offersAlternate = false
+            if (now - since >= rules.freshAfter) {
+                playedWell = true
+                if (attempts > 0) {
+                    attempts = 0
+                    offersAlternate = false
+                }
             }
             return RecoveryAction.NONE
         }

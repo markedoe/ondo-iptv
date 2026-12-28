@@ -58,6 +58,12 @@ class RecoveryDriver(
         /** There is evidence against the source: the viewer may be asked about another one. */
         fun sourceSuspect()
 
+        /**
+         * The source played well again ([PlaybackRecovery.playedWell]: a minute in a row since it was opened, not its
+         * first picture): no longer one that failed lately. Once per opening.
+         */
+        fun playedWell()
+
         /** A line for the problem report. */
         fun note(text: String)
     }
@@ -112,7 +118,12 @@ class RecoveryDriver(
         // The device slept, or the app was held, between two samples: that time is no stall.
         val held = sampledAt?.let { now - it > HELD_SECONDS } ?: false
         sampledAt = now
+        val wasWell = recovery.playedWell
         perform(recovery.progress(now, positionMs / 1_000.0, receivedBytes, wantsToPlay && !held))
+        if (!wasWell && recovery.playedWell) {
+            host.note("recovery: played well again")
+            host.playedWell()
+        }
         // The picture moves again: nothing more to say.
         val first = firstSampleMs
         if (!isPlaying || !wantsToPlay) {

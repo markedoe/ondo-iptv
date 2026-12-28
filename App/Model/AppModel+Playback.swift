@@ -292,6 +292,7 @@ extension AppModel {
         // (docs/PLAYBACK-RECOVERY.md).
         controller.playSources = { [weak self] item in await self?.playSources(for: item) }
         controller.onSourceFailed = { [weak self] item, sourceID in self?.sourceFailed(item, sourceID: sourceID) }
+        controller.onSourceRecovered = { [weak self] item, sourceID in self?.sourceRecovered(item, sourceID: sourceID) }
         controller.onSpecs = { [weak self] item, specs in
             self?.recordMeasuredSpecs(specs, movieID: item.reference.itemID, playlistID: item.reference.playlistID)
         }

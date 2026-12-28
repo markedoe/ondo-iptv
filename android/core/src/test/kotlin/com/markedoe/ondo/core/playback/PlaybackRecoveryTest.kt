@@ -164,4 +164,40 @@ class PlaybackRecoveryTest {
         memory.failed("c", 2_000.0)
         assertEquals(setOf("c"), SourceMemory(memory.entries).failing(2_100.0))
     }
+
+    /**
+     * Before the fix a source that failed stayed asked about last for half an hour, even once it played well again:
+     * nothing said it played well. It does after a minute in a row since its opening, never at its first picture.
+     */
+    @Test
+    fun aSourceThatPlaysAMinuteInARowPlaysWellAgain() {
+        val recovery = PlaybackRecovery(jitter = { 1.0 })
+        recovery.opened(0.0)
+        var now = 0.0
+        fun play(seconds: Double, moving: Boolean = true) {
+            val end = now + seconds
+            while (now < end) {
+                now += 0.5
+                recovery.progress(now, if (moving) now else 1.0, (now * 1_000).toLong(), wantsToPlay = true)
+            }
+        }
+        play(1.0)
+        assertEquals(false, recovery.playedWell, "not at its first picture")
+        play(59.0)
+        assertEquals(false, recovery.playedWell)
+        play(1.0)
+        assertEquals(true, recovery.playedWell)
+        // Opened again: it has to play well again.
+        recovery.opened(now, now)
+        assertEquals(false, recovery.playedWell)
+
+        // A source that failed, then played well again: asked about in its own place again.
+        val playing = SourceCandidate("a", "Full HD", quality = 3)
+        val candidates = listOf(SourceCandidate("b", "Full HD", quality = 3), SourceCandidate("c", "HD", quality = 2))
+        val memory = SourceMemory()
+        memory.failed("b", 1_000.0)
+        assertEquals(listOf("c", "b"), PlaybackAlternates.of(playing, candidates, memory.failing(1_010.0)).map { it.id })
+        assertTrue(memory.recovered("b"))
+        assertEquals(listOf("b", "c"), PlaybackAlternates.of(playing, candidates, memory.failing(1_020.0)).map { it.id })
+    }
 }

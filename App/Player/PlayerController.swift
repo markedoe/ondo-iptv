@@ -151,6 +151,8 @@ final class PlayerController: NSObject {
     @ObservationIgnored var playSources: ((PlaybackItem) async -> (playing: PlaySource, others: [PlaySource])?)?
     /// A source (nil: the one started) gave up with the network up.
     @ObservationIgnored var onSourceFailed: ((PlaybackItem, String?) -> Void)?
+    /// A source (nil: the one started) played well again (`PlaybackRecovery.playedWell`): once per opening.
+    @ObservationIgnored var onSourceRecovered: ((PlaybackItem, String?) -> Void)?
     /// The title's sources are being looked up, or were: once per title.
     @ObservationIgnored var sourcesTask: Task<Void, Never>?
     @ObservationIgnored var sourcesKnown = false

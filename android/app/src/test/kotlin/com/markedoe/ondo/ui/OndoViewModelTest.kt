@@ -655,6 +655,13 @@ class OndoViewModelTest {
                 val later = requireNotNull(repository.playSources(request, VersionWords()) { label, number -> "$label (stream $number)" }).second
                 assertEquals(listOf(state.content.movies[1].id, again.id), later.map { it.id })
                 assertEquals(chosenBefore, repository.state.value.settings.chosenVersions)
+                // Played well again (a minute in a row): asked about in its own place again. Before the fix it stayed
+                // last for half an hour.
+                repository.sourceRecovered(request, again.id)
+                testScheduler.runCurrent()
+                val recovered = requireNotNull(repository.playSources(request, VersionWords()) { label, number -> "$label (stream $number)" }).second
+                assertEquals(listOf(again.id, state.content.movies[1].id), recovered.map { it.id })
+                assertEquals(chosenBefore, repository.state.value.settings.chosenVersions)
                 cancelAndIgnoreRemainingEvents()
             }
         } finally {

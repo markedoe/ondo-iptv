@@ -236,6 +236,36 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         XCTAssertEqual(controller.recovery?.attempts, 0)
     }
 
+    /// Before the fix a source that played well again stayed one that failed lately: nothing said it played well. It is
+    /// said once a minute played in a row, once per opening, never at its first picture. As on Android's
+    /// `RecoveryDriverTest`.
+    func testASourceIsSaidToPlayWellOnlyAfterAMinuteInARow() {
+        let controller = player()
+        var recovered: [String?] = []
+        controller.onSourceRecovered = { _, sourceID in recovered.append(sourceID) }
+        controller.load(film())
+        controller.recoveryTask?.cancel()
+        controller.state = .playing
+        var bytes = 0
+        func play(_ seconds: Double) {
+            for _ in 0..<Int(seconds * 2) {
+                controller.playbackStart = controller.playbackStart.addingTimeInterval(-0.5)
+                controller.currentTime += 0.5
+                bytes += 1_000
+                controller.sampleRecovery(receivedBytes: bytes)
+            }
+        }
+        play(1)
+        XCTAssertTrue(recovered.isEmpty, "not at its first picture")
+        play(30)
+        XCTAssertTrue(recovered.isEmpty, "half a minute is not enough")
+        play(31)
+        XCTAssertEqual(recovered, [nil], "the source it started from")
+        play(120)
+        XCTAssertEqual(recovered.count, 1, "once per opening")
+        XCTAssertEqual(controller.recovery?.attempts, 0)
+    }
+
     /// Without a network nothing is tried and no try is spent; when it is back the film goes on.
     func testWithoutANetworkTheFilmWaitsAndGoesOn() {
         let controller = player()

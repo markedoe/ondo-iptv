@@ -216,4 +216,38 @@ final class PlaybackRecoveryTests: XCTestCase {
         var read = SourceMemory(entries: memory.entries)
         XCTAssertEqual(read.failing(now: 2_100), ["c"])
     }
+
+    /// Before the fix a source that failed stayed asked about last for half an hour, even once it played well again:
+    /// nothing said it played well. It does after a minute in a row since its opening, never at its first picture. As on
+    /// Android.
+    func testASourceThatPlaysAMinuteInARowPlaysWellAgain() {
+        var recovery = PlaybackRecovery(jitter: { 1 })
+        recovery.opened(now: 0)
+        var now = 0.0
+        func play(_ seconds: Double) {
+            let end = now + seconds
+            while now < end {
+                now += 0.5
+                _ = recovery.progress(now: now, position: now, receivedBytes: Int64(now * 1_000), wantsToPlay: true)
+            }
+        }
+        play(1)
+        XCTAssertFalse(recovery.playedWell, "not at its first picture")
+        play(59)
+        XCTAssertFalse(recovery.playedWell)
+        play(1)
+        XCTAssertTrue(recovery.playedWell)
+        // Opened again: it has to play well again.
+        recovery.opened(now: now, position: now)
+        XCTAssertFalse(recovery.playedWell)
+
+        // A source that failed, then played well again: asked about in its own place again.
+        let playing = SourceCandidate(id: "a", chip: "Full HD", quality: 3)
+        let candidates = [SourceCandidate(id: "b", chip: "Full HD", quality: 3), SourceCandidate(id: "c", chip: "HD", quality: 2)]
+        var memory = SourceMemory()
+        memory.failed("b", now: 1_000)
+        XCTAssertEqual(PlaybackAlternates.of(playing: playing, candidates: candidates, failing: memory.failing(now: 1_010)).map(\.id), ["c", "b"])
+        XCTAssertTrue(memory.recovered("b"))
+        XCTAssertEqual(PlaybackAlternates.of(playing: playing, candidates: candidates, failing: memory.failing(now: 1_020)).map(\.id), ["b", "c"])
+    }
 }
