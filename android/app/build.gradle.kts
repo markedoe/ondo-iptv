@@ -158,8 +158,19 @@ dependencies {
     testImplementation(libs.turbine)
 }
 
+// CI splits the app's tests over two runners (android.yml): `-Pondo.testPart=listed` runs only the test classes of
+// test-parts.txt (the longest ones), `-Pondo.testPart=rest` every other one; without it, all of them. Each class is in
+// exactly one part, whatever is added later: a new class goes to "rest".
+val testPart: String? = providers.gradleProperty("ondo.testPart").orNull
+val testPartListed: List<String> = providers.fileContents(layout.projectDirectory.file("test-parts.txt")).asText.get()
+    .lines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
+require(testPart == null || testPart == "listed" || testPart == "rest") { "ondo.testPart is listed or rest, not $testPart" }
+
 // Failed tests are printed with their full message and stack trace (CI logs).
 tasks.withType<Test>().configureEach {
+    if (testPart != null && name != "coldStartTest") filter {
+        if (testPart == "listed") testPartListed.forEach { includeTestsMatching(it) } else testPartListed.forEach { excludeTestsMatching(it) }
+    }
     // Robolectric tests run one class after another in a JVM: two JVMs side by side use the runner's cores.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     // The cold start's timing runs on its own (coldStartTest below): the other tests keep Gradle's default heap, which

@@ -47,6 +47,9 @@ HEAVY_JOBS = {
     "android": ["App — unit, Compose and screenshot tests", "App — release APK launched on an Android TV emulator"],
 }
 # Jobs that mark a run that did not compare what it should (a run that recorded the reference screenshots).
+# Long jobs split over runners (a matrix): the job each part is named for waits for every part and passes only when all
+# passed, so HEAVY_JOBS names that job, never its parts (test_ci_scope.py checks the workflows do so).
+PARTS = {"ci": {}, "android": {"App — unit, Compose and screenshot tests (${{ matrix.part.name }})": "App — unit, Compose and screenshot tests"}}
 NOT_RUN_JOBS = {"ci": [], "android": ["Commit the reference screenshots to the branch"]}
 # The runs whose long jobs prove a commit: a pull request tests a merge commit, not the commit it names. A push's run
 # skips its long jobs, so it proves nothing (the jobs are checked either way).

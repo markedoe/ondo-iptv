@@ -1,0 +1,4 @@
+# The app's test classes that run on a runner of their own in CI (android.yml, -Pondo.testPart=listed); every other
+# class runs on the other one (-Pondo.testPart=rest). One fully qualified class per line: the longest ones, so that
+# both runners end at about the same time (a night's report: this class alone took a third of the tests' time).
+com.markedoe.ondo.ui.TelevisionCatalogueTest

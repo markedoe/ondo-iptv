@@ -86,7 +86,32 @@ class PathFilterTests(unittest.TestCase):
                     gated.append(name)
             with self.subTest(workflow=file):
                 self.assertTrue(gated)
-                self.assertEqual(sorted(gated), sorted(ci_scope.HEAVY_JOBS[workflow]))
+                parts = ci_scope.PARTS[workflow]
+                self.assertEqual(sorted(name for name in gated if name not in parts), sorted(ci_scope.HEAVY_JOBS[workflow]))
+                for part, whole in parts.items():
+                    self.assertIn(part, gated)
+                    self.assertIn(whole, ci_scope.HEAVY_JOBS[workflow])
+
+    def test_a_job_split_in_parts_passes_only_when_every_part_passed(self):
+        # The job HEAVY_JOBS names for a split job is the proof: it runs whatever the parts did, and fails unless all
+        # of them passed (a failed, cancelled or skipped part).
+        text = (WORKFLOWS / "android.yml").read_text(encoding="utf-8")
+        jobs, key = {}, None
+        for line in text[text.index("\njobs:\n"):].splitlines()[2:]:
+            if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+                key = line.strip()[:-1]
+                jobs[key] = ""
+            elif key:
+                jobs[key] += line + "\n"
+        named = {line.strip()[len("name: "):]: key for key, block in jobs.items()
+                 for line in block.splitlines() if line.startswith("    name: ")}
+        for part, whole in ci_scope.PARTS["android"].items():
+            part_key, whole_block = named[part], jobs[named[whole]]
+            with self.subTest(whole):
+                self.assertIn(f"needs: [scope, {part_key}]", whole_block)
+                self.assertIn("if: always() && needs.scope.outputs.run == 'true'", whole_block)
+                self.assertIn(f"${{{{ needs.{part_key}.result }}}}", whole_block)
+                self.assertIn('[ "$PARTS" = "success" ] || {', whole_block)
 
     def test_the_samples(self):
         for name, (path, apple, android) in SAMPLES.items():

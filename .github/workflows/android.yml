@@ -178,13 +178,20 @@ jobs:
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/bundle/release/*.aab
 
-  app-tests:
-    # Long (about 12 minutes of tests): at night and by hand only (job "What to run").
-    name: App — unit, Compose and screenshot tests
+  app-tests-part:
+    # Long: at night and by hand only (job "What to run"). The tests split over two runners side by side (about 14 min
+    # on one): the classes of android/app/test-parts.txt and the cold start's timing on one, every other class on the
+    # other (-Pondo.testPart, app/build.gradle.kts). Recording the reference screenshots runs them all on one runner.
+    # The job "App — unit, Compose and screenshot tests" below passes only when every part passed.
+    name: App — unit, Compose and screenshot tests (${{ matrix.part.name }})
     needs: scope
     if: needs.scope.outputs.run == 'true'
     timeout-minutes: 45
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.record_screenshots) && '[{"name":"all","part":"","cold":"true"}]' || '[{"name":"listed","part":"listed","cold":"true"},{"name":"rest","part":"rest","cold":""}]') }}
     defaults:
       run:
         working-directory: android
@@ -230,12 +237,15 @@ jobs:
           FRESH: ${{ steps.shots.outputs.fresh }}
           # The cold start's time targets (ColdStartTimingTest) hold at night only; a run by hand reports them.
           ONDO_COLDSTART_STRICT: ${{ github.event_name == 'schedule' }}
+          PART: ${{ matrix.part.part }}
+          COLD: ${{ matrix.part.cold }}
         run: |
           if [ "$FRESH" = "true" ]; then set -- --no-build-cache; fi
-          ./gradlew ":app:${TASK}RoborazziDebug" :app:coldStartTest "$@" --stacktrace
+          # The cold start runs after this part's tests, on its runner (mustRunAfter in app/build.gradle.kts).
+          ./gradlew ":app:${TASK}RoborazziDebug" ${COLD:+:app:coldStartTest} ${PART:+-Pondo.testPart=$PART} "$@" --stacktrace
       - name: Screenshot differences
         # Each screenshot that no longer matches its reference: in the summary, and the images (reference,
-        # difference, new) in the android-screenshot-diffs artifact.
+        # difference, new) in the android-screenshot-diffs-<part> artifact.
         if: failure() && steps.shots.outputs.task == 'verify'
         run: |
           changed=$(find app/build/outputs/roborazzi \( -name '*_compare.png' -o -name '*_actual.png' \) 2>/dev/null | sort)
@@ -243,7 +253,7 @@ jobs:
           {
             echo "### Screenshots that changed"
             echo
-            echo "The images are in the **android-screenshot-diffs** artifact. A change made on purpose: record the reference"
+            echo "The images are in the **android-screenshot-diffs-${{ matrix.part.name }}** artifact. A change made on purpose: record the reference"
             echo "screenshots anew (this workflow by hand on the branch, *record_screenshots*; docs/ANDROID.md)."
             echo
             echo "$changed" | sed 's|^app/build/outputs/roborazzi/|- |'
@@ -252,7 +262,7 @@ jobs:
         if: failure() && steps.shots.outputs.task == 'verify'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-screenshot-diffs
+          name: android-screenshot-diffs-${{ matrix.part.name }}
           path: android/app/build/outputs/roborazzi
           if-no-files-found: ignore
       - name: Reference screenshots artifact
@@ -265,21 +275,36 @@ jobs:
           if-no-files-found: error
       - name: Test counts
         if: success() || failure()
-        run: python3 ../.github/scripts/test_summary.py "Android app tests (unit, Compose, screenshots)" app/build/test-results
+        run: python3 ../.github/scripts/test_summary.py "Android app tests (unit, Compose, screenshots), ${{ matrix.part.name }}" app/build/test-results
       - name: Reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: app-test-reports
+          name: app-test-reports-${{ matrix.part.name }}
           path: android/app/build/reports
           if-no-files-found: ignore
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-screenshots
+          name: android-screenshots-${{ matrix.part.name }}
           path: android/app/src/test/screenshots
           if-no-files-found: ignore
+
+  app-tests:
+    # The proof the long tests passed (ci_scope.py HEAVY_JOBS, Ship and the production gates read this name): it passes
+    # only when every part above passed, and fails when one failed, was cancelled or did not run.
+    name: App — unit, Compose and screenshot tests
+    needs: [scope, app-tests-part]
+    if: always() && needs.scope.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.app-tests-part.result }}
+        run: |
+          [ "$PARTS" = "success" ] || { echo "::error::The app's tests did not all pass ($PARTS): see the parts' jobs"; exit 1; }
 
   screenshots:
     # Its own job: only this one can write to the repository, and it runs no Gradle or project code.
@@ -294,7 +319,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: android-screenshots
+          # Every part's screenshots, in one folder.
+          pattern: android-screenshots-*
+          merge-multiple: true
           path: screenshots
       - name: Push
         working-directory: screenshots
