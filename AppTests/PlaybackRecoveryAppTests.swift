@@ -1,0 +1,335 @@
+import XCTest
+import IPTVCore
+@testable import Ondo
+
+/// A film or an episode that stops (docs/PLAYBACK-RECOVERY.md): the same source is tried again by itself, another one is
+/// only ever asked about, the change is named and can be undone, and a channel keeps the retries it had. No network: the
+/// addresses point at a closed local port. The same behaviours as Android's `RecoveryDriverTest` and
+/// `SourceSwitchingTest`.
+@MainActor
+final class PlaybackRecoveryAppTests: XCTestCase {
+    private let playlistID = UUID()
+    private var controllers: [PlayerController] = []
+    private var folders: [URL] = []
+
+    override func tearDown() async throws {
+        for controller in controllers { controller.stop() }
+        controllers = []
+        for folder in folders { try? FileManager.default.removeItem(at: folder) }
+        folders = []
+    }
+
+    private func address(_ name: String) -> URL { URL(string: "http://127.0.0.1:9/\(name)")! }
+
+    private func film(start: Double? = nil) -> PlaybackItem {
+        PlaybackItem(reference: MediaReference(playlistID: playlistID, type: .movie, itemID: "fhd"), title: "Glass City",
+                     streamURL: address("fhd.mp4"), isLive: false, startPosition: start)
+    }
+
+    private let fullHD = PlaySource(id: "fhd", label: "Full HD · French", streamURL: URL(string: "http://127.0.0.1:9/fhd.mp4")!)
+    private let hd = PlaySource(id: "hd", label: "HD · French", streamURL: URL(string: "http://127.0.0.1:9/hd.mp4")!, kind: .quality)
+    private let english = PlaySource(id: "en", label: "HD · English", streamURL: URL(string: "http://127.0.0.1:9/en.mp4")!, kind: .language)
+
+    /// A player whose waits have no jitter, and whose title has two other sources.
+    private func player() -> PlayerController {
+        let controller = PlayerController()
+        controller.makeRecovery = { PlaybackRecovery(jitter: { 1 }) }
+        let (started, others) = (fullHD, [hd, english])
+        controller.playSources = { _ in (playing: started, others: others) }
+        controllers.append(controller)
+        return controller
+    }
+
+    /// Lets the tasks the player started run.
+    private func settle(until done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    // MARK: The viewer's control of the source
+
+    private func makeSwitching(at position: @escaping () -> Double = { 0 }) -> (SourceSwitching, () -> [(String, Double)]) {
+        let switching = SourceSwitching()
+        var played: [(String, Double)] = []
+        switching.position = position
+        switching.play = { source, at in played.append((source.id, at)) }
+        switching.known(original: fullHD, others: [hd, english])
+        return (switching, { played })
+    }
+
+    func testNoSourceIsSwitchedWithoutTheViewersYes() {
+        let (switching, played) = makeSwitching()
+        switching.offer()
+        XCTAssertEqual(switching.prompt, hd, "asked about, not taken")
+        XCTAssertEqual(switching.current, fullHD)
+        XCTAssertTrue(played().isEmpty)
+        XCTAssertFalse(switching.switched)
+        // No: nothing changes, and that source is not asked about again.
+        switching.keepTrying()
+        XCTAssertNil(switching.prompt)
+        XCTAssertTrue(played().isEmpty)
+        switching.offer()
+        XCTAssertEqual(switching.prompt, english)
+        XCTAssertEqual(switching.prompt?.offeredLabel, "HD · English (another language)", "another language is said")
+        switching.keepTrying()
+        switching.offer()
+        XCTAssertNil(switching.prompt, "every source refused: nothing more to ask")
+        XCTAssertEqual(switching.current, fullHD)
+        XCTAssertTrue(switching.history.isEmpty)
+    }
+
+    func testYesSwitchesWhereTheFilmIsAndTheNoticeNamesBothVersions() {
+        let (switching, played) = makeSwitching(at: { 1_234 })
+        switching.offer()
+        switching.accept()
+        XCTAssertEqual(played().map(\.0), ["hd"])
+        XCTAssertEqual(played().first?.1, 1_234)
+        XCTAssertEqual(switching.current, hd)
+        XCTAssertTrue(switching.switched)
+        XCTAssertNil(switching.prompt)
+        let notice = switching.notice
+        XCTAssertEqual(notice?.from, "Full HD · French")
+        XCTAssertEqual(notice?.to, "HD · French")
+        XCTAssertEqual(notice?.reason, .notResponding)
+        XCTAssertEqual(switching.history.map(\.to), ["HD · French"])
+        // No question over the notice of the change just made.
+        switching.offer()
+        XCTAssertNil(switching.prompt)
+    }
+
+    func testBackReturnsToThePreviousVersionWhereTheFilmIsNow() {
+        var position = 1_000.0
+        let (switching, played) = makeSwitching(at: { position })
+        switching.offer()
+        switching.accept()
+        XCTAssertEqual(switching.previous, fullHD)
+        // Twenty minutes later, not where the switch was made.
+        position = 2_200
+        switching.back()
+        XCTAssertEqual(played().map(\.0), ["hd", "fhd"])
+        XCTAssertEqual(played().last?.1, 2_200)
+        XCTAssertEqual(switching.current, fullHD)
+        XCTAssertFalse(switching.switched)
+        XCTAssertEqual(switching.previous, hd, "and forth again")
+        XCTAssertEqual(switching.history.map(\.reason), [.notResponding, .wentBack])
+        XCTAssertEqual(switching.notice?.from, "HD · French")
+        XCTAssertEqual(switching.notice?.to, "Full HD · French")
+        // The source left for not responding is not offered as a question again; the others still are.
+        switching.dismissNotice()
+        switching.offer()
+        XCTAssertEqual(switching.prompt, english)
+    }
+
+    func testAnotherTitleKeepsNothingOfThePreviousOne() {
+        let (switching, _) = makeSwitching()
+        switching.offer()
+        switching.accept()
+        switching.reset()
+        XCTAssertNil(switching.current)
+        XCTAssertNil(switching.previous)
+        XCTAssertNil(switching.notice)
+        XCTAssertTrue(switching.history.isEmpty)
+        XCTAssertTrue(switching.alternates.isEmpty)
+    }
+
+    // MARK: The player
+
+    /// Before the fix a film that failed showed its error for good, after trying the other streams of its chip by
+    /// itself. It now opens the same source again after a wait, and only asks about another one.
+    func testAFilmThatFailsIsTriedAgainAndAnotherSourceIsOnlyAskedAbout() async throws {
+        let controller = player()
+        controller.load(film())
+        XCTAssertNotNil(controller.recovery)
+        XCTAssertEqual(controller.candidates, [address("fhd.mp4")], "its own address only")
+
+        XCTAssertTrue(controller.recover(from: .connection, saying: ("Network problem", .network)))
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 1, of: 4))
+        XCTAssertEqual(controller.state, .loading, "no error on screen")
+        XCTAssertNil(controller.player.currentItem, "the connection is closed before the next one opens")
+        XCTAssertNil(controller.sources.prompt, "one failure is no evidence against the source")
+
+        // Opened again, it fails again: the viewer is asked, and nothing changes meanwhile.
+        controller.recoveryOpened()
+        XCTAssertTrue(controller.recover(from: .timeout, saying: ("Network problem", .network)))
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 2, of: 4))
+        try await settle { controller.sources.prompt != nil }
+        XCTAssertEqual(controller.sources.prompt, hd)
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"), "asked about, not taken")
+        XCTAssertEqual(controller.sources.current, fullHD)
+        XCTAssertEqual(controller.state, .loading, "the source playing keeps being tried")
+
+        // Yes: the other source plays, for the same title, and the change is named.
+        controller.currentTime = 1_500
+        controller.sources.accept()
+        XCTAssertEqual(controller.item?.streamURL, address("hd.mp4"))
+        XCTAssertEqual(controller.item?.reference.itemID, "fhd", "the title, its progress and its tracks stay")
+        XCTAssertEqual(controller.item?.startPosition, 1_500)
+        XCTAssertEqual(controller.sources.notice?.from, "Full HD · French")
+        XCTAssertEqual(controller.sources.notice?.to, "HD · French")
+        XCTAssertTrue(controller.log.entries.contains { $0.event.hasPrefix("source:") && $0.event.contains("not_responding") }, "in the problem report")
+
+        // Back to the previous version, where the film is now.
+        controller.currentTime = 1_800
+        controller.sources.back()
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"))
+        XCTAssertEqual(controller.item?.startPosition, 1_800)
+        XCTAssertEqual(controller.sources.history.count, 2)
+    }
+
+    /// Every try failed: the error shows with the other sources under Retry, none of them taken; Retry opens the same
+    /// source again where the film was.
+    func testWhenEveryTryFailedTheErrorListsTheOtherSourcesAndTakesNone() async throws {
+        let controller = player()
+        var failed: [String?] = []
+        controller.onSourceFailed = { _, source in failed.append(source) }
+        controller.load(film(start: 600))
+        for _ in 0..<5 {
+            controller.recoveryOpened()
+            XCTAssertTrue(controller.recover(from: .connection, saying: ("Network problem: check your internet connection.", .network)))
+        }
+        XCTAssertEqual(controller.state, .failed(message: "Network problem: check your internet connection.", attribution: .network))
+        XCTAssertNil(controller.recoveryNotice)
+        XCTAssertEqual(failed.count, 1, "remembered once, for the order other titles are asked in")
+        try await settle { !controller.sources.alternates.isEmpty }
+        XCTAssertEqual(controller.sources.alternates.map(\.id), ["hd", "en"])
+        XCTAssertNil(controller.sources.prompt, "listed under Retry, not asked over the error")
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"))
+
+        controller.retry()
+        XCTAssertEqual(controller.state, .loading)
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"), "the same source")
+        XCTAssertEqual(controller.item?.startPosition, 600, "where the film was, never the beginning")
+        XCTAssertEqual(controller.recovery?.attempts, 0)
+    }
+
+    /// Before the fix nothing watched a film that stopped without an error: the spinner stayed for good.
+    func testAFilmThatNeverStartsIsOpenedAgain() {
+        let controller = player()
+        controller.load(film())
+        controller.recoveryTask?.cancel()
+        controller.state = .loading
+        // Sampled as the player does, over half a minute in which nothing plays.
+        var opened = false
+        for _ in 0..<10 where !opened {
+            controller.playbackStart = controller.playbackStart.addingTimeInterval(-4)
+            controller.sampleRecovery(receivedBytes: 0)
+            opened = controller.recoveryNotice != nil
+        }
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 1, of: 4))
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"))
+    }
+
+    /// The time the app was not running between two samples is no stall, and a pause is none either.
+    func testTimeTheAppWasNotRunningAndAPauseAreNoStall() {
+        let controller = player()
+        controller.load(film())
+        controller.state = .loading
+        controller.sampleRecovery(receivedBytes: 0)
+        controller.playbackStart = controller.playbackStart.addingTimeInterval(-3_600)
+        controller.sampleRecovery(receivedBytes: 0)
+        XCTAssertNil(controller.recoveryNotice)
+        controller.state = .paused
+        for _ in 0..<12 {
+            controller.playbackStart = controller.playbackStart.addingTimeInterval(-4)
+            controller.sampleRecovery(receivedBytes: 0)
+        }
+        XCTAssertNil(controller.recoveryNotice)
+        XCTAssertEqual(controller.recovery?.attempts, 0)
+    }
+
+    /// Without a network nothing is tried and no try is spent; when it is back the film goes on.
+    func testWithoutANetworkTheFilmWaitsAndGoesOn() {
+        let controller = player()
+        controller.load(film())
+        controller.networkChanged(false)
+        XCTAssertTrue(controller.recover(from: .connection, saying: ("Network problem", .network)))
+        XCTAssertEqual(controller.recoveryNotice, .waitingForNetwork)
+        XCTAssertEqual(controller.recovery?.attempts, 0)
+        XCTAssertEqual(controller.state, .loading)
+        controller.networkChanged(true)
+        XCTAssertEqual(controller.recovery?.phase, .recovering)
+        XCTAssertNotEqual(controller.recoveryNotice, .waitingForNetwork)
+    }
+
+    /// A channel and a replay keep the retries they had: recovery does not take their errors, and asks nothing.
+    func testAChannelKeepsItsOwnRetries() {
+        let controller = player()
+        var channel = film()
+        channel.isLive = true
+        controller.load(channel)
+        XCTAssertNil(controller.recovery)
+        XCTAssertFalse(controller.recover(from: .connection, saying: ("Network problem", .network)))
+        XCTAssertNil(controller.recoveryNotice)
+        var replay = film()
+        replay.isCatchup = true
+        controller.load(replay)
+        XCTAssertNil(controller.recovery)
+        // Settings' automatic reconnection off: a film keeps what it had too.
+        controller.autoRetry = false
+        controller.load(film())
+        XCTAssertNil(controller.recovery)
+    }
+
+    /// The server closing the connection far from the end is not the end of the film: it is not marked as watched.
+    func testAnEndFarFromTheEndIsNotTheEnd() {
+        let controller = player()
+        var ended = 0
+        controller.onEnded = { _ in ended += 1 }
+        controller.load(film())
+        let early = controller.recovery?.ended(now: controller.clock, position: 1_200, duration: 6_000)
+        XCTAssertEqual(early?.kind, .reconnect)
+        XCTAssertEqual(early?.fault, .endedEarly)
+        controller.perform(early ?? .none)
+        XCTAssertEqual(ended, 0)
+        XCTAssertEqual(controller.state, .loading)
+        controller.recoveryOpened()
+        let real = controller.recovery?.ended(now: controller.clock, position: 5_990, duration: 6_000)
+        controller.perform(real ?? .none)
+        XCTAssertEqual(ended, 1)
+        XCTAssertEqual(controller.state, .ended)
+    }
+
+    // MARK: Refreshes
+
+    /// A catalogue due for its refresh is not downloaded while a film plays (it was, under the stream), and is once the
+    /// film has been over for a while.
+    func testADueRefreshWaitsForTheFilmAndFollowsIt() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OndoRecovery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folders.append(folder)
+        let file = folder.appendingPathComponent("list.m3u")
+        let one = "#EXTM3U\n#EXTINF:6000 group-title=\"Movies\",Glass City (2024)\nhttp://127.0.0.1:9/glass.mp4\n"
+        try Data(one.utf8).write(to: file)
+        let model = AppModel(storageRoot: folder, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
+        await model.bootstrap()
+        try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 24))
+        XCTAssertEqual(model.content.movies.count, 1)
+        // The provider's list gained a film, and the catalogue is due.
+        try Data((one + "#EXTINF:6000 group-title=\"Movies\",Quiet Water (2023)\nhttp://127.0.0.1:9/quiet.mp4\n").utf8).write(to: file)
+        var due = try XCTUnwrap(model.activePlaylist)
+        due.lastRefreshedAt = Date(timeIntervalSinceNow: -48 * 3_600)
+        model.refreshAfterPlayback = .milliseconds(100)
+
+        // A film's session, not started: nothing is opened for real.
+        var playing = film()
+        playing.reference.playlistID = due.id
+        let session = PlaybackSession(queue: [playing], index: 0)
+        model.sessions[session.id] = session
+        await model.activate(due)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(model.content.movies.count, 1, "nothing under the player")
+        XCTAssertEqual(model.heldRefresh, due.id)
+
+        model.endSession(session)
+        try await settle { model.content.movies.count == 2 }
+        XCTAssertEqual(model.content.movies.count, 2, "once the film is over")
+        XCTAssertNil(model.heldRefresh)
+
+        // A channel holds nothing.
+        var channel = film()
+        channel.isLive = true
+        let live = PlaybackSession(queue: [channel], index: 0)
+        model.sessions[live.id] = live
+        XCTAssertFalse(model.holdsUnaskedRefresh())
+        model.sessions[live.id] = nil
+    }
+}

@@ -1,0 +1,355 @@
+import Foundation
+
+/// What went wrong with the stream of a film or an episode, as `PlaybackRecovery` tells the causes apart.
+public enum RecoveryFault: String, Sendable, CaseIterable {
+    /// 404 or 410: the provider no longer has the file.
+    case httpGone = "HTTP_GONE"
+    /// Another 4xx (401, 403…): a refusal, often the account's connection not freed yet.
+    case httpRefused = "HTTP_REFUSED"
+    /// 429 or 503: the provider asks to wait (`PlaybackRecovery.error`'s `retryAfter`).
+    case httpBusy = "HTTP_BUSY"
+    /// Another 5xx.
+    case httpServer = "HTTP_SERVER"
+    /// No answer in time.
+    case timeout = "TIMEOUT"
+    /// The connection failed or was cut.
+    case connection = "CONNECTION"
+    /// A decoder failed while playing.
+    case decoder = "DECODER"
+    /// The file is not one the player reads.
+    case format = "FORMAT"
+    /// The stream ended far from its end: the server closed the connection.
+    case endedEarly = "ENDED_EARLY"
+    /// Meant to play, the picture has not moved for too long (`PlaybackRecovery.progress`).
+    case stalled = "STALLED"
+    /// Opened, nothing played in time (`PlaybackRecovery.progress`).
+    case notStarted = "NOT_STARTED"
+    case other = "OTHER"
+
+    /// Counts against the source itself, whatever the network does: a reason to offer another one at once.
+    public var blamesSource: Bool { self == .httpGone || self == .httpRefused || self == .httpServer || self == .format }
+}
+
+/// What the player does next (`PlaybackRecovery`); `after` seconds from now, try `attempt` of `of`.
+public struct RecoveryAction: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case none = "NONE"
+        /// The same player prepares again where it was (a decoder that fell over on a broken frame).
+        case reprepare = "REPREPARE"
+        /// The connection closed, then the same address opened again where the film was.
+        case reconnect = "RECONNECT"
+        /// A new player, then the same address where the film was.
+        case rebuild = "REBUILD"
+        /// No network: nothing is tried, and no try is spent, until it is back (`PlaybackRecovery.network`).
+        case waitForNetwork = "WAIT_FOR_NETWORK"
+        /// Every try failed: the error shows, with Try Again and the other sources.
+        case giveUp = "GIVE_UP"
+        /// The real end of the film.
+        case finished = "FINISHED"
+    }
+
+    public var kind: Kind
+    public var after: Double
+    public var attempt: Int
+    public var of: Int
+    public var fault: RecoveryFault?
+
+    public init(_ kind: Kind, after: Double = 0, attempt: Int = 0, of: Int = 0, fault: RecoveryFault? = nil) {
+        self.kind = kind
+        self.after = after
+        self.attempt = attempt
+        self.of = of
+        self.fault = fault
+    }
+
+    public var retries: Bool { kind == .reprepare || kind == .reconnect || kind == .rebuild }
+
+    public static let none = RecoveryAction(.none)
+}
+
+/// What the player does when a film or an episode stops: the decisions only, with no player in them, so that Apple and
+/// Android decide alike (the same class as Android's `PlaybackRecovery`; both replay
+/// `fixtures/playback-recovery/ladder.json`). The app tells it what happens (`opened`, `progress`, `error`, `ended`,
+/// `network`) with its own clock in seconds, and does the one thing it answers. docs/PLAYBACK-RECOVERY.md.
+///
+/// - **Watchdogs** (`progress`, twice a second): nothing played `startBound` after an opening; or, meant to play, the
+///   picture has not moved for `stallBound`, or for `quietStallBound` with no byte received either.
+/// - **Ladder**: the same address again after a backoff (`baseDelay` doubled each time, at most `maxDelay`, times a
+///   jitter), `reconnects` times; then a new player once; then the error. A decoder error prepares again at once, then
+///   rebuilds the player. A refusal waits longer, twice at most; a 404 or an unknown format gives up at once; "busy"
+///   waits what the provider says.
+/// - **Network**: with no network nothing is tried and no try is spent; when it is back the ladder goes on, and an
+///   error already shown is tried again once.
+/// - **Limits**: the tries are forgotten after `freshAfter` of good playback; never more than `maxActions` actions in
+///   `actionWindow`.
+/// - **Another source** is never chosen here: `offersAlternate` only says when the app may ask the viewer.
+public struct PlaybackRecovery {
+    public struct Rules: Sendable {
+        public var startBound: Double = 25
+        /// Resuming far into a file takes longer (an index at the end of the file).
+        public var resumeStartBound: Double = 30
+        public var stallBound: Double = 30
+        public var quietStallBound: Double = 12
+        public var reconnects = 3
+        public var baseDelay: Double = 1
+        public var maxDelay: Double = 30
+        public var refusedDelay: Double = 3
+        public var refusedTries = 2
+        public var maxRetryAfter: Double = 120
+        public var freshAfter: Double = 60
+        public var maxActions = 12
+        public var actionWindow: Double = 300
+        /// An end this far from the duration, or further, is not the end: seconds, and a share of the duration.
+        public var earlyEndSeconds: Double = 30
+        public var earlyEndShare: Double = 0.02
+        /// How far before the last place that played the stream opens again.
+        public var resumeBack: Double = 2
+
+        public init() {}
+    }
+
+    public enum Phase: String, Sendable {
+        case playing = "PLAYING"
+        case recovering = "RECOVERING"
+        case waitingForNetwork = "WAITING_FOR_NETWORK"
+        case gaveUp = "GAVE_UP"
+        case finished = "FINISHED"
+    }
+
+    private let rules: Rules
+    /// A factor around 1 for each wait, so that many players do not come back to a provider at the same instant.
+    private let jitter: () -> Double
+
+    public private(set) var phase = Phase.playing
+    /// The tries in a row, since the last `freshAfter` of good playback.
+    public private(set) var attempts = 0
+    /// There is evidence against the source: the app may ask the viewer whether to switch to another one.
+    public private(set) var offersAlternate = false
+    /// The fault the error on screen is about (`Phase.gaveUp`).
+    public private(set) var gaveUpFor: RecoveryFault?
+
+    private var networkUp = true
+    private var actionTimes: [Double] = []
+    private var openedAt: Double = 0
+    private var resuming = false
+    private var started = false
+    private var lastPosition: Double?
+    private var lastMovedAt: Double = 0
+    private var lastBytes: Int64 = -1
+    private var lastBytesAt: Double = 0
+    private var goodSince: Double?
+    private var played: Double?
+
+    /// The picture moved: more than this many seconds since the last sample.
+    private static let moved = 0.05
+
+    public init(rules: Rules = Rules(), jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }) {
+        self.rules = rules
+        self.jitter = jitter
+    }
+
+    /// The tries of the ladder for a fault that reconnects: the reconnections, then the new player.
+    public var ladderLength: Int { rules.reconnects + 1 }
+
+    /// Where the stream opens again, in seconds: a little before the last place that played; never before the start.
+    public var resumePosition: Double { max(0, (played ?? 0) - rules.resumeBack) }
+
+    /// The stream was opened (the first time, or again) at `position`: its watchdogs start from now.
+    public mutating func opened(now: Double, position: Double = 0) {
+        if phase == .finished { return }
+        phase = .playing
+        openedAt = now
+        resuming = position > 0
+        started = false
+        lastPosition = nil
+        lastMovedAt = now
+        lastBytes = -1
+        lastBytesAt = now
+        goodSince = nil
+        if played == nil && position > 0 { played = position + rules.resumeBack }
+    }
+
+    /// The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there.
+    public mutating func seeked(now: Double, position: Double) {
+        lastPosition = nil
+        lastMovedAt = now
+        lastBytesAt = now
+        if !started { openedAt = now }
+        goodSince = nil
+        played = position + rules.resumeBack
+    }
+
+    /// Twice a second: where the picture is (`position`, seconds), the bytes received so far, and whether the film is
+    /// meant to play (`wantsToPlay`: not paused by the viewer or the system).
+    public mutating func progress(now: Double, position: Double, receivedBytes: Int64, wantsToPlay: Bool) -> RecoveryAction {
+        guard phase == .playing else { return .none }
+        guard wantsToPlay else {
+            // Paused: no watchdog runs, and the pause is not good playback.
+            lastMovedAt = now
+            lastBytesAt = now
+            if !started { openedAt = now }
+            lastPosition = position
+            goodSince = nil
+            return .none
+        }
+        if receivedBytes != lastBytes {
+            lastBytes = receivedBytes
+            lastBytesAt = now
+        }
+        let previous = lastPosition
+        lastPosition = position
+        if let previous, position > previous + Self.moved {
+            started = true
+            lastMovedAt = now
+            played = position
+            if goodSince == nil { goodSince = now }
+            if now - (goodSince ?? now) >= rules.freshAfter && attempts > 0 {
+                attempts = 0
+                offersAlternate = false
+            }
+            return .none
+        }
+        if previous == nil { return .none }
+        goodSince = nil
+        if !started {
+            let bound = resuming ? rules.resumeStartBound : rules.startBound
+            return now - openedAt >= bound ? fault(now, .notStarted, nil) : .none
+        }
+        let still = now - lastMovedAt
+        let quiet = now - lastBytesAt
+        if still >= rules.stallBound || (still >= rules.quietStallBound && quiet >= rules.quietStallBound) {
+            return fault(now, .stalled, nil)
+        }
+        return .none
+    }
+
+    /// The player reported an error; `retryAfter`: the seconds a "busy" answer asks to wait, when it says.
+    public mutating func error(now: Double, fault: RecoveryFault, retryAfter: Double? = nil) -> RecoveryAction {
+        guard phase == .playing else { return .none }
+        return self.fault(now, fault, retryAfter)
+    }
+
+    /// The player reached the end at `position` of a stream `duration` long (nil when unknown): far from the end, the
+    /// server closed the connection and it is a fault; else the film is over. A stream of unknown length ends when it
+    /// ends.
+    public mutating func ended(now: Double, position: Double, duration: Double?) -> RecoveryAction {
+        guard phase == .playing else { return .none }
+        if let duration, duration > 0 {
+            let margin = max(rules.earlyEndSeconds, duration * rules.earlyEndShare)
+            if position < duration - margin {
+                if position > (played ?? 0) { played = position }
+                return fault(now, .endedEarly, nil)
+            }
+        }
+        phase = .finished
+        return RecoveryAction(.finished)
+    }
+
+    /// The device's network came or went. Back, what waited for it goes on, and an error on screen is tried again once.
+    public mutating func network(now: Double, available: Bool) -> RecoveryAction {
+        if available == networkUp { return .none }
+        networkUp = available
+        guard available else { return .none }
+        switch phase {
+        case .waitingForNetwork:
+            phase = .recovering
+            return RecoveryAction(.reconnect, after: 0, attempt: max(1, attempts), of: ladderLength)
+        case .gaveUp:
+            // A file that is gone, or one the player cannot read, is no better with the network back.
+            if gaveUpFor == .httpGone || gaveUpFor == .format { return .none }
+            if recentActions(now) >= rules.maxActions { return .none }
+            attempts = 1
+            gaveUpFor = nil
+            phase = .recovering
+            actionTimes.append(now)
+            return RecoveryAction(.reconnect, after: 0, attempt: 1, of: ladderLength)
+        default:
+            return .none
+        }
+    }
+
+    /// Try Again, or another source chosen by the viewer: everything starts from nothing; `opened` follows.
+    public mutating func restart() {
+        phase = .recovering
+        attempts = 0
+        offersAlternate = false
+        gaveUpFor = nil
+        actionTimes.removeAll()
+    }
+
+    private mutating func recentActions(_ now: Double) -> Int {
+        while let first = actionTimes.first, now - first > rules.actionWindow { actionTimes.removeFirst() }
+        return actionTimes.count
+    }
+
+    private func backoff(_ n: Int) -> Double {
+        var delay = rules.baseDelay
+        for _ in 0..<max(0, n - 1) { delay = min(rules.maxDelay, delay * 2) }
+        return min(rules.maxDelay, delay) * jitter()
+    }
+
+    private mutating func fault(_ now: Double, _ fault: RecoveryFault, _ retryAfter: Double?) -> RecoveryAction {
+        // Without a network no source is at fault and no try is spent.
+        guard networkUp else {
+            phase = .waitingForNetwork
+            return RecoveryAction(.waitForNetwork, fault: fault)
+        }
+        if recentActions(now) >= rules.maxActions { return giveUp(fault) }
+        attempts += 1
+        if fault.blamesSource || attempts >= 2 { offersAlternate = true }
+        let n = attempts
+        let action: RecoveryAction
+        switch fault {
+        case .httpGone, .format:
+            return giveUp(fault)
+        case .httpRefused:
+            if n > rules.refusedTries { return giveUp(fault) }
+            action = RecoveryAction(.reconnect, after: rules.refusedDelay * Double(n) * jitter(), attempt: n, of: rules.refusedTries, fault: fault)
+        case .httpBusy:
+            if n > ladderLength { return giveUp(fault) }
+            let wait = retryAfter.map { min(max($0, 1), rules.maxRetryAfter) } ?? backoff(n)
+            action = RecoveryAction(.reconnect, after: wait, attempt: n, of: ladderLength, fault: fault)
+        case .decoder:
+            switch n {
+            case 1: action = RecoveryAction(.reprepare, after: 0, attempt: 1, of: 2, fault: fault)
+            case 2: action = RecoveryAction(.rebuild, after: backoff(1), attempt: 2, of: 2, fault: fault)
+            default: return giveUp(fault)
+            }
+        default:
+            if n <= rules.reconnects {
+                action = RecoveryAction(.reconnect, after: backoff(n), attempt: n, of: ladderLength, fault: fault)
+            } else if n == ladderLength {
+                action = RecoveryAction(.rebuild, after: backoff(n), attempt: n, of: ladderLength, fault: fault)
+            } else {
+                return giveUp(fault)
+            }
+        }
+        phase = .recovering
+        actionTimes.append(now)
+        return action
+    }
+
+    private mutating func giveUp(_ fault: RecoveryFault) -> RecoveryAction {
+        phase = .gaveUp
+        gaveUpFor = fault
+        offersAlternate = true
+        return RecoveryAction(.giveUp, fault: fault)
+    }
+
+    /// The fault of an HTTP status the provider answered a stream request with.
+    public static func fault(httpStatus: Int) -> RecoveryFault {
+        switch httpStatus {
+        case 404, 410: .httpGone
+        case 429, 503: .httpBusy
+        case 400...499: .httpRefused
+        case 500...599: .httpServer
+        default: .other
+        }
+    }
+
+    /// A `Retry-After` header in seconds ("20"); nil for a date or anything else (the backoff then applies).
+    public static func retryAfter(header: String?) -> Double? {
+        guard let header, let seconds = Int(header.trimmingCharacters(in: .whitespaces)), seconds >= 0 else { return nil }
+        return Double(seconds)
+    }
+}

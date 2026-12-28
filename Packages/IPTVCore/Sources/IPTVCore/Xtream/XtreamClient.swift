@@ -190,7 +190,11 @@ public struct XtreamClient: Sendable {
         }
     }
 
-    /// Downloads the whole catalogue (account + 6 lists in parallel).
+    /// How many of the catalogue's lists are asked of the panel at once (`fetchContent`).
+    public static let catalogueRequests = 2
+
+    /// Downloads the whole catalogue: the account, then its 6 lists, `catalogueRequests` at a time (busy panels refuse
+    /// more requests at once, and count them against the address that may be playing a stream).
     public func fetchContent(format preferredFormat: XtreamOutputFormat) async throws -> PlaylistContent {
         let account = try await authenticate()
         // Respect the panel's allowed formats: fall back to TS when HLS is not offered.
@@ -202,20 +206,19 @@ public struct XtreamClient: Sendable {
             format = preferredFormat
         }
 
-        // The lists load in parallel; `section` decides what a failure means.
-        async let liveCategoryList = Self.attempt { try await liveCategories() }
-        async let movieCategoryList = Self.attempt { try await movieCategories() }
-        async let seriesCategoryList = Self.attempt { try await seriesCategories() }
-        async let channelList = Self.attempt { try await liveStreams(format: format) }
-        async let movieList = Self.attempt { try await movies() }
-        async let seriesList = Self.attempt { try await series() }
+        // Two halves side by side, each asking for its lists one after the other; `section` decides what a failure
+        // means.
+        async let liveHalf = liveLists(format: format)
+        async let filmHalf = filmLists()
+        let (liveCategoryList, channelList, seriesCategoryList) = await liveHalf
+        let (movieCategoryList, movieList, seriesList) = await filmHalf
 
-        let resolvedLiveCats = try await Self.section(await liveCategoryList) { try await liveCategories() }
-        let resolvedMovieCats = try await Self.section(await movieCategoryList) { try await movieCategories() }
-        let resolvedSeriesCats = try await Self.section(await seriesCategoryList) { try await seriesCategories() }
-        let resolvedChannels = try await Self.section(await channelList) { try await liveStreams(format: format) }
-        let resolvedMovies = try await Self.section(await movieList) { try await movies() }
-        let resolvedSeries = try await Self.section(await seriesList) { try await series() }
+        let resolvedLiveCats = try await Self.section(liveCategoryList) { try await liveCategories() }
+        let resolvedMovieCats = try await Self.section(movieCategoryList) { try await movieCategories() }
+        let resolvedSeriesCats = try await Self.section(seriesCategoryList) { try await seriesCategories() }
+        let resolvedChannels = try await Self.section(channelList) { try await liveStreams(format: format) }
+        let resolvedMovies = try await Self.section(movieList) { try await movies() }
+        let resolvedSeries = try await Self.section(seriesList) { try await series() }
 
         return PlaylistContent(
             liveCategories: Self.categoriesWithOrphans(resolvedLiveCats, itemCategoryIDs: resolvedChannels.map(\.categoryID), type: .live),
@@ -227,6 +230,22 @@ public struct XtreamClient: Sendable {
             providerEPGURLs: [urls.xmltvURL],
             account: account
         )
+    }
+
+    /// One half of the catalogue, a list at a time: the channels and their categories, then the series' categories.
+    private func liveLists(format: XtreamOutputFormat) async -> (Result<[MediaCategory], Error>, Result<[Channel], Error>, Result<[MediaCategory], Error>) {
+        let categories = await Self.attempt { try await liveCategories() }
+        let channels = await Self.attempt { try await liveStreams(format: format) }
+        let ofSeries = await Self.attempt { try await seriesCategories() }
+        return (categories, channels, ofSeries)
+    }
+
+    /// The other half, a list at a time: the films and their categories, then the series.
+    private func filmLists() async -> (Result<[MediaCategory], Error>, Result<[Movie], Error>, Result<[Series], Error>) {
+        let categories = await Self.attempt { try await movieCategories() }
+        let films = await Self.attempt { try await movies() }
+        let shows = await Self.attempt { try await series() }
+        return (categories, films, shows)
     }
 
     private static func attempt<T>(_ load: () async throws -> [T]) async -> Result<[T], Error> {

@@ -66,7 +66,13 @@ struct PlayerView: View {
             if controller.showsStatistics {
                 VStack {
                     HStack(alignment: .top, spacing: 12) {
-                        PlayerStatsView(controller: controller)
+                        VStack(alignment: .leading, spacing: 12) {
+                            PlayerStatsView(controller: controller)
+                            // What plays, and every change of source of this playback.
+                            if let playing = controller.sources.current, !controller.sources.history.isEmpty {
+                                SourceSwitchesPanel(playing: playing.label, history: controller.sources.history)
+                            }
+                        }
                         // What the provider calls the title and its versions, worked out once for each title played.
                         if let titleData {
                             TitleDataView(data: titleData)
@@ -109,6 +115,8 @@ struct PlayerView: View {
                 controlsOverlay
                     .transition(.opacity)
             }
+
+            if !isLocked { recoveryOverlay }
 
             if let tab = panelTab, !isLocked {
                 HStack {
@@ -222,6 +230,28 @@ struct PlayerView: View {
 
     // MARK: - Overlays
 
+    /// A film or an episode that stopped (docs/PLAYBACK-RECOVERY.md): what recovery is doing, the question about another
+    /// source and the notice of a change. None of them stops the picture or hides the controls.
+    @ViewBuilder
+    private var recoveryOverlay: some View {
+        let failed = controller.isFailed
+        VStack(spacing: 10) {
+            if let notice = controller.recoveryNotice, !failed {
+                RecoveryPill(notice: notice)
+            }
+            if let change = controller.sources.notice, controller.sources.prompt == nil, !failed {
+                SwitchNoticeCard(change: change) { controller.sources.back() }
+            }
+            Spacer()
+            if let source = controller.sources.prompt, !failed {
+                SwitchPromptCard(source: source, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
+            }
+        }
+        .padding(.top, controlsVisible ? 70 : 16)
+        .padding(.bottom, controlsVisible ? 130 : 40)
+        .padding(.horizontal, 16)
+    }
+
     @ViewBuilder
     private var statusOverlay: some View {
         switch controller.state {
@@ -250,6 +280,11 @@ struct PlayerView: View {
                             .buttonStyle(.bordered)
                     }
                 }
+                // The other sources of the film or the episode: the viewer's to choose, never taken alone.
+                SourceChoices(
+                    alternates: controller.sources.alternates, previous: controller.sources.previous,
+                    onChoose: { controller.sources.choose($0) }, onBack: { controller.sources.back() }
+                )
             }
             .foregroundStyle(.white)
             .padding(24)
@@ -373,6 +408,13 @@ struct PlayerView: View {
         .font(.title3)
     }
 
+    /// Under the title: the item's own line, and the source playing for as long as it is not the one started.
+    private var shownSubtitle: String? {
+        let switched = controller.sources.switched ? controller.sources.current?.label : nil
+        let parts = [session.playingItem?.subtitle, switched].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private var titleBlock: some View {
         HStack(spacing: 10) {
             if let channel {
@@ -383,7 +425,7 @@ struct PlayerView: View {
                 Text(session.playingItem?.title ?? "")
                     .font(.headline)
                     .lineLimit(1)
-                if let subtitle = session.playingItem?.subtitle {
+                if let subtitle = shownSubtitle {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))

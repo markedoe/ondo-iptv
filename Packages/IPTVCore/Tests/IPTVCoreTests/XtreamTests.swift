@@ -49,6 +49,40 @@ final class XtreamTests: XCTestCase {
         }
     }
 
+    /// Counts the requests open at once, each held long enough for the others to be asked for meanwhile.
+    private final class CountingHTTPClient: HTTPClient, @unchecked Sendable {
+        private let inner: MockHTTPClient
+        private let lock = NSLock()
+        private var open = 0
+        private(set) var most = 0
+
+        init(_ inner: MockHTTPClient) {
+            self.inner = inner
+        }
+
+        func data(from url: URL, headers: [String: String]) async throws -> Data {
+            lock.withLock {
+                open += 1
+                most = max(most, open)
+            }
+            defer { lock.withLock { open -= 1 } }
+            try await Task.sleep(for: .milliseconds(50))
+            return try await inner.data(from: url, headers: headers)
+        }
+    }
+
+    /// The catalogue's six lists are asked of the panel two at a time, never all at once (they were: six requests from
+    /// the address that may be playing a stream, which panels count and refuse), and the catalogue is the same.
+    func testTheCatalogueIsAskedForTwoListsAtATime() async throws {
+        let panel = try mock()
+        let http = CountingHTTPClient(panel)
+        let content = try await XtreamClient(credentials: credentials, http: http).fetchContent(format: .m3u8)
+        XCTAssertEqual(http.most, XtreamClient.catalogueRequests)
+        XCTAssertEqual(panel.requested.count, 7, "the account, then each list once")
+        XCTAssertEqual(content.channels.count, 4)
+        XCTAssertEqual(content.movies.map(\.name), ["Lighthouse", "Sandstorm: Part Two"])
+    }
+
     func testFetchContentWithMessyTypes() async throws {
         let content = try await XtreamClient(credentials: credentials, http: try mock()).fetchContent(format: .m3u8)
         XCTAssertEqual(content.channels.count, 4, "entries without stream_id and non-objects are skipped")

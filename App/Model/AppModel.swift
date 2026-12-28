@@ -242,6 +242,15 @@ final class AppModel {
     /// TMDb backdrops and dead provider backdrops (AppModel+Backdrops).
     let backdrops = BackdropStore()
     @ObservationIgnored var seriesDetailsCache: [String: SeriesDetails] = [:]
+    /// The sources that failed lately, per playlist, on this device only (AppModel+Sources).
+    @ObservationIgnored var sourceMemories: [UUID: SourceMemory] = [:]
+    /// The playlist whose daily refresh, and the one whose guide, wait for a film or an episode to end
+    /// (`holdsUnaskedRefresh`).
+    @ObservationIgnored var heldRefresh: UUID?
+    @ObservationIgnored var heldGuide: UUID?
+    @ObservationIgnored var heldRefreshTask: Task<Void, Never>?
+    /// How long after a film or an episode ends what waited for it starts (tests shorten it).
+    @ObservationIgnored var refreshAfterPlayback: Duration = .seconds(30)
     /// What each title is tagged with for the selections, worked out once per catalogue and what is known of it
     /// (AppModel+Selections).
     @ObservationIgnored var selectionTagsCache: SelectionTags?
@@ -700,6 +709,8 @@ final class AppModel {
         secrets.set(nil, for: Keychain.passwordKey(for: playlist.id))
         cacheStore.remove(name: "content-\(playlist.id.uuidString)")
         cacheStore.remove(name: "epg-\(playlist.id.uuidString)")
+        cacheStore.remove(name: Self.failingSourcesName(playlist.id))
+        sourceMemories[playlist.id] = nil
         await storedDetailsWrite?.value
         cacheStore.remove(name: DetailsArchive.documentName(for: playlist.id))
         if case .local(let fileName) = playlist.source {
@@ -822,6 +833,10 @@ final class AppModel {
             // The cached catalogue is on screen: its guide and the last channel do not wait for the daily
             // refresh, which goes on behind.
             loadEPG(for: playlist, force: false)
+            if holdsUnaskedRefresh() {
+                heldRefresh = playlist.id
+                return
+            }
             Task { await refreshContent(of: playlist, silent: true) }
             return
         }
@@ -832,6 +847,39 @@ final class AppModel {
         loadEPG(for: playlist, force: false)
     }
 
+    /// A refresh nobody asked for (the daily one of the catalogue, a guide no longer recent) waits while a film or an
+    /// episode plays: it would download from the same provider, on the same link, as the stream
+    /// (docs/PLAYBACK-RECOVERY.md). It starts `refreshAfterPlayback` after the last one ends (`runHeldRefreshes`). A
+    /// refresh the viewer asks for never waits, nor one already running when playback starts; a channel holds nothing.
+    func holdsUnaskedRefresh() -> Bool {
+        sessions.values.contains { session in
+            guard let item = session.playingItem else { return false }
+            return !item.isLive
+        }
+    }
+
+    /// Playback ended: what waited for it starts after `refreshAfterPlayback`, unless a film or an episode plays again.
+    func runHeldRefreshes() {
+        guard heldRefresh != nil || heldGuide != nil, !holdsUnaskedRefresh() else { return }
+        heldRefreshTask?.cancel()
+        let wait = refreshAfterPlayback
+        heldRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, let self, !self.holdsUnaskedRefresh() else { return }
+            let catalogue = self.heldRefresh
+            let guide = self.heldGuide
+            self.heldRefresh = nil
+            self.heldGuide = nil
+            guard let playlist = self.activePlaylist else { return }
+            if playlist.id == catalogue {
+                await self.refreshContent(of: playlist, silent: true)
+            }
+            if playlist.id == guide, self.activePlaylist?.id == playlist.id {
+                self.loadEPG(for: playlist, force: false)
+            }
+        }
+    }
+
     func refreshActivePlaylist() async {
         guard let playlist = activePlaylist else { return }
         await refreshContent(of: playlist, silent: !content.isEmpty)
@@ -839,6 +887,8 @@ final class AppModel {
     }
 
     private func refreshContent(of playlist: Playlist, silent: Bool) async {
+        // Refreshed now, asked for or not: nothing waits for the player any more.
+        if heldRefresh == playlist.id { heldRefresh = nil }
         isRefreshing = true
         defer { isRefreshing = false }
         if !silent { phase = .loading(String(localized: "Downloading playlist…")) }
@@ -940,6 +990,12 @@ final class AppModel {
             }
             let isStale = cached.map { Date().timeIntervalSince($0.fetchedAt) > 6 * 3600 } ?? true
             guard force || isStale else {
+                epgPhase = .loaded
+                return
+            }
+            // Nobody asked: the guide kept shows while a film or an episode plays, and the download follows it.
+            if !force, cached != nil, holdsUnaskedRefresh() {
+                heldGuide = playlist.id
                 epgPhase = .loaded
                 return
             }

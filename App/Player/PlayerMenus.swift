@@ -117,6 +117,16 @@ struct PlayerMoreMenu: View {
                 Text("Video: \(String(Int(size.width)))×\(String(Int(size.height)))")
             }
             Toggle("Stream Statistics", isOn: Binding(get: { controller.showsStatistics }, set: { controller.showsStatistics = $0 }))
+            // For the rest of this playback, once the viewer switched to another source.
+            if let previous = controller.sources.previous {
+                Button {
+                    controller.sources.back()
+                } label: {
+                    Text("Back to the previous version")
+                    Text(verbatim: previous.label)
+                }
+                .accessibilityIdentifier("menuPreviousVersion")
+            }
             Button("Report a Problem…", action: onReportProblem)
             // The address carries the provider login: not under parental control (it could re-add the playlist).
             if let item, !model.isParentalControlActive {

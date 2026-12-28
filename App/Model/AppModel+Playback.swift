@@ -119,19 +119,11 @@ extension AppModel {
         present(PlaybackSession(queue: [item], index: 0))
     }
 
-    /// `movie`'s item, the addresses of the other streams of its chip after its own (`fallbacks(for:)`: versions that
-    /// play the same thing), so the player tries them before showing an error. The progress stays `movie`'s.
+    /// `movie`'s item: its own address only. The other streams of its chip (`fallbacks(for:)`) once followed as
+    /// addresses the player tried by itself; they are now sources the player asks the viewer about when the film stops
+    /// (`playSources(for:)`, docs/PLAYBACK-RECOVERY.md): no other source plays without the viewer's yes.
     func playbackItem(for movie: Movie) -> PlaybackItem? {
-        guard let factory else { return nil }
-        var item = factory.item(for: movie)
-        for other in fallbacks(for: movie) {
-            let next = factory.item(for: other)
-            item.fallbackURLs += [next.streamURL] + next.fallbackURLs
-        }
-        // Each address once, its own first (as Android's request): a panel can give two rows one address.
-        var seen: Set<URL> = [item.streamURL]
-        item.fallbackURLs = item.fallbackURLs.filter { seen.insert($0).inserted }
-        return item
+        factory?.item(for: movie)
     }
 
     /// Plays the local copy when the item was downloaded (the stream stays as a fallback). The App Store edition has no
@@ -296,6 +288,10 @@ extension AppModel {
         controller.onProgress = { [weak self] item, position, duration, creditsStart in
             self?.recordProgress(item, position: position, duration: duration, creditsStart: creditsStart)
         }
+        // A film or an episode that stops: its other sources, asked about only, and the ones that failed lately
+        // (docs/PLAYBACK-RECOVERY.md).
+        controller.playSources = { [weak self] item in await self?.playSources(for: item) }
+        controller.onSourceFailed = { [weak self] item, sourceID in self?.sourceFailed(item, sourceID: sourceID) }
         controller.onSpecs = { [weak self] item, specs in
             self?.recordMeasuredSpecs(specs, movieID: item.reference.itemID, playlistID: item.reference.playlistID)
         }
@@ -357,6 +353,7 @@ extension AppModel {
         if pictureInPictureSession === session { pictureInPictureSession = nil }
         if playbackRequest === session { playbackRequest = nil }
         applyParkedProgress()
+        runHeldRefreshes()
         if sessions.isEmpty, let change = contentAfterPlayback {
             contentAfterPlayback = nil
             Task { await followSyncedContent(change) }

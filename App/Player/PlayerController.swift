@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import Network
 import SwiftUI
 import IPTVCore
 import Observation
@@ -28,10 +29,12 @@ final class PlayerController: NSObject {
 
     let player = AVPlayer()
 
-    private(set) var item: PlaybackItem?
+    /// Set by `load`, and by recovery (PlayerController+Recovery), which keeps the title and changes its address or place.
+    var item: PlaybackItem?
     /// Set by the engines' observers, and when an MKV film can be neither remuxed nor played (PlayerController+Remux).
     var state: State = .idle
-    private(set) var currentTime: Double = 0
+    /// Set by the engines' clocks, and by a change of source (PlayerController+Recovery), which keeps the film's place.
+    var currentTime: Double = 0
     private(set) var duration: Double = 0
     /// Set by the engines' observers, and by the freeze watch for VLC (PlayerController+Health).
     var isBuffering = false
@@ -125,6 +128,32 @@ final class PlayerController: NSObject {
     @ObservationIgnored var seekWatch = MovementWatch()
     @ObservationIgnored var dataWatch = DataRateWatch()
     @ObservationIgnored var loggedState = ""
+    /// What a film or an episode does when it stops (PlayerController+Recovery, docs/PLAYBACK-RECOVERY.md): watched for
+    /// stalls, opened again after a wait, never switched to another source by itself. Nil for a channel or a replay,
+    /// which keep their own retries, and when Settings' automatic reconnection is off.
+    @ObservationIgnored var recovery: PlaybackRecovery?
+    /// A new `recovery` (tests give one without jitter).
+    @ObservationIgnored var makeRecovery: () -> PlaybackRecovery = { PlaybackRecovery() }
+    /// What recovery is doing, said in a line over the picture.
+    var recoveryNotice: RecoveryNotice?
+    /// The wait before the stream opens again.
+    @ObservationIgnored var recoveryTask: Task<Void, Never>?
+    @ObservationIgnored var recoverySampledAt: Double?
+    /// Where the picture was at the first sample after an opening: the line goes once it moved on from there.
+    @ObservationIgnored var recoveryMovedFrom: Double?
+    /// What the last error said, shown if every try fails.
+    @ObservationIgnored var lastFailure: (message: String, attribution: ErrorAttribution)?
+    @ObservationIgnored var networkMonitor: NWPathMonitor?
+    @ObservationIgnored var networkAvailable = true
+    /// The source the film or the episode plays from during this playback: changed only by the viewer, and reversible.
+    let sources: SourceSwitching
+    /// The source `item` started from and the others the viewer may be asked about (the app's catalogue knows them).
+    @ObservationIgnored var playSources: ((PlaybackItem) async -> (playing: PlaySource, others: [PlaySource])?)?
+    /// A source (nil: the one started) gave up with the network up.
+    @ObservationIgnored var onSourceFailed: ((PlaybackItem, String?) -> Void)?
+    /// The title's sources are being looked up, or were: once per title.
+    @ObservationIgnored var sourcesTask: Task<Void, Never>?
+    @ObservationIgnored var sourcesKnown = false
     /// Scrubbing: the latest position asked for, and whether a seek is still on its way (PlayerController+Scrub).
     @ObservationIgnored var scrubTarget: Double?
     @ObservationIgnored var scrubInFlight = false
@@ -137,8 +166,8 @@ final class PlayerController: NSObject {
     @ObservationIgnored private weak var playerLayer: AVPlayerLayer?
     @ObservationIgnored private var pipController: AVPictureInPictureController?
     @ObservationIgnored private var pipPossibleObservation: NSKeyValueObservation?
-    @ObservationIgnored private(set) var candidates: [URL] = []
-    @ObservationIgnored private(set) var candidateIndex = 0
+    @ObservationIgnored var candidates: [URL] = []
+    @ObservationIgnored var candidateIndex = 0
     @ObservationIgnored private var retries = 0
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
@@ -154,9 +183,9 @@ final class PlayerController: NSObject {
     @ObservationIgnored private var subtitleGroup: AVMediaSelectionGroup?
     /// Resume position not reached yet. Until then the player's own clock (still at 0) is neither shown
     /// nor saved: saving it would replace the resume point with the beginning of the film.
-    @ObservationIgnored private var pendingStart: Double?
+    @ObservationIgnored var pendingStart: Double?
     /// Whether playback starts once the item is ready (false when the user paused meanwhile).
-    @ObservationIgnored private var playsWhenReady = true
+    @ObservationIgnored var playsWhenReady = true
     /// The resume seek was sent (the item is ready); until then a seek only moves `pendingStart`.
     @ObservationIgnored private var startSeekSent = false
     #if canImport(VLCKitSPM)
@@ -171,7 +200,11 @@ final class PlayerController: NSObject {
     #endif
 
     override init() {
+        sources = SourceSwitching()
         super.init()
+        sources.position = { [weak self] in self?.currentTime ?? 0 }
+        sources.play = { [weak self] source, position in self?.play(source, at: position) }
+        sources.note = { [weak self] text in self?.note(text) }
         player.allowsExternalPlayback = true
         #if os(iOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -212,7 +245,8 @@ final class PlayerController: NSObject {
 
     // MARK: - Loading
 
-    func load(_ item: PlaybackItem) {
+    /// `keepsSources`: the same title opened again (another engine), whose changes of source stay.
+    func load(_ item: PlaybackItem, keepsSources: Bool = false) {
         reportProgress(force: true)
         self.item = item
         creditsStart = nil
@@ -244,6 +278,7 @@ final class PlayerController: NSObject {
         health = PlaybackHealth()
         freezeShown = false
         startLog(for: item)
+        startRecovery(for: item, keepsSources: keepsSources)
         // A new item plays; the automatic fallbacks below keep a pause the viewer made while it opened.
         playsWhenReady = true
         loadCurrentCandidate()
@@ -255,7 +290,7 @@ final class PlayerController: NSObject {
         guard var current = item else { return }
         enginePreference = engine
         if !isLive { current.startPosition = currentTime }
-        load(current)
+        load(current, keepsSources: true)
     }
 
     func loadCurrentCandidate() {
@@ -264,6 +299,7 @@ final class PlayerController: NSObject {
         retryTask?.cancel()
         stallTask?.cancel()
         stopRemux()
+        recoveryOpened()
         let url = candidates[candidateIndex]
         if startRemux(url: url, item: item) || shouldUseVLC(for: url) {
             if remuxTask == nil { startVLC(url: url, item: item) } else { stopVLC() }
@@ -279,7 +315,17 @@ final class PlayerController: NSObject {
         guard let item else { return }
         activeEngine = .apple
         var options: [String: Any] = [:]
-        if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+        if item.isLive || item.isCatchup {
+            if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+        } else {
+            // A film or an episode goes out under the name the catalogue was fetched with (the default IPTV user agent)
+            // unless the playlist names one, as on Android: a provider that sees two names for one account may refuse
+            // the second. The user agent has a public key; only other headers still need the unnamed one.
+            var fields = headers
+            let agent = fields.removeValue(forKey: "User-Agent") ?? defaultIPTVUserAgent
+            if !url.isFileURL { options[AVURLAssetHTTPUserAgentKey] = agent }
+            if !fields.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = fields }
+        }
         let asset = AVURLAsset(url: url, options: options)
         let playerItem = AVPlayerItem(asset: asset)
         if let seconds = [item.isLive ? liveBufferSetting : vodBufferSetting].first(where: { $0 > 0 }) {
@@ -371,6 +417,8 @@ final class PlayerController: NSObject {
             loadCurrentCandidate()
             return
         }
+        // 1c. A film or an episode: the same source again after a wait, never another one by itself.
+        if !onTV, recover(from: Self.recoveryFault(error, item: playerItem), saying: Self.describe(error, item: playerItem)) { return }
         // 2. Automatic retry for live streams (providers drop connections all the time).
         if autoRetry, isLive, retries < 3 {
             retries += 1
@@ -434,6 +482,8 @@ final class PlayerController: NSObject {
     func retry() {
         guard item != nil else { return }
         note("reconnect")
+        // A film or an episode: the same source again, where it was, its tries from nothing.
+        if restartRecovery() { return }
         keepPositionForFallback()
         retries = 0
         candidateIndex = 0
@@ -452,7 +502,10 @@ final class PlayerController: NSObject {
         // The item is not ready yet: playback starts with the resume seek.
         if pendingStart != nil && !startSeekSent { return }
         if restartRemuxStoppedAfterTheEnd(at: 0, plays: true) { return }
-        if state == .ended { seek(to: 0) }
+        if state == .ended {
+            seek(to: 0)
+            recoveryOpened(at: 0)
+        }
         if isLive && !hasLiveWindow {
             // Without a DVR window a paused live stream can only resume at the live edge.
             seekToLiveEdge()
@@ -485,8 +538,9 @@ final class PlayerController: NSObject {
         let target = max(0, duration > 0 ? min(seconds, duration - 1) : seconds)
         noteSeek(from: currentTime, to: target)
         currentTime = target
-        // The wait until the picture moves again is not a freeze.
+        // The wait until the picture moves again is not a freeze, nor a stall.
         health.restart()
+        recovery?.seeked(now: clock, position: target)
         if activeEngine == .vlc {
             pendingStart = nil
             seekVLC(to: target)
@@ -535,6 +589,7 @@ extension PlayerController {
         stallTask?.cancel()
         sleepTask?.cancel()
         healthTask?.cancel()
+        stopRecovery()
         sleepTimerEnd = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -555,8 +610,20 @@ extension PlayerController {
             retry()
             return
         }
+        // A film or an episode whose server closed the connection far from the end is not over.
+        if let action = recovery?.ended(now: clock, position: currentTime, duration: duration > 0 ? duration : nil) {
+            perform(action)
+            return
+        }
+        finishPlayback(atTheEnd: true)
+    }
+
+    /// The end of a film or an episode: it counts as watched, and the next episode follows.
+    func finishPlayback(atTheEnd: Bool) {
+        guard let item else { return }
+        recoveryNotice = nil
         state = .ended
-        currentTime = duration
+        if atTheEnd { currentTime = duration }
         reportProgress(force: true)
         onEnded?(item)
     }
@@ -904,6 +971,18 @@ extension PlayerController {
 // MARK: - VLC engine
 
 extension PlayerController {
+    /// Closes what plays, whichever engine plays it (PlayerController+Recovery): the provider sees the connection end
+    /// before the next one opens. The position shown stays.
+    func closeEngines() {
+        retryTask?.cancel()
+        stallTask?.cancel()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        stopVLC()
+        stopRemux()
+        isBuffering = false
+    }
+
     private func shouldUseVLC(for url: URL) -> Bool {
         guard PlayerEngine.isVLCAvailable else { return false }
         switch enginePreference {
@@ -959,6 +1038,9 @@ extension PlayerController {
             guard state != .idle else { return }
             if isLive {
                 if autoRetry { retry() }
+            } else if let action = recovery?.ended(now: clock, position: currentTime, duration: duration > 0 ? duration : nil) {
+                // Far from the end, the server closed the connection: not over.
+                perform(action)
             } else if duration > 0 && currentTime >= duration - 5 {
                 state = .ended
                 reportProgress(force: true)
@@ -990,7 +1072,7 @@ extension PlayerController {
         let resolution: CGSize? = size == .zero ? nil : size
         if resolution != videoResolution { videoResolution = resolution }
         // A film VLC plays (an MKV on a Mac, a stream AVPlayer refused): its picture's size, once, for its page.
-        if !vlcSpecsSent, let item, Self.recordsSpecs(of: item, candidateIndex: candidateIndex), let specs = Self.vlcSpecs(videoSize: size) {
+        if !vlcSpecsSent, let item, !sources.switched, Self.recordsSpecs(of: item, candidateIndex: candidateIndex), let specs = Self.vlcSpecs(videoSize: size) {
             vlcSpecsSent = true
             onSpecs?(item, specs)
         }
@@ -1051,6 +1133,9 @@ extension PlayerController {
             loadCurrentCandidate()
             return
         }
+        let message = String(localized: "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider.")
+        // A film or an episode: the same source again after a wait (VLC does not say what failed).
+        if recover(from: .other, saying: (message, .provider)) { return }
         if autoRetry, isLive, retries < 3 {
             retries += 1
             candidateIndex = 0
@@ -1063,7 +1148,7 @@ extension PlayerController {
             }
             return
         }
-        state = .failed(message: String(localized: "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider."), attribution: .provider)
+        state = .failed(message: message, attribution: .provider)
     }
 
     private func startVLC(url: URL, item: PlaybackItem) {
@@ -1097,7 +1182,10 @@ extension PlayerController {
     }
 
     private func playVLC() {
-        if state == .ended { vlcBackend?.seek(to: 0) }
+        if state == .ended {
+            vlcBackend?.seek(to: 0)
+            recoveryOpened(at: 0)
+        }
         vlcBackend?.play()
     }
 

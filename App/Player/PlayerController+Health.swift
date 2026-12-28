@@ -18,7 +18,10 @@ extension PlayerController {
                 guard let self, !Task.isCancelled else { return }
                 let clock = Date().timeIntervalSince(start)
                 self.noteStateChange(at: clock)
-                if let sample = self.currentSample(clock: clock) { self.record(sample) }
+                let sample = self.currentSample(clock: clock)
+                if let sample { self.record(sample) }
+                // The watchdogs of a film or an episode (PlayerController+Recovery), with or without an engine's sample.
+                self.sampleRecovery(receivedBytes: sample?.receivedBytes ?? 0)
             }
         }
     }

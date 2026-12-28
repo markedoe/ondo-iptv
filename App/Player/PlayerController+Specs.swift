@@ -10,7 +10,8 @@ extension PlayerController {
     /// A film's item is ready: what its stream is made of goes to `onSpecs`. Its own stream only (the first address, not
     /// a fallback's), AVFoundation's engine only, never a channel.
     func readSpecs(of playerItem: AVPlayerItem) async {
-        guard let item, Self.recordsSpecs(of: item, candidateIndex: candidateIndex), activeEngine == .apple else { return }
+        // Another source the viewer switched to is another stream: its specs are not this film's.
+        guard let item, !sources.switched, Self.recordsSpecs(of: item, candidateIndex: candidateIndex), activeEngine == .apple else { return }
         let asset = playerItem.asset
         var specs = StreamSpecs(source: .measured)
         if let video = try? await asset.loadTracks(withMediaType: .video).first,

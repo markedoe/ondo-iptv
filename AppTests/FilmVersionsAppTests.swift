@@ -127,8 +127,10 @@ final class FilmVersionsAppTests: XCTestCase {
 
     /// One film a panel files under two categories (a prefix, another letter case) next to a 4K Dolby Vision version:
     /// the TV's chips read "Standard · DRAME THRILLER", "4K Dolby Vision", "Standard · AJOUTÉS". One "Standard" chip
-    /// now, which plays the one in progress, else the one chosen last, else the first, the other after it as the
-    /// player's next address; the title data still lists every stream. The same case as Android's
+    /// now, which plays the one in progress, else the one chosen last, else the first, and that stream only: the other
+    /// one and the 4K version are never played by themselves (the other stream once followed as the player's next
+    /// address), they are what the player asks the viewer about when the film stops, and asking chooses nothing
+    /// (docs/PLAYBACK-RECOVERY.md). The title data still lists every stream. The same case as Android's
     /// `FilmVersionsAppTest.oneFilmFiledUnderTwoCategoriesIsOneChip`.
     func testOneFilmFiledUnderTwoCategoriesIsOneChip() async throws {
         let filedTwice = """
@@ -150,8 +152,39 @@ final class FilmVersionsAppTests: XCTestCase {
         XCTAssertEqual(choices[0].members, [first, again])
         XCTAssertEqual(choices[0].preferred, first, "the first in catalogue order")
         let item = try XCTUnwrap(model.playbackItem(for: first))
-        XCTAssertEqual(item.candidateURLs.map(\.lastPathComponent), ["cv-801.mkv", "cv-803.mkv"], "the other one when it fails to start")
+        XCTAssertEqual(item.candidateURLs.map(\.lastPathComponent), ["cv-801.mkv"], "its own address only: no other source without the viewer's yes")
         XCTAssertEqual(item.reference.itemID, first.id, "the progress stays its own")
+        let dolbyVision = try movie("|FR| Copper Vallée 4K DV", in: model)
+        let chosen = model.settings.chosenVersions
+        let found = await model.playSources(for: item)
+        let sources = try XCTUnwrap(found)
+        XCTAssertEqual(sources.playing.id, first.id)
+        XCTAssertEqual(sources.playing.label, "Standard (stream 1)")
+        XCTAssertNil(sources.playing.kind)
+        XCTAssertEqual(sources.others.map(\.id), [again.id, dolbyVision.id])
+        XCTAssertEqual(sources.others.map(\.label), ["Standard (stream 2)", "4K Dolby Vision"])
+        XCTAssertEqual(sources.others.map(\.kind), [.sameVersion, .quality])
+        XCTAssertEqual(sources.others.map(\.streamURL.lastPathComponent), ["cv-803.mkv", "cv-802.mkv"])
+        XCTAssertEqual(model.settings.chosenVersions, chosen, "asking chooses nothing")
+        // The viewer's yes switches this playback only: the version chosen for the film, and the one its page and its
+        // card open, stay what they were.
+        let opens = model.defaultVersion(of: first)
+        let switching = SourceSwitching()
+        var played: [String] = []
+        switching.play = { source, _ in played.append(source.id) }
+        switching.known(original: sources.playing, others: sources.others)
+        switching.offer()
+        switching.accept()
+        XCTAssertEqual(played, [again.id])
+        XCTAssertEqual(model.settings.chosenVersions, chosen)
+        XCTAssertEqual(model.defaultVersion(of: first), opens)
+        XCTAssertNil(model.library.history.first { $0.reference.itemID == again.id }, "nothing recorded for the other stream")
+        // A source that gave up lately is asked about last, never left out; still nothing is chosen.
+        model.sourceFailed(item, sourceID: again.id)
+        let later = await model.playSources(for: item)
+        XCTAssertEqual(later?.others.map(\.id), [dolbyVision.id, again.id])
+        XCTAssertEqual(model.settings.chosenVersions, chosen)
+        model.sourceMemories = [:]
 
         // The second one in progress: its chip plays it and resumes it; Continue Watching names its chip.
         let watching = try XCTUnwrap(model.downloadItem(for: again))
@@ -160,7 +193,7 @@ final class FilmVersionsAppTests: XCTestCase {
         choices = model.versionChoices(versions)
         XCTAssertEqual(choices[0].preferred, again)
         XCTAssertEqual(model.defaultVersion(of: first), again)
-        XCTAssertEqual(try XCTUnwrap(model.playbackItem(for: again)).candidateURLs.map(\.lastPathComponent), ["cv-803.mkv", "cv-801.mkv"])
+        XCTAssertEqual(try XCTUnwrap(model.playbackItem(for: again)).candidateURLs.map(\.lastPathComponent), ["cv-803.mkv"])
         let entry = try XCTUnwrap(model.continueWatching(.movie).first)
         XCTAssertEqual(model.versionLabel(for: entry), "Standard")
 
@@ -174,8 +207,9 @@ final class FilmVersionsAppTests: XCTestCase {
         XCTAssertEqual(data.lines.first { $0.label == .shown }?.value, "Copper Vallee")
     }
 
-    /// A panel giving two rows of one chip the same address: each address is tried once, its own first, as on Android.
-    func testAnAddressListedTwiceIsTriedOnce() async throws {
+    /// A panel giving two rows of one chip the same address: the address playing is not offered as another source, and
+    /// each other address once, as on Android.
+    func testAnAddressListedTwiceIsOfferedOnce() async throws {
         let model = try await model(with: """
         #EXTM3U
         #EXTINF:6000 group-title="|FR| DRAME",|FR| COPPER VALLÉE (2024)
@@ -188,7 +222,9 @@ final class FilmVersionsAppTests: XCTestCase {
         let first = try movie("|FR| COPPER VALLÉE", in: model)
         XCTAssertEqual(model.fallbacks(for: first).count, 2)
         let item = try XCTUnwrap(model.playbackItem(for: first))
-        XCTAssertEqual(([item.streamURL] + item.fallbackURLs).map(\.lastPathComponent), ["cv-801.mkv", "cv-803.mkv"])
+        XCTAssertEqual(([item.streamURL] + item.fallbackURLs).map(\.lastPathComponent), ["cv-801.mkv"])
+        let found = await model.playSources(for: item)
+        XCTAssertEqual(try XCTUnwrap(found).others.map(\.streamURL.lastPathComponent), ["cv-803.mkv"])
     }
 
     /// A film whose versions all play the same thing has no chips: Continue Watching names no version.
