@@ -126,6 +126,10 @@ public struct PlaybackRecovery {
     public private(set) var attempts = 0
     /// There is evidence against the source: the app may ask the viewer whether to switch to another one.
     public private(set) var offersAlternate = false
+    /// Since the last opening the source played `freshAfter` in a row, the moment the tries are forgotten: it plays well
+    /// again, and the app forgets it failed lately (`SourceMemory.recovered`). Not at the first picture: a source that
+    /// stutters and comes back for a moment stays a source that failed.
+    public private(set) var playedWell = false
     /// The fault the error on screen is about (`Phase.gaveUp`).
     public private(set) var gaveUpFor: RecoveryFault?
 
@@ -167,6 +171,7 @@ public struct PlaybackRecovery {
         lastBytes = -1
         lastBytesAt = now
         goodSince = nil
+        playedWell = false
         if played == nil && position > 0 { played = position + rules.resumeBack }
     }
 
@@ -204,9 +209,12 @@ public struct PlaybackRecovery {
             lastMovedAt = now
             played = position
             if goodSince == nil { goodSince = now }
-            if now - (goodSince ?? now) >= rules.freshAfter && attempts > 0 {
-                attempts = 0
-                offersAlternate = false
+            if now - (goodSince ?? now) >= rules.freshAfter {
+                playedWell = true
+                if attempts > 0 {
+                    attempts = 0
+                    offersAlternate = false
+                }
             }
             return .none
         }

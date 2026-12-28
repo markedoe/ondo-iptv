@@ -73,7 +73,9 @@ A title often has several sources: the other streams of its chip, its other qual
   without any address.
 
 A source that failed every try is remembered for 30 minutes, per playlist, on the device only (never synced). It
-only changes the order of the offers: a source that failed is offered last.
+only changes the order of the offers: a source that failed is offered last. Once it plays a minute in a row again
+(not its first picture: a source that stutters and comes back for a moment stays marked), it is forgotten and offered
+in its own place.
 
 ## Refreshes wait for the film
 
@@ -95,6 +97,5 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   playlist headers, and every header of a channel, still go through the `"AVURLAssetHTTPHeaderFieldsKey"` option,
   which AVFoundation does not document. Its use was not widened; replacing it (a resource loader) is to be decided.
 - A refresh already running when a film starts goes on to its end.
-- A source is not taken out of the 30-minute memory when it plays again later.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled.

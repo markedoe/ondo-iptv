@@ -277,6 +277,9 @@ class PlayerActivity : ComponentActivity() {
 
         override fun sourceSuspect() = askAboutAnotherSource()
 
+        // No longer asked about last: it plays well again.
+        override fun playedWell() = repository.sourceRecovered(request, switching.current?.id)
+
         override fun note(text: String) {
             reporter.note(text)
         }

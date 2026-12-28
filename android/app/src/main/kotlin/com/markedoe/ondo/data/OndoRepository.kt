@@ -2258,17 +2258,36 @@ class OndoRepository(
      * for its playlist, on this device, so that it is asked about last for a while. It changes nothing by itself.
      */
     fun sourceFailed(request: PlayRequest, sourceId: String?) {
-        val parts = request.progressKey?.split('|') ?: return
-        if (parts.size != 4 || parts[2].isEmpty()) return
-        val id = sourceId ?: if (parts[3].isEmpty()) parts[2] else "${parts[2]}/${parts[3]}"
+        val (playlistId, id) = sourceKey(request, sourceId) ?: return
         scope.launch {
-            val memory = sourceMemory(parts[0])
+            val memory = sourceMemory(playlistId)
             val seconds = now() / 1_000.0
             memory.failed(id, seconds)
             memory.failing(seconds)
             val entries = memory.entries
-            persist { saveFailingSources(parts[0], entries) }
+            persist { saveFailingSources(playlistId, entries) }
         }
+    }
+
+    /**
+     * The source [sourceId] of what [request] plays (null: the one it started) played well again (a minute in a row,
+     * `PlaybackRecovery.playedWell`): it no longer failed lately, and is asked about in its own place again.
+     */
+    fun sourceRecovered(request: PlayRequest, sourceId: String?) {
+        val (playlistId, id) = sourceKey(request, sourceId) ?: return
+        scope.launch {
+            val memory = sourceMemory(playlistId)
+            if (!memory.recovered(id)) return@launch
+            val entries = memory.entries
+            persist { saveFailingSources(playlistId, entries) }
+        }
+    }
+
+    /** The playlist and the id the memory of failing sources keeps [sourceId] under (null: what [request] started). */
+    private fun sourceKey(request: PlayRequest, sourceId: String?): Pair<String, String>? {
+        val parts = request.progressKey?.split('|') ?: return null
+        if (parts.size != 4 || parts[2].isEmpty()) return null
+        return parts[0] to (sourceId ?: if (parts[3].isEmpty()) parts[2] else "${parts[2]}/${parts[3]}")
     }
 
     /**

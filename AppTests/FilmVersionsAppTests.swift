@@ -184,6 +184,12 @@ final class FilmVersionsAppTests: XCTestCase {
         let later = await model.playSources(for: item)
         XCTAssertEqual(later?.others.map(\.id), [dolbyVision.id, again.id])
         XCTAssertEqual(model.settings.chosenVersions, chosen)
+        // Played well again (a minute in a row): asked about in its own place again. Before the fix it stayed last for
+        // half an hour.
+        model.sourceRecovered(item, sourceID: again.id)
+        let recovered = await model.playSources(for: item)
+        XCTAssertEqual(recovered?.others.map(\.id), [again.id, dolbyVision.id])
+        XCTAssertEqual(model.settings.chosenVersions, chosen)
         model.sourceMemories = [:]
 
         // The second one in progress: its chip plays it and resumes it; Continue Watching names its chip.

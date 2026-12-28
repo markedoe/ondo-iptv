@@ -32,6 +32,7 @@ class RecoveryDriverTest {
         var prepared = 0
         var finished = 0
         var suspected = 0
+        var playedWell = 0
         val gaveUp = mutableListOf<RecoveryFault>()
         val closedAt = mutableListOf<Long>()
         var now: () -> Long = { 0 }
@@ -69,6 +70,10 @@ class RecoveryDriverTest {
 
         override fun sourceSuspect() {
             suspected++
+        }
+
+        override fun playedWell() {
+            playedWell++
         }
 
         override fun note(text: String) = Unit
@@ -355,5 +360,30 @@ class RecoveryDriverTest {
         // Still watched from there on.
         play(driver, reached, 10_000, moving = false)
         assertEquals(RecoveryNotice.Reconnecting(1, 4), driver.notice)
+    }
+
+    /**
+     * Before the fix a source that played well again stayed one that failed lately: nothing said it played well. It is
+     * said once a minute played in a row, once per opening, never at its first picture nor after a short good run.
+     */
+    @Test
+    fun aSourceIsSaidToPlayWellOnlyAfterAMinuteInARow() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        // The first picture, then a stall before the minute: still a source that failed.
+        var reached = play(driver, 0, 20_000)
+        assertEquals(0, player.playedWell)
+        reached = play(driver, reached, 12_500, moving = false)
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, player.opens.size)
+        reached = play(driver, player.opens.last(), 30_000)
+        assertEquals("half a minute is not enough", 0, player.playedWell)
+        reached = play(driver, reached, 32_000)
+        assertEquals(1, player.playedWell)
+        play(driver, reached, 120_000)
+        assertEquals("once per opening", 1, player.playedWell)
+        assertEquals(0, player.gaveUp.size)
     }
 }

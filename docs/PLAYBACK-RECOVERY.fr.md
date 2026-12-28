@@ -76,7 +76,9 @@ versions de la série.
   rapport de problème, sans aucune adresse.
 
 Une source qui a échoué à tous les essais est retenue 30 minutes, par playlist, sur l'appareil seulement (jamais
-synchronisée). Elle ne change que l'ordre des propositions : une source qui a échoué est proposée en dernier.
+synchronisée). Elle ne change que l'ordre des propositions : une source qui a échoué est proposée en dernier. Dès
+qu'elle relit une minute d'affilée (pas à sa première image : une source qui saccade et revient un instant reste
+retenue), elle est oubliée et proposée à sa place.
 
 ## Les mises à jour attendent le film
 
@@ -99,6 +101,5 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   par l'option `"AVURLAssetHTTPHeaderFieldsKey"`, qu'AVFoundation ne documente pas. Son usage n'a pas été étendu ; la
   remplacer (un chargeur de ressources) reste à décider.
 - Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
-- Une source n'est pas retirée de la mémoire de 30 minutes quand elle relit plus tard.
 - Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
   playlist ne sont pas traitées.

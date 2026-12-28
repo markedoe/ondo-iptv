@@ -106,8 +106,14 @@ extension PlayerController {
         // long bound applies then, not the one for a picture and a network both still.
         let bytes = receivedBytes > 0 ? Int64(receivedBytes) : -Int64((now * 10).rounded())
         // Until the resume point is reached the position shown stands still: nothing has played yet.
+        let wasWell = recovery?.playedWell ?? false
         let action = recovery?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay) ?? RecoveryAction.none
         perform(action)
+        // A minute in a row since it opened, not its first picture: no longer a source that failed lately.
+        if !wasWell, recovery?.playedWell == true, let item {
+            note("recovery: played well again")
+            onSourceRecovered?(item, sources.current?.id)
+        }
         guard wantsToPlay, recovery?.phase == .playing else {
             recoveryMovedFrom = nil
             return

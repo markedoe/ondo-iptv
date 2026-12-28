@@ -28,14 +28,33 @@ extension AppModel {
     func sourceFailed(_ item: PlaybackItem, sourceID: String?, now: Date = Date()) {
         let reference = item.reference
         guard reference.type != .live else { return }
-        let id = sourceID ?? reference.episodeID.map { "\(reference.itemID)/\($0)" } ?? reference.itemID
         var memory = sourceMemory(of: reference.playlistID)
-        memory.failed(id, now: now.timeIntervalSince1970)
+        memory.failed(Self.sourceKey(item, sourceID: sourceID), now: now.timeIntervalSince1970)
         _ = memory.failing(now: now.timeIntervalSince1970)
-        sourceMemories[reference.playlistID] = memory
+        saveSourceMemory(memory, of: reference.playlistID)
+    }
+
+    /// A source of what `item` plays (`sourceID` nil: the one it started) played well again (a minute in a row,
+    /// `PlaybackRecovery.playedWell`): it no longer failed lately, and is asked about in its own place again.
+    func sourceRecovered(_ item: PlaybackItem, sourceID: String?) {
+        let reference = item.reference
+        guard reference.type != .live else { return }
+        var memory = sourceMemory(of: reference.playlistID)
+        guard memory.recovered(Self.sourceKey(item, sourceID: sourceID)) else { return }
+        saveSourceMemory(memory, of: reference.playlistID)
+    }
+
+    /// The id the memory of failing sources keeps `sourceID` under (nil: what `item` started).
+    private static func sourceKey(_ item: PlaybackItem, sourceID: String?) -> String {
+        let reference = item.reference
+        return sourceID ?? reference.episodeID.map { "\(reference.itemID)/\($0)" } ?? reference.itemID
+    }
+
+    private func saveSourceMemory(_ memory: SourceMemory, of playlistID: UUID) {
+        sourceMemories[playlistID] = memory
         let store = cacheStore
         let entries = memory.entries
-        let name = Self.failingSourcesName(reference.playlistID)
+        let name = Self.failingSourcesName(playlistID)
         Task.detached(priority: .utility) { try? store.save(entries, name: name) }
     }
 
