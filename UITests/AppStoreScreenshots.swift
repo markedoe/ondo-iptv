@@ -149,10 +149,12 @@ final class AppStoreScreenshots: XCTestCase {
         // The multiview opens once the showcase is set up (UITestFixture.decorate: the guide, then the showcase's
         // titles), which the first launch on a fresh simulator took more than 30 s to reach: waited for, not timed.
         XCTAssertTrue(app.buttons["multiviewClose"].waitForExistence(timeout: 120), "the multiview")
-        // Its four channels (the Add Channel button goes once it is full), each one past loading and buffering.
-        let add = app.buttons.matching(NSPredicate(format: "label == 'Add Channel' OR label == 'Ajouter une chaîne'")).firstMatch
-        XCTAssertTrue(waitUntil(timeout: 60) { !add.exists }, "four channels")
-        XCTAssertTrue(waitUntil(timeout: 60) { app.activityIndicators.count == 0 }, "every channel playing")
+        // Its four channels, each one past loading and buffering (the spinner of its tile gone).
+        let tiles = app.otherElements.matching(identifier: "multiviewTile")
+        XCTAssertTrue(waitUntil(timeout: 60) { tiles.count == 4 }, "four channels")
+        XCTAssertTrue(waitUntil(timeout: 60) {
+            (0..<4).allSatisfy { tiles.element(boundBy: $0).activityIndicators.count == 0 }
+        }, "every channel playing")
         // Their first pictures drawn once playing.
         sleep(2)
         capture("07-multiview")

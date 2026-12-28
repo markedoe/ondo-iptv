@@ -137,6 +137,8 @@ struct MultiviewTile: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(session.current?.title ?? ""))
+        // What the UI tests wait on (AppStoreScreenshots: the spinner of each tile gone); VoiceOver reads the label.
+        .accessibilityIdentifier("multiviewTile")
     }
 
     @ViewBuilder
