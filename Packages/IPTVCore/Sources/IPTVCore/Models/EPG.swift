@@ -50,13 +50,6 @@ public struct EPGProgram: Identifiable, Codable, Hashable, Sendable {
         guard duration > 0 else { return 0 }
         return min(max(date.timeIntervalSince(start) / duration, 0), 1)
     }
-
-    func shifted(by interval: TimeInterval) -> EPGProgram {
-        var copy = self
-        copy.start = start.addingTimeInterval(interval)
-        copy.end = end.addingTimeInterval(interval)
-        return copy
-    }
 }
 
 /// A `<channel>` entry of an XMLTV file.

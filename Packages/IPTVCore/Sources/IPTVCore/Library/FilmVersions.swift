@@ -73,9 +73,6 @@ public enum VersionTag: Int, CaseIterable, Hashable, Sendable, Comparable {
         }
     }
 
-    /// Said with the other picture tags without a dot ("4K Dolby Vision"); a language or subtitles apart ("4K · English").
-    public var isPicture: Bool { aspect < .language }
-
     public static func < (lhs: VersionTag, rhs: VersionTag) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
