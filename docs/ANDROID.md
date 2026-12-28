@@ -2,9 +2,9 @@
 
 **English** · [Français](ANDROID.fr.md)
 
-## Status (v1, October 2026)
+## Status (version 2.3.1, December 2026)
 
-v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-ANDROID.md):
+The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-ANDROID.md):
 
 - **Core** `android/core`: Kotlin port of IPTVCore (M3U, XSPF, JSON, Xtream, XMLTV, catch-up, search,
   playback items), tested with the same cases as the Swift tests.
@@ -21,6 +21,12 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   by default, Update awards automatically, Languages and categories, App language, player buffers, TMDb token),
   welcome screen to add the first playlist (no channels and no demo are shipped) and a "player without content"
   disclaimer.
+- **Profiles** ([PROFILES.md](PROFILES.md)): "Who's watching?", profile PIN, Kids profiles, shared collections.
+- **Versions** ([VERSIONS.md](VERSIONS.md)): a film's or a series' versions show as one card, its versions on its page.
+- **Playback recovery** ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)): a film or an episode that stops is opened
+  again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
+  Channels and replays are unchanged.
+- **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.
 - **Search** finds a word anywhere in a title ("dust" finds "Stardust"): the exact title first, then titles starting
   with it, then a word starting with it, then the others. Titles and channels whose own name carries a hidden
   language tag (such as "|DE| …", "[DE] …", "DE - …") are left out like hidden categories, there and in every other
@@ -246,7 +252,8 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   `data/SyncData.kt`, `core/sync/`, specified in [SYNC.md](SYNC.md)): while Ondo is in front, the device announces
   itself with Bonjour (`NsdManager`, `_ondo._tcp`), answers sessions on a TCP port, finds the other Android devices
   and syncs with them; iPhone, iPad and Mac connect to it. Playlists, My List (with the actors and directors kept),
-  collections (with their people), progress and the TMDb token; only local addresses are reached or answered.
+  collections (with their people), progress, profiles, row order, selections, hidden categories, the TMDb token and
+  the subtitle services' keys; only local addresses are reached or answered.
 - **Languages**: English, French, Spanish, Portuguese, Chinese (Simplified), Arabic (right to left) and Hindi
   (`res/values-*`), also offered in Android 13's per-app language setting (`res/xml/locales_config.xml`).
 - **Android TV / Google TV** (`ui/tv/`): a Leanback launcher entry and banner (320 × 180 at xhdpi,
@@ -286,8 +293,8 @@ v1 lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-AN
   new Robolectric version, needs its jar there (the version from Robolectric's `DefaultSdkProvider`):
   `test_robolectric_offline.py` (CI) fails until it is declared.
 
-Planned next (not included in v1): Chromecast, downloads, profiles and PIN,
-second libVLC engine; on a TV, launcher channels and voice search.
+Planned next (not included yet): Chromecast, downloads, a second libVLC engine; on a TV, launcher channels and voice
+search.
 
 ## Screenshots and regressions
 

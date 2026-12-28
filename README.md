@@ -90,10 +90,15 @@ interface changes.
   and **Report a Problem…**: a playback report with no address, login or title (on Apple, also a block on the
   app's data: file names, sizes and dates, never their content), to share or send in a GitHub
   issue. Movie and series pages show the format their provider sends.
+- **A film or an episode that stops** is opened again where it was (a stall, a cut connection, the network coming
+  back), with a small "Reconnecting…" line; another version is only played if you say yes, the change is shown and can
+  be undone, and unasked playlist and guide refreshes wait for the end
+  ([docs/PLAYBACK-RECOVERY.md](docs/PLAYBACK-RECOVERY.md)).
 - **Casting**: **AirPlay** (iPhone, iPad, Mac: the video goes to the TV, not only the sound) and
   **Chromecast** (iPhone, iPad).
 - **Multiview** (iPad, Mac): up to 4 channels, a single active sound.
-- **Profiles** ("Who's watching?"), profile PIN, **kids profiles**, parental control by PIN.
+- **Profiles** ("Who's watching?"), profile PIN, **kids profiles**, parental control by PIN
+  ([docs/PROFILES.md](docs/PROFILES.md)).
 - **My List** (a tab on iPhone): movies, series and channels kept in one place, reorderable; **collections**
   to group them your way.
 - **Categories**: hide a whole language or country in one go (providers start category names with codes
@@ -135,9 +140,9 @@ interface changes.
   top it), then the titles TMDb has no rating for, by the provider's; it asks TMDb in the background for up to 100
   of its titles never asked about, and sorts again twice, not at each answer. Without a token, the provider's rating.
 - **Sync on this network** (Settings, off until turned on): iPhone, iPad and Mac connect to the Android devices
-  with Ondo open on the same network and keep the same playlists, My List, collections, progress and TMDb token
-  (main profile only; two Apple devices sync through an Android one). Local addresses only
-  ([docs/SYNC.md](docs/SYNC.md)).
+  with Ondo open on the same network and keep the same playlists, profiles with their My List, collections, progress,
+  row order, selections and hidden categories, TMDb token and subtitle service keys (two Apple devices sync through an
+  Android one). Local addresses only ([docs/SYNC.md](docs/SYNC.md)).
 - **Help** in the app (Settings, and Help, Ondo Help on the Mac): one page per feature, in every language.
 - **Leave a tip** (Settings): three optional tips through the App Store, which unlock nothing ([docs/TIPS.md](docs/TIPS.md)).
 - **Rate Ondo** (Settings): the App Store's page to write a review; the system's own rating prompt, rarely, after a
@@ -153,7 +158,9 @@ interface changes.
   for the newest, the others after them by date; movies and series in turn; never a title already watched (a movie, a series watched to its last
   episode; one in progress stays); hidden when nothing came out lately;
   each title says the day it came out (a series: "New episode" and
-  the day) in place of its year. Movies
+  the day) in place of its year. Home shows at once at launch as it was last, and is worked out anew behind; on a TV,
+  a first start says which step it is at ("Getting Home ready", "Step 2 of 3") and the top bar says what runs in the
+  background. Movies
   and series in progress (one row each; long-press a card, or hold OK on a TV, to take
   it out), My List, new releases, channels; when the playlist was last updated, above its name.
 - **Row order** (Settings): the rows of Home, Movies and Series in the order you choose, each shown or hidden (drag on
@@ -191,6 +198,8 @@ interface changes.
   page), as on Apple.
 - **Categories**: hidden by language or country code (`|PT|`, `FR:`…), by style or word (manga, Bollywood…) or one
   by one, like on Apple.
+- **Profiles** ("Who's watching?"), profile PIN, **kids profiles**, shared collections, as on Apple
+  ([docs/PROFILES.md](docs/PROFILES.md)); adult categories are hidden by default.
 - **Help** in Settings.
 - **Leave a tip** (Settings): three optional tips through Google Play, which unlock nothing ([docs/TIPS.md](docs/TIPS.md)).
 - **Rate Ondo** (Settings): Ondo's page in the Play Store; Google Play's own rating card on phones and tablets, rarely,
@@ -199,6 +208,8 @@ interface changes.
   week unless turned off in Settings.
 - **Sources**: M3U / M3U8, XSPF, JSON playlists and **Xtream Codes** accounts (same core, ported to Kotlin
   and tested with the same cases).
+- **A film or an episode that stops** is opened again where it was, and another version is only played if you say
+  yes, as on Apple ([docs/PLAYBACK-RECOVERY.md](docs/PLAYBACK-RECOVERY.md)).
 - **Player** (Media3 / ExoPlayer): HLS, MPEG-TS, MP4, MKV, provider headers, fallback addresses, resume,
   picture-in-picture, media controls; a channel that falls behind goes back to the live edge on its own; the
   **audio and subtitle languages** you pick are used for the next streams (forced subtitles still show with Off);
@@ -218,8 +229,9 @@ interface changes.
 - **Data**: posters, thumbnails and the movie and series pages stay on the device, like on Apple: they show at
   once at the next launch, and the pages still open when the provider cannot be reached.
 - **Sync on this network** (Settings, off until turned on): while Ondo is open, the Android devices of a home
-  network keep the same playlists, My List, collections, progress, TMDb token and subtitle service keys, and iPhone, iPad and Mac sync with
-  them; directly between the devices, to local addresses only, nothing through the internet
+  network keep the same playlists, profiles with their My List, collections, progress, row order, selections and
+  hidden categories, TMDb token and subtitle service keys, and iPhone, iPad and Mac sync with them; directly between
+  the devices, to local addresses only, nothing through the internet
   ([docs/SYNC.md](docs/SYNC.md)).
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a
   Trending row on Home, the release dates and votes of Home's carousel, TMDb's background image when the provider's is missing or broken, TMDb's
@@ -247,7 +259,7 @@ interface changes.
 - Subtitles → Search online… for films and episodes, with your own OpenSubtitles, SubDL or SubSource API key
   (checked with the service when saved, synced with your other devices like the TMDb token) or Addic7ed; a subtitle track the device cannot show is
   listed with why.
-- Coming next: Chromecast, downloads, profiles and PIN, a second engine (libVLC).
+- Coming next: Chromecast, downloads, a second engine (libVLC).
   Details: [docs/ANDROID.md](docs/ANDROID.md).
 
 ## Languages
@@ -285,7 +297,7 @@ android/app/            Android app (Jetpack Compose, Media3)
 android/core/           Business logic in pure Kotlin (port of IPTVCore, same test cases)
 fastlane/               App Store and Google Play publishing, listings of both stores
 funding/                Support pages on Stripe, per app (docs/FUNDING.md)
-docs/                   Plan, publishing (App Store, Google Play), Android version, support pages
+docs/                   Plan, Android version, features (versions, profiles, sync…), publishing, CI, support pages
 site/                   Website (GitHub Pages): home, support, privacy
 tools/                  Awards data generator, playback lab
 project.yml             XcodeGen project
