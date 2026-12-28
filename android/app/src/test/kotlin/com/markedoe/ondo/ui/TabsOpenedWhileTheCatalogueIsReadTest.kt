@@ -3,6 +3,7 @@ package com.markedoe.ondo.ui
 import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.FakeHttp
@@ -107,8 +108,8 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
-            // What was under way ends on its own dispatcher before the main one is taken away.
-            Thread.sleep(300)
+            // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
+            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
             Dispatchers.resetMain()
             main.close()
             executor.shutdownNow()

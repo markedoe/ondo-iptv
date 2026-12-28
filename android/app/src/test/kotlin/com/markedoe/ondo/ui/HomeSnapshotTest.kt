@@ -3,6 +3,7 @@ package com.markedoe.ondo.ui
 import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.model.Series
@@ -295,6 +296,8 @@ class HomeSnapshotTest {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
+            // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
+            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
             Dispatchers.resetMain()
             main.close()
             executor.shutdownNow()
@@ -445,6 +448,8 @@ class HomeSnapshotTest {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
+            // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
+            endAndJoin(*listOfNotNull(model?.viewModelScope, scope, watching).toTypedArray())
             Dispatchers.resetMain()
             main.close()
         }

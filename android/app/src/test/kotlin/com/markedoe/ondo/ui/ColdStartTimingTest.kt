@@ -2,6 +2,7 @@ package com.markedoe.ondo.ui
 
 import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.core.library.AwardsCatalogue
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.InMemoryMetadataStore
@@ -775,6 +776,8 @@ class ColdStartTimingTest {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             repositoryScope.cancel()
+            // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
+            endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000)
             Dispatchers.resetMain()
             main.close()
             UiMappers.forgetCatalogue()
@@ -936,6 +939,8 @@ class ColdStartTimingTest {
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             repositoryScope.cancel()
+            // All of it over before the main dispatcher goes: what was under way on another thread ends on this one.
+            endAndJoin(*listOfNotNull(model?.viewModelScope, repositoryScope, watching).toTypedArray(), limitMs = 60_000)
             Dispatchers.resetMain()
             main.close()
             UiMappers.forgetCatalogue()
