@@ -299,16 +299,27 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 .github/scripts/pick_simulator.py)
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep "$UDID"
-          # Booted before the tests: a simulator still starting made the first UI test time out at launch
-          # ("Timed out while requesting launch progress").
+          # Booting while the app and its tests are built (next step), about 2 min a run.
           xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
+      - name: Build the app and its tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -enableCodeCoverage YES \
+            -project Ondo.xcodeproj -scheme Ondo \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/uitests \
+            -clonedSourcePackagesDirPath build/spm \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Simulator booted
+        # Booted before the tests: a simulator still starting made the first UI test time out at launch
+        # ("Timed out while requesting launch progress").
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
       - name: Run unit and UI tests
         # A test that hangs fails by name after its allowance (10 min, less where a test sets its own) instead of
         # holding the job until its timeout with nothing in the log.
         run: |
           set -o pipefail
-          xcodebuild test -enableCodeCoverage YES \
+          xcodebuild test-without-building -enableCodeCoverage YES \
             -project Ondo.xcodeproj -scheme Ondo \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build/uitests \
