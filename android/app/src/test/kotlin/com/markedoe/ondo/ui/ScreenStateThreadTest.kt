@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -59,15 +60,16 @@ class ScreenStateThreadTest {
                 "myList" to viewModel.myList,
                 "rowOrder" to viewModel.rowOrder,
             )
-            val setOn = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+            // The thread itself, not its name: with coroutine debugging on, a name carries " @coroutine#N".
+            val main = Looper.getMainLooper().thread
+            val setOn = java.util.concurrent.ConcurrentHashMap<String, MutableSet<Thread>>()
             surfaces.forEach { (name, flow) ->
                 watching.launch {
                     flow.collect { value ->
-                        if (value != null) setOn.getOrPut(name) { java.util.Collections.synchronizedSet(mutableSetOf()) } += Thread.currentThread().name
+                        if (value != null) setOn.getOrPut(name) { java.util.Collections.synchronizedSet(mutableSetOf()) } += Thread.currentThread()
                     }
                 }
             }
-            val main = Looper.getMainLooper().thread.name
             val deadline = System.currentTimeMillis() + 20_000
             while (System.currentTimeMillis() < deadline && !setOn.keys.containsAll(surfaces.keys)) {
                 // The repository's files are read on other threads; what comes back runs on the main looper.
@@ -75,7 +77,10 @@ class ScreenStateThreadTest {
                 Thread.sleep(10)
             }
             assertEquals("every state worked out", surfaces.keys.sorted(), setOn.keys.sorted())
-            surfaces.keys.forEach { name -> assertEquals("$name set from", setOf(main), setOn.getValue(name).toSet()) }
+            surfaces.keys.forEach { name ->
+                val threads = setOn.getValue(name).toSet()
+                assertTrue("$name set from ${threads.map { it.name }}", threads.all { it === main })
+            }
         } finally {
             watching.cancel()
             viewModel.viewModelScope.cancel()
