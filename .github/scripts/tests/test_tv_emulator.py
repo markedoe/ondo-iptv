@@ -22,6 +22,22 @@ class TvEmulatorTest(unittest.TestCase):
         for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             self.assertIn(f"settings put global {setting} 0.0", text)
 
+    def test_the_avd_where_the_action_put_it(self):
+        # The action exported ANDROID_AVD_HOME=$HOME/.android/avd; without it avdmanager follows XDG_CONFIG_HOME, which
+        # GitHub's runners set, and the config.ini written after was not found (December 2026, a 40 min wait).
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('ANDROID_AVD_HOME="$HOME/.android/avd"\nexport ANDROID_AVD_HOME', text)
+        self.assertIn('if [ ! -f "$config" ]; then', text)
+
+    def test_start_and_wait_fail_fast(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        start = text[text.index("  start)"):text.index("  wait)")]
+        self.assertLess(start.index('setup "$@"'), start.index("setsid"), "the AVD made before the background boot")
+        self.assertIn("echo $? > out/boot.status", start)
+        wait = text[text.index("wait_for_boot() {"):text.index("\n}\n", text.index("wait_for_boot() {"))]
+        self.assertIn('kill -0 "$(cat out/launch.pid)"', wait)
+        self.assertIn("logs", wait)
+
     def test_only_the_boot_is_tried_again(self):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("for try in 1 2 3; do", text)
