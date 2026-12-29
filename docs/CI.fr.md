@@ -166,7 +166,9 @@ il y a course, jamais sauté, relancé ni mis en quarantaine. Seule l'infrastruc
   démarre dans une étape à lui, en arrière-plan pendant la compilation de l'APK release ; un démarrage raté (l'émulateur
   *offline*, `emulator-5554` perdu, environ un run de *TV release check* sur quatre) est réessayé depuis un appareil
   effacé, trois fois au plus, et le téléchargement de l'image système aussi. Ce qui tourne sur l'émulateur tourne une
-  fois.
+  fois. L'image système et l'AVD sont faits avant le démarrage en arrière-plan (`ANDROID_AVD_HOME=~/.android/avd`,
+  comme l'action le réglait) : un AVD absent fait échouer cette étape tout de suite, et l'attente s'arrête dès que le
+  démarrage a fini, avec son journal.
 - **Un job à qui GitHub n'a jamais donné de machine** (*Runner not given*, `rerun_unacquired.py`) : GitHub annule un job
   macOS pour lequel il n'a pas trouvé de machine au bout d'environ 15 min (« not acquired by Runner ») ; rien n'en a
   tourné. Quand tous les jobs rouges d'un run de *CI* ou *Android* sont de ceux-là, le run est relancé une fois

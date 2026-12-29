@@ -159,7 +159,9 @@ never skipped, retried or quarantined. Only infrastructure outside the tests is 
 - **The Android TV emulator** (`tv_emulator.sh`, *Android*'s TV launch, *TV release check*, *TV audio switch*): it boots
   in a step of its own, in the background while the release APK is built; a boot that fails (the emulator *offline*,
   `emulator-5554` lost, about one *TV release check* run in four) is tried again from a wiped device, three times at most,
-  and the system image download too. What runs on the emulator runs once.
+  and the system image download too. What runs on the emulator runs once. The system image and the AVD are made
+  before the background boot (`ANDROID_AVD_HOME=~/.android/avd`, as the action set it): a missing AVD fails that step
+  at once, and the wait ends as soon as the boot did, with its log.
 - **A job never given a runner** (*Runner not given*, `rerun_unacquired.py`): GitHub cancels a macOS job it found no
   runner for after about 15 min ("not acquired by Runner"); nothing of it ran. When every red job of a *CI* or *Android*
   run is one of these, the run is started again once (attempt 2); a run with a job that really failed is left as it is.
