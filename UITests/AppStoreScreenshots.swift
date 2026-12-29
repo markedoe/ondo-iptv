@@ -153,7 +153,7 @@ final class AppStoreScreenshots: XCTestCase {
         let tiles = app.otherElements.matching(identifier: "multiviewTile")
         XCTAssertTrue(waitUntil(timeout: 60) { tiles.count == 4 }, "four channels")
         XCTAssertTrue(waitUntil(timeout: 60) {
-            (0..<4).allSatisfy { tiles.element(boundBy: $0).activityIndicators.count == 0 }
+            (0..<4).allSatisfy { !tiles.element(boundBy: $0).activityIndicators.firstMatch.exists }
         }, "every channel playing")
         // Their first pictures drawn once playing.
         sleep(2)
