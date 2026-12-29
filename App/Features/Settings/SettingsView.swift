@@ -410,7 +410,7 @@ struct SettingsView: View {
             } footer: {
                 // One sentence group, the same as Android's: the translation checks read single-line literals.
                 // swiftlint:disable:next line_length
-                Text("While Ondo is open, devices on this network with this setting on keep the same playlists, My List, collections, progress, TMDb token and subtitle service keys. iPhone, iPad and Mac sync with the network’s other Ondo devices, not with each other. Nothing leaves the local network, but playlist logins and the keys travel unencrypted on it: turn this on at home only.")
+                Text("While Ondo is open, devices on this network with this setting on keep the same playlists, profiles (never their PINs), My List, collections, progress, row order, selections, hidden categories, TMDb token and subtitle service keys (with your OpenSubtitles login, if you entered one). iPhone, iPad and Mac sync with the network’s other Ondo devices, not with each other. Nothing leaves the local network, but playlist logins and the keys travel unencrypted on it: turn this on at home only.")
             }
 
             Section {

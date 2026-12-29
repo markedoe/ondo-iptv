@@ -254,8 +254,10 @@ extension HelpTopic {
         HelpTopic(
             id: "sync", title: "Sync Your Devices", systemImage: "arrow.triangle.2.circlepath.circle",
             body: """
-            Settings → Sync on this network keeps the same playlists, My List, collections, progress, TMDb token and \
-            subtitle service keys on your devices at home. Turn it on and keep Ondo open on each device: the devices find each other \
+            Settings → Sync on this network keeps the same playlists, profiles (never their PINs), My List, collections, \
+            progress, row order, selections, hidden categories, TMDb token and subtitle service keys (with your \
+            OpenSubtitles login, if you entered one) on your devices at home. Turn it on and keep Ondo open on each \
+            device: the devices find each other \
             by themselves; iPhone, iPad and Mac sync with the network’s other Ondo devices, not with each other.
 
             Everything goes directly from one device to another on your network, never through the internet. There is \
@@ -270,9 +272,10 @@ extension HelpTopic {
             Ondo has no account, no ads and no analytics of its own. Your playlists, history and settings stay on \
             your device; passwords and keys are kept in the system keychain. Posters and the movie and series pages \
             you have opened are kept on your device too, so that they show at once and open when the provider cannot \
-            be reached; Settings, Clear Cache removes them. When you turn on Sync on this network, your playlists, My \
-            List, collections, progress, TMDb token and subtitle service keys also go to your other Ondo devices on the \
-            same network, never \
+            be reached; Settings, Clear Cache removes them. When you turn on Sync on this network, your playlists (with \
+            their addresses and logins), profiles (never their PINs), My List, collections, progress, row order, \
+            selections, hidden categories, TMDb token and subtitle service keys (with your OpenSubtitles login, if you \
+            entered one) also go to your other Ondo devices on the same network, never \
             through the internet.
 
             Ondo connects to the servers you add; once a week to GitHub, for the latest awards and festival \
