@@ -1,0 +1,223 @@
+{
+ "about": "Episode titles and what both cores read in them (TitleParser.parseEpisode): the series, the season, the episode and the episode's own title (\"Episode N\" when none), or null when the title names no episode. Both cores read this file.",
+ "cases": [
+  {
+   "title": "Show S01E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show S01 E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show - S1.E2 - The Visit",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "The Visit"
+   }
+  },
+  {
+   "title": "Show 1x02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show Saison 2 Épisode 3",
+   "episode": {
+    "series": "Show",
+    "season": 2,
+    "episode": 3,
+    "episodeTitle": "Episode 3"
+   }
+  },
+  {
+   "title": "Show Season 2 Episode 3",
+   "episode": {
+    "series": "Show",
+    "season": 2,
+    "episode": 3,
+    "episodeTitle": "Episode 3"
+   }
+  },
+  {
+   "title": "Show Staffel 1 Folge 2",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Les 100 S01E02",
+   "episode": {
+    "series": "Les 100",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show S00E00",
+   "episode": {
+    "series": "Show",
+    "season": 0,
+    "episode": 0,
+    "episodeTitle": "Episode 0"
+   }
+  },
+  {
+   "title": "Show S01E01E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Episode 1"
+   }
+  },
+  {
+   "title": "Show S01E01-E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Episode 1"
+   }
+  },
+  {
+   "title": "Show S01E01E02 - Pilot",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Pilot"
+   }
+  },
+  {
+   "title": "Show S01E01 E02 E03",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Episode 1"
+   }
+  },
+  {
+   "title": "Show S01E01 - Eagle Eye",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Eagle Eye"
+   }
+  },
+  {
+   "title": "Show S01E01 - E Street",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "E Street"
+   }
+  },
+  {
+   "title": "Show Temporada 1 Capítulo 2",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show Temporada 1 Capitulo 2",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show Temporada 1 Episodio 2",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show Temporada 1 Episódio 2",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 2,
+    "episodeTitle": "Episode 2"
+   }
+  },
+  {
+   "title": "Show Temporada 2 Cap. 4",
+   "episode": {
+    "series": "Show",
+    "season": 2,
+    "episode": 4,
+    "episodeTitle": "Episode 4"
+   }
+  },
+  {
+   "title": "Show Temporada 2 Capítulo 3 - El regreso",
+   "episode": {
+    "series": "Show",
+    "season": 2,
+    "episode": 3,
+    "episodeTitle": "El regreso"
+   }
+  },
+  {
+   "title": "SHOW TEMPORADA 1 CAPÍTULO 5",
+   "episode": {
+    "series": "SHOW",
+    "season": 1,
+    "episode": 5,
+    "episodeTitle": "Episode 5"
+   }
+  },
+  {
+   "title": "A Film (2019)",
+   "episode": null
+  },
+  {
+   "title": "Season of the Witch",
+   "episode": null
+  },
+  {
+   "title": "Show Temporada",
+   "episode": null
+  },
+  {
+   "title": "Capítulo 2",
+   "episode": null
+  },
+  {
+   "title": "TV1 HD",
+   "episode": null
+  }
+ ]
+}

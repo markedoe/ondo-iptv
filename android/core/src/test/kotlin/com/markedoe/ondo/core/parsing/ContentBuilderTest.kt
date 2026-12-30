@@ -15,6 +15,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 
 class ContentBuilderTest {
@@ -23,6 +29,27 @@ class ContentBuilderTest {
     private val loader = PlaylistLoader(MockHttpClient())
 
     private fun content(): PlaylistContent = loader.parse(Fixtures.bytes("sample.m3u"))
+
+    /**
+     * `fixtures/title-parser/episodes.json`, Apple's too: the episode each title names, or none. Double episodes
+     * ("S01E01E02") and the Spanish and Portuguese words ("Temporada 1 Capítulo 2") were read as no episode.
+     */
+    @Test
+    fun everyTitleOfTheSharedFixtureNamesItsEpisode() {
+        val cases = Json.parseToJsonElement(java.io.File("../../fixtures/title-parser/episodes.json").readText())
+            .jsonObject["cases"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val title = case["title"]!!.jsonPrimitive.content
+            val expected = (case["episode"] as? JsonObject)?.let { o ->
+                TitleParser.EpisodeInfo(
+                    o["series"]!!.jsonPrimitive.content, o["season"]!!.jsonPrimitive.int, o["episode"]!!.jsonPrimitive.int,
+                    o["episodeTitle"]!!.jsonPrimitive.content,
+                )
+            }
+            assertEquals(expected, TitleParser.parseEpisode(title), title)
+        }
+    }
 
     @Test
     fun classification() {

@@ -15,15 +15,16 @@ object TitleParser {
     /** A title without its trailing year. */
     data class TitleAndYear(val name: String, val year: Int?)
 
-    // "Name S01E02", "Name S01 E02", "Name - S1.E2 - Title", "Name 1x02", "Name Saison 2 Épisode 3".
+    // "Name S01E02", "Name S01 E02", "Name - S1.E2 - Title", "Name 1x02", "Name Saison 2 Épisode 3",
+    // "Name Temporada 1 Capítulo 2". A double episode ("S01E01E02", "S01E01-E02") is its first, the rest left out.
     // Linear in the title's length: the look-behind lets the name end only where a run of separators starts
     // (where the leftmost match starts anyway), and the rest of the title, line breaks included, always matches.
     // Otherwise each position inside a long run, or each marker before a line break, scanned the rest again.
     private val patterns: List<Pattern> = listOf(
-        """^(.*?)(?<![\s._\-|:])[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})\b(?s:(.*?))$""",
+        """^(.*?)(?<![\s._\-|:])[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})(?:[\s._\-]*E\d{1,4}){0,3}\b(?s:(.*?))$""",
         """^(.*?)(?<![\s._\-|:])[\s._\-|:]*\b(\d{1,2})x(\d{1,3})\b(?s:(.*?))$""",
         """^(.*?)(?<![\s._\-|:])[\s._\-|:]*\b(?:Saison|Season|Temporada|Staffel)\s*(\d{1,2})[\s._\-,]*""" +
-            """(?:[EÉ]pisode|Episode|Ep\.?|Folge|Capitulo)\s*(\d{1,4})\b(?s:(.*?))$""",
+            """(?:[EÉ]pisode|Epis[oó]dio|Folge|Cap[ií]tulo|Ep\.?|Cap\.?)\s*(\d{1,4})\b(?s:(.*?))$""",
     ).map { Pattern.compile(it, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE) }
 
     private val seasonWords = listOf("season", "saison", "temporada", "staffel")

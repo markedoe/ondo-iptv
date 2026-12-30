@@ -97,6 +97,36 @@ final class ContentBuilderTests: XCTestCase {
         XCTAssertEqual(tv1.epgID, "TV1.fr")
     }
 
+    /// `fixtures/title-parser/episodes.json`, Android's too: the episode each title names, or none. Double episodes
+    /// ("S01E01E02") and the Spanish and Portuguese words ("Temporada 1 Capítulo 2") were read as no episode.
+    func testEveryTitleOfTheSharedFixtureNamesItsEpisode() throws {
+        struct Fixture: Decodable {
+            struct Episode: Decodable {
+                var series: String
+                var season: Int
+                var episode: Int
+                var episodeTitle: String
+            }
+            struct Case: Decodable {
+                var title: String
+                var episode: Episode?
+            }
+            var cases: [Case]
+        }
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/title-parser/episodes.json")
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+        XCTAssertFalse(fixture.cases.isEmpty)
+        for test in fixture.cases {
+            let expected = test.episode.map {
+                TitleParser.EpisodeInfo(seriesName: $0.series, season: $0.season, episode: $0.episode, episodeTitle: $0.episodeTitle)
+            }
+            XCTAssertEqual(TitleParser.parseEpisode(test.title), expected, test.title)
+        }
+    }
+
     func testTitleParser() {
         XCTAssertEqual(TitleParser.parseEpisode("The Workshop (US) S03E12 Night Shift")?.seriesName, "The Workshop (US)")
         XCTAssertEqual(TitleParser.parseEpisode("Adrift 2x05")?.season, 2)
