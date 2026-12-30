@@ -133,15 +133,53 @@ requirements.
 
 ### D6. Data safety
 
-Ondo has no server, no account, no analytics, no ads and no crash reporting: all data stays on the device.
+Ondo has no account, no analytics, no ads and no crash reporting: all data stays on the device, except Live
+diagnostics (below), the one thing Ondo collects.
 Network requests go to the servers the user has entered, and once a week, unless turned off in Settings (*Update awards automatically*), to
 GitHub for the public awards file; nothing about the user is sent (see the privacy policy). With a TMDb token the
 user entered (or that came by sync), the app also asks TMDb, with that token, for trending titles, backdrops,
 people and their credits: like the user's own servers, a service the user set up, asked at the user's request.
 
-- *Does your app collect or share any of the required user data types?* **No.**
-- The form then only asks you to confirm. (No Google Cast on Android, unlike the iPhone: nothing to
-  declare on that front.)
+**Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)) sends playback events to Ondo's own diagnostics relay, a
+Cloudflare Worker the developer runs (`tools/diagnostics-relay`), so the answer is **Yes**. It is off by default,
+turned on by the user with a one-time code for one session, shown on screen the whole time ("Diagnostics on"), and it
+ends when Ondo leaves the screen or when turned off; the relay deletes a session's data 24 hours after it started.
+Cloudflare runs the relay for the developer (a service provider), so nothing is *shared*. What it sends, and nothing
+else:
+
+- the app version and versionCode, the device's manufacturer and model, the Android version and SDK level, whether
+  it is a TV, the network type (wifi, ethernet, cellular, VPN), its validation and downstream bandwidth;
+- the player's states, buffering and loading with their durations, playWhenReady and isPlaying, positions (playback,
+  buffered, ahead), the bandwidth estimate, the formats chosen (MIME type, codecs, bitrate, resolution, frame rate,
+  channels, sample rate, language tag), the decoders' names, dropped frames and audio underruns;
+- errors as their code names, cause class names and HTTP statuses; the load error policy's, recovery's and the
+  source switching's decisions, by kind;
+- Java and native memory use every 10 seconds;
+- a stream as a hash salted per session with its scheme and extension, the item as such a hash, whether it is live, a
+  replay, an episode or a film.
+
+Never a stream or playlist address, a host, a login, a password, a query string or a title. The session id is random
+for each session and the salt lives in memory for that session only: neither identifies the device or the user across
+sessions, so *Device or other IDs* is not declared. (If Google Play ever asks otherwise, add *Device or other IDs*
+with the same answers as Diagnostics.)
+
+In Play Console, App content → Data safety:
+
+1. *Does your app collect or share any of the required user data types?* **Yes.**
+2. *Is all of the user data collected by your app encrypted in transit?* **Yes** (HTTPS only).
+3. *Which of the following methods of account creation does your app support?* **My app does not allow users to
+   create an account** (or the form's equivalent).
+4. *Do you provide a way for users to request that their data is deleted?* **No**: there is no account; the data is
+   deleted automatically 24 hours after the session started, as the privacy policy says.
+5. Data types: tick **App info and performance → Diagnostics** only. Nothing under Personal info, Financial info,
+   Location, Web browsing, App activity, Device or other IDs or the others; not *Crash logs* (no crash reporting).
+6. *Diagnostics*:
+   - *Is this data collected, shared, or both?* **Collected** (not shared).
+   - *Is this data processed ephemerally?* **No** (kept 24 hours).
+   - *Is this data required for your app, or can users choose whether it's collected?* **Users can choose whether
+     this data is collected.**
+   - *Why is this user data collected?* **App functionality** and **Analytics** (finding why playback fails).
+7. Preview and save. (No Google Cast on Android, unlike the iPhone: nothing to declare on that front.)
 
 ### D7. Other declarations
 

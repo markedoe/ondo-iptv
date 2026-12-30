@@ -1135,6 +1135,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
             onRemoveTmdbToken = viewModel::removeTmdbToken,
             onOpenTmdbApiPage = { context.browse(TMDB_API_PAGE) },
             subtitleServices = (context.applicationContext as? com.markedoe.ondo.OndoApplication)?.subtitleServices,
+            liveDiagnostics = (context.applicationContext as? com.markedoe.ondo.OndoApplication)?.liveDiagnostics,
             onTip = { tip -> activity?.let { tipJar?.purchase(it, tip) } },
             onRate = { context.openStoreListing() },
         )

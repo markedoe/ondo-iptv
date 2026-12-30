@@ -8,7 +8,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -108,7 +119,16 @@ class MainActivity : ComponentActivity() {
             }
             OndoTheme {
                 CompositionLocalProvider(LocalCarouselAutoAdvance provides animations) {
-                    OndoApp(viewModel, launch = launch)
+                    Box(Modifier.fillMaxSize()) {
+                        // The app's pages laid out as without the box: the whole window, to its edges.
+                        Box(Modifier.fillMaxSize(), propagateMinConstraints = true) { OndoApp(viewModel, launch = launch) }
+                        // Live diagnostics is on (Settings → Diagnostics): said over Home and every page, never hidden.
+                        val diagnostics = remember { (application as? OndoApplication)?.liveDiagnostics }
+                        val diagnosing = diagnostics?.session?.collectAsState()?.value
+                        if (diagnosing != null) {
+                            LiveDiagnosticsIndicator(Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp))
+                        }
+                    }
                 }
             }
         }

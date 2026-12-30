@@ -26,6 +26,10 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Playback recovery** ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)): a film or an episode that stops is opened
   again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
   Channels and replays are unchanged.
+- **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
+  six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
+  go to Ondo's diagnostics relay on Cloudflare (`tools/diagnostics-relay`), kept 24 hours, never an address, a login
+  or a title. Android only.
 - **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.
 - **Search** finds a word anywhere in a title ("dust" finds "Stardust"): the exact title first, then titles starting
   with it, then a word starting with it, then the others. Titles and channels whose own name carries a hidden

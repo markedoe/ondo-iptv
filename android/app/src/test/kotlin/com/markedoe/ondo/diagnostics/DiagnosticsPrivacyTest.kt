@@ -1,0 +1,288 @@
+package com.markedoe.ondo.diagnostics
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.AlternateSource
+import com.markedoe.ondo.core.playback.RecoveryFault
+import com.markedoe.ondo.player.PlayRequest
+import com.markedoe.ondo.player.PlaySource
+import com.markedoe.ondo.player.PlayerDiagnostics
+import com.markedoe.ondo.player.RecoveryDriver
+import com.markedoe.ondo.player.SourceSwitching
+import com.markedoe.ondo.player.StreamLoadErrorPolicy
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowNetworkCapabilities
+
+/**
+ * Live diagnostics never sends what the viewer's provider gave them (docs/DIAGNOSTICS.md): an Xtream address, its
+ * host, username, password and query, and the title, pushed through every kind of event the app makes, appear nowhere
+ * in the batches sent. A stream is named by its salted hash, scheme and extension only.
+ */
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class DiagnosticsPrivacyTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
+    private val host = "panel.example.com"
+    private val username = "diaguser"
+    private val password = "pw-example-31"
+    private val query = "qs-example-77"
+    private val title = "Night Harbor Special"
+    private val url = "http://$host:8080/live/$username/$password/4242.ts?token=$query"
+    private val forbidden = listOf(url, host, username, password, query, title, "/live/")
+
+    private val request = PlayRequest(title = title, subtitle = title, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title")
+
+    private fun eventTime() = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
+
+    private val spec = DataSpec(Uri.parse(url))
+
+    /** An error whose every message and cause carries the address and the login. */
+    private fun ioError(): IOException = HttpDataSource.InvalidResponseCodeException(
+        403, "Forbidden $url", IOException("connect to $url as $username:$password"), mapOf("Location" to listOf(url)), spec, url.toByteArray(),
+    )
+
+    /** A format whose id and label are the provider's (an address, a title). */
+    private fun format(mime: String) = Format.Builder()
+        .setId(url)
+        .setLabel(title)
+        .setSampleMimeType(mime)
+        .setContainerMimeType(MimeTypes.VIDEO_MP2T)
+        .setCodecs("avc1.64001F")
+        .setAverageBitrate(4_000_000)
+        .setPeakBitrate(6_000_000)
+        .setWidth(1920)
+        .setHeight(1080)
+        .setFrameRate(25f)
+        .setLanguage("fr")
+        .build()
+
+    @Test
+    fun noAddressLoginOrTitleInAnyEvent() = runTest {
+        val sent = mutableListOf<String>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val session = DiagnosticsSession(
+            code = "ABCD2345",
+            anonymizer = Anonymizer("test-salt"),
+            clock = { testScheduler.currentTime },
+            dispatcher = dispatcher,
+            send = { batch ->
+                sent += batch
+                RelayAnswer.SENT
+            },
+            memory = DeviceFacts::memory,
+        ).start()
+        session.event(DiagEvent.SESSION_START, *DeviceFacts.about(ApplicationProvider.getApplicationContext()))
+
+        // The network's changes.
+        val network = DeviceFacts.networkCallback(session)
+        val anyNetwork = ShadowNetwork.newInstance(1)
+        network.onAvailable(anyNetwork)
+        network.onCapabilitiesChanged(anyNetwork, ShadowNetworkCapabilities.newInstance())
+        network.onLost(anyNetwork)
+
+        // The player's listener, through each of its events.
+        val player = PlayerDiagnostics(session) { testScheduler.currentTime }
+        val time = eventTime()
+        val exoPlayer = ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build()
+        player.attach(exoPlayer)
+        player.opened(request, 0, url, 1_000)
+        player.statsLine(Player.STATE_READY, true, 1_000, 31_000, true)
+        player.onPlaybackStateChanged(time, Player.STATE_BUFFERING)
+        player.onIsLoadingChanged(time, true)
+        player.onIsLoadingChanged(time, false)
+        player.onPlaybackStateChanged(time, Player.STATE_READY)
+        player.onPlayWhenReadyChanged(time, true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        player.onIsPlayingChanged(time, true)
+        player.onPlaybackSuppressionReasonChanged(time, Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+        player.onRenderedFirstFrame(time, Any(), 0)
+        player.onVideoSizeChanged(time, VideoSize(1920, 1080))
+        player.onDroppedVideoFrames(time, 12, 1_000)
+        player.onAudioUnderrun(time, 1024, 20, 30)
+        player.onBandwidthEstimate(time, 100, 1_000, 8_000_000)
+        player.onVideoInputFormatChanged(time, format(MimeTypes.VIDEO_H264), null)
+        player.onAudioInputFormatChanged(time, format(MimeTypes.AUDIO_AAC), null)
+        player.onVideoDecoderInitialized(time, "c2.android.avc.decoder", 0, 12)
+        player.onAudioDecoderInitialized(time, "$username:$password@$host", 0, 3)
+        player.onDownstreamFormatChanged(time, MediaLoadData(C.DATA_TYPE_MEDIA, C.TRACK_TYPE_VIDEO, format(MimeTypes.VIDEO_H264), C.SELECTION_REASON_ADAPTIVE, null, 0, 1_000))
+        player.onTracksChanged(time, Tracks(listOf(Tracks.Group(TrackGroup(title, format(MimeTypes.VIDEO_H264)), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        player.onLoadError(time, LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), false)
+        player.onPlayerError(time, PlaybackException("Source error at $url", ioError(), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS))
+        player.onPositionDiscontinuity(
+            time,
+            Player.PositionInfo(url, 0, null, title, 0, 0, 0, 0, 0),
+            Player.PositionInfo(url, 0, null, title, 0, 5_000, 5_000, 0, 0),
+            Player.DISCONTINUITY_REASON_SEEK,
+        )
+
+        // The load error policy's answers.
+        StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), 1))
+        StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), IOException("reset by $host"), 1))
+
+        // Recovery's decisions, steps, retries and watchdog, on its own scope.
+        val recoveryScope = TestScope(dispatcher)
+        val driver = RecoveryDriver(recoveryScope, { testScheduler.currentTime }, NoHost, diagnostics = session)
+        driver.opened(0)
+        driver.error(RecoveryFault.HTTP_BUSY, 1.0)
+        recoveryScope.advanceTimeBy(5_000)
+        driver.network(false)
+        driver.network(true)
+        driver.cancel()
+        // A stream opened that never plays: the watchdog fires.
+        val watched = RecoveryDriver(recoveryScope, { testScheduler.currentTime }, NoHost, diagnostics = session)
+        watched.opened(0)
+        repeat(80) {
+            watched.sample(0, 0, wantsToPlay = true)
+            recoveryScope.advanceTimeBy(500)
+        }
+        recoveryScope.runCurrent()
+        watched.cancel()
+
+        // The changes of source and their question: by kind, never by label.
+        val switching = SourceSwitching(host = object : SourceSwitching.Host {
+            override fun positionMs() = 0L
+            override fun play(source: PlaySource, positionMs: Long) = Unit
+            override fun note(text: String) = Unit
+        })
+        switching.diagnostics = session
+        switching.known(
+            PlaySource("m-1", title, listOf(url)),
+            listOf(PlaySource("m-2", "$title HD", listOf(url), AlternateSource.Kind.QUALITY), PlaySource("m-4", "$title 4K", listOf(url), AlternateSource.Kind.SAME_VERSION)),
+        )
+        switching.offer()
+        switching.keepTrying()
+        switching.offer()
+        switching.accept()
+        switching.back()
+        switching.choose(PlaySource("m-3", "$title ($username)", listOf(url), AlternateSource.Kind.LANGUAGE))
+        switching.back()
+
+        // And any part of the app that would pass them as they are, in any event.
+        for (type in DiagEvent.entries) {
+            session.event(type, "text" to url, "host" to host, "user" to username, "password" to password, "title" to title, "list" to listOf(url, host), "map" to mapOf(url to host))
+        }
+
+        advanceTimeBy(DiagnosticsSession.BATCH_PERIOD_MS * 3)
+        runCurrent()
+        session.stop()
+        exoPlayer.release()
+
+        // The queue's losses and the relay's refusals, from a session with a small queue and a relay that refuses once.
+        var refuseOnce = true
+        val small = DiagnosticsSession("EFGH2345", Anonymizer("test-salt"), { testScheduler.currentTime }, dispatcher, { batch ->
+            if (refuseOnce) {
+                refuseOnce = false
+                RelayAnswer.TOO_LARGE
+            } else {
+                sent += batch
+                RelayAnswer.SENT
+            }
+        }, capacity = 3)
+        small.playing(listOf(url), listOf(title))
+        repeat(5) { small.event(DiagEvent.STATS, "title" to title) }
+        repeat(3) { small.flush() }
+        small.stop()
+
+        val all = sent.joinToString("\n")
+        assertTrue("batches were sent", sent.isNotEmpty())
+        // Every kind of event the app makes, made by the part of the app that makes it, is in the batches.
+        val made = sent.flatMap { batch -> Json.parseToJsonElement(batch).jsonObject["events"]!!.jsonArray }
+            .filter { it.jsonObject["text"] == null }
+            .map { it.jsonObject["type"]!!.jsonPrimitive.content }
+            .toSet()
+        for (type in DiagEvent.entries) assertTrue("${type.wire} is made and sent", type.wire in made)
+        for (secret in forbidden) assertFalse("\"$secret\" leaves the device", all.contains(secret, ignoreCase = true))
+        // The stream is still named: a hash, its scheme and its extension.
+        assertTrue(all.contains("\"scheme\":\"http\""))
+        assertTrue(all.contains("\"ext\":\"ts\""))
+        assertTrue("the error's code name and cause classes are kept", all.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") && all.contains("InvalidResponseCodeException"))
+        assertTrue("the HTTP status is kept", all.contains("\"http\":403"))
+        assertTrue("a MIME type is kept", all.contains("video/avc"))
+    }
+
+    @Test
+    fun aStreamIsNamedTheSameWayWithinAnInstallationOnly() {
+        val one = Anonymizer("salt-one")
+        assertTrue(one.stream(url) == one.stream(url))
+        assertFalse(one.stream(url)!!["id"] == Anonymizer("salt-two").stream(url)!!["id"])
+        assertTrue(one.stream("rtsp://$host/cam")!!["ext"] == null)
+        assertFalse(one.stream(url).toString().contains(host))
+    }
+
+    /** A title made of the app's own words masks them only in free text: states and kinds are sent as they are. */
+    @Test
+    fun aTitleLikeAStateMasksOnlyFreeText() {
+        val secrets = listOf("Ready", "video")
+        val event = DiagnosticsEvent(0, DiagEvent.PLAYER_STATE, arrayOf("state" to Word("READY"), "track" to Word("video"), "kind" to AlternateSource.Kind.QUALITY, "text" to "Ready video"))
+        val json = DiagnosticsJson.event(event, secrets).toString()
+        assertTrue(json, json.contains("\"state\":\"READY\"") && json.contains("\"track\":\"video\"") && json.contains("\"kind\":\"QUALITY\""))
+        assertTrue(json, json.contains("\"text\":\"${DiagnosticsJson.MASK} ${DiagnosticsJson.MASK}\""))
+        assertTrue(json, json.contains("\"type\":\"player.state\""))
+    }
+
+    /** The stream's own strings are sent only when they are what they say they are. */
+    @Test
+    fun aStreamsLanguageAndCodecsAreKeptOnlyWhenTheyLookLikeThem() {
+        assertEquals("pt-BR", StreamWords.language("pt-BR"))
+        assertEquals("fra", StreamWords.language("fra"))
+        assertEquals(null, StreamWords.language("Night Harbor"))
+        assertEquals(null, StreamWords.language("$host"))
+        assertEquals("mp4a.40.2, avc1.4d401f", StreamWords.codecs("mp4a.40.2, avc1.4d401f"))
+        assertEquals(null, StreamWords.codecs("avc1 $title"))
+        assertEquals(null, StreamWords.codecs("$username:$password"))
+        assertEquals("video/avc", StreamWords.mime("video/avc"))
+        assertEquals(null, StreamWords.mime("video/avc?$query"))
+        assertEquals(null, StreamWords.decoder("decoder for $url"))
+    }
+
+    /** A host that does nothing: only the driver's decisions are looked at. */
+    private object NoHost : RecoveryDriver.Host {
+        override fun close() = Unit
+        override fun open(positionMs: Long) = Unit
+        override fun prepareAgain() = Unit
+        override fun rebuild(positionMs: Long) = Unit
+        override fun finished() = Unit
+        override fun gaveUp(fault: RecoveryFault) = Unit
+        override fun sourceSuspect() = Unit
+        override fun playedWell() = Unit
+        override fun note(text: String) = Unit
+    }
+}

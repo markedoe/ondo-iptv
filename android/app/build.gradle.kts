@@ -23,6 +23,8 @@ android {
         versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("ANDROID_VERSION_NAME") ?: "2.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Ondo's diagnostics relay (tools/diagnostics-relay, docs/DIAGNOSTICS.md): a public Worker address, no secret.
+        buildConfigField("String", "DIAGNOSTICS_RELAY", "\"https://ondo-diagnostics-relay.example.workers.dev\"")
     }
 
     androidResources {
@@ -156,6 +158,7 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.rule)
     testImplementation(libs.turbine)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // CI splits the app's tests over two runners (android.yml): `-Pondo.testPart=listed` runs only the test classes of

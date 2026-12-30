@@ -51,6 +51,11 @@ import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoRepository.PinCheck
 import com.markedoe.ondo.data.SubtitleCredential
 import com.markedoe.ondo.data.SubtitleServices
+import com.markedoe.ondo.diagnostics.ClaimAnswer
+import com.markedoe.ondo.diagnostics.LiveDiagnostics
+import com.markedoe.ondo.diagnostics.RelayAnswer
+import com.markedoe.ondo.diagnostics.RelayClaim
+import com.markedoe.ondo.ui.components.LiveDiagnosticsSettings
 import com.markedoe.ondo.ui.components.SubtitleServicesSettings
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.AddPlaylistScreen
@@ -154,6 +159,18 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
                     repeat(16) { if (focusedTag() != "tmdbTokenField") press(Key.DirectionDown) }
                 },
             ) { TvSettingsScreen(SettingsUiState(), SettingsActions()) },
+            Surface(
+                "liveDiagnostics", null,
+                listOf(
+                    // The diagnostics code, asked once the switch is on: six digits.
+                    Field("liveDiagCodeField", "123456", After.Leaves),
+                ),
+            ) {
+                val diagnostics = remember {
+                    LiveDiagnostics("https://relay.example.com", { _, _ -> RelayClaim(ClaimAnswer.UNREACHABLE) }, { _, _, _, _ -> RelayAnswer.FAILED }, clock = { 0L }, dispatcher = Dispatchers.Unconfined)
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) { LiveDiagnosticsSettings(diagnostics, asking = true) }
+            },
             Surface(
                 "subtitleServices", null,
                 listOf(
