@@ -869,19 +869,12 @@ class OndoViewModel(
     }
 
     /**
-     * The whole series: every episode of its seasons as known. Unwatched, every other version's watched episodes too: a
-     * series is watched once one of its versions is, as a film.
+     * The whole series as its page shows it: every episode of that version's seasons as known. Another version's episodes
+     * are its own (the page's state is this version's, [UiMappers.seriesDetail]): never marked or unmarked from here.
      */
     fun setSeriesWatched(seriesId: String, watched: Boolean) {
-        val current = state.value
-        val details = current.seriesDetails[seriesId] ?: return
+        val details = state.value.seriesDetails[seriesId] ?: return
         setEpisodesWatched(seriesId, details.seasons.flatMap { it.episodes }, watched)
-        if (watched) return
-        val series = current.content.series.firstOrNull { it.id == seriesId } ?: return
-        viewModelScope.launch {
-            val others = withContext(computation) { UiMappers.shows(current).versions(series).filter { it.id != seriesId } }
-            if (others.isNotEmpty()) repository.setSeriesUnwatched(others)
-        }
     }
 
     // Reminders

@@ -198,7 +198,8 @@ extension AppModel {
     ///
     /// Never a title watched (`watchedKeys`, as its poster's check mark and the carousel have it): a film once one of its
     /// versions is watched or marked so (another version left halfway included), a series once every episode known is,
-    /// whatever order they were watched or marked in. Marked unwatched again, a version left halfway comes back with its
+    /// whatever order they were watched or marked in (of its version watched last, for a series of several versions; an
+    /// episode left halfway in another version stays). Marked unwatched again, a version left halfway comes back with its
     /// resume point (marking a title watched never erases another version's progress).
     func continueWatching() -> [HistoryEntry] {
         guard let playlist = activePlaylist else { return [] }
@@ -214,7 +215,9 @@ extension AppModel {
                 guard !watched.contains("m-" + entry.reference.itemID) else { return nil }
                 return index.moviesByID[entry.reference.itemID].map { !excluded.contains($0.categoryID) } == true ? entry : nil
             case .series:
-                guard !watched.contains("s-" + entry.reference.itemID) else { return nil }
+                // An episode left halfway is proof its version is not watched: its card stays though another version of
+                // the series, watched later to its end, gives the series its check mark (`watchedKeys`).
+                guard !entry.isFinished || !watched.contains("s-" + entry.reference.itemID) else { return nil }
                 guard let series = index.seriesByID[entry.reference.itemID], !excluded.contains(series.categoryID) else { return nil }
                 // A series once, by the version watched last that still has a card: one watched to its end leaves the
                 // place to one still in progress.

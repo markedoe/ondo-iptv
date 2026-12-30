@@ -208,14 +208,61 @@ class SeriesVersionsEverySurfaceTest {
         UiMappers.shows(state)
         assertTrue(UiMappers.isFavorite(state, ShowcaseItem.SeriesItem(multi)))
         assertTrue("s-${vostfr.id}" in UiMappers.myListKeys(state))
-        // Watched to its last episode in one version: watched as a whole (its check mark, out of the carousel).
-        val watched = multi.episodes.fold(LibraryState()) { library, episode ->
-            library.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, multi.id, episode.id, multi.name, duration = 2_700.0, lastWatchedAt = 1), 2)
-        }
+        // Watched to its last episode in the version watched last: watched as a whole (its check mark, out of the carousel).
+        val watched = finishing(LibraryState(), multi, 2)
         val keys = UiMappers.watchedKeys(state(library = watched))
         assertTrue(body.all { "s-${it.id}" in keys })
-        // Its page says so too, whichever version it shows (its Mark as Unwatched then unmarks every version).
-        assertTrue(UiMappers.seriesDetail(state(library = watched), multi, null, null, selected = uhd.id).watched)
+        assertTrue(UiMappers.seriesDetail(state(library = watched), multi, null, null, selected = multi.id).watched)
+        // Another version's page shows its own episodes: not watched (its Mark as Watched offered, which marks only them).
+        assertFalse(UiMappers.seriesDetail(state(library = watched), multi, null, null, selected = uhd.id).watched)
         assertFalse(UiMappers.home(state(library = watched), labels, Fixtures.NOW, Fixtures.released(content)).hero.any { (it.item as? ShowcaseItem.SeriesItem)?.series?.id in ids })
+    }
+
+    /** Every episode of [series] watched to its end, from [at] on, as its page's Mark as Watched leaves them. */
+    private fun finishing(library: LibraryState, series: Series, at: Long): LibraryState = series.episodes.foldIndexed(library) { index, marked, episode ->
+        marked.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, series.id, episode.id, series.name, duration = 2_700.0, lastWatchedAt = 1), at + index)
+    }
+
+    /** What every surface says of the series: its cards' check marks, the multi version's page, the carousel, Continue Watching. */
+    private data class Seen(val watched: List<Boolean>, val page: Boolean, val carousel: Int, val resumed: Map<String, List<String>>)
+
+    private fun seen(state: OndoState): Seen {
+        val keys = UiMappers.watchedKeys(state)
+        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.released(content))
+        val kept = requireNotNull(HomeSnapshots.of(home, state, labels))
+        fun resumed(keys: List<String>) = keys.mapNotNull { key -> WatchEntry.ofKey(key)?.itemId }.filter { it in ids }
+        return Seen(
+            watched = body.map { "s-${it.id}" in keys },
+            page = UiMappers.seriesDetail(state, multi, null, null, selected = multi.id).watched,
+            carousel = seriesIds(home.hero.map { it.item }).count { it in ids },
+            resumed = mapOf(
+                "Home" to resumed(home.continueWatching.map { it.key }),
+                "Series tab" to resumed(UiMappers.vod(state, series = true, title = "", now = Fixtures.NOW).continueWatching.map { it.key }),
+                "saved Home" to resumed(HomeSnapshots.home(kept, state, Fixtures.NOW).continueWatching.map { it.key }),
+            ),
+        )
+    }
+
+    /**
+     * A version watched to its end says nothing of another version (one ahead of it, or with more seasons): the series'
+     * check mark and the carousel follow its version watched last, a page its own episodes, and an episode left halfway
+     * keeps its Continue Watching card. Every surface made the series watched by its shortest version. The Apple apps have
+     * the same test (`testAVersionWatchedDoesNotMakeAnotherWatched`).
+     */
+    @Test
+    fun aVersionWatchedDoesNotMakeAnotherWatched() {
+        // The VOSTFR version watched to its end, then the multi one started: the viewer is on the multi one.
+        val on = seen(state(library = finishing(LibraryState(), vostfr, Fixtures.NOW - 120_000).recordStart(watching(multi, Fixtures.NOW - 60_000))))
+        assertEquals("no check mark on any card", listOf(false, false, false), on.watched)
+        assertFalse("the multi version's page", on.page)
+        assertEquals("still in the carousel", 1, on.carousel)
+        on.resumed.forEach { (surface, found) -> assertEquals("$surface: its episode in progress", listOf(multi.id), found) }
+
+        // The VOSTFR version watched to its end after: the series is watched, the multi version's episode in progress stays.
+        val after = seen(state(library = finishing(LibraryState().recordStart(watching(multi, Fixtures.NOW - 120_000)), vostfr, Fixtures.NOW - 60_000)))
+        assertEquals("watched as its version watched last", listOf(true, true, true), after.watched)
+        assertFalse("the multi version's page: its own episodes", after.page)
+        assertEquals(0, after.carousel)
+        after.resumed.forEach { (surface, found) -> assertEquals("$surface: an episode left halfway keeps its card", listOf(multi.id), found) }
     }
 }

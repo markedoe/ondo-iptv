@@ -138,7 +138,8 @@ class Showcase(
      *
      * Never a title [watched] (the keys of `UiMappers.watchedKeys`, as its poster's check mark has it): a film once one of
      * its versions is watched or marked so (another version left halfway included), a series once every episode known is,
-     * whatever order they were watched or marked in. Marked unwatched again, a version left halfway comes back with its
+     * whatever order they were watched or marked in (of its version watched last, for a series of several versions; an
+     * episode left halfway in another version stays). Marked unwatched again, a version left halfway comes back with its
      * resume point (marking a title watched never erases another version's progress).
      */
     fun continueWatching(watched: Set<String>, details: (String) -> SeriesDetails? = { null }): List<WatchEntry> {
@@ -161,7 +162,9 @@ class Showcase(
     /** [entry]'s card in Continue Watching ([continueWatching]), or null when it has none. */
     private fun card(entry: WatchEntry, watched: Set<String>, details: (String) -> SeriesDetails?): WatchEntry? {
         val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
-        if (key in watched) return null
+        // An episode left halfway is proof its version is not watched: its card stays though another version of the
+        // series, watched later to its end, gives the series its check mark (`UiMappers.watchedKeys`).
+        if (key in watched && (entry.kind != ItemKind.SERIES || entry.isFinished)) return null
         if (entry.kind != ItemKind.SERIES || !entry.isFinished) return entry
         val series = seriesById[entry.itemId] ?: return entry
         val seasons = details(series.id) ?: return entry
