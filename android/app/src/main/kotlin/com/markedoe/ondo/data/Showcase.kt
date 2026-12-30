@@ -215,9 +215,10 @@ class Showcase(
     /**
      * The titles worth preparing ahead (Settings, "Prepare new titles"): the carousel's, the titles whose release the
      * carousel needs ([releasesToAsk]), the new movies and series and the trending ones, each once, up to [limit].
+     * Without the carousel ([carousel] false: the viewer hid it), neither its titles nor those it needs are picked.
      */
-    fun aheadTitles(now: Long, limit: Int): List<ShowcaseItem> =
-        (heroItems(now) + releasesToAsk(now).take(limit) + newReleases(now, limit) + trending())
+    fun aheadTitles(now: Long, limit: Int, carousel: Boolean = true): List<ShowcaseItem> =
+        ((if (carousel) heroItems(now) + releasesToAsk(now).take(limit) else emptyList()) + newReleases(now, limit) + trending())
             .distinctBy { it.key }
             .take(limit)
 

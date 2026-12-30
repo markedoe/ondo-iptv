@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
+import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.ui.screens.RowOrderActions
 import com.markedoe.ondo.ui.screens.RowOrderEntry
 import com.markedoe.ondo.ui.screens.RowOrderUiState
@@ -127,6 +129,20 @@ fun TvRowOrderScreen(state: RowOrderUiState, actions: RowOrderActions) {
                             scale = ButtonDefaults.scale(focusedScale = 1.06f),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                         ) { Text(stringResource(R.string.row_order_default)) }
+                    }
+                }
+                // Home's carousel first: always at the top, never picked up; OK shows or hides it.
+                if (syncTab == RowOrder.HOME) {
+                    item(key = "$tab|${RowOrder.HOME_CAROUSEL}") {
+                        TvSwitchRow(
+                            title = stringResource(R.string.carousel),
+                            subtitle = null,
+                            checked = !state.carouselHidden,
+                            onChange = actions.onCarousel,
+                            icon = Icons.Rounded.ViewCarousel,
+                            enabled = moving == null,
+                            modifier = Modifier.fillMaxWidth().testTag("rowSwitch-$tab-${RowOrder.HOME_CAROUSEL}"),
+                        )
                     }
                 }
                 val rows = rowsOf(syncTab)

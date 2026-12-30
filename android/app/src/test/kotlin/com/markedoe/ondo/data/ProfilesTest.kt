@@ -474,6 +474,43 @@ class ProfilesTest {
         assertTrue(snapshot.profileData.none { it.profile == kids.id && it.rows.isNotEmpty() })
     }
 
+    /**
+     * Home's carousel hidden is each profile's, kept in Home's record with the rows' order and choices untouched, synced
+     * in that profile's data; a Kids profile cannot change it, as it cannot change its rows. A row saved afterwards
+     * keeps it hidden; turned back on, it shows.
+     */
+    @Test
+    fun theCarouselHiddenIsEachProfilesAndAKidsProfileCannotChangeIt() = runTest {
+        val repository = started(store(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID)))
+        val sam = requireNotNull(repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null))
+        val kids = requireNotNull(repository.addProfile("Kids", 4, Profile.INITIAL, isKids = true, pin = null))
+        repository.setRowOrder(SyncRows.HOME, arranged = listOf("mylist", "continue-movies"), hidden = listOf("trending"))
+        repository.setHomeCarouselShown(false)
+        fun home() = repository.state.value.library.rowOrder(SyncRows.HOME)
+        assertEquals(listOf("mylist", "continue-movies"), home()?.order)
+        assertEquals(listOf("carousel", "trending"), home()?.hidden)
+        // A row shown again afterwards: the carousel stays hidden.
+        repository.setRowOrder(SyncRows.HOME, arranged = listOf("mylist", "continue-movies", "trending"), hidden = emptyList())
+        assertEquals(listOf("carousel"), home()?.hidden)
+        // Default order: the rows in their default order again, the carousel still hidden.
+        repository.resetRowOrder(SyncRows.HOME)
+        assertEquals(emptyList<String>(), home()?.order)
+        assertEquals(listOf("carousel"), home()?.hidden)
+        repository.setRowOrder(SyncRows.HOME, arranged = listOf("mylist", "continue-movies", "trending"), hidden = emptyList())
+        switch(repository, sam)
+        assertNull(home())
+        switch(repository, kids)
+        repository.setHomeCarouselShown(false)
+        assertNull(home())
+        switch(repository, repository.profile("Me")!!)
+        val snapshot = requireNotNull(repository.syncSnapshot("TV"))
+        assertEquals(listOf("carousel"), snapshot.rows.single { it.tab == SyncRows.HOME }.hidden)
+        assertTrue(snapshot.profileData.none { it.rows.any { row -> "carousel" in row.hidden } })
+        repository.setHomeCarouselShown(true)
+        assertEquals(emptyList<String>(), home()?.hidden)
+        assertEquals(listOf("mylist", "continue-movies", "trending"), home()?.order)
+    }
+
     // MARK: Review fixes
 
     /** S5: a film keeps saving into the profile it started in, after a switch; once that profile is gone, nowhere. */

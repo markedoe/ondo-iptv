@@ -90,4 +90,26 @@ final class RowOrderTests: XCTestCase {
         XCTAssertEqual(RowOrder.savingHidden(current: arranged, hiddenNow: ["new-movies"], previous: ["new-movies", "collections"]),
                        ["collections", "new-movies"])
     }
+
+    /// Home's carousel is a hidden key of Home's record (`RowOrder.homeCarousel`), never a row: a device that saves Home's
+    /// rows (this one, or one from before the carousel's switch) keeps it hidden or shown as it was. As in Kotlin.
+    func testTheCarouselIsAHiddenKeyOfHomeThatARowSaveKeeps() {
+        XCTAssertFalse(RowOrder.carouselHidden(nil))
+        XCTAssertFalse(RowOrder.carouselHidden(["trending"]))
+        let hidden = RowOrder.withCarousel(["trending", "mylist"], shown: false)
+        XCTAssertEqual(hidden, ["carousel", "mylist", "trending"])
+        XCTAssertTrue(RowOrder.carouselHidden(hidden))
+        XCTAssertEqual(RowOrder.withCarousel(hidden, shown: true), ["mylist", "trending"])
+        let current = RowOrder.homeBuiltIns(hasVOD: true, collections: false)
+        XCTAssertFalse(current.contains(RowOrder.homeCarousel))
+        XCTAssertEqual(keys(RowOrder.arrange(current: current, order: ["carousel"], hidden: hidden)), current)
+        XCTAssertEqual(RowOrder.savingHidden(current: current, hiddenNow: ["trending"], previous: hidden), ["carousel", "trending"])
+        XCTAssertEqual(RowOrder.savingHidden(current: current, hiddenNow: [], previous: hidden), ["carousel"])
+        // A full list of hidden keys: the carousel's is kept, the last of the others giving way to it.
+        let full = (1...SyncRows.maxKeys).map { "cat:\($0)|z" }
+        let withIt = RowOrder.withCarousel(full, shown: false)
+        XCTAssertEqual(withIt.count, SyncRows.maxKeys)
+        XCTAssertTrue(RowOrder.carouselHidden(withIt))
+        XCTAssertEqual(SyncRows(tab: SyncRows.home, hidden: withIt, updatedAt: 1).normalized().hidden, withIt)
+    }
 }

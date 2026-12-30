@@ -672,13 +672,21 @@ object UiMappers {
         return facts.joinToString(" · ")
     }
 
+    /**
+     * Whether the viewer hid Home's carousel (Settings → Row order): Home then starts at its first row, and nothing is
+     * picked or fetched for the carousel.
+     */
+    fun carouselHidden(state: OndoState): Boolean = RowOrder.carouselHidden(state.library.rowOrder(RowOrder.HOME)?.hidden)
+
     fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap()): HomeUiState {
         // The carousel leaves out the titles watched, as their check mark has them (off the main thread: Home's flow).
         val watched = watchedKeys(state)
         val showcase = showcase(state, kept, watched = watched)
         val playlistId = state.activePlaylistId.orEmpty()
         val hidden = hiddenCategoryIds(state)
-        val hero = showcase.heroItems(now).map { item ->
+        val noCarousel = carouselHidden(state)
+        // Hidden: no title is picked for it.
+        val hero = (if (noCarousel) emptyList() else showcase.heroItems(now)).map { item ->
             val resumable = (item as? ShowcaseItem.MovieItem)?.let { showcase.progress(defaultVersion(state, it.movie))?.isResumable } == true
             val details = when (item) {
                 is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
@@ -719,6 +727,7 @@ object UiMappers {
             isRestoring = state.isRestoring,
             tagSuggestion = CategoryFilter.suggestion(state, labels.viewerCodes, labels.locale),
             profile = state.activeProfile.takeIf { state.profiles.isNotEmpty() },
+            carouselHidden = noCarousel,
         )
     }
 
@@ -881,7 +890,7 @@ object UiMappers {
             return RowOrder.arrange(tabRowKeys(categories, series, tabSelections.keys.toList()), saved?.order.orEmpty(), saved?.hidden.orEmpty())
                 .map { entry(it, names[it.key], tabSelections) }
         }
-        return RowOrderUiState(movies = tab(series = false), series = tab(series = true), home = home)
+        return RowOrderUiState(movies = tab(series = false), series = tab(series = true), home = home, carouselHidden = RowOrder.carouselHidden(savedHome?.hidden))
     }
 
     /**

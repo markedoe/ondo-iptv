@@ -15,6 +15,10 @@ public enum RowOrder {
     public static let awardWinners = "awards"
     public static let categoryPrefix = "cat:"
 
+    /// Home's carousel: always at the top, never moved, but hidden like a row when its key is among the tab's hidden
+    /// ones (`carouselHidden`). A device from before it keeps the key as a row it does not have (`savingHidden`).
+    public static let homeCarousel = "carousel"
+
     /// Home's rows (below its carousel, which stays at the top): movies and series in progress, …
     public static let homeContinueMovies = "continue-movies"
     public static let homeContinueSeries = "continue-series"
@@ -40,6 +44,18 @@ public enum RowOrder {
     /// The built-in rows of a tab, in their default order, above the categories.
     public static func builtIns(series: Bool) -> [String] {
         [all, continueWatching, myList, newReleases, trending, awardWinners]
+    }
+
+    /// Whether Home's carousel is hidden: `homeCarousel` among the keys hidden in Home's record (`hidden`).
+    public static func carouselHidden(_ hidden: [String]?) -> Bool { hidden?.contains(homeCarousel) == true }
+
+    /// Home's hidden keys once the viewer showed (`shown` true) or hid its carousel: the others as a record keeps them
+    /// (`SyncRows.normalized`: valid, each once, sorted, `SyncRows.maxKeys` at most), the carousel's key kept even when
+    /// the list is full (the last of the others then gives way to it).
+    public static func withCarousel(_ hidden: [String], shown: Bool) -> [String] {
+        let others = SyncRows(tab: SyncRows.home, hidden: hidden.filter { $0 != homeCarousel }, updatedAt: 0).normalized().hidden
+        if shown { return others }
+        return (Array(others.prefix(SyncRows.maxKeys - 1)) + [homeCarousel]).sorted { $0.isBefore($1) }
     }
 
     /// The key of a provider category: `cat:<id>|<name>`, its name as `normalizedName` gives it.

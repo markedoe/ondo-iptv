@@ -3,6 +3,7 @@ package com.markedoe.ondo.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.net.HttpException
@@ -178,6 +179,12 @@ class ProfileScopeTest {
             read = { library.rowOrders.firstOrNull { it.tab == tab }?.let { it.order to it.hidden } },
         )
     } + listOf(
+        // Home's carousel hidden: a key of Home's record, each profile's as its row order is.
+        PerProfile(
+            name = "Home's carousel hidden",
+            set = { repository.setHomeCarouselShown(false) },
+            read = { library.rowOrders.firstOrNull { it.tab == SyncRows.HOME }?.hidden?.takeIf { RowOrder.HOME_CAROUSEL in it } },
+        ),
         PerProfile(
             name = "hidden categories",
             set = { repository.setCategoryHidden("m-drama", true) },

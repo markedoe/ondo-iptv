@@ -1178,6 +1178,7 @@ private fun RowOrderDestination(viewModel: OndoViewModel, navController: NavHost
         onBack = { navController.popBackStack() },
         onSave = viewModel::setRowOrder,
         onReset = viewModel::resetRowOrder,
+        onCarousel = viewModel::setHomeCarouselShown,
         onNewSelection = { tab -> navController.navigate(Routes.SelectionEdit(id = null, tab = tab)) },
         onEditSelection = { id, tab -> navController.navigate(Routes.SelectionEdit(id = id, tab = tab)) },
     )

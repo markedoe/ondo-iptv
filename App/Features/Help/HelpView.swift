@@ -122,7 +122,8 @@ extension HelpTopic {
             devices.
 
             Home’s rows (movies and series in progress, My List, the new titles, Trending, your collections and the \
-            channels) are set the same way, under Home; the carousel stays at the top.
+            channels) are set the same way, under Home; the carousel stays at the top, and its own switch, first \
+            under Home, hides it: Home then starts at its first row.
 
             New Selection, beside each tab’s name, makes a row of your own: choose tags among genres, awards, \
             decades and styles, a name, and the tabs it shows in. A title needs one of the tags, or all of them with \

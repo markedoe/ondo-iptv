@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.endAndJoin
+import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.model.Series
@@ -106,6 +107,31 @@ class HomeSnapshotTest {
         assertNull("another playlist's", store.loadHomeSnapshot(other.id))
         store.deleteHomeSnapshot(Fixtures.PLAYLIST_ID)
         assertNull("gone with its playlist", store.loadHomeSnapshot(Fixtures.PLAYLIST_ID))
+    }
+
+    /**
+     * Home's carousel hidden (Settings → Row order): Home kept with it is not shown, Home kept while it is hidden has none
+     * and keeps no place for one, and shown again Home kept without it is not shown either. A Home kept with a carousel
+     * drawn for a profile that hides it shows none.
+     */
+    @Test
+    fun theCarouselHiddenOrShownAgainChangesWhichHomeKeptIsShown() {
+        val withCarousel = snapshotOf(state)
+        assertTrue(withCarousel.hero.isNotEmpty())
+        val hidden = state.copy(library = mine.keepingRowOrder(SyncRows(SyncRows.HOME, hidden = listOf("carousel"), updatedAt = Fixtures.NOW)))
+        assertFalse("its fingerprint changes", HomeSnapshots.fingerprint(state, labels) == HomeSnapshots.fingerprint(hidden, labels))
+        assertFalse("Home kept with the carousel is not shown", HomeSnapshots.matches(withCarousel, hidden, labels))
+        assertTrue("nor drawn with it", HomeSnapshots.home(withCarousel, hidden.copy(isRestoring = true), Fixtures.NOW).hero.isEmpty())
+        val keptHidden = snapshotOf(hidden)
+        assertTrue("kept without it", keptHidden.hero.isEmpty())
+        assertTrue(HomeSnapshots.matches(keptHidden, hidden, labels))
+        val drawn = HomeSnapshots.home(keptHidden, hidden.copy(isRestoring = true), Fixtures.NOW)
+        assertTrue(drawn.carouselHidden)
+        assertNull("waits for no carousel", drawn.pending)
+        assertFalse("no place kept for it", drawn.awaitsCarousel)
+        assertEquals(UiMappers.home(hidden, labels, Fixtures.NOW, Fixtures.kept()).shownRows, drawn.shownRows)
+        val shownAgain = hidden.copy(library = hidden.library.keepingRowOrder(SyncRows(SyncRows.HOME, hidden = emptyList(), updatedAt = Fixtures.NOW + 1)))
+        assertFalse("shown again: Home kept without it is not shown", HomeSnapshots.matches(keptHidden, shownAgain, labels))
     }
 
     /** Each change that makes Home another one: the kept one is not shown. */
@@ -312,6 +338,44 @@ class HomeSnapshotTest {
                 executor.shutdownNow()
             }
         }
+    }
+
+    /** Waits until [condition] holds, five seconds at most. */
+    private fun waitUntil(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    }
+
+    /**
+     * The carousel hidden in the view model: Home worked out without it at once (no place kept, Home shown) and kept so;
+     * the next start shows that Home kept, never a carousel nor its place; shown again, the carousel is back at once.
+     */
+    @Test
+    fun theCarouselHiddenIsKeptForTheNextStartAndShownAgainComesBackAtOnce() {
+        val appStore = { AppStore(folder.root.resolve("app")) }
+        var hiddenHome: HomeUiState? = null
+        var shown = false
+        start(store(launchProfile = me.id), act = { it.setHomeCarouselShown(false) }, after = { viewModel ->
+            waitUntil { viewModel.home.value?.carouselHidden == true && appStore().loadHomeSnapshot(Fixtures.PLAYLIST_ID)?.hero?.isEmpty() == true }
+            hiddenHome = viewModel.home.value
+            shown = viewModel.homeShown
+            waitUntil { RowOrder.carouselHidden(appStore().loadLibrary().rowOrder(SyncRows.HOME)?.hidden) }
+        })
+        val home = requireNotNull(hiddenHome)
+        assertTrue("worked out without the carousel", home.carouselHidden && home.hero.isEmpty() && !home.awaitsCarousel)
+        assertTrue("Home is shown (the splash goes)", shown)
+        assertTrue("kept without it", appStore().loadHomeSnapshot(Fixtures.PLAYLIST_ID)?.hero?.isEmpty() == true)
+
+        var back: HomeUiState? = null
+        val again = start(store(launchProfile = me.id), carousel = false, act = { it.setHomeCarouselShown(true) }, after = { viewModel ->
+            waitUntil { viewModel.home.value?.hero?.isNotEmpty() == true }
+            back = viewModel.home.value
+        })
+        assertTrue("Home kept is shown at the next start", again.savedHomesShown > 0)
+        for (each in again.homes.filter { it.carouselHidden }) {
+            assertTrue("no carousel nor its place while hidden", each.hero.isEmpty() && !each.awaitsCarousel)
+        }
+        assertTrue("shown again: the carousel is back at once", back?.hero?.isNotEmpty() == true)
     }
 
     /**

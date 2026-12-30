@@ -457,6 +457,30 @@ class SyncTest {
         assertEquals(listOf(same), tied)
     }
 
+    /**
+     * Home's carousel hidden travels in Home's record as a hidden key (`carousel`): it goes and comes back unchanged, a
+     * later save shows it again everywhere, and a record from before the carousel's switch reads as the carousel shown.
+     */
+    @Test
+    fun theCarouselHiddenTravelsInHomesRecordAndAnOldRecordShowsIt() {
+        val hidden = SyncRows(SyncRows.HOME, listOf("trending", "mylist"), listOf("carousel", "new-series"), updatedAt = 900)
+        val sent = SyncSnapshot(device = "tv", rows = listOf(hidden))
+        val received = requireNotNull(SyncSnapshot.decode(sent.encoded()))
+        assertEquals(listOf(hidden), received.rows)
+        assertTrue(com.markedoe.ondo.core.library.RowOrder.carouselHidden(received.rows.single().hidden))
+        val shownAgain = hidden.copy(hidden = listOf("new-series"), updatedAt = 950)
+        val phone = SyncSnapshot(device = "phone", rows = listOf(shownAgain))
+        assertEquals(listOf(shownAgain), SyncMerge.merge(received, phone).rows)
+        assertEquals(listOf(shownAgain), SyncMerge.merge(phone, received).rows)
+        // Home's record as a device from before the switch sends it: no carousel key, the carousel shown.
+        val old = requireNotNull(
+            SyncSnapshot.decode(
+                """{"type":"ondo-sync","version":1,"device":"old","rows":[{"tab":"home","order":["mylist"],"hidden":["trending"],"updatedAt":800}]}""".encodeToByteArray(),
+            ),
+        )
+        assertFalse(com.markedoe.ondo.core.library.RowOrder.carouselHidden(old.rows.single().hidden))
+    }
+
     /** An older version sends no rows: the merge keeps the device's own, and its snapshot reads as before. */
     @Test
     fun aSnapshotWithoutRowsChangesNone() {

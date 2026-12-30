@@ -1,5 +1,7 @@
 package com.markedoe.ondo.core.library
 
+import com.markedoe.ondo.core.sync.SyncRows
+
 /**
  * The rows of the Home, Movies or Series tab in the order the viewer chose, and those they hid (Settings → Row order).
  * A row is known by a key that survives a playlist refresh: a built-in row by its name ([ALL], [CONTINUE_WATCHING]…), a
@@ -21,6 +23,12 @@ object RowOrder {
     const val MOVIES = "movie"
     const val SERIES = "series"
     const val HOME = "home"
+
+    /**
+     * Home's carousel: always at the top, never moved, but hidden like a row when its key is among the tab's hidden
+     * ones ([carouselHidden]). A device from before it keeps the key as a row it does not have ([savingHidden]).
+     */
+    const val HOME_CAROUSEL = "carousel"
 
     /** Home's rows (below its carousel, which stays at the top): movies and series in progress, … */
     const val HOME_CONTINUE_MOVIES = "continue-movies"
@@ -51,6 +59,19 @@ object RowOrder {
         add(TRENDING)
         if (collections) add(HOME_COLLECTIONS)
         if (hasVod) add(HOME_CHANNELS)
+    }
+
+    /** Whether Home's carousel is hidden: [HOME_CAROUSEL] among the keys hidden in Home's record ([hidden]). */
+    fun carouselHidden(hidden: Collection<String>?): Boolean = hidden?.contains(HOME_CAROUSEL) == true
+
+    /**
+     * Home's hidden keys once the viewer showed ([shown] true) or hid its carousel: the others as a record keeps them
+     * ([SyncRows.normalized]: valid, each once, sorted, [SyncRows.MAX_KEYS] at most), the carousel's key kept even when
+     * the list is full (the last of the others then gives way to it).
+     */
+    fun withCarousel(hidden: Collection<String>, shown: Boolean): List<String> {
+        val others = SyncRows(SyncRows.HOME, hidden = hidden.filter { it != HOME_CAROUSEL }, updatedAt = 0).normalized().hidden
+        return if (shown) others else (others.take(SyncRows.MAX_KEYS - 1) + HOME_CAROUSEL).sorted()
     }
 
     /** The key of a provider category: `cat:<id>|<name>`, its name as [normalizedName] gives it. */
