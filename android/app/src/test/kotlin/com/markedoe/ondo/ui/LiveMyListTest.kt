@@ -284,11 +284,16 @@ class LiveMyListTest {
         // Another profile, without favourites: all channels, with the hint.
         val guest = compose.runOnIdle { repository.addProfile("Guest", 1, "star", isKids = false, pin = null) }!!
         compose.runOnIdle { viewModel.switchProfile(guest.id) }
-        waitFor { repository.state.value.activeProfile.id == guest.id && !live().showingFavorites && exists("liveMyListHint") }
+        // A switch opens the new profile's Home (ProfileSwitchPagesTest): Live TV from there.
+        waitFor { repository.state.value.activeProfile.id == guest.id && exists("home") }
+        compose.onNodeWithTag("tabLive").performClick()
+        waitFor { exists("live") && !live().showingFavorites && exists("liveMyListHint") }
         compose.onNodeWithTag("liveAll").assertIsSelected()
         // Back to the first profile: My List again, not the All chosen before.
         compose.runOnIdle { viewModel.switchProfile(me.id) }
-        waitFor { repository.state.value.activeProfile.id == me.id && live().showingFavorites }
+        waitFor { repository.state.value.activeProfile.id == me.id && exists("home") }
+        compose.onNodeWithTag("tabLive").performClick()
+        waitFor { exists("live") && live().showingFavorites }
         compose.onNodeWithTag("liveMyList").assertIsSelected()
         assertEquals(listOf(worldReport.name), live().channels.map { it.channel.name })
     }
