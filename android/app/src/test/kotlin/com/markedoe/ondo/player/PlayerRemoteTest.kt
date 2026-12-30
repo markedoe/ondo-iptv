@@ -157,6 +157,23 @@ class PlayerRemoteTest {
     }
 
     /**
+     * Covered (onPause: the TV's own panel, a window over the player), the video pauses at once, not only once the
+     * player is out of sight (onStop); uncovered, it plays on. Left for another app, it waits paused on return.
+     */
+    @Test
+    fun thePlayerPausesAsSoonAsItIsCovered() {
+        launch(app.repository.playRequest(app.repository.state.value.content.movies.first()))
+        scenario.onActivity { assertTrue("playing", playerView(it).player!!.playWhenReady) }
+        scenario.moveToState(Lifecycle.State.STARTED)
+        scenario.onActivity { assertFalse("paused once covered", playerView(it).player!!.playWhenReady) }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        scenario.onActivity { assertTrue("plays again once uncovered", playerView(it).player!!.playWhenReady) }
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        scenario.onActivity { assertFalse("back from another app, it waits paused", playerView(it).player!!.playWhenReady) }
+    }
+
+    /**
      * On a TV, More is one of the player's own buttons, drawn for the remote (Media3's controls are not used): the remote
      * moves to it from Play/Pause, OK opens its panel (TV-DP). No Close button for the focus to wander to: Back closes.
      */

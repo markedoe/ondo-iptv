@@ -40,6 +40,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -571,6 +572,70 @@ class OndoViewModelTest {
             assertEquals(listOf("Harbor"), home.newSeries.map { it.title })
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    /** The provider of [list], answering once [gate] opens; it counts the downloads asked. */
+    private inner class SlowList(private val gate: CompletableDeferred<Unit>) : HttpClient {
+        var downloads = 0
+
+        override suspend fun get(url: String, headers: Map<String, String>): ByteArray {
+            if (url != list) throw HttpException.BadStatus(404)
+            downloads++
+            gate.await()
+            return catalogue.encodeToByteArray()
+        }
+    }
+
+    /**
+     * The form left (Back) while its playlist loads: the add stops. The provider answering later adds nothing, the
+     * playlist in use stays, and the form's "added" step (which closed whatever page was on top) never runs.
+     */
+    @Test
+    fun anAddLeftBeforeItLoadsAddsNothing() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val http = SlowList(gate)
+        val repository = OndoRepository(AppStore(folder.root), http, backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        var added = 0
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, "")) { added++ }
+        settle()
+        assertEquals(1, http.downloads)
+        assertTrue(viewModel.isAdding.value)
+        viewModel.cancelAddPlaylist()
+        assertFalse(viewModel.isAdding.value)
+        gate.complete(Unit)
+        settle()
+        testScheduler.advanceUntilIdle()
+        settle()
+        assertEquals(0, added)
+        assertTrue(repository.state.value.playlists.isEmpty())
+        assertNull(repository.state.value.activePlaylistId)
+        assertFalse("its buttons come back", repository.state.value.isLoading)
+    }
+
+    /** A second Add while the first one loads (a second tap, a refresh ending meanwhile) adds the playlist once. */
+    @Test
+    fun aSecondAddWhileOneRunsAddsNothing() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val http = SlowList(gate)
+        val repository = OndoRepository(AppStore(folder.root), http, backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        var added = 0
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, "")) { added++ }
+        settle()
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, "")) { added++ }
+        settle()
+        assertEquals("the second Add asks nothing", 1, http.downloads)
+        gate.complete(Unit)
+        settleUntil { added > 0 && !viewModel.isAdding.value }
+        settle()
+        assertEquals(1, added)
+        assertEquals(1, repository.state.value.playlists.size)
+        assertFalse(viewModel.isAdding.value)
+        // Added and done: another Add works again.
+        viewModel.addPlaylist(PlaylistForm.M3u("Other", list, "")) { added++ }
+        settleUntil { added > 1 && !viewModel.isAdding.value }
+        assertEquals(2, repository.state.value.playlists.size)
     }
 
     @Test

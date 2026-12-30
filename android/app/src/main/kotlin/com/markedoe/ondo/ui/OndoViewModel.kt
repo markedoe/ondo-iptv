@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -1141,14 +1142,41 @@ class OndoViewModel(
 
     // Playlists and settings
 
+    /** The playlist being added from the form, until it is added, refused, or the form is left ([cancelAddPlaylist]). */
+    private var adding: Job? = null
+    private val _isAdding = MutableStateFlow(false)
+
+    /** The form's Add runs: its button waits (not the background refreshes' [OndoState.isLoading]). */
+    val isAdding: StateFlow<Boolean> = _isAdding.asStateFlow()
+
+    /** Adds the playlist of [form], once: a second Add while one runs adds nothing. [onAdded] once it is added. */
     fun addPlaylist(form: PlaylistForm, onAdded: () -> Unit) {
-        viewModelScope.launch {
-            val result = when (form) {
-                is PlaylistForm.Xtream -> repository.addPlaylist(form.name, form.server, form.username, form.password)
-                is PlaylistForm.M3u -> repository.addPlaylist(form.name, form.url, epgUrl = form.epgUrl)
+        if (adding?.isActive == true) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = when (form) {
+                    is PlaylistForm.Xtream -> repository.addPlaylist(form.name, form.server, form.username, form.password)
+                    is PlaylistForm.M3u -> repository.addPlaylist(form.name, form.url, epgUrl = form.epgUrl)
+                }
+                if (result.isSuccess) onAdded()
+            } finally {
+                if (adding === coroutineContext[Job]) {
+                    adding = null
+                    _isAdding.value = false
+                }
             }
-            if (result.isSuccess) onAdded()
         }
+        adding = job
+        _isAdding.value = true
+        job.start()
+    }
+
+    /** The form was left (Back, or its page closed): the add stops there, nothing is added and [onAdded] never runs. */
+    fun cancelAddPlaylist() {
+        val job = adding ?: return
+        adding = null
+        _isAdding.value = false
+        job.cancel()
     }
 
     fun activate(id: String) = repository.activate(id)
