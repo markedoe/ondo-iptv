@@ -55,7 +55,7 @@ extension PlayerController {
         }
         if state == .playing, isLive, autoRetry, health.currentStall >= 12 {
             freezeShown = false
-            retry()
+            reconnectLive()
         }
     }
 

@@ -23683,6 +23683,46 @@
         }
       }
     },
+    "This channel keeps stopping: the provider may have closed it, or the connection limit is reached.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette chaîne s’arrête sans cesse : le fournisseur l’a peut-être fermée, ou la limite de connexions est atteinte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal se detiene una y otra vez: puede que el proveedor lo haya cerrado o que se haya alcanzado el límite de conexiones."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal para o tempo todo: o provedor pode tê-lo encerrado, ou o limite de conexões foi atingido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此频道反复中断：服务商可能已关闭它，或已达到连接数上限。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتوقف هذه القناة باستمرار: ربما أغلقها المزوّد، أو بلغ عدد الاتصالات الحدّ الأقصى."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह चैनल बार-बार रुक रहा है: हो सकता है प्रदाता ने इसे बंद कर दिया हो, या कनेक्शन की सीमा पूरी हो गई हो।"
+          }
+        }
+      }
+    },
     "These details help find why a download is slow or stuck: what the provider answered, the speed, what the download waits for and what happened. They hold no address, login or title.": {
       "localizations": {
         "fr": {
