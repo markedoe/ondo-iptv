@@ -44,8 +44,9 @@ bas sous *Différences*.
 - `PlaybackItem.urls` est la liste des adresses candidates sans doublon (le flux d'abord) ; `headers` vaut `null`
   quand il est vide.
 - `SearchEngine.search` renvoie par défaut 150 résultats par type (Swift : 200).
-- Un `get_series_info` Xtream dont les épisodes forment un tableau *plat* est décodé ; le décodeur Swift n'en
-  renvoyait aucun, sans erreur (sa branche « tableau de tableaux » l'emportait toujours).
+- Un `get_series_info` Xtream dont les épisodes forment un tableau *plat* est décodé sur les deux plateformes (le
+  décodeur Swift n'en renvoyait autrefois aucun) ; `fixtures/xtream/series-info.json` réunit toutes les formes que
+  vérifient les deux suites.
 - `PlaylistSource` s'écrit `{"type":"remote","url":…}` ; les fichiers écrits par les apps Apple ne sont pas lus.
 
 ## Compiler et tester

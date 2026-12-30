@@ -40,8 +40,8 @@ the specification; behaviour and edge cases are kept unless listed under *Differ
   `createList(name, id, now)`, `merged(other)`, `EpgIndex.withOverrides(…)` / `inserting(…)`, `EpgData.merged` / `pruned`.
 - `PlaybackItem.urls` is the de-duplicated candidate list (stream first); `headers` is `null` when empty.
 - `SearchEngine.search` defaults to 150 results per type (Swift: 200).
-- Xtream `get_series_info` with a *flat* array of episodes is decoded; the Swift decoder silently returned no
-  episodes for it (its array-of-arrays branch always matched first).
+- Xtream `get_series_info` with a *flat* array of episodes is decoded on both platforms (the Swift decoder once
+  returned no episodes for it); `fixtures/xtream/series-info.json` holds every shape both suites check.
 - `PlaylistSource` serialises as `{"type":"remote","url":…}`; files written by the Apple apps are not read.
 
 ## Building and testing

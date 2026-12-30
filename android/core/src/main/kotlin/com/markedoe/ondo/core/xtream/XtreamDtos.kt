@@ -335,7 +335,7 @@ internal data class XtreamSeriesInfoResponse(
                         for (episode in element.lossyList(XtreamEpisodeDto::from)) add(episode.season ?: 1, episode)
                     }
                 } else {
-                    // [{...}, {...}]: a flat list (the Swift decoder never reached this branch, see README).
+                    // [{...}, {...}]: a flat list (fixtures/xtream/series-info.json).
                     for (episode in episodes.lossyList(XtreamEpisodeDto::from)) add(episode.season ?: 1, episode)
                 }
                 else -> Unit

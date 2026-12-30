@@ -484,19 +484,41 @@ struct XtreamSeriesInfoResponse: Decodable {
                 let season = Int(key.stringValue) ?? list.first?.season ?? 1
                 result[season, default: []].append(contentsOf: list)
             }
-        } else if let nested = try? c.decodeIfPresent([LossyArray<XtreamEpisodeDTO>].self, forKey: .episodes) {
-            // [[...], [...]] — one array per season.
-            for list in nested {
-                for episode in list.elements {
+        } else if let elements = (try? c.decodeIfPresent(LossyArray<EpisodesElement>.self, forKey: .episodes))?.elements {
+            if elements.contains(where: \.isList) {
+                // [[...], [...]] — one array per season (an element that is no list holds no season).
+                for element in elements {
+                    for episode in element.list {
+                        result[episode.season ?? 1, default: []].append(episode)
+                    }
+                }
+            } else {
+                // [{...}, {...}] — a flat array of episodes, each with its season. Every object would also decode as an
+                // empty list of a season: which shape it is depends on whether an element is an array, as on Android.
+                for episode in elements.compactMap(\.episode) {
                     result[episode.season ?? 1, default: []].append(episode)
                 }
             }
-        } else if let flat = try? c.decodeIfPresent(LossyArray<XtreamEpisodeDTO>.self, forKey: .episodes) {
-            for episode in flat.elements {
-                result[episode.season ?? 1, default: []].append(episode)
-            }
         }
         episodes = result
+    }
+
+    /// One element of an `episodes` array, read both ways: a season's list (an array, or an object keyed by index) or one
+    /// episode. Never fails, so a stray element (a number, text) reads as neither.
+    private struct EpisodesElement: Decodable {
+        var isList: Bool
+        var list: [XtreamEpisodeDTO]
+        var episode: XtreamEpisodeDTO?
+
+        init(from decoder: Decoder) throws {
+            isList = (try? decoder.unkeyedContainer()) != nil
+            list = (try? LossyArray<XtreamEpisodeDTO>(from: decoder))?.elements ?? []
+            if isList {
+                episode = nil
+            } else {
+                episode = try? XtreamEpisodeDTO(from: decoder)
+            }
+        }
     }
 }
 

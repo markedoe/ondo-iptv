@@ -115,6 +115,8 @@ struct LossyArray<T: Decodable>: Decodable {
         }
         var result: [T] = []
         while !container.isAtEnd {
+            // A `null` element is skipped, never the end of the list ("[{...}, null, {...}]").
+            if (try? container.decodeNil()) == true { continue }
             if let value = try? container.decode(T.self) {
                 result.append(value)
             } else if (try? container.decode(Discard.self)) == nil {
