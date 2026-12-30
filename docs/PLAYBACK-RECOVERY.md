@@ -101,4 +101,5 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
   reconnected by itself at most 5 times in a row, after the waits of this ladder (1, 2, 4, 8, 16 s, with the jitter),
   then shows the error with Retry (`LiveReconnects`); the count is forgotten after a minute of pictures moving in a
-  row, not when the stream opens.
+  row, not when the stream opens. Over AirPlay or in picture in picture the player stays open, paused, during the
+  wait, so that neither ends.

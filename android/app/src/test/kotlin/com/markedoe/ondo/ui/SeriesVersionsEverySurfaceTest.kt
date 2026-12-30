@@ -265,4 +265,19 @@ class SeriesVersionsEverySurfaceTest {
         assertEquals(0, after.carousel)
         after.resumed.forEach { (surface, found) -> assertEquals("$surface: an episode left halfway keeps its card", listOf(multi.id), found) }
     }
+
+    /**
+     * The version watched last is taken among those the viewer can see, as the card opens one: a version of a hidden
+     * category watched to its end after another one was started does not make the series watched.
+     */
+    @Test
+    fun aVersionOfAHiddenCategoryDoesNotMakeTheSeriesWatched() {
+        val library = finishing(LibraryState().recordStart(watching(multi, Fixtures.NOW - 120_000)), uhd, Fixtures.NOW - 60_000)
+        assertEquals("seen, the 4K version watched last", listOf(true, true, true), seen(state(library = library)).watched)
+        val hidden = seen(state(library = library.settingCategoryHidden(Fixtures.PLAYLIST_ID, uhdSeries.id, hidden = true)))
+        // The hidden version's own card shows nowhere; the others' have the multi version's state.
+        assertEquals("its category hidden: the multi version's state", listOf(false, false), listOf(hidden.watched[0], hidden.watched[2]))
+        assertEquals("in the carousel", 1, hidden.carousel)
+        assertEquals(multi.id, UiMappers.defaultSeriesVersion(state(library = library.settingCategoryHidden(Fixtures.PLAYLIST_ID, uhdSeries.id, hidden = true)), multi).id)
+    }
 }

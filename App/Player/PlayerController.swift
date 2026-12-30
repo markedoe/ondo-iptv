@@ -174,6 +174,11 @@ final class PlayerController: NSObject {
     @ObservationIgnored var liveReconnects = LiveReconnects()
     /// A new `liveReconnects` (tests give one with set waits).
     @ObservationIgnored var makeLiveReconnects: () -> LiveReconnects = { LiveReconnects() }
+    /// The item kept, paused, while a channel shown over AirPlay or in picture in picture waits to reconnect: its own
+    /// late failure or end is not one more reconnection.
+    @ObservationIgnored private weak var heldItem: AVPlayerItem?
+    /// Tests: whether the picture is shown elsewhere (`showsElsewhere`), in place of AirPlay's and picture in picture's.
+    @ObservationIgnored var showsElsewhereForTests: Bool?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
@@ -300,6 +305,7 @@ final class PlayerController: NSObject {
 
     func loadCurrentCandidate() {
         guard let item, candidateIndex < candidates.count else { return }
+        heldItem = nil
         state = .loading
         retryTask?.cancel()
         stallTask?.cancel()
@@ -400,7 +406,7 @@ final class PlayerController: NSObject {
     }
 
     private func handleFailure(_ error: Error?, item playerItem: AVPlayerItem) {
-        guard playerItem == player.currentItem, activeEngine == .apple else { return }
+        guard playerItem == player.currentItem, activeEngine == .apple, playerItem !== heldItem else { return }
         noteAppleFailure(error, item: playerItem)
         keepPositionForFallback()
         if restartRemuxIfItsServerFailed() { return }
@@ -492,7 +498,17 @@ final class PlayerController: NSObject {
     @discardableResult
     func reconnectLive(failure: (String, ErrorAttribution)? = nil) -> Double? {
         guard let item, item.isLive else { return nil }
-        closeEngines()
+        if showsElsewhere {
+            // AirPlay and picture in picture hang on the player and its layer: closing them would end both for the
+            // wait. The item stays, paused; the next opening replaces it.
+            retryTask?.cancel()
+            stallTask?.cancel()
+            player.pause()
+            isBuffering = false
+            heldItem = player.currentItem
+        } else {
+            closeEngines()
+        }
         guard let delay = liveReconnects.next() else {
             note("live reconnections: gave up after \(LiveReconnects.limit)")
             let (message, attribution) = failure
@@ -510,6 +526,12 @@ final class PlayerController: NSObject {
             self?.loadCurrentCandidate()
         }
         return delay
+    }
+
+    /// The picture is shown through this player elsewhere: on a TV over AirPlay, or in picture in picture.
+    var showsElsewhere: Bool {
+        if let showsElsewhereForTests { return showsElsewhereForTests }
+        return activeEngine == .apple && (isExternalPlaybackActive || player.isExternalPlaybackActive || isPictureInPictureActive)
     }
 
     // MARK: - Transport
@@ -625,7 +647,7 @@ extension PlayerController {
     }
 
     private func didPlayToEnd() {
-        guard let item else { return }
+        guard let item, heldItem == nil || player.currentItem !== heldItem else { return }
         if item.isLive {
             // A live stream "ending" means the provider closed it: reconnect, after a wait, a few times.
             reconnectLive()

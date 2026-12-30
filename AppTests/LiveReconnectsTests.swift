@@ -89,6 +89,28 @@ final class LiveReconnectsTests: XCTestCase {
         XCTAssertEqual(controller.liveReconnects.count, 0)
     }
 
+    /// Over AirPlay or in picture in picture, the wait keeps the player and its item (closing them would end AirPlay
+    /// or close the window for the whole wait), paused; the waits stay bounded. Elsewhere what plays is closed.
+    func testAirPlayAndPictureInPictureKeepThePlayerDuringTheWait() throws {
+        let controller = player(jitter: 1_000)
+        controller.showsElsewhereForTests = true
+        controller.load(channel())
+        let item = try XCTUnwrap(controller.player.currentItem)
+        XCTAssertEqual(controller.reconnectLive(), 1_000)
+        XCTAssertTrue(controller.player.currentItem === item, "the item stays")
+        XCTAssertEqual(controller.player.rate, 0, "paused")
+        XCTAssertEqual(controller.state, .loading)
+        for _ in 1..<LiveReconnects.limit { XCTAssertNotNil(controller.reconnectLive()) }
+        XCTAssertNil(controller.reconnectLive(), "bounded all the same")
+        guard case .failed = controller.state else { return XCTFail("the error with Retry: \(controller.state)") }
+        XCTAssertTrue(controller.player.currentItem === item, "still shown where it was")
+        // On the device's own screen: closed during the wait.
+        controller.showsElsewhereForTests = false
+        controller.retry()
+        XCTAssertNotNil(controller.reconnectLive())
+        XCTAssertNil(controller.player.currentItem)
+    }
+
     /// The provider ends the live stream each time it opens: the player gives up after a handful of reconnections, on
     /// the error, instead of opening it again for as long as it stays open.
     func testALiveStreamThatEndsEachTimeIsNotOpenedForever() async throws {

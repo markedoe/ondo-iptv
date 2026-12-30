@@ -255,6 +255,25 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         XCTAssertTrue(model.isWatched(series: shows[2], details: short))
     }
 
+    /// The version watched last is taken among those the viewer can see, as the card opens one: a version of a hidden
+    /// category watched to its end after another one was started does not make the series watched.
+    func testAVersionOfAHiddenCategoryDoesNotMakeTheSeriesWatched() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        _ = try describe(model)
+        let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[0].episodes.first), in: shows[0]))
+        model.recordStart(item)
+        model.recordProgress(item, position: 600, duration: 2_700)
+        model.setWatched(true, series: shows[1], details: try XCTUnwrap(model.seriesDetailsCache[shows[1].id]))
+        XCTAssertEqual(shows.map { model.isWatched(.series($0)) }, [true, true, true], "seen, the 4K version watched last")
+        model.setHidden(true, category: try category("Series | 4K", model))
+        // The hidden version's own card shows nowhere; the others' have the multi version's state.
+        XCTAssertFalse(model.isWatched(.series(shows[0])))
+        XCTAssertFalse(model.isWatched(.series(shows[2])))
+        XCTAssertEqual(model.defaultVersion(of: shows[0]).id, shows[0].id, "the card opens the multi version")
+        XCTAssertEqual(ids(model.heroItems(limit: 15)).filter(Set(shows.map(\.id)).contains).count, 1, "in the carousel")
+    }
+
     /// A version watched last that has no card left (its last episode finished, the other not) leaves Continue Watching
     /// to the version still in progress: the series was gone from it.
     func testContinueWatchingKeepsTheVersionStillInProgress() async throws {

@@ -16,8 +16,12 @@ extension AppModel {
         let revision = detailsRevision
         let playlist = activePlaylist?.id
         let grouped = settings.groupVersions
+        let visibility = WatchedKeysCache.Visibility(
+            hidden: library.hiddenCategoryKeys, tags: library.hiddenCategoryTags, words: library.hiddenCategoryWords,
+            locked: lockedCategoryKeys, locks: isParentalControlActive, profile: activeProfile.id, plots: plotLanguages?.id
+        )
         if let cached = watchedKeysCache, cached.playlist == playlist, cached.revision == revision, cached.grouped == grouped,
-           cached.history == history, cached.movies == movies, cached.series == series {
+           cached.history == history, cached.movies == movies, cached.series == series, cached.visibility == visibility {
             return cached.keys
         }
         let watched = WatchedTitles(history: history, playlistID: playlist)
@@ -36,25 +40,29 @@ extension AppModel {
         }
         // A series of several versions is watched as its version watched last is: not as a film, whose versions are the
         // same content. A series' versions are other provider series, with their own episodes (one ahead, one with season
-        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on.
+        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on. Among the
+        // versions the viewer can see, as `defaultVersion(of:)` takes the one its card opens.
         let watchedSeries = keys.compactMap { $0.hasPrefix("s-") ? String($0.dropFirst(2)) : nil }
         let shows = self.shows
         if !watchedSeries.isEmpty, shows.isGrouped {
             let latest = Self.latestSeriesWatch(history, playlistID: playlist)
-            let groups: [(id: String, versions: [Series])] = watchedSeries.compactMap { id in
-                guard let series = index.seriesByID[id] else { return nil }
-                let versions = shows.versions(of: series)
-                return versions.count > 1 ? (id, versions) : nil
+            let excluded = exclusions
+            let groups: [(id: String, visible: [Series], all: [Series])] = watchedSeries.compactMap { id in
+                guard let series = index.seriesByID[id], !excluded.contains(series) else { return nil }
+                let all = shows.versions(of: series)
+                let visible = all.filter { !excluded.contains($0) }
+                return visible.count > 1 ? (id, visible, all) : nil
             }
             // A version watched to its end that is not the one watched last: not watched as the series.
-            for group in groups where Self.versionWatchedLast(group.versions, latest: latest) != group.id { keys.remove("s-" + group.id) }
+            for group in groups where Self.versionWatchedLast(group.visible, latest: latest) != group.id { keys.remove("s-" + group.id) }
             // The one watched last, watched: the series is, every version's card.
-            for group in groups where Self.versionWatchedLast(group.versions, latest: latest) == group.id {
-                for version in group.versions { keys.insert("s-" + version.id) }
+            for group in groups where Self.versionWatchedLast(group.visible, latest: latest) == group.id {
+                for version in group.all { keys.insert("s-" + version.id) }
             }
         }
         watchedKeysCache = WatchedKeysCache(
-            playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, series: series, keys: keys
+            playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, series: series,
+            visibility: visibility, keys: keys
         )
         return keys
     }
@@ -173,5 +181,17 @@ struct WatchedKeysCache {
     let history: [HistoryEntry]
     let movies: [Movie]
     let series: [Series]
+    /// What hides a version (`exclusions`), as it is stored: cheap to compare on every card's call.
+    let visibility: Visibility
     let keys: Set<String>
+
+    struct Visibility: Equatable {
+        let hidden: Set<String>
+        let tags: [String: Date]
+        let words: [String: Date]
+        let locked: Set<String>
+        let locks: Bool
+        let profile: UUID
+        let plots: UUID?
+    }
 }

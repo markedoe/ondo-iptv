@@ -370,7 +370,10 @@ object UiMappers {
         return versions.filter { it.id == series.id || (it.categoryId !in hidden && it.id !in byName) }.distinctBy { it.id }
     }
 
-    /** The ids of [versions] the viewer has watched an episode of, the one watched last first. */
+    /**
+     * The ids of [versions] the viewer has watched an episode of, the one watched last first; of a tie, the first in
+     * catalogue order (as [versionWatchedLast], which the series' check mark comes from).
+     */
     private fun seriesInProgress(state: OndoState, versions: List<Series>): List<String> {
         if (versions.size < 2) return emptyList()
         val playlistId = state.activePlaylistId.orEmpty()
@@ -380,7 +383,8 @@ object UiMappers {
             if (entry.kind != ItemKind.SERIES || entry.playlistId != playlistId || entry.itemId !in ids) continue
             if (entry.lastWatchedAt > (latest[entry.itemId] ?: Long.MIN_VALUE)) latest[entry.itemId] = entry.lastWatchedAt
         }
-        return latest.entries.sortedByDescending { it.value }.map { it.key }
+        // A stable sort over the catalogue order.
+        return versions.map { it.id }.distinct().filter { it in latest }.sortedByDescending { latest.getValue(it) }
     }
 
     /**
@@ -1191,18 +1195,26 @@ object UiMappers {
         }
         // A series of several versions is watched as its version watched last is: not as a film, whose versions are the
         // same content. A series' versions are other provider series, with their own episodes (one ahead, one with season
-        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on.
+        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on. Among the
+        // versions the viewer can see, as [defaultSeriesVersion] takes the one its card opens.
         val series = keys.mapNotNullTo(HashSet()) { key -> key.removePrefix("s-").takeIf { key.startsWith("s-") } }
         if (series.isEmpty()) return keys
         val shows = shows(state)
         if (!shows.isGrouped) return keys
         val byId = index(state.content).series
         val latest = latestSeriesWatch(state)
-        val groups = series.mapNotNull { id -> byId[id]?.let { id to shows.versions(it) }?.takeIf { it.second.size > 1 } }
+        val hidden = hiddenCategoryIds(state)
+        val byName = CategoryFilter.hiddenTitles(state).series
+        fun visible(show: Series) = show.categoryId !in hidden && show.id !in byName
+        val groups = series.mapNotNull { id ->
+            val show = byId[id]?.takeIf(::visible) ?: return@mapNotNull null
+            val all = shows.versions(show)
+            Triple(id, all.filter(::visible), all).takeIf { it.second.size > 1 }
+        }
         // A version watched to its end that is not the one watched last: not watched as the series.
-        for ((id, versions) in groups) if (versionWatchedLast(versions, latest) != id) keys.remove("s-$id")
+        for ((id, shown) in groups) if (versionWatchedLast(shown, latest) != id) keys.remove("s-$id")
         // The one watched last, watched: the series is, every version's card.
-        for ((id, versions) in groups) if (versionWatchedLast(versions, latest) == id) versions.forEach { keys.add("s-${it.id}") }
+        for ((id, shown, all) in groups) if (versionWatchedLast(shown, latest) == id) all.forEach { keys.add("s-${it.id}") }
         return keys
     }
 

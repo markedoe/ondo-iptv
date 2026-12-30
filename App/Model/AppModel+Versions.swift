@@ -28,7 +28,8 @@ extension AppModel {
         return versions.filter { ($0.id == series.id || !excluded.contains($0)) && seen.insert($0.id).inserted }
     }
 
-    /// The ids of `versions` the viewer watched an episode of, the one watched last first.
+    /// The ids of `versions` the viewer watched an episode of, the one watched last first; of a tie, the first in
+    /// catalogue order (as `versionWatchedLast`, which the series' check mark comes from).
     private func seriesInProgress(among versions: [Series]) -> [String] {
         guard versions.count > 1, let playlist = activePlaylist else { return [] }
         let ids = Set(versions.map(\.id))
@@ -36,7 +37,12 @@ extension AppModel {
         for entry in library.history where entry.reference.type == .series && entry.reference.playlistID == playlist.id && ids.contains(entry.reference.itemID) {
             if latest[entry.reference.itemID].map({ entry.lastWatchedAt > $0 }) ?? true { latest[entry.reference.itemID] = entry.lastWatchedAt }
         }
-        return latest.sorted { $0.value > $1.value }.map(\.key)
+        var seen = Set<String>()
+        let ordered = versions.enumerated().compactMap { index, version -> (String, Date, Int)? in
+            guard seen.insert(version.id).inserted, let time = latest[version.id] else { return nil }
+            return (version.id, time, index)
+        }
+        return ordered.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }.map(\.0)
     }
 
     var seriesCategoryNames: [String: String] {

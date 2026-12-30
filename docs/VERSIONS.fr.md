@@ -190,7 +190,7 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
 - **Les données gardées restent par identifiant de série** : favoris, historique, progression, mémoire des pistes et
   synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche sur l'affiche de
   chaque version, hors du carrousel) quand sa version regardée en dernier est vue jusqu'à son dernier épisode : la
-  version que son affiche ouvre. Les épisodes d'une autre version ne sont pas les mêmes (l'une en avance, l'autre avec la
+  version que son affiche ouvre, parmi celles que le spectateur voit. Les épisodes d'une autre version ne sont pas les mêmes (l'une en avance, l'autre avec la
   saison 1 seulement), donc une version vue jusqu'au bout ne dit rien des autres : une fiche dit vu quand la version
   qu'elle montre l'est, Marquer comme vu et Marquer comme non vu n'agissent que sur cette version, et un épisode laissé
   en cours dans une version garde son affiche dans « Continuer à regarder » même si une autre version, vue après, donne
