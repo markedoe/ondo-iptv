@@ -1,0 +1,478 @@
+{
+ "about": "Answers of Xtream get_series_info and the seasons both cores make of them (XtreamClient.seriesDetails): each season's number and its episodes as \"id#number\", in order. Both cores read this file.",
+ "cases": [
+  {
+   "name": "Episodes keyed by season",
+   "response": {
+    "episodes": {
+     "1": [
+      {
+       "id": "11",
+       "episode_num": 1
+      },
+      {
+       "id": "12",
+       "episode_num": 2
+      }
+     ],
+     "2": [
+      {
+       "id": "21",
+       "episode_num": 1
+      }
+     ]
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "11#1",
+      "12#2"
+     ]
+    },
+    {
+     "number": 2,
+     "episodes": [
+      "21#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "One array per season",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "11",
+       "season": 1,
+       "episode_num": 1
+      },
+      {
+       "id": "12",
+       "season": 1,
+       "episode_num": 2
+      }
+     ],
+     [
+      {
+       "id": "21",
+       "season": 2,
+       "episode_num": 1
+      }
+     ]
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "11#1",
+      "12#2"
+     ]
+    },
+    {
+     "number": 2,
+     "episodes": [
+      "21#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A flat array of episodes, each with its season",
+   "response": {
+    "episodes": [
+     {
+      "id": "1",
+      "season": "2",
+      "episode_num": 3
+     },
+     {
+      "id": "2",
+      "season": "2",
+      "episode_num": 4
+     },
+     {
+      "id": "3",
+      "season": 1,
+      "episode_num": 1
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "3#1"
+     ]
+    },
+    {
+     "number": 2,
+     "episodes": [
+      "1#3",
+      "2#4"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A flat array: no season is season 1, no number is the episode's place",
+   "response": {
+    "episodes": [
+     {
+      "id": "1",
+      "season": "2",
+      "episode_num": 3
+     },
+     {
+      "id": "2",
+      "season": null,
+      "episode_num": "x"
+     },
+     {
+      "id": "4",
+      "episode_num": 5
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "2#1",
+      "4#5"
+     ]
+    },
+    {
+     "number": 2,
+     "episodes": [
+      "1#3"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A flat array: what is not an episode is skipped",
+   "response": {
+    "episodes": [
+     {
+      "id": "1",
+      "season": 1,
+      "episode_num": 1
+     },
+     {
+      "title": "no id"
+     },
+     5,
+     null,
+     "x",
+     {
+      "id": "2",
+      "season": 1,
+      "episode_num": 2
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "1#1",
+      "2#2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A flat array: an episode listed twice is kept once, the first time",
+   "response": {
+    "episodes": [
+     {
+      "id": "1",
+      "season": 1,
+      "episode_num": 1
+     },
+     {
+      "id": "1",
+      "season": 1,
+      "episode_num": 1
+     },
+     {
+      "id": "2",
+      "season": 1,
+      "episode_num": 2
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "1#1",
+      "2#2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Arrays per season with a stray episode next to them: the stray one is not read",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "1",
+       "season": 1,
+       "episode_num": 1
+      }
+     ],
+     [
+      {
+       "id": "2",
+       "season": 2,
+       "episode_num": 1
+      }
+     ],
+     {
+      "id": "3",
+      "season": 3,
+      "episode_num": 1
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "1#1"
+     ]
+    },
+    {
+     "number": 2,
+     "episodes": [
+      "2#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Arrays per season with an episode keyed by index next to them: only arrays hold seasons",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "1",
+       "season": 1,
+       "episode_num": 1
+      }
+     ],
+     {
+      "0": {
+       "id": "2",
+       "season": 1,
+       "episode_num": 2
+      }
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "1#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "An episode in two arrays of one season is kept once, the first time",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "5",
+       "season": 1,
+       "episode_num": 1
+      }
+     ],
+     [
+      {
+       "id": "5",
+       "season": 1,
+       "episode_num": 1
+      },
+      {
+       "id": "6",
+       "season": 1,
+       "episode_num": 2
+      }
+     ]
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "5#1",
+      "6#2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A season keyed twice (\"1\" and \"01\") with the same episode keeps it once",
+   "response": {
+    "episodes": {
+     "1": [
+      {
+       "id": "5",
+       "episode_num": 1
+      }
+     ],
+     "01": [
+      {
+       "id": "5",
+       "episode_num": 1
+      }
+     ]
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "5#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A season keyed by index instead of an array",
+   "response": {
+    "episodes": {
+     "1": {
+      "0": {
+       "id": "a",
+       "episode_num": 2
+      },
+      "1": {
+       "id": "b",
+       "episode_num": 1
+      }
+     }
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "b#1",
+      "a#2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "An episode listed twice in a season is kept once",
+   "response": {
+    "episodes": {
+     "1": [
+      {
+       "id": "6",
+       "episode_num": 1
+      },
+      {
+       "id": "6",
+       "episode_num": 2
+      },
+      {
+       "id": "7",
+       "episode_num": 3
+      }
+     ]
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "6#1",
+      "7#3"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A season key that is no number: the season its episodes give, else season 1",
+   "response": {
+    "episodes": {
+     "S1": [
+      {
+       "id": "1",
+       "season": "4",
+       "episode_num": 1
+      }
+     ],
+     "x": [
+      {
+       "id": "2",
+       "episode_num": 1
+      }
+     ]
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "2#1"
+     ]
+    },
+    {
+     "number": 4,
+     "episodes": [
+      "1#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "No episodes: an empty array",
+   "response": {
+    "episodes": []
+   },
+   "seasons": []
+  },
+  {
+   "name": "No episodes: an empty object",
+   "response": {
+    "episodes": {}
+   },
+   "seasons": []
+  },
+  {
+   "name": "No episodes: null",
+   "response": {
+    "episodes": null
+   },
+   "seasons": []
+  },
+  {
+   "name": "No episodes: text",
+   "response": {
+    "episodes": "none"
+   },
+   "seasons": []
+  },
+  {
+   "name": "No episodes: no field",
+   "response": {
+    "info": {
+     "name": "Empty"
+    }
+   },
+   "seasons": []
+  }
+ ]
+}

@@ -387,6 +387,20 @@ class FilmVersions private constructor(
             return Agreement.DIFFERENT
         }
 
+        /**
+         * [agreement] of two titles of one TMDb id, an Italian provider's "IT - " read past when only one has it: "IT -
+         * Dune" and "FR - Dune" of one id are one film. Not between titles without an id, as "IT - Welcome to Derry" and
+         * "IT - Chapter Two" are titles ([CatalogueMatcher.displayTitle] keeps it).
+         */
+        private fun idAgreement(a: String, aYear: Int?, b: String, bYear: Int?): Agreement {
+            val agreement = agreement(a, aYear, b, bYear)
+            if (agreement != Agreement.DIFFERENT || a.startsWith(ITALIAN_PREFIX) == b.startsWith(ITALIAN_PREFIX)) return agreement
+            return agreement(a.removePrefix(ITALIAN_PREFIX), aYear, b.removePrefix(ITALIAN_PREFIX), bYear)
+        }
+
+        /** The title key's start of "IT - Dune" ([idAgreement]). */
+        private const val ITALIAN_PREFIX = "it "
+
         /** [agreement] is [Agreement.SAME]. */
         fun titlesAgree(a: String, aYear: Int?, b: String, bYear: Int?): Boolean = agreement(a, aYear, b, bYear) == Agreement.SAME
 
@@ -469,7 +483,8 @@ class FilmVersions private constructor(
          * The versions of [movies] (one playlist's). [grouped] false ("Group versions" off): each stream alone, the
          * catalogue exactly as it is. [undated] (series only, [SeriesVersions]): a stream without a year and without an
          * id joins the group of its title when the title has exactly one group with a year; when it has none, the
-         * streams of that title without a year are one group; when it has two or more, it stays alone. Worked out once
+         * group of its title with an id and without a year when there is exactly one, else the streams of that title
+         * without a year are one group; when it has two or more (with a year, or with an id), it stays alone. Worked out once
          * every stream with a year is placed, so the result does not depend on the order of the rows, and a group never
          * holds two years.
          */
@@ -516,7 +531,7 @@ class FilmVersions private constructor(
                 var joined = false
                 var needsYears = false
                 while (anchor >= 0 && compared < MAX_CLUSTERS_PER_ID) {
-                    when (agreement(key(i), year(i), key(anchor), clusterYear[anchor].takeIf { it != 0 })) {
+                    when (idAgreement(key(i), year(i), key(anchor), clusterYear[anchor].takeIf { it != 0 })) {
                         Agreement.SAME -> {
                             cluster[i] = anchor
                             joined = true
@@ -592,13 +607,25 @@ class FilmVersions private constructor(
                     val known = dated[k]
                     if (known == null) dated[k] = c else if (known != c) dated[k] = -2
                 }
-                // The first stream without a year of a title with no group with a year: the others of its title join it.
+                // Each title's groups with an id and without a year, outside its group with a year: one, or several (-2).
+                val identified = HashMap<String, Int>()
+                for (i in 0 until n) {
+                    if (validId(movies[i]) == 0 || year(i) != null) continue
+                    val k = key(i)
+                    if (!groupableByTitle(k)) continue
+                    val c = cluster[i]
+                    if (dated[k] == c) continue
+                    val known = identified[k]
+                    if (known == null) identified[k] = c else if (known != c) identified[k] = -2
+                }
+                // The first stream without a year of a title with no group with a year: the others of its title join it,
+                // or the title's only group with an id and without a year when it has one.
                 val undatedAnchor = HashMap<String, Int>()
                 for (i in 0 until n) {
                     if (validId(movies[i]) != 0 || year(i) != null) continue
                     val k = key(i)
                     if (!groupableByTitle(k)) continue
-                    val c = dated[k]
+                    val c = dated[k] ?: identified[k]
                     val anchor = undatedAnchor[k]
                     if (c != null) {
                         if (c >= 0) cluster[i] = c
@@ -642,7 +669,7 @@ class FilmVersions private constructor(
          * Changes with the rules above: a grouping kept by an app with other rules ([groups]) is not [restored], it is
          * made again.
          */
-        const val RULES = 2
+        const val RULES = 3
 
         /**
          * The versions of [movies] as [groups] has them ([FilmVersions.groups] of an earlier grouping of the same movies
@@ -684,7 +711,7 @@ class FilmVersions private constructor(
 
         // -- Badges and the version shown first.
 
-        private val TAG_WORDS: Map<String, VersionTag> = mapOf(
+        internal val TAG_WORDS: Map<String, VersionTag> = mapOf(
             "4k" to VersionTag.UHD, "uhd" to VersionTag.UHD, "2160p" to VersionTag.UHD,
             "fhd" to VersionTag.FHD, "1080p" to VersionTag.FHD, "hd" to VersionTag.HD, "720p" to VersionTag.HD,
             "sd" to VersionTag.SD, "480p" to VersionTag.SD, "576p" to VersionTag.SD,
@@ -704,13 +731,13 @@ class FilmVersions private constructor(
         )
 
         /** A copy filmed or leaked before the film's release, in any letter case ("HDCAM", "Telesync", "DVDScr"). */
-        private val SOURCE_WORDS: Map<String, VersionTag> = mapOf(
+        internal val SOURCE_WORDS: Map<String, VersionTag> = mapOf(
             "hdcam" to VersionTag.CAM, "hdts" to VersionTag.TELESYNC, "telesync" to VersionTag.TELESYNC,
             "telecine" to VersionTag.TELECINE, "dvdscr" to VersionTag.SCREENER, "workprint" to VersionTag.WORKPRINT,
         )
 
         /** The same, also words or letters of titles ("Cam", "Ts", "Screener"): a tag only in capitals ("CAM", "TS"). */
-        private val SOURCE_CAPS: Map<String, VersionTag> = mapOf(
+        internal val SOURCE_CAPS: Map<String, VersionTag> = mapOf(
             "cam" to VersionTag.CAM, "ts" to VersionTag.TELESYNC, "tc" to VersionTag.TELECINE, "scr" to VersionTag.SCREENER,
             "screener" to VersionTag.SCREENER, "r5" to VersionTag.R5,
         )
@@ -742,7 +769,7 @@ class FilmVersions private constructor(
          * A language's code: a tag only in capitals, at either end of a name or a category ("FR - Sandstorm",
          * "EN | Movies", "Sandstorm (DE)"), where "It" and "De" are words of titles.
          */
-        private val EDGE_CODES: Map<String, VersionTag> = mapOf(
+        internal val EDGE_CODES: Map<String, VersionTag> = mapOf(
             "fr" to VersionTag.VF, "en" to VersionTag.ENGLISH, "eng" to VersionTag.ENGLISH, "es" to VersionTag.SPANISH,
             "esp" to VersionTag.SPANISH, "de" to VersionTag.GERMAN, "ger" to VersionTag.GERMAN, "it" to VersionTag.ITALIAN,
             "ita" to VersionTag.ITALIAN, "pt" to VersionTag.PORTUGUESE, "br" to VersionTag.PORTUGUESE, "ar" to VersionTag.ARABIC,
@@ -761,7 +788,7 @@ class FilmVersions private constructor(
          * Tag words that are also ordinary words of titles ("The English Orchard", "French Lantern", "Dual Harbor"): in a
          * version's name, tags only outside the title its versions share ([labelTags] of a film's versions).
          */
-        private val TITLE_LIKE = setOf(
+        internal val TITLE_LIKE = setOf(
             "english", "french", "spanish", "espanol", "castellano", "german", "deutsch", "italian", "italiano", "portuguese",
             "portugues", "arabic", "dual", "vo", "sd",
         )

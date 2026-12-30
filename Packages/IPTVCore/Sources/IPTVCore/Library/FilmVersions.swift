@@ -348,6 +348,17 @@ public struct FilmVersions: Sendable {
         return .different
     }
 
+    /// `agreement` of two titles of one TMDb id, an Italian provider's "IT - " read past when only one has it: "IT - Dune"
+    /// and "FR - Dune" of one id are one film. Not between titles without an id, as "IT - Welcome to Derry" and "IT -
+    /// Chapter Two" are titles (`CatalogueMatcher.displayTitle` keeps it). As on Android.
+    static func idAgreement(_ a: String, _ aYear: Int?, _ b: String, _ bYear: Int?) -> Agreement {
+        let result = agreement(a, aYear, b, bYear)
+        let prefix = "it "
+        guard result == .different, a.hasPrefix(prefix) != b.hasPrefix(prefix) else { return result }
+        func stripped(_ key: String) -> String { key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : key }
+        return agreement(stripped(a), aYear, stripped(b), bYear)
+    }
+
     /// `agreement` is `.same`.
     public static func titlesAgree(_ a: String, _ aYear: Int?, _ b: String, _ bYear: Int?) -> Bool {
         agreement(a, aYear, b, bYear) == .same
@@ -441,8 +452,9 @@ public struct FilmVersions: Sendable {
 
     /// The versions of `movies` (one playlist's). `grouped` false ("Group versions" off): each stream alone, the
     /// catalogue exactly as it is. `undated` (series only, `SeriesVersions`): a stream without a year and without an id
-    /// joins the group of its title when the title has exactly one group with a year; when it has none, the streams of
-    /// that title without a year are one group; when it has two or more, it stays alone. Worked out once every stream
+    /// joins the group of its title when the title has exactly one group with a year; when it has none, the group of its
+    /// title with an id and without a year when there is exactly one, else the streams of that title without a year are
+    /// one group; when it has two or more (with a year, or with an id), it stays alone. Worked out once every stream
     /// with a year is placed, so the result does not depend on the order of the rows, and a group never holds two years.
     public static func of(_ movies: [Movie], grouped: Bool = true, undated: Bool = false) -> FilmVersions {
         guard grouped, !movies.isEmpty else { return none(movies) }
@@ -484,7 +496,7 @@ public struct FilmVersions: Sendable {
             var joined = false
             var needsYears = false
             while anchor >= 0 && compared < maxClustersPerID {
-                switch agreement(key(i), year(i), key(anchor), clusterYear[anchor]) {
+                switch idAgreement(key(i), year(i), key(anchor), clusterYear[anchor]) {
                 case .same:
                     cluster[i] = anchor
                     joined = true
@@ -578,7 +590,8 @@ public struct FilmVersions: Sendable {
     }
 
     /// `of`'s series pass (`undated`): each stream without a year and without an id joins its title's only group with a
-    /// year; the streams of a title with no group with a year are one group; with two or more, it stays alone.
+    /// year; without one, its title's only group with an id and without a year; else the streams of a title with neither
+    /// are one group; with two or more (with a year, or with an id), it stays alone.
     private static func joinUndated(
         _ movies: [Movie], cluster: inout [Int], key: (Int) -> String, year: (Int) -> Int?
     ) {
@@ -596,12 +609,26 @@ public struct FilmVersions: Sendable {
                 dated[k] = c
             }
         }
-        // The first stream without a year of a title with no group with a year: the others of its title join it.
+        // Each title's groups with an id and without a year, outside its group with a year: one, or several (-2).
+        var identified: [String: Int] = [:]
+        for i in 0..<n where validID(movies[i]) != 0 && year(i) == nil {
+            let k = key(i)
+            guard groupableByTitle(k) else { continue }
+            let c = cluster[i]
+            if dated[k] == c { continue }
+            if let known = identified[k] {
+                if known != c { identified[k] = -2 }
+            } else {
+                identified[k] = c
+            }
+        }
+        // The first stream without a year of a title with no group with a year: the others of its title join it, or
+        // the title's only group with an id and without a year when it has one.
         var undatedAnchor: [String: Int] = [:]
         for i in 0..<n where validID(movies[i]) == 0 && year(i) == nil {
             let k = key(i)
             guard groupableByTitle(k) else { continue }
-            if let c = dated[k] {
+            if let c = dated[k] ?? identified[k] {
                 if c >= 0 { cluster[i] = c }
             } else if let anchor = undatedAnchor[k] {
                 cluster[i] = anchor
@@ -613,7 +640,7 @@ public struct FilmVersions: Sendable {
 
     // MARK: - Badges and the version shown first
 
-    private static let tagWords: [String: VersionTag] = [
+    static let tagWords: [String: VersionTag] = [
         "4k": .uhd, "uhd": .uhd, "2160p": .uhd,
         "fhd": .fhd, "1080p": .fhd, "hd": .hd, "720p": .hd,
         "sd": .sd, "480p": .sd, "576p": .sd,
@@ -634,7 +661,7 @@ public struct FilmVersions: Sendable {
 
     /// A language's code: a tag only in capitals, at either end of a name or a category ("FR - Sandstorm", "EN | Movies",
     /// "Sandstorm (DE)"), where "It" and "De" are words of titles.
-    private static let edgeCodes: [String: VersionTag] = [
+    static let edgeCodes: [String: VersionTag] = [
         "fr": .vf, "en": .english, "eng": .english, "es": .spanish,
         "esp": .spanish, "de": .german, "ger": .german, "it": .italian,
         "ita": .italian, "pt": .portuguese, "br": .portuguese, "ar": .arabic,
@@ -647,7 +674,7 @@ public struct FilmVersions: Sendable {
 
     /// Tag words that are also ordinary words of titles ("The English Orchard", "French Lantern", "Dual Harbor"): in a
     /// version's name, tags only outside the title its versions share (`labelTags` of a film's versions).
-    private static let titleLike: Set<String> = [
+    static let titleLike: Set<String> = [
         "english", "french", "spanish", "espanol", "castellano", "german", "deutsch", "italian", "italiano", "portuguese",
         "portugues", "arabic", "dual", "vo", "sd",
     ]
@@ -687,12 +714,12 @@ public struct FilmVersions: Sendable {
     }
 
     /// A copy filmed or leaked before the film's release, in any letter case ("HDCAM", "Telesync", "DVDScr").
-    private static let sourceWords: [String: VersionTag] = [
+    static let sourceWords: [String: VersionTag] = [
         "hdcam": .cam, "hdts": .telesync, "telesync": .telesync, "telecine": .telecine, "dvdscr": .screener, "workprint": .workprint,
     ]
 
     /// The same, also words or letters of titles ("Cam", "Ts", "Screener"): a tag only in capitals ("CAM", "TS").
-    private static let sourceCaps: [String: VersionTag] = [
+    static let sourceCaps: [String: VersionTag] = [
         "cam": .cam, "ts": .telesync, "tc": .telecine, "scr": .screener, "screener": .screener, "r5": .r5,
     ]
 

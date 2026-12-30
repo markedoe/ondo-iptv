@@ -21,7 +21,14 @@ chaînes ne sont jamais regroupées).
 - **Le titre** comparé est celui du fournisseur sans ses étiquettes (`CatalogueMatcher.displayTitle` : `|FR|`, `[FR]`,
   `FR -`, `STFR|`, `VFF`, `MULTI`, `4K`, `Dolby Vision` écrit en toutes lettres après ou avant le nom, ceux du son
   `Atmos`, `DTS`, `5.1`…), sans tenir compte de la casse ni des accents : « |FR| Le Transport 4K » et « Le
-  Transport VOSTFR » sont tous deux « le transport ».
+  Transport VOSTFR » sont tous deux « le transport ». Chaque mot que lit une pastille de version est l'une de ces
+  étiquettes (les langues comme `Italiano` ou `Deutsch`, `480p`, `HDR10`, `DOVI`, `3D`, `VOSTEN`, le `CAM` ou le `TS`
+  d'une copie), de même que les mots de codec et de source (`x264`, `WEB-DL`, `BluRay`…) et le code de langue ou de
+  pays d'un fournisseur avant un tiret ou une barre (`RU -`, `GR |`, `EX-YU -`). `US`, `UK`, `AU`, `CA`, `NZ` et `IE`
+  restent dans le titre (« US - The Office » et « UK - The Office » sont deux séries), comme les lettres d'un titre
+  (« DC - Titans »). `IT -` reste aussi (« IT - Chapter Two ») ; seuls deux flux d'un même identifiant TMDb sont
+  comparés sans lui (« IT - Dune » et « FR - Dune »). `fixtures/film-versions/title-tags.json`
+  les liste, avec des mots de titres qui ressemblent seulement à des étiquettes.
 - **Règle A, l'identifiant TMDb du fournisseur.** Le champ `tmdb` (ou `tmdb_id`) de la liste Xtream ne compte que s'il
   est un nombre entier supérieur à zéro (`0`, vide, `true`, `12.5` ou du texte ne sont pas un identifiant). L'identifiant
   d'un fournisseur peut être faux (une suite associée au premier film, l'identifiant d'une saga sur chaque film) : deux
@@ -41,7 +48,12 @@ chaînes ne sont jamais regroupées).
   dans le même groupe**, quels que soient les titres.
 - **Les noms qui ne disent rien du film** ne sont jamais regroupés : un nom fait seulement des étiquettes des fournisseurs
   (« 4K », « [FR] MULTI »), ou, sans identifiant, un simple nombre (« FR - 2021 »). Les mots qui sont aussi des étiquettes
-  (« French Kiss », « Johnny English ») ne sont des étiquettes qu'en capitales (« FRENCH »).
+  (« French Kiss », « Johnny English », « The Good German ») ne sont des étiquettes qu'après un délimiteur (« Dune -
+  Italiano », « Dune (Italian) ») ou en capitales à la fin d'un titre qui n'est pas tout en capitales (« Dune
+  ITALIANO ») : jamais le premier mot d'un titre (« FRENCH KISS », « HINDI MEDIUM ») ni dans un titre tout en capitales
+  (« THE GOOD GERMAN ») ; `3D`, `IT` et `RU` en bout de nom seulement après un
+  délimiteur (« Dune - 3D », « Dune (IT) »), car « Piranha 3D » et « IT » sont des titres ; un code avant deux-points
+  reste (« IT: Chapter Two ») ; `CAM` et `TS` seulement en capitales.
 - **Règle B, pas d'identifiant d'un côté ou des deux.** Exactement le même titre et la même année, présente des deux
   côtés : pas d'année, pas de groupe ; aucune année de tolérance (« Dune » 1984 et « Dune » 2021 sont deux films ;
   « Sandstorm » et « Sandstorm 2 » aussi). Un flux sans identifiant ne rejoint un groupe avec identifiant que si un seul
@@ -167,8 +179,10 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
 - **Règle B**, le même titre sans les étiquettes du fournisseur (comme plus haut) **et la même année** : deux années,
   deux séries (« Harbour Lights » 1980 et 2024) ; un nombre que l'autre n'a pas, une autre série (« Harbour Lights 2 »).
 - **Une série listée sans année** (les listes de séries n'en donnent souvent pas) et sans identifiant rejoint la série
-  de son titre quand ce titre en a exactement une avec une année ; quand aucune série de son titre n'a d'année, les
-  versions de ce titre sans année forment une seule série ; quand le titre a deux séries ou plus avec une année, elle
+  de son titre quand ce titre en a exactement une avec une année ; quand aucune série de son titre n'a d'année, elle
+  rejoint la série de son titre avec un identifiant et sans année quand il y en a exactement une, sinon les versions de
+  ce titre sans année forment une seule série ; quand le titre a deux séries ou plus avec une année (ou, sans année,
+  deux identifiants), elle
   reste seule (une affiche de plus, jamais une série cachée). Calculé une fois toutes les séries avec une année
   placées : le résultat ne dépend pas de l'ordre de la liste, et une série ne réunit jamais deux années.
 - **Les listes** (les rangées et Tout de l'onglet Séries, ses grilles, les rangées et le carrousel de l'accueil, la

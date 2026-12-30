@@ -560,6 +560,37 @@ public enum CatalogueMatcher {
         "multi", "4k", "uhd", "fhd", "hd", "sd", "hdr", "dv", "hevc", "x265", "h265", "1080p", "720p", "2160p", "vfq", "imax",
     ]
 
+    /// A copy's codec, source or rip ("x264", "WEB-DL", "BluRay"), and languages and forms no chip names ("HINDI",
+    /// "SUBFRENCH", "HDR10+"): the provider's words, never the film's. As on Android.
+    private static let releaseWords: Set<String> = [
+        "x264", "h264", "avc", "web-dl", "webdl", "webrip", "web-rip", "hdrip", "bdrip", "brrip", "bluray", "blu-ray",
+        "dvdrip", "hdtv", "remux", "60fps", "50fps", "hq", "lq", "hdr10+", "subfrench", "hindi", "latino",
+    ]
+
+    /// Every word of the providers' tags: the ones above and every word a version's chip reads (`FilmVersions.tagWords`,
+    /// its copies' markers and its languages' codes), so a word that gives a chip is never part of the title the versions
+    /// are grouped by.
+    private static let tagWords: Set<String> = versionWords.union(qualityWords).union(releaseWords)
+        .union(FilmVersions.tagWords.keys).union(FilmVersions.sourceWords.keys).union(FilmVersions.sourceCaps.keys)
+
+    /// Copies' markers that are also words or letters of titles ("Cam", "Ts"): tags only in capitals, as the chips read
+    /// them.
+    private static let capitalsOnly = Set(FilmVersions.sourceCaps.keys)
+
+    /// Tags that are as often a title's own end ("Piranha 3D", "IT"): tags only in capitals and set apart by a provider's
+    /// delimiter ("Dune - 3D", "Dune (IT)"), never a title's last or first word alone.
+    private static let delimitedOnly: Set<String> = ["3d", "it", "ru"]
+
+    /// The language and country codes providers put before a name and a dash or a bar ("RU - Dune", "GR | Dune",
+    /// "EX-YU - Dune"). Not the codes of countries whose shows are remade under one name ("US - The Office", "UK - The
+    /// Office": two series), nor letters of titles ("DC - Titans"); "IT" is a title too ("IT - Welcome to Derry"): it
+    /// stays in the title, and only rule A, with one TMDb id, reads past it (`FilmVersions.of`). As on Android.
+    private static let prefixCodes: Set<String> = [
+        "fr", "en", "de", "es", "pt", "br", "nl", "pl", "ru", "tr", "ar", "gr", "in", "se", "no", "dk", "fi", "ro", "al",
+        "hu", "cz", "sk", "bg", "hr", "rs", "si", "ba", "mk", "ua", "il", "ir", "pk", "af", "kr", "jp", "cn", "th", "vn",
+        "ph", "ku", "be", "ch", "at", "lt", "lv", "ee", "ma", "dz", "tn", "eg", "sa", "ae", "iq", "lb", "bd", "mx", "ex", "yu",
+    ]
+
     /// The sound's words a provider adds ("DTS 5.1", "DD+ 5.1", "Atmos 7.1", "(TrueHD Atmos)", "- Atmos"). Never tags
     /// alone: "Into the Atmos" and "Atmos" are titles. Taken out only two together (`isSoundPair`), in brackets or after
     /// a separator; a short one (three letters at most) only in capitals, like the other tags. As on Android.
@@ -581,21 +612,38 @@ public enum CatalogueMatcher {
         (isSoundWord(a) && (isSoundWord(b) || soundLayouts.contains(b))) || (soundLayouts.contains(a) && isSoundWord(b))
     }
 
-    /// A tag of the provider's, not a word of the film's: a language or version, or a quality. A short one (three
-    /// letters at most) only in capitals: "FR" and "VF" are tags, "De" in "De Gaulle" is a word.
-    private static func isTag(_ word: String) -> Bool {
+    /// A tag of the provider's, not a word of the film's: a language or version, a quality, a codec or a source
+    /// (`tagWords`). A short one (three letters at most) only in capitals; one that is also a word (`wordLikeTags`) in
+    /// capitals or `delimited` (after a provider's delimiter, in brackets): "FR", "VF" and "FRENCH" are tags, "De" in
+    /// "De Gaulle" and "French" in "French Kiss" are words, "Dune - Italiano" is "Dune". `capitalsOnly` and
+    /// `delimitedOnly` words as they say. As on Android.
+    private static func isTag(_ word: String, delimited: Bool = false, first: Bool = false, allCapitals: Bool = false) -> Bool {
         let lower = word.lowercased()
-        guard isTagWord(lower) else { return false }
-        return (word.utf16.count > 3 && !wordLikeTags.contains(lower)) || word == word.uppercased()
+        let capitals = word == word.uppercased()
+        if delimitedOnly.contains(lower) { return delimited && capitals }
+        guard tagWords.contains(lower) else { return false }
+        if capitalsOnly.contains(lower) || word.utf16.count <= 3 { return capitals }
+        // A title's first word ("French Kiss", "HINDI MEDIUM"), or a title all in capitals ("THE GOOD GERMAN"): a word,
+        // unless a delimiter sets it apart.
+        if wordLikeTags.contains(lower) { return delimited || (capitals && !first && !allCapitals) }
+        return true
     }
 
-    /// Tags that are also words of titles ("French Kiss", "Johnny English", "Dual"): tags only in capitals, like the
-    /// short ones.
-    private static let wordLikeTags: Set<String> = ["french", "english", "dubbed", "subbed", "dual"]
+    /// One of `prefixCodes` in capitals ("RU", "EX"): before a name and a delimiter, the provider's.
+    private static func isPrefixCode(_ word: String) -> Bool {
+        (2...3).contains(word.utf8.count) && word.utf8.allSatisfy { (0x41...0x5A).contains($0) } && prefixCodes.contains(word.lowercased())
+    }
 
-    /// Whether a word (lowercase) is one of the providers' tag words, a language, a version or a quality.
+    /// Tags that are also words of titles ("French Kiss", "Johnny English", "Dual", "The Good German"): tags only in
+    /// capitals or after a delimiter, like the short ones.
+    private static let wordLikeTags = Set<String>(["french", "english", "dubbed", "subbed", "dual", "hindi", "latino"]).union(FilmVersions.titleLike)
+
+    /// Whether a word (lowercase) is one of the providers' tag words, a language, a version, a quality, a codec or a
+    /// source; not those that are also words of titles in any case ("italian", "cam", "3d").
     static func isTagWord(_ lower: String) -> Bool {
-        versionWords.contains(lower) || qualityWords.contains(lower)
+        versionWords.contains(lower) || qualityWords.contains(lower) || releaseWords.contains(lower)
+            || (tagWords.contains(lower) && !FilmVersions.titleLike.contains(lower) && !capitalsOnly.contains(lower)
+                && !delimitedOnly.contains(lower))
     }
 
     /// "Dolby Vision" written out, a quality tag of two words ("The Body 4K DOLBY VISION"); never one word alone. As on
@@ -629,17 +677,23 @@ public enum CatalogueMatcher {
             let words = inner.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "/" })
                 .map(String.init).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             // "(TrueHD Atmos)", "(Atmos 4K)": the sound's words count in brackets; a layout alone does not ("(5.1)").
-            let tags = words.allSatisfy { isTag($0) || isSoundWord($0) || soundLayouts.contains($0) }
-                && words.contains { isTag($0) || isSoundWord($0) }
+            let tags = words.allSatisfy { isTag($0, delimited: true) || isSoundWord($0) || soundLayouts.contains($0) }
+                && words.contains { isTag($0, delimited: true) || isSoundWord($0) }
             return !words.isEmpty && tags ? " " : group
         } }
-        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words.
+        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. A
+        // provider's language or country code before a dash or a bar ("RU - ", "GR | "), not before a colon; "IT - "
+        // stays ("IT - Welcome to Derry", "IT: Chapter Two" are titles).
         if ascii ? name.utf8.contains(where: { $0 == 0x2D || $0 == 0x3A || $0 == 0x7C }) : name.contains(where: { "-:|·".contains($0) }),
            let match = leadingTag.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)),
            let tagRange = Range(match.range(at: 1), in: name), let whole = Range(match.range, in: name) {
             let words = name[tagRange].split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "+" }).map(String.init)
-            if words.allSatisfy(isTag) || isTag(words.joined()) { name = String(name[whole.upperBound...]) }
+            let delimited = name[whole].last(where: { !$0.isWhitespace }) != ":"
+            let tags = words.allSatisfy { $0 != "IT" && (isTag($0, delimited: delimited) || (delimited && isPrefixCode($0))) }
+            if tags || isTag(words.joined()) { name = String(name[whole.upperBound...]) }
         }
+        // A title all in capitals ("THE GOOD GERMAN"): its words that are also tags need a delimiter.
+        let allCapitals = name.contains(where: \.isLetter) && name == name.uppercased()
         var words: [String] = []
         // Whether a separator stands before each word kept ("Sand Harbor - Atmos", "Sand Harbor |Atmos").
         var afterSeparator: [Bool] = []
@@ -656,7 +710,7 @@ public enum CatalogueMatcher {
         }
         while words.count > 1 {
             let last = words.count - 1
-            if isTag(words[last]) {
+            if isTag(words[last], delimited: afterSeparator[last], allCapitals: allCapitals) {
                 words.removeLast(); afterSeparator.removeLast()
             } else if words.count > 2, isSoundPair(words[last - 1], words[last]) {
                 words.removeLast(2); afterSeparator.removeLast(2)
@@ -669,7 +723,8 @@ public enum CatalogueMatcher {
             }
         }
         while words.count > 1 {
-            if isTag(words[0]) {
+            // A delimiter after it sets it apart ("PORTUGUESE - Dune"); "IT - " stays, as above.
+            if words[0] != "IT", isTag(words[0], delimited: afterSeparator[1], first: true) {
                 words.removeFirst(); afterSeparator.removeFirst()
             } else if words.count > 2, isSoundPair(words[0], words[1]) || isVisionPair(words[0], words[1]) {
                 words.removeFirst(2); afterSeparator.removeFirst(2)

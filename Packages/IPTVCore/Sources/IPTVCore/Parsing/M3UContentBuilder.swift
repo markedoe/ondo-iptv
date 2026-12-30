@@ -291,13 +291,14 @@ public enum TitleParser {
         public var episodeTitle: String
     }
 
-    // "Name S01E02", "Name S01 E02", "Name - S1.E2 - Title", "Name 1x02"
+    // "Name S01E02", "Name S01 E02", "Name - S1.E2 - Title", "Name 1x02", "Name Saison 2 Épisode 3",
+    // "Name Temporada 1 Capítulo 2". A double episode ("S01E01E02", "S01E01-E02", right after the code) is its first, the rest left out.
     // Literal patterns: compiling them cannot fail at runtime.
     // swiftlint:disable force_try
-    private static let seasonEpisode = #"^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})\b(.*)$"#
+    private static let seasonEpisode = #"^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})(?:[-_.]?E\d{1,4}){0,3}\b(.*)$"#
     private static let crossNotation = #"^(.*?)[\s._\-|:]*\b(\d{1,2})x(\d{1,3})\b(.*)$"#
     private static let spelledOut = #"^(.*?)[\s._\-|:]*\b(?:Saison|Season|Temporada|Staffel)\s*(\d{1,2})[\s._\-,]*"#
-        + #"(?:[EÉ]pisode|Episode|Ep\.?|Folge|Capitulo)\s*(\d{1,4})\b(.*)$"#
+        + #"(?:[EÉ]pisode|Epis[oó]dio|Folge|Cap[ií]tulo|Ep\.?|Cap\.?)\s*(\d{1,4})\b(.*)$"#
     private static let patterns: [NSRegularExpression] = [seasonEpisode, crossNotation, spelledOut].map {
         try! NSRegularExpression(pattern: $0, options: [.caseInsensitive])
     }

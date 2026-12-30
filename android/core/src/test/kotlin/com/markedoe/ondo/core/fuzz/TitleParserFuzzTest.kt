@@ -30,6 +30,10 @@ class TitleParserFuzzTest {
             TitleParser.parseEpisode(marker.repeat(long / marker.length) + "\u2028x")
             TitleParser.parseEpisode(marker.repeat(long / marker.length) + "\nx")
         }
+        // A double episode's markers, however many, and a long run after them: bounded, no deep recursion.
+        assertEquals(null, TitleParser.parseEpisode("Show S01" + "E1".repeat(long / 2)))
+        assertEquals(1, TitleParser.parseEpisode("Show S01E01" + "-E2".repeat(long / 3) + " x")?.episode)
+        assertEquals(1, TitleParser.parseEpisode("Show S01E01" + " -".repeat(long / 2) + "x")?.episode)
         // Still found after a long run.
         val episode = TitleParser.parseEpisode("Show" + " ".repeat(long) + "S01E02 Pilot")
         assertEquals(TitleParser.EpisodeInfo("Show", 1, 2, "Pilot"), episode)
@@ -39,15 +43,16 @@ class TitleParserFuzzTest {
     /**
      * The linear patterns find exactly what the former ones found, except that a line break after the episode
      * marker no longer hides the episode (the former tail `(.*)$` stopped at it). The rule on years later than next
-     * year (part of the title, not a release year) applies to both.
+     * year (part of the title, not a release year) applies to both, and so do the double episodes and the words of
+     * the spelled-out form.
      */
     @Test(timeout = 60_000)
     fun titleParserMatchesItsFormerPatterns() {
         fun compile(tail: String) = listOf(
-            """^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})\b$tail""",
+            """^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})(?:[-_.]?E\d{1,4}){0,3}\b$tail""",
             """^(.*?)[\s._\-|:]*\b(\d{1,2})x(\d{1,3})\b$tail""",
             """^(.*?)[\s._\-|:]*\b(?:Saison|Season|Temporada|Staffel)\s*(\d{1,2})[\s._\-,]*""" +
-                """(?:[EÉ]pisode|Episode|Ep\.?|Folge|Capitulo)\s*(\d{1,4})\b$tail""",
+                """(?:[EÉ]pisode|Epis[oó]dio|Folge|Cap[ií]tulo|Ep\.?|Cap\.?)\s*(\d{1,4})\b$tail""",
         ).map { Pattern.compile(it, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE) }
         val former = compile("(.*)$")
         val formerWithAnyTail = compile("(?s:(.*?))$")

@@ -20,7 +20,13 @@ grouped).
 - **The title** compared is the provider's title without its tags (`CatalogueMatcher.displayTitle`: `|FR|`, `[FR]`,
   `FR -`, `STFR|`, `VFF`, `MULTI`, `4K`, `Dolby Vision` written out after or before the name, the sound's `Atmos`, `DTS`,
   `5.1`…), case and accents ignored: "|FR| Le Transport 4K" and "Le Transport VOSTFR" are both
-  "le transport".
+  "le transport". Every word a version's chip reads is one of these tags (languages such as `Italiano` or `Deutsch`,
+  `480p`, `HDR10`, `DOVI`, `3D`, `VOSTEN`, a copy's `CAM` or `TS`), and so are codec and source words (`x264`,
+  `WEB-DL`, `BluRay`…) and a provider's language or country code before a dash or a bar (`RU -`, `GR |`, `EX-YU -`).
+  `US`, `UK`, `AU`, `CA`, `NZ` and `IE` stay in the title ("US - The Office" and "UK - The Office" are two series), and
+  so do letters of titles ("DC - Titans"). `IT -` stays too ("IT - Chapter Two"); only two streams of one TMDb id are
+  compared without it ("IT - Dune" and "FR - Dune").
+  `fixtures/film-versions/title-tags.json` lists them, with words of titles that only look like tags.
 - **Rule A, the provider's TMDb id.** The Xtream list's `tmdb` (or `tmdb_id`) field counts only when it is a whole
   number above zero (`0`, empty, `true`, `12.5` or text are no id). A provider's id can be wrong (a sequel matched to
   the first film, a saga's id on every film), so two streams of the same id are grouped only when everything agrees:
@@ -37,8 +43,12 @@ grouped).
   those kept apart only because a year was missing). **Two different ids are never in the same group**, whatever the
   titles.
 - **Names that say nothing of the film** never group: a name made of the providers' tags only ("4K", "[FR] MULTI"), or,
-  without an id, a bare number ("FR - 2021"). Words that are also tags ("French Kiss", "Johnny English") are tags only in
-  capitals ("FRENCH").
+  without an id, a bare number ("FR - 2021"). Words that are also tags ("French Kiss", "Johnny English", "The Good
+  German") are tags only after a delimiter ("Dune - Italiano", "Dune (Italian)") or in capitals at the end of a title
+  that is not all in capitals ("Dune ITALIANO"): never a title's first word ("FRENCH KISS", "HINDI MEDIUM") nor in a
+  title all in capitals ("THE GOOD GERMAN"); `3D`, `IT`
+  and `RU` at an end only after a delimiter ("Dune - 3D", "Dune (IT)"), as "Piranha 3D" and "IT" are titles; a code
+  before a colon stays ("IT: Chapter Two"); `CAM` and `TS` only in capitals.
 - **Rule B, no id on one side or both.** The same title exactly and the same year, present on both: no year, no group;
   no year of tolerance ("Dune" 1984 and "Dune" 2021 are two films; so are "Sandstorm" and "Sandstorm 2"). A stream
   without an id joins a group with an id only when a single id has that title and year; when two ids do, it stays with
@@ -151,8 +161,9 @@ films' (`SeriesVersions` in both cores runs `FilmVersions` over the series, the 
 - **Rule B**, the same title without the provider's tags (as above) **and the same year**: two years, two series
   ("Harbour Lights" 1980 and 2024); a number the other lacks, another series ("Harbour Lights 2").
 - **A series listed without a year** (series lists often give none) and without an id joins the series of its title
-  when that title has exactly one with a year; when none of its title has a year, the versions of that title without
-  a year are one series; when the title has two or more series with a year, it stays alone (an extra card, never a
+  when that title has exactly one with a year; when none of its title has a year, it joins the series of its title
+  with an id and without a year when there is exactly one, else the versions of that title without a year are one
+  series; when the title has two or more series with a year (or, without a year, two ids), it stays alone (an extra card, never a
   series hidden). Worked out once every series with a year is placed: the result does not depend on the order of the
   list, and a series never holds two years.
 - **Lists** (the Series tab's rows and All, its grids, Home's rows and carousel, Search, My List, Continue Watching, the

@@ -1,0 +1,2809 @@
+{
+ "about": "Every word a version's chip reads (FilmVersions TAG_WORDS, SOURCE_WORDS, SOURCE_CAPS, EDGE_CODES; Apple's tagWords, sourceWords, sourceCaps, edgeCodes) and the title key (FilmVersions.titleKey) of names that hold it: a word that gives a chip is never part of the title versions are grouped by. Words of titles that only look like tags stay. Both cores read this file.",
+ "words": [
+  "1080p",
+  "2160p",
+  "3d",
+  "480p",
+  "4k",
+  "576p",
+  "720p",
+  "ar",
+  "arabic",
+  "br",
+  "cam",
+  "castellano",
+  "de",
+  "deutsch",
+  "dovi",
+  "dual",
+  "dv",
+  "dvdscr",
+  "en",
+  "eng",
+  "english",
+  "es",
+  "esp",
+  "espanol",
+  "fhd",
+  "fr",
+  "french",
+  "frsub",
+  "ger",
+  "german",
+  "h265",
+  "hd",
+  "hdcam",
+  "hdr",
+  "hdr10",
+  "hdr10plus",
+  "hdts",
+  "hevc",
+  "hsbs",
+  "imax",
+  "it",
+  "ita",
+  "italian",
+  "italiano",
+  "multi",
+  "portugues",
+  "portuguese",
+  "pt",
+  "r5",
+  "sbs",
+  "scr",
+  "screener",
+  "sd",
+  "spanish",
+  "stfr",
+  "subbed",
+  "subfr",
+  "tc",
+  "telecine",
+  "telesync",
+  "truefrench",
+  "ts",
+  "uhd",
+  "vf",
+  "vff",
+  "vfi",
+  "vfq",
+  "vo",
+  "vost",
+  "vosta",
+  "vosten",
+  "vostfr",
+  "workprint",
+  "x265"
+ ],
+ "titles": [
+  {
+   "name": "Dark - 1080P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (1080P)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [1080P]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |1080P|",
+   "key": "dark"
+  },
+  {
+   "name": "1080P - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|1080P| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[1080P] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 1080P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 1080p",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 2160P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (2160P)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [2160P]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |2160P|",
+   "key": "dark"
+  },
+  {
+   "name": "2160P - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|2160P| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[2160P] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 2160P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 2160p",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 3D",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (3D)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [3D]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |3D|",
+   "key": "dark"
+  },
+  {
+   "name": "3D - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|3D| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[3D] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 480P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (480P)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [480P]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |480P|",
+   "key": "dark"
+  },
+  {
+   "name": "480P - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|480P| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[480P] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 480P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 480p",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 4K",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (4K)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [4K]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |4K|",
+   "key": "dark"
+  },
+  {
+   "name": "4K - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|4K| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[4K] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 4K",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 576P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (576P)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [576P]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |576P|",
+   "key": "dark"
+  },
+  {
+   "name": "576P - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|576P| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[576P] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 576P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 576p",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - 720P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (720P)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [720P]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |720P|",
+   "key": "dark"
+  },
+  {
+   "name": "720P - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|720P| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[720P] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 720P",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 720p",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - AR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (AR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [AR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |AR|",
+   "key": "dark"
+  },
+  {
+   "name": "AR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|AR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[AR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark AR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ARABIC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ARABIC)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ARABIC]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ARABIC|",
+   "key": "dark"
+  },
+  {
+   "name": "ARABIC - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ARABIC| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ARABIC] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ARABIC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - BR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (BR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [BR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |BR|",
+   "key": "dark"
+  },
+  {
+   "name": "BR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|BR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[BR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark BR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - CAM",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (CAM)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [CAM]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |CAM|",
+   "key": "dark"
+  },
+  {
+   "name": "CAM - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|CAM| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[CAM] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark CAM",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - CASTELLANO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (CASTELLANO)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [CASTELLANO]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |CASTELLANO|",
+   "key": "dark"
+  },
+  {
+   "name": "CASTELLANO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|CASTELLANO| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[CASTELLANO] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark CASTELLANO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DE)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DE]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DE|",
+   "key": "dark"
+  },
+  {
+   "name": "DE - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DE| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DE] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DEUTSCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DEUTSCH)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DEUTSCH]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DEUTSCH|",
+   "key": "dark"
+  },
+  {
+   "name": "DEUTSCH - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DEUTSCH| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DEUTSCH] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DEUTSCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DOVI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DOVI)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DOVI]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DOVI|",
+   "key": "dark"
+  },
+  {
+   "name": "DOVI - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DOVI| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DOVI] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DOVI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark dovi",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DUAL",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DUAL)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DUAL]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DUAL|",
+   "key": "dark"
+  },
+  {
+   "name": "DUAL - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DUAL| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DUAL] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DUAL",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DV",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DV)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DV]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DV|",
+   "key": "dark"
+  },
+  {
+   "name": "DV - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DV| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DV] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DV",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - DVDSCR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (DVDSCR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [DVDSCR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |DVDSCR|",
+   "key": "dark"
+  },
+  {
+   "name": "DVDSCR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|DVDSCR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[DVDSCR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark DVDSCR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark dvdscr",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - EN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (EN)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [EN]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |EN|",
+   "key": "dark"
+  },
+  {
+   "name": "EN - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|EN| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[EN] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark EN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ENG",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ENG)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ENG]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ENG|",
+   "key": "dark"
+  },
+  {
+   "name": "ENG - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ENG| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ENG] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ENG",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ENGLISH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ENGLISH)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ENGLISH]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ENGLISH|",
+   "key": "dark"
+  },
+  {
+   "name": "ENGLISH - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ENGLISH| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ENGLISH] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ENGLISH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ES",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ES)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ES]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ES|",
+   "key": "dark"
+  },
+  {
+   "name": "ES - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ES| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ES] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ES",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ESP",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ESP)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ESP]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ESP|",
+   "key": "dark"
+  },
+  {
+   "name": "ESP - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ESP| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ESP] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ESP",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ESPANOL",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ESPANOL)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ESPANOL]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ESPANOL|",
+   "key": "dark"
+  },
+  {
+   "name": "ESPANOL - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ESPANOL| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ESPANOL] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ESPANOL",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - FHD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (FHD)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [FHD]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |FHD|",
+   "key": "dark"
+  },
+  {
+   "name": "FHD - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|FHD| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[FHD] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark FHD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - FR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (FR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [FR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |FR|",
+   "key": "dark"
+  },
+  {
+   "name": "FR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|FR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[FR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark FR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - FRENCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (FRENCH)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [FRENCH]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |FRENCH|",
+   "key": "dark"
+  },
+  {
+   "name": "FRENCH - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|FRENCH| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[FRENCH] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark FRENCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - FRSUB",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (FRSUB)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [FRSUB]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |FRSUB|",
+   "key": "dark"
+  },
+  {
+   "name": "FRSUB - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|FRSUB| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[FRSUB] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark FRSUB",
+   "key": "dark"
+  },
+  {
+   "name": "Dark frsub",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - GER",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (GER)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [GER]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |GER|",
+   "key": "dark"
+  },
+  {
+   "name": "GER - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|GER| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[GER] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark GER",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - GERMAN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (GERMAN)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [GERMAN]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |GERMAN|",
+   "key": "dark"
+  },
+  {
+   "name": "GERMAN - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|GERMAN| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[GERMAN] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark GERMAN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - H265",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (H265)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [H265]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |H265|",
+   "key": "dark"
+  },
+  {
+   "name": "H265 - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|H265| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[H265] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark H265",
+   "key": "dark"
+  },
+  {
+   "name": "Dark h265",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HD)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HD]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HD|",
+   "key": "dark"
+  },
+  {
+   "name": "HD - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HD| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HD] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HDCAM",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HDCAM)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HDCAM]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HDCAM|",
+   "key": "dark"
+  },
+  {
+   "name": "HDCAM - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HDCAM| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HDCAM] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDCAM",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hdcam",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HDR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HDR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HDR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HDR|",
+   "key": "dark"
+  },
+  {
+   "name": "HDR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HDR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HDR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HDR10",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HDR10)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HDR10]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HDR10|",
+   "key": "dark"
+  },
+  {
+   "name": "HDR10 - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HDR10| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HDR10] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDR10",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hdr10",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HDR10PLUS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HDR10PLUS)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HDR10PLUS]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HDR10PLUS|",
+   "key": "dark"
+  },
+  {
+   "name": "HDR10PLUS - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HDR10PLUS| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HDR10PLUS] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDR10PLUS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hdr10plus",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HDTS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HDTS)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HDTS]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HDTS|",
+   "key": "dark"
+  },
+  {
+   "name": "HDTS - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HDTS| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HDTS] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDTS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hdts",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HEVC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HEVC)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HEVC]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HEVC|",
+   "key": "dark"
+  },
+  {
+   "name": "HEVC - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HEVC| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HEVC] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HEVC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hevc",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - HSBS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (HSBS)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [HSBS]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |HSBS|",
+   "key": "dark"
+  },
+  {
+   "name": "HSBS - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|HSBS| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[HSBS] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HSBS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark hsbs",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - IMAX",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (IMAX)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [IMAX]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |IMAX|",
+   "key": "dark"
+  },
+  {
+   "name": "IMAX - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|IMAX| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[IMAX] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark IMAX",
+   "key": "dark"
+  },
+  {
+   "name": "Dark imax",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - IT",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (IT)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [IT]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |IT|",
+   "key": "dark"
+  },
+  {
+   "name": "IT - Dark",
+   "key": "it dark"
+  },
+  {
+   "name": "|IT| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[IT] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ITA",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ITA)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ITA]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ITA|",
+   "key": "dark"
+  },
+  {
+   "name": "ITA - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ITA| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ITA] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ITA",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ITALIAN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ITALIAN)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ITALIAN]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ITALIAN|",
+   "key": "dark"
+  },
+  {
+   "name": "ITALIAN - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ITALIAN| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ITALIAN] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ITALIAN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - ITALIANO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (ITALIANO)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [ITALIANO]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |ITALIANO|",
+   "key": "dark"
+  },
+  {
+   "name": "ITALIANO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|ITALIANO| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[ITALIANO] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark ITALIANO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - MULTI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (MULTI)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [MULTI]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |MULTI|",
+   "key": "dark"
+  },
+  {
+   "name": "MULTI - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|MULTI| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[MULTI] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark MULTI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark multi",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - PORTUGUES",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (PORTUGUES)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [PORTUGUES]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |PORTUGUES|",
+   "key": "dark"
+  },
+  {
+   "name": "PORTUGUES - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|PORTUGUES| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[PORTUGUES] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark PORTUGUES",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - PORTUGUESE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (PORTUGUESE)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [PORTUGUESE]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |PORTUGUESE|",
+   "key": "dark"
+  },
+  {
+   "name": "PORTUGUESE - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|PORTUGUESE| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[PORTUGUESE] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark PORTUGUESE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - PT",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (PT)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [PT]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |PT|",
+   "key": "dark"
+  },
+  {
+   "name": "PT - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|PT| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[PT] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark PT",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - R5",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (R5)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [R5]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |R5|",
+   "key": "dark"
+  },
+  {
+   "name": "R5 - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|R5| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[R5] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark R5",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SBS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SBS)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SBS]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SBS|",
+   "key": "dark"
+  },
+  {
+   "name": "SBS - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SBS| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SBS] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SBS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SCR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SCR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SCR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SCR|",
+   "key": "dark"
+  },
+  {
+   "name": "SCR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SCR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SCR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SCR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SCREENER",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SCREENER)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SCREENER]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SCREENER|",
+   "key": "dark"
+  },
+  {
+   "name": "SCREENER - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SCREENER| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SCREENER] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SCREENER",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SD)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SD]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SD|",
+   "key": "dark"
+  },
+  {
+   "name": "SD - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SD| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SD] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SPANISH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SPANISH)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SPANISH]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SPANISH|",
+   "key": "dark"
+  },
+  {
+   "name": "SPANISH - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SPANISH| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SPANISH] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SPANISH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - STFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (STFR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [STFR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |STFR|",
+   "key": "dark"
+  },
+  {
+   "name": "STFR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|STFR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[STFR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark STFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark stfr",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SUBBED",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SUBBED)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SUBBED]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SUBBED|",
+   "key": "dark"
+  },
+  {
+   "name": "SUBBED - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SUBBED| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SUBBED] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SUBBED",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - SUBFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (SUBFR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [SUBFR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |SUBFR|",
+   "key": "dark"
+  },
+  {
+   "name": "SUBFR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|SUBFR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[SUBFR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SUBFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark subfr",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - TC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (TC)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [TC]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |TC|",
+   "key": "dark"
+  },
+  {
+   "name": "TC - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|TC| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[TC] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark TC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - TELECINE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (TELECINE)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [TELECINE]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |TELECINE|",
+   "key": "dark"
+  },
+  {
+   "name": "TELECINE - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|TELECINE| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[TELECINE] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark TELECINE",
+   "key": "dark"
+  },
+  {
+   "name": "Dark telecine",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - TELESYNC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (TELESYNC)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [TELESYNC]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |TELESYNC|",
+   "key": "dark"
+  },
+  {
+   "name": "TELESYNC - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|TELESYNC| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[TELESYNC] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark TELESYNC",
+   "key": "dark"
+  },
+  {
+   "name": "Dark telesync",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - TRUEFRENCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (TRUEFRENCH)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [TRUEFRENCH]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |TRUEFRENCH|",
+   "key": "dark"
+  },
+  {
+   "name": "TRUEFRENCH - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|TRUEFRENCH| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[TRUEFRENCH] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark TRUEFRENCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark truefrench",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - TS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (TS)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [TS]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |TS|",
+   "key": "dark"
+  },
+  {
+   "name": "TS - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|TS| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[TS] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark TS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - UHD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (UHD)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [UHD]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |UHD|",
+   "key": "dark"
+  },
+  {
+   "name": "UHD - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|UHD| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[UHD] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark UHD",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VF",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VF)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VF]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VF|",
+   "key": "dark"
+  },
+  {
+   "name": "VF - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VF| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VF] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VF",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VFF",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VFF)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VFF]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VFF|",
+   "key": "dark"
+  },
+  {
+   "name": "VFF - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VFF| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VFF] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VFF",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VFI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VFI)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VFI]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VFI|",
+   "key": "dark"
+  },
+  {
+   "name": "VFI - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VFI| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VFI] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VFI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VFQ",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VFQ)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VFQ]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VFQ|",
+   "key": "dark"
+  },
+  {
+   "name": "VFQ - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VFQ| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VFQ] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VFQ",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VO)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VO]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VO|",
+   "key": "dark"
+  },
+  {
+   "name": "VO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VO| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VO] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VO",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VOST",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VOST)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VOST]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VOST|",
+   "key": "dark"
+  },
+  {
+   "name": "VOST - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VOST| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VOST] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VOST",
+   "key": "dark"
+  },
+  {
+   "name": "Dark vost",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VOSTA",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VOSTA)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VOSTA]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VOSTA|",
+   "key": "dark"
+  },
+  {
+   "name": "VOSTA - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VOSTA| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VOSTA] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VOSTA",
+   "key": "dark"
+  },
+  {
+   "name": "Dark vosta",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VOSTEN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VOSTEN)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VOSTEN]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VOSTEN|",
+   "key": "dark"
+  },
+  {
+   "name": "VOSTEN - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VOSTEN| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VOSTEN] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VOSTEN",
+   "key": "dark"
+  },
+  {
+   "name": "Dark vosten",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - VOSTFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (VOSTFR)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [VOSTFR]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |VOSTFR|",
+   "key": "dark"
+  },
+  {
+   "name": "VOSTFR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|VOSTFR| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[VOSTFR] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark VOSTFR",
+   "key": "dark"
+  },
+  {
+   "name": "Dark vostfr",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - WORKPRINT",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (WORKPRINT)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [WORKPRINT]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |WORKPRINT|",
+   "key": "dark"
+  },
+  {
+   "name": "WORKPRINT - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|WORKPRINT| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[WORKPRINT] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark WORKPRINT",
+   "key": "dark"
+  },
+  {
+   "name": "Dark workprint",
+   "key": "dark"
+  },
+  {
+   "name": "Dark - X265",
+   "key": "dark"
+  },
+  {
+   "name": "Dark (X265)",
+   "key": "dark"
+  },
+  {
+   "name": "Dark [X265]",
+   "key": "dark"
+  },
+  {
+   "name": "Dark |X265|",
+   "key": "dark"
+  },
+  {
+   "name": "X265 - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "|X265| Dark",
+   "key": "dark"
+  },
+  {
+   "name": "[X265] Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark X265",
+   "key": "dark"
+  },
+  {
+   "name": "Dark x265",
+   "key": "dark"
+  },
+  {
+   "name": "RU - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "IN - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "AL - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "SE - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "GR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "NL - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "PL - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "TR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "NO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "DK - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "RO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "EX-YU - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "GR-4K - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "Dark x264",
+   "key": "dark"
+  },
+  {
+   "name": "Dark H264",
+   "key": "dark"
+  },
+  {
+   "name": "Dark WEB-DL",
+   "key": "dark"
+  },
+  {
+   "name": "Dark WEBRip",
+   "key": "dark"
+  },
+  {
+   "name": "Dark BluRay",
+   "key": "dark"
+  },
+  {
+   "name": "Dark 60FPS",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDTV",
+   "key": "dark"
+  },
+  {
+   "name": "Dark REMUX",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HDR10+",
+   "key": "dark"
+  },
+  {
+   "name": "Dark SUBFRENCH",
+   "key": "dark"
+  },
+  {
+   "name": "Dark HINDI",
+   "key": "dark"
+  },
+  {
+   "name": "Dark LATINO",
+   "key": "dark"
+  },
+  {
+   "name": "Shark Reef 3D",
+   "key": "shark reef 3d"
+  },
+  {
+   "name": "3D Shark Reef",
+   "key": "3d shark reef"
+  },
+  {
+   "name": "Lantern Cam",
+   "key": "lantern cam"
+  },
+  {
+   "name": "Lantern Ts",
+   "key": "lantern ts"
+  },
+  {
+   "name": "Night TS Harbor",
+   "key": "night ts harbor"
+  },
+  {
+   "name": "The Good German",
+   "key": "the good german"
+  },
+  {
+   "name": "The Italian Harbor",
+   "key": "the italian harbor"
+  },
+  {
+   "name": "IT: Quiet Coast",
+   "key": "it quiet coast"
+  },
+  {
+   "name": "IT CAME FROM THE COAST",
+   "key": "it came from the coast"
+  },
+  {
+   "name": "Quiet Coast (US)",
+   "key": "quiet coast us"
+  },
+  {
+   "name": "Quiet Coast (UK)",
+   "key": "quiet coast uk"
+  },
+  {
+   "name": "Quiet Coast - US",
+   "key": "quiet coast us"
+  },
+  {
+   "name": "Stephen's It",
+   "key": "stephen s it"
+  },
+  {
+   "name": "Cam",
+   "key": "cam"
+  },
+  {
+   "name": "3D",
+   "key": "3d"
+  },
+  {
+   "name": "IT",
+   "key": "it"
+  },
+  {
+   "name": "Dark 1999",
+   "key": "dark 1999"
+  },
+  {
+   "name": "US - Dark",
+   "key": "us dark"
+  },
+  {
+   "name": "UK - Dark",
+   "key": "uk dark"
+  },
+  {
+   "name": "AU - Dark",
+   "key": "au dark"
+  },
+  {
+   "name": "CA - Dark",
+   "key": "ca dark"
+  },
+  {
+   "name": "NZ - Dark",
+   "key": "nz dark"
+  },
+  {
+   "name": "IE - Dark",
+   "key": "ie dark"
+  },
+  {
+   "name": "DC - Titans",
+   "key": "dc titans"
+  },
+  {
+   "name": "NY - Harbor",
+   "key": "ny harbor"
+  },
+  {
+   "name": "IT - Welcome to Derry",
+   "key": "it welcome to derry"
+  },
+  {
+   "name": "IT - Chapter Two",
+   "key": "it chapter two"
+  },
+  {
+   "name": "IT-4K - Dark",
+   "key": "it 4k dark"
+  },
+  {
+   "name": "HINDI MEDIUM",
+   "key": "hindi medium"
+  },
+  {
+   "name": "ITALIANO MEDIO",
+   "key": "italiano medio"
+  },
+  {
+   "name": "THE GOOD GERMAN",
+   "key": "the good german"
+  },
+  {
+   "name": "FRENCH KISS",
+   "key": "french kiss"
+  },
+  {
+   "name": "JOHNNY ENGLISH",
+   "key": "johnny english"
+  },
+  {
+   "name": "French Kiss",
+   "key": "french kiss"
+  },
+  {
+   "name": "Johnny English",
+   "key": "johnny english"
+  },
+  {
+   "name": "THE GOOD GERMAN - ITALIANO",
+   "key": "the good german"
+  },
+  {
+   "name": "DARK (GERMAN)",
+   "key": "dark"
+  },
+  {
+   "name": "DARK 4K",
+   "key": "dark"
+  },
+  {
+   "name": "PORTUGUESE - Dark",
+   "key": "dark"
+  }
+ ]
+}

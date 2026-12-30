@@ -62,4 +62,29 @@ final class FilmVersionsGoldenTests: XCTestCase {
             XCTAssertEqual(groups.flatMap { $0 }.sorted(), Array(rows.indices), test.name)
         }
     }
+
+    /// `fixtures/film-versions/title-tags.json`, Android's too: every word a chip reads is in its list, and the title key
+    /// of each name is the one written there, so the grouping never keeps a word that gives a chip.
+    func testAWordThatGivesAChipIsNeverPartOfTheTitleKey() throws {
+        struct Fixture: Decodable {
+            struct Title: Decodable {
+                var name: String
+                var key: String
+            }
+            var words: [String]
+            var titles: [Title]
+        }
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/film-versions/title-tags.json")
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+        let chipWords = Set(FilmVersions.tagWords.keys).union(FilmVersions.sourceWords.keys).union(FilmVersions.sourceCaps.keys)
+            .union(FilmVersions.edgeCodes.keys)
+        XCTAssertEqual(chipWords.sorted(), fixture.words)
+        XCTAssertGreaterThan(fixture.titles.count, chipWords.count)
+        for title in fixture.titles {
+            XCTAssertEqual(FilmVersions.titleKey(title.name), title.key, title.name)
+        }
+    }
 }

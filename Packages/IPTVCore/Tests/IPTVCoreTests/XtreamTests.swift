@@ -181,6 +181,33 @@ final class XtreamTests: XCTestCase {
         XCTAssertEqual(details.seasons[1].episodes[0].streamURL.absoluteString, "http://panel.example.com:8080/series/demo/se%2Fcr+et/9010.mp4")
     }
 
+    /// `fixtures/xtream/series-info.json`, Android's too: every shape of a `get_series_info` answer's episodes (keyed by
+    /// season, one array per season, a flat array, keyed by index, empty) gives the same seasons on both platforms. A
+    /// flat array of episodes gave none on Apple: each object also decoded as an empty list of a season.
+    func testEveryShapeOfEpisodesGivesTheSeasonsOfTheSharedFixture() async throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/xtream/series-info.json")
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let cases = try XCTUnwrap(fixture["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for test in cases {
+            let name = try XCTUnwrap(test["name"] as? String)
+            let response = try JSONSerialization.data(withJSONObject: try XCTUnwrap(test["response"]))
+            let expected = try XCTUnwrap(test["seasons"] as? [[String: Any]]).map { season in
+                "\(season["number"] as? Int ?? -1): " + ((season["episodes"] as? [String]) ?? []).joined(separator: ", ")
+            }
+            let http = MockHTTPClient()
+            http.routes["api:get_series_info"] = response
+            let details = try await XtreamClient(credentials: credentials, http: http).seriesDetails(seriesID: 5)
+            let seasons = details.seasons.map { season in
+                "\(season.number): " + season.episodes.map { "\($0.id)#\($0.number)" }.joined(separator: ", ")
+            }
+            XCTAssertEqual(seasons, expected, name)
+        }
+    }
+
     func testSeriesDetailsWithArrayEpisodes() async throws {
         let http = MockHTTPClient()
         http.routes["api:get_series_info"] = try Fixture.data("xtream_series_info_array.json")

@@ -87,6 +87,169 @@
     {"id": "t2", "name": "4K", "category": "c"}
    ],
    "groups": [[0], [1]]
+  },
+  {
+   "name": "A provider's language or country code before the name: one series",
+   "rows": [
+    {"id": "p1", "name": "FR - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p2", "name": "RU - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p3", "name": "GR | Night Harbor", "category": "c", "year": 2022},
+    {"id": "p4", "name": "IN | Night Harbor", "category": "c", "year": 2022},
+    {"id": "p5", "name": "AL - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p6", "name": "SE - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p7", "name": "NO - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p8", "name": "GR-4K - Night Harbor", "category": "c", "year": 2022},
+    {"id": "p9", "name": "|IT| Night Harbor", "category": "c", "year": 2022},
+    {"id": "p10", "name": "[RU] Night Harbor", "category": "c", "year": 2022},
+    {"id": "p11", "name": "EX-YU - Night Harbor", "category": "c", "year": 2022}
+   ],
+   "groups": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]
+  },
+  {
+   "name": "The codes of countries whose shows are remade under one name, and letters of titles, stay in the title: with or without a year",
+   "rows": [
+    {"id": "k1", "name": "US - Quiet Coast", "category": "c"},
+    {"id": "k2", "name": "UK - Quiet Coast", "category": "c"},
+    {"id": "k3", "name": "US - Quiet Coast VOSTFR", "category": "c"},
+    {"id": "k4", "name": "US - Ember Road", "category": "c", "year": 2015},
+    {"id": "k5", "name": "UK - Ember Road", "category": "c", "year": 2015},
+    {"id": "k6", "name": "AU - Ember Road", "category": "c", "year": 2015},
+    {"id": "k7", "name": "CA - Ember Road", "category": "c", "year": 2015},
+    {"id": "k8", "name": "DC - Harbor Titans", "category": "c", "year": 2018},
+    {"id": "k9", "name": "Harbor Titans", "category": "c", "year": 2018}
+   ],
+   "groups": [[0, 2], [1], [3], [4], [5], [6], [7], [8]]
+  },
+  {
+   "name": "\"IT - \" is a title's first word without an id; with one TMDb id it is the provider's Italian",
+   "rows": [
+    {"id": "t1", "name": "FR - Night Harbor", "category": "c", "year": 2022},
+    {"id": "t2", "name": "IT - Night Harbor", "category": "c", "year": 2022},
+    {"id": "t3", "name": "IT - Welcome to Lantern", "category": "c", "year": 2025},
+    {"id": "t4", "name": "Welcome to Lantern", "category": "c", "year": 2025},
+    {"id": "t5", "name": "IT - Chapter Two", "category": "c", "year": 2019},
+    {"id": "t6", "name": "Chapter Two", "category": "c", "year": 2019},
+    {"id": "t7", "name": "FR - Cold Lake", "category": "c", "year": 2020, "tmdb": 701},
+    {"id": "t8", "name": "IT - Cold Lake", "category": "c", "year": 2020, "tmdb": 701},
+    {"id": "t9", "name": "Cold Lake (IT)", "category": "c", "year": 2020, "tmdb": 701}
+   ],
+   "groups": [[0], [1], [2], [3], [4], [5], [6, 7, 8]]
+  },
+  {
+   "name": "Every language word a version's chip reads, at the end, after a delimiter or in capitals: one series",
+   "rows": [
+    {"id": "l1", "name": "Night Harbor", "category": "c", "year": 2022},
+    {"id": "l2", "name": "Night Harbor - Italiano", "category": "c", "year": 2022},
+    {"id": "l3", "name": "Night Harbor (Italian)", "category": "c", "year": 2022},
+    {"id": "l4", "name": "Night Harbor - Deutsch", "category": "c", "year": 2022},
+    {"id": "l5", "name": "Night Harbor SPANISH", "category": "c", "year": 2022},
+    {"id": "l6", "name": "Night Harbor (IT)", "category": "c", "year": 2022},
+    {"id": "l7", "name": "Night Harbor - RU", "category": "c", "year": 2022},
+    {"id": "l8", "name": "Night Harbor ITALIANO", "category": "c", "year": 2022},
+    {"id": "l9", "name": "Night Harbor (Castellano)", "category": "c", "year": 2022},
+    {"id": "l10", "name": "Night Harbor - Portugues", "category": "c", "year": 2022},
+    {"id": "l11", "name": "Night Harbor ARABIC", "category": "c", "year": 2022},
+    {"id": "l12", "name": "Night Harbor - German", "category": "c", "year": 2022},
+    {"id": "l13", "name": "Night Harbor HINDI", "category": "c", "year": 2022},
+    {"id": "l14", "name": "Night Harbor SUBFRENCH", "category": "c", "year": 2022},
+    {"id": "l15", "name": "Night Harbor VOSTEN", "category": "c", "year": 2022}
+   ],
+   "groups": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]]
+  },
+  {
+   "name": "Every quality, format, codec and source word: one series",
+   "rows": [
+    {"id": "q1", "name": "Night Harbor", "category": "c", "year": 2022},
+    {"id": "q2", "name": "Night Harbor 480p", "category": "c", "year": 2022},
+    {"id": "q3", "name": "Night Harbor 576p", "category": "c", "year": 2022},
+    {"id": "q4", "name": "Night Harbor HDR10", "category": "c", "year": 2022},
+    {"id": "q5", "name": "Night Harbor HDR10+", "category": "c", "year": 2022},
+    {"id": "q6", "name": "Night Harbor DOVI", "category": "c", "year": 2022},
+    {"id": "q7", "name": "Night Harbor - 3D", "category": "c", "year": 2022},
+    {"id": "q8", "name": "Night Harbor (3D)", "category": "c", "year": 2022},
+    {"id": "q9", "name": "Night Harbor SBS", "category": "c", "year": 2022},
+    {"id": "q10", "name": "Night Harbor HSBS", "category": "c", "year": 2022},
+    {"id": "q11", "name": "Night Harbor 1080p x264", "category": "c", "year": 2022},
+    {"id": "q12", "name": "Night Harbor H264", "category": "c", "year": 2022},
+    {"id": "q13", "name": "Night Harbor WEB-DL", "category": "c", "year": 2022},
+    {"id": "q14", "name": "Night Harbor WEBRip", "category": "c", "year": 2022},
+    {"id": "q15", "name": "Night Harbor BluRay", "category": "c", "year": 2022},
+    {"id": "q16", "name": "Night Harbor 60FPS", "category": "c", "year": 2022},
+    {"id": "q17", "name": "Night Harbor HDTV", "category": "c", "year": 2022},
+    {"id": "q18", "name": "Night Harbor REMUX", "category": "c", "year": 2022}
+   ],
+   "groups": [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]]
+  },
+  {
+   "name": "A copy's marker filmed or leaked before release: one series",
+   "rows": [
+    {"id": "c1", "name": "Night Harbor", "category": "c", "year": 2022},
+    {"id": "c2", "name": "Night Harbor CAM", "category": "c", "year": 2022},
+    {"id": "c3", "name": "Night Harbor HDCAM", "category": "c", "year": 2022},
+    {"id": "c4", "name": "Night Harbor TS", "category": "c", "year": 2022},
+    {"id": "c5", "name": "Night Harbor TC", "category": "c", "year": 2022},
+    {"id": "c6", "name": "Night Harbor SCR", "category": "c", "year": 2022},
+    {"id": "c7", "name": "Night Harbor R5", "category": "c", "year": 2022},
+    {"id": "c8", "name": "Night Harbor Telesync", "category": "c", "year": 2022},
+    {"id": "c9", "name": "Night Harbor - DVDScr", "category": "c", "year": 2022}
+   ],
+   "groups": [[0, 1, 2, 3, 4, 5, 6, 7, 8]]
+  },
+  {
+   "name": "Words of titles that look like tags stay words: a last 3D, a mixed-case Cam, a language word without a delimiter, a code before a colon, a year that is not the year, a tag inside the name, a title all in capitals",
+   "rows": [
+    {"id": "n1", "name": "Harbor Sharks", "category": "c", "year": 2022},
+    {"id": "n2", "name": "Harbor Sharks 3D", "category": "c", "year": 2022},
+    {"id": "n3", "name": "Lantern", "category": "c", "year": 2022},
+    {"id": "n4", "name": "Lantern Cam", "category": "c", "year": 2022},
+    {"id": "n5", "name": "Lantern Ts", "category": "c", "year": 2022},
+    {"id": "n6", "name": "The Good", "category": "c", "year": 2022},
+    {"id": "n7", "name": "The Good German", "category": "c", "year": 2022},
+    {"id": "n8", "name": "Quiet Coast", "category": "c", "year": 2022},
+    {"id": "n9", "name": "IT: Quiet Coast", "category": "c", "year": 2022},
+    {"id": "n10", "name": "Quiet Coast 1999", "category": "c", "year": 2022},
+    {"id": "n11", "name": "Night TS Harbor", "category": "c", "year": 2022},
+    {"id": "n12", "name": "Night Harbor", "category": "c", "year": 2022},
+    {"id": "n13", "name": "THE QUIET GERMAN", "category": "c", "year": 2022},
+    {"id": "n18", "name": "The Quiet", "category": "c", "year": 2022},
+    {"id": "n14", "name": "HINDI MEDIUM", "category": "c", "year": 2022},
+    {"id": "n15", "name": "MEDIUM", "category": "c", "year": 2022},
+    {"id": "n16", "name": "ITALIANO MEDIO", "category": "c", "year": 2022},
+    {"id": "n17", "name": "MEDIO", "category": "c", "year": 2022}
+   ],
+   "groups": [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17]]
+  },
+  {
+   "name": "Without years, the codes of two countries after a name stay two series",
+   "rows": [
+    {"id": "u1", "name": "Quiet Coast (US)", "category": "c"},
+    {"id": "u2", "name": "Quiet Coast (UK)", "category": "c"},
+    {"id": "u3", "name": "Quiet Coast (US) VOSTFR", "category": "c"}
+   ],
+   "groups": [[0, 2], [1]]
+  },
+  {
+   "name": "Without years, the versions without an id join their title's only version with an id, listed before or after it",
+   "rows": [
+    {"id": "i1", "name": "Night Shift MULTI", "category": "c", "tmdb": 501},
+    {"id": "i2", "name": "Night Shift VOSTFR", "category": "c"},
+    {"id": "i3", "name": "Ember Road VOSTFR", "category": "c"},
+    {"id": "i4", "name": "Ember Road MULTI", "category": "c", "tmdb": 502},
+    {"id": "i5", "name": "Ember Road 4K", "category": "c"}
+   ],
+   "groups": [[0, 1], [2, 3, 4]]
+  },
+  {
+   "name": "Without a year next to two ids it stays alone; a group with a year comes before a group with an id",
+   "rows": [
+    {"id": "a1", "name": "Pale Tide", "category": "c", "tmdb": 601},
+    {"id": "a2", "name": "Pale Tide", "category": "c", "tmdb": 602},
+    {"id": "a3", "name": "Pale Tide VOSTFR", "category": "c"},
+    {"id": "a4", "name": "Cold Lake MULTI", "category": "c", "tmdb": 603},
+    {"id": "a5", "name": "Cold Lake VOSTFR", "category": "c", "year": 2021},
+    {"id": "a6", "name": "Cold Lake 4K", "category": "c"}
+   ],
+   "groups": [[0], [1], [2], [3], [4, 5]]
   }
  ]
 }

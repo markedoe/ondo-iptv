@@ -14,6 +14,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 
 class LenientDecodingTest {
@@ -173,8 +177,7 @@ class XtreamDtoTest {
 
     @Test
     fun flatEpisodeArrayIsDecoded() = runTest {
-        // The Swift decoder never reached its flat-array branch (an array of objects decodes as empty
-        // per-season lists first); the port implements the intended behaviour.
+        // A flat array of episodes, each with its season (Apple once read none of them, see the shared fixture below).
         val http = MockHttpClient()
         http.routes["api:get_series_info"] = """
             {"seasons":[{"season_number":"2","name":"Deux"}],"info":{"name":"Flat"},
@@ -187,6 +190,28 @@ class XtreamDtoTest {
         assertEquals(listOf("A", "B"), details.seasons[0].episodes.map { it.title }, "sorted by episode number")
         assertEquals("Deux", details.seasons[1].name)
         assertEquals(1, details.seasons[1].episodes.single().number, "position when the number is missing")
+    }
+
+    /**
+     * `fixtures/xtream/series-info.json`, Apple's too: every shape of a `get_series_info` answer's episodes (keyed by
+     * season, one array per season, a flat array, keyed by index, empty) gives the same seasons on both platforms.
+     */
+    @Test
+    fun everyShapeOfEpisodesGivesTheSeasonsOfTheSharedFixture() = runTest {
+        val fixture = Json.parseToJsonElement(java.io.File("../../fixtures/xtream/series-info.json").readText()).jsonObject
+        val cases = fixture["cases"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val name = case["name"]!!.jsonPrimitive.content
+            val http = MockHttpClient()
+            http.routes["api:get_series_info"] = case["response"].toString().encodeToByteArray()
+            val details = XtreamClient(credentials, http).seriesDetails(5)
+            val expected = case["seasons"]!!.jsonArray.map { season ->
+                val o = season.jsonObject
+                o["number"]!!.jsonPrimitive.int to o["episodes"]!!.jsonArray.map { it.jsonPrimitive.content }
+            }
+            assertEquals(expected, details.seasons.map { season -> season.number to season.episodes.map { "${it.id}#${it.number}" } }, name)
+        }
     }
 
     @Test
