@@ -87,9 +87,10 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   « Choix des titres à la une… ») et son numéro (« Étape 2 sur 3 »), et elle reste jusqu'à l'arrivée du carrousel : les
   rangées calculées avant lui ne montent plus pour redescendre ensuite (`HomeUiState.pending`, `HomeStep`). Le
   carrousel masqué (Réglages → Ordre des rangées, son interrupteur en tête sous Accueil : la clé `carousel` dans les
-  rangées masquées de l'Accueil, propre à chaque profil et synchronisée avec l'ordre), l'Accueil n'a ni cadre, ni
-  cette place, ni en-tête à sa place : il commence à sa première rangée, juste sous la barre du haut de la TV, le focus
-  sur sa première carte, Haut depuis là menant à la barre ; aucun titre n'est choisi pour le carrousel et ses dates de
+  rangées masquées de l'Accueil, propre à chaque profil et synchronisée avec l'ordre), l'Accueil est celui d'une
+  playlist sans titres à la une : ni cadre ni cette place, le nom de la playlist au-dessus de sa première rangée, le
+  focus sur sa première carte, Haut depuis là menant à la barre ; masqué ou réaffiché depuis les Réglages, le focus va
+  là où l'Accueil commence (la première carte, ou Lecture), jamais sur un élément disparu ; aucun titre n'est choisi pour le carrousel et ses dates de
   sortie ne sont pas demandées (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`) ; l'Accueil gardé pour le
   démarrage suivant l'est sans lui, et l'interrupteur change son empreinte.
   `ColdStartTimingTest` (`./gradlew :app:coldStartTest`, un catalogue de 100 000 films, dans

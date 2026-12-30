@@ -127,5 +127,11 @@ class RowOrderTest {
         // A row hidden, or shown, afterwards: the carousel stays hidden.
         assertEquals(listOf("carousel", "trending"), RowOrder.savingHidden(current, listOf("trending"), hidden))
         assertEquals(listOf("carousel"), RowOrder.savingHidden(current, emptyList(), hidden))
+        // A full list of hidden keys: the carousel's is kept, the last of the others giving way to it.
+        val full = (1..com.markedoe.ondo.core.sync.SyncRows.MAX_KEYS).map { "cat:$it|z" }
+        val withIt = RowOrder.withCarousel(full, shown = false)
+        assertEquals(com.markedoe.ondo.core.sync.SyncRows.MAX_KEYS, withIt.size)
+        assertEquals(true, RowOrder.carouselHidden(withIt))
+        assertEquals(withIt, com.markedoe.ondo.core.sync.SyncRows("home", hidden = withIt, updatedAt = 1).normalized().hidden)
     }
 }

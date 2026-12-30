@@ -231,7 +231,8 @@ cours), `mylist`, `new-movies`, `new-series`, `trending`, `collections` (les lis
 `channels` (les chaînes de Ma liste, ou celles regardées récemment) ; par défaut dans cet ordre, `channels` juste après
 `mylist` sur une playlist sans films ni séries. Le carrousel n’est pas une rangée : il reste en haut et ne bouge
 jamais, mais `carousel` dans le `hidden` de l’Accueil le masque (son interrupteur, en tête sous Accueil) ; un appareil
-d’avant cet interrupteur garde la clé comme une rangée qu’il n’a pas, elle repart donc telle quelle. Un appareil qui
+d’avant cet interrupteur garde la clé comme une rangée qu’il n’a pas, elle repart donc telle quelle. L’enregistrement de
+chaque onglet fusionne en entier, le plus récent l’emportant : l’interrupteur du carrousel et l’ordre des rangées vont ensemble. Un appareil qui
 n’affiche pas une rangée de l’Accueil garde sa clé à sa
 place, comme pour une catégorie partie. La clé d’une catégorie contient son identifiant tel que la playlist le donne (`movie-12`, sans caractères de contrôle ni `|`), puis son nom sans espaces autour, chaque suite d’espaces et
 de caractères de contrôle réduite à une espace, A à Z en minuscules (les autres lettres gardent leur casse). Un

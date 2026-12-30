@@ -124,8 +124,9 @@ private const val HERO_ADVANCE_MS = 8_000L
  * shows the poster with the focus (its picture, title, facts and synopsis), the carousel back once Up reaches its
  * buttons. While Home has nothing to focus (its catalogue replaced and coming again), the
  * remote can only be on the top bar: Play takes it back once it shows. With the carousel hidden (Settings → Row order,
- * [HomeUiState.carouselHidden]), no frame, place or header: the rows start under the top bar, the focus on the first
- * card of the first row, Up from it going to the bar.
+ * [HomeUiState.carouselHidden]), Home is one without featured titles: no frame and no place kept for one, the
+ * playlist's name above the rows, the focus on the first card of the first row, Up from it going to the bar. Hidden or
+ * shown again while Home was left (Settings), Home opens at its top again: the first card, or Play.
  */
 @Composable
 fun TvHomeScreen(
@@ -194,9 +195,7 @@ fun TvHomeScreen(
     // A row coming above the first one while the list is at its top, the remote not in it (a selection's titles worked
     // out after Home was drawn): the list stays at its top, the new row shown, rather than kept on the row that was
     // first (a lazy list keeps its first item in place).
-    // The carousel hidden by the viewer: no frame and no header in its place, the rows from the top.
-    val bare = state.carouselHidden && !hasHero
-    val firstItem = if (!hasHero && !bare) "hero" else if (state.tagSuggestion != null) "suggestion" else state.shownRows.firstOrNull()
+    val firstItem = if (!hasHero) "hero" else if (state.tagSuggestion != null) "suggestion" else state.shownRows.firstOrNull()
     val shownFirst = remember { FirstItem(firstItem) }
     if (firstItem != shownFirst.key) {
         shownFirst.key = firstItem
@@ -205,7 +204,6 @@ fun TvHomeScreen(
         }
     }
     val bar = LocalTvTopBar.current
-    val barSpace = tvTopBarSpace()
     // Whether the viewer has pressed a key on Home yet: until then, Home is theirs to start from its top.
     var viewerMoved by rememberSaveable { mutableStateOf(false) }
     // Where Home starts: its first focusable item at the top. Play; without featured titles (not read yet, none, or
@@ -258,7 +256,7 @@ fun TvHomeScreen(
             return
         }
         handedTo.key = key
-        memory.handTo(key)
+        memory?.handTo(key)
     }
     LaunchedEffect(firstItem, initialKey) {
         if (viewerMoved || bar?.browsing == true) return@LaunchedEffect
@@ -283,6 +281,26 @@ fun TvHomeScreen(
     LaunchedEffect(heroHasFocus) {
         if (heroHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) listState.animateScrollToItem(0)
     }
+    // The carousel hidden or shown again (in Settings, Home left meanwhile): what Home kept of the focus may be gone (Play
+    // with the carousel hidden) or no longer where Home starts (a card, the carousel back). Home starts at its top again,
+    // its first item focused, and the item Home had before the page over it ([FocusMemory.cameBack], which may come
+    // after this) gives way to it until a key is pressed.
+    var carouselWasHidden by rememberSaveable { mutableStateOf(state.carouselHidden) }
+    var carouselChanged by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.carouselHidden) {
+        if (carouselWasHidden == state.carouselHidden) return@LaunchedEffect
+        carouselWasHidden = state.carouselHidden
+        carouselChanged = true
+        viewerMoved = false
+        heroKey = null
+        toTop()
+    }
+    val restoring = memory?.restore
+    LaunchedEffect(restoring, carouselChanged, initialKey) {
+        val key = initialKey
+        if (!carouselChanged || restoring == null || key == null || restoring == key) return@LaunchedEffect
+        memory?.handTo(key)
+    }
     var handledLaunch by rememberSaveable { mutableLongStateOf(launch) }
     LaunchedEffect(launch) {
         if (launch == 0L || launch == handledLaunch) return@LaunchedEffect
@@ -300,6 +318,7 @@ fun TvHomeScreen(
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown) {
                     viewerMoved = true
+                    carouselChanged = false
                     // A hand-over still to happen from Home's move to its top: the viewer has moved, it never does.
                     handedTo.key?.let { key -> memory?.cancelHandTo(key) }
                     handedTo.key = null
@@ -335,11 +354,10 @@ fun TvHomeScreen(
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
-                    // Without the carousel, the first row right under the top bar.
-                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else if (bare) barSpace else 0.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
-                    if (!heroRoom && !bare) item(key = "hero") { TvHomeHeader(state) }
+                    if (!heroRoom) item(key = "hero") { TvHomeHeader(state) }
                     state.tagSuggestion?.let { suggestion ->
                         item(key = "suggestion") {
                             // Above the first row under the frame: kept for the remote's Up.

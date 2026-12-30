@@ -492,6 +492,11 @@ class ProfilesTest {
         // A row shown again afterwards: the carousel stays hidden.
         repository.setRowOrder(SyncRows.HOME, arranged = listOf("mylist", "continue-movies", "trending"), hidden = emptyList())
         assertEquals(listOf("carousel"), home()?.hidden)
+        // Default order: the rows in their default order again, the carousel still hidden.
+        repository.resetRowOrder(SyncRows.HOME)
+        assertEquals(emptyList<String>(), home()?.order)
+        assertEquals(listOf("carousel"), home()?.hidden)
+        repository.setRowOrder(SyncRows.HOME, arranged = listOf("mylist", "continue-movies", "trending"), hidden = emptyList())
         switch(repository, sam)
         assertNull(home())
         switch(repository, kids)

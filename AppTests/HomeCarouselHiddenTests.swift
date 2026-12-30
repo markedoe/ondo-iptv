@@ -68,6 +68,12 @@ final class HomeCarouselHiddenTests: XCTestCase {
         // A row shown again afterwards: the carousel stays hidden.
         model.setRowOrder(tab: SyncRows.home, arranged: model.arrangedHomeRows().map(\.key), hidden: [])
         XCTAssertTrue(model.homeCarouselHidden)
+        // Default Order: the rows in their default order again, the carousel still hidden.
+        model.resetRowOrder(tab: SyncRows.home)
+        XCTAssertEqual(model.savedRowOrder(tab: SyncRows.home)?.order, [])
+        XCTAssertEqual(model.savedRowOrder(tab: SyncRows.home)?.hidden, ["carousel"])
+        XCTAssertTrue(model.homeCarouselHidden)
+        XCTAssertTrue(model.heroItems().isEmpty)
         // Its release dates are not filled while it is hidden; shown again, they are.
         let revision = model.tmdbMetadata.carouselRevision
         await model.fillCarouselReleases()

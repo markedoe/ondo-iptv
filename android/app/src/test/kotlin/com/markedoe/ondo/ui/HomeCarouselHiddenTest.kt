@@ -2,6 +2,13 @@ package com.markedoe.ondo.ui
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import com.markedoe.ondo.ui.tv.FocusMemory
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -64,9 +71,10 @@ import org.robolectric.annotation.Config
 
 /**
  * Home's carousel hidden in Settings → Row order (its switch first under Home, kept in Home's record as the key
- * [RowOrder.HOME_CAROUSEL]): no title is picked for it, Home starts at its first row on every Home (no frame, no place
- * kept for it, no header in its place), a TV's focus lands on the first card of the first row and Up from there goes
- * to the top bar, never to a ghost of the carousel; shown again, the carousel is back at once. The Apple apps have the
+ * [RowOrder.HOME_CAROUSEL]): no title is picked for it, Home starts at its first row on every Home as a Home without
+ * featured titles does (no frame, no place kept for it), a TV's focus lands on the first card of the first row and Up
+ * from there goes to the top bar, never to a ghost of the carousel; hidden or shown again from Settings, the focus
+ * lands where Home starts (the first card, or Play), never on what is gone; shown again, the carousel is back at once. The Apple apps have the
  * same checks (`HomeCarouselHiddenTests`). A new Home goes in [surfaces].
  */
 @OptIn(ExperimentalTestApi::class)
@@ -143,7 +151,7 @@ class HomeCarouselHiddenTest {
 
     /**
      * On every Home ([surfaces]), the carousel hidden: no frame, no place kept for it (even while Home still waits for
-     * its catalogue), and the first row no lower than on a Home that has no carousel at all, higher than under one.
+     * its catalogue), and the first row where it is on a Home that has no carousel at all, higher than under one.
      */
     @Test
     fun everyHomeStartsAtItsFirstRowWithTheCarouselHidden() {
@@ -170,7 +178,7 @@ class HomeCarouselHiddenTest {
                 compose.waitForIdle()
                 assertEquals("${each.name}, $hidden: no carousel", 0, count("hero"))
                 assertEquals("${each.name}, $hidden: no place kept for it", 0, count("heroPlaceholder"))
-                assertTrue("${each.name}, $hidden: ${tops[hidden]} no lower than without one (${tops["without one"]})", tops.getValue(hidden) <= tops.getValue("without one"))
+                assertTrue("${each.name}, $hidden: ${tops[hidden]} where it is without one (${tops["without one"]})", (tops.getValue(hidden) - tops.getValue("without one")).value in -1f..1f)
                 assertTrue("${each.name}, $hidden: ${tops[hidden]} above the row under a carousel (${tops["with the carousel"]})", tops.getValue(hidden) < tops.getValue("with the carousel"))
             }
         }
@@ -180,6 +188,10 @@ class HomeCarouselHiddenTest {
 
     private var homeState by mutableStateOf(rows)
 
+    /** Home, or another page over it (Settings): Home's composition goes meanwhile, its saved state stays. */
+    private var onHome by mutableStateOf(true)
+    private var memory: FocusMemory? = null
+
     private fun show(initial: HomeUiState) {
         homeState = initial
         var inputModes: InputModeManager? = null
@@ -188,8 +200,12 @@ class HomeCarouselHiddenTest {
             OndoTheme {
                 TelevisionFrame {
                     TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}) {
-                        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
-                            FocusEntry { TvHomeScreen(homeState, HomeActions(), autoAdvance = false) }
+                        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory().also { memory = it }) {
+                            val pages = rememberSaveableStateHolder()
+                            FocusEntry {
+                                if (onHome) pages.SaveableStateProvider("home") { TvHomeScreen(homeState, HomeActions(), autoAdvance = false) }
+                                else Box(Modifier.fillMaxSize().testTag("settingsPage"))
+                            }
                         }
                     }
                 }
@@ -198,6 +214,27 @@ class HomeCarouselHiddenTest {
         compose.waitForIdle()
         compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
         compose.mainClock.autoAdvance = false
+        advance(1_500)
+    }
+
+    /**
+     * Settings opened from the top bar (the focus on the bar, Home's memory keeping the item it had), [change] made
+     * there, then Back: Home is drawn anew and its memory gives the focus back ([FocusMemory.cameBack]).
+     */
+    private fun throughSettings(change: HomeUiState) {
+        press(Key.DirectionUp)
+        assertTrue("on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        val kept = requireNotNull(memory)
+        compose.runOnIdle {
+            kept.leaving = true
+            onHome = false
+        }
+        advance(500)
+        homeState = change
+        advance(500)
+        compose.runOnIdle { onHome = true }
+        advance(100)
+        compose.runOnIdle { kept.cameBack() }
         advance(1_500)
     }
 
@@ -221,10 +258,13 @@ class HomeCarouselHiddenTest {
     private fun firstCardFocused(shelf: String): Boolean = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(shelf))).onFirst()
         .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
 
+    private fun playFocused(): Boolean =
+        compose.onAllNodesWithTag("heroPlay").fetchSemanticsNodes().singleOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
+
     /**
      * The carousel hidden, at a cold start too (the catalogue still read): Home's first focusable item is the first card
-     * of its first row, right under the top bar; Up from it goes to the bar, not to a place for the carousel; Down comes
-     * back to that card.
+     * of its first row, below the top bar with the playlist's name above it, as on a Home without featured titles; Up
+     * from it goes to the bar, not to a place for the carousel; Down comes back to that card.
      */
     @Test
     fun aTvFocusesTheFirstCardAndUpFromTheFirstRowReachesTheBar() {
@@ -233,7 +273,8 @@ class HomeCarouselHiddenTest {
         assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
         assertTrue("on its first card", firstCardFocused("shelfResumeMovies"))
         val shelfTop = top("shelfResumeMovies")
-        assertTrue("right under the top bar (84 dp): $shelfTop", shelfTop >= 84.dp && shelfTop <= 84.dp + 24.dp)
+        assertTrue("below the top bar (84 dp): $shelfTop", shelfTop >= 84.dp)
+        assertEquals("the playlist's name above the rows", 1, compose.onAllNodes(hasText("Example Playlist") and hasAnyAncestor(hasTestTag("home")), useUnmergedTree = true).fetchSemanticsNodes().size)
         // Home whole: nothing moves.
         homeState = rows.copy(carouselHidden = true)
         advance(1_000)
@@ -245,7 +286,7 @@ class HomeCarouselHiddenTest {
         assertTrue("Down: back on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
     }
 
-    /** Shown again (back from Settings), the carousel is there at once, Play focused as Home opens at its top. */
+    /** Shown again while Home is on screen, the carousel is there at once, Play focused as Home opens at its top. */
     @Test
     fun shownAgainTheCarouselIsBackWithPlayFocused() {
         show(rows.copy(carouselHidden = true))
@@ -253,6 +294,28 @@ class HomeCarouselHiddenTest {
         homeState = rows.copy(hero = hero)
         advance(1_500)
         assertEquals("the carousel back", 1, count("heroPlay"))
-        assertNull("no place kept: it is there", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull())
+        assertEquals("no place kept: it is there", 0, count("heroPlaceholder"))
+        assertTrue("Play has the focus, not ${focusedTag()}", playFocused())
+    }
+
+    /**
+     * Play had the focus, then the carousel was hidden in Settings: back on Home, the focus is on the first card of the
+     * first row, not lost on Play gone. Shown again in Settings with a card focused: back on Home, Play has it.
+     */
+    @Test
+    fun hiddenThenShownThroughSettingsTheFocusLandsWhereHomeStarts() {
+        show(rows.copy(hero = hero))
+        assertTrue("Play has the focus, not ${focusedTag()}", playFocused())
+        throughSettings(rows.copy(carouselHidden = true))
+        assertEquals("the carousel hidden", 0, count("hero"))
+        assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        assertTrue("on its first card", firstCardFocused("shelfResumeMovies"))
+        // The first card focused, the carousel shown again in Settings.
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        assertTrue("back on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        throughSettings(rows.copy(hero = hero))
+        assertEquals("the carousel back", 1, count("heroPlay"))
+        assertTrue("Play has the focus, not ${focusedTag()}", playFocused())
     }
 }

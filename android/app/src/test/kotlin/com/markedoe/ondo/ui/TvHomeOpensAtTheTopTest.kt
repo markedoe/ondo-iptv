@@ -306,6 +306,30 @@ class TvHomeOpensAtTheTopTest {
         assertTrue("Play still has the focus, not ${focusedTag()}", playFocused())
     }
 
+    /**
+     * The carousel hidden by the viewer (Settings → Row order), at a cold start: no place kept for it while the catalogue
+     * is read, Home at its top from the first frame with the first card of the first row focused, the row wholly below
+     * the bar with the playlist's name above it; nothing moves once the catalogue is read.
+     */
+    @Test
+    fun withTheCarouselHiddenHomeOpensAtTheFirstCard() {
+        val hidden = HomeUiState(
+            playlistName = "Example Playlist", continueWatching = resume, newMovies = movies, hasVod = true, updatedAt = 1_760_000_000_000L,
+            isRestoring = true, pending = HomeStep.READING, carouselHidden = true,
+        )
+        show(hidden)
+        assertTrue("no place kept for the carousel", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        assertTrue("on its first card", firstCardFocused("shelfResumeMovies"))
+        assertWholeBelowTheBarAtTheTop("shelfResumeMovies", "the carousel hidden")
+        val before = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        homeState = hidden.copy(isRestoring = false, pending = null)
+        advance(1_000)
+        val after = compose.onNodeWithTag("shelfResumeMovies", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue("the first row did not move: $before then $after", (after - before).value in -1f..1f)
+        assertTrue("still on the first card, not ${focusedTag()}", firstCardFocused("shelfResumeMovies"))
+    }
+
     private fun rtl() = ApplicationProvider.getApplicationContext<android.content.Context>().resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
 
     @Test

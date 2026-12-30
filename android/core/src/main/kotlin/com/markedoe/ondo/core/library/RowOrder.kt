@@ -1,5 +1,7 @@
 package com.markedoe.ondo.core.library
 
+import com.markedoe.ondo.core.sync.SyncRows
+
 /**
  * The rows of the Home, Movies or Series tab in the order the viewer chose, and those they hid (Settings → Row order).
  * A row is known by a key that survives a playlist refresh: a built-in row by its name ([ALL], [CONTINUE_WATCHING]…), a
@@ -63,11 +65,14 @@ object RowOrder {
     fun carouselHidden(hidden: Collection<String>?): Boolean = hidden?.contains(HOME_CAROUSEL) == true
 
     /**
-     * Home's hidden keys once the viewer showed ([shown] true) or hid its carousel: the others as they are, sorted and
-     * each once, as [savingHidden] gives them.
+     * Home's hidden keys once the viewer showed ([shown] true) or hid its carousel: the others as a record keeps them
+     * ([SyncRows.normalized]: valid, each once, sorted, [SyncRows.MAX_KEYS] at most), the carousel's key kept even when
+     * the list is full (the last of the others then gives way to it).
      */
-    fun withCarousel(hidden: Collection<String>, shown: Boolean): List<String> =
-        (hidden.filter { it != HOME_CAROUSEL && isValidKey(it) } + if (shown) emptyList() else listOf(HOME_CAROUSEL)).toSortedSet().toList()
+    fun withCarousel(hidden: Collection<String>, shown: Boolean): List<String> {
+        val others = SyncRows(SyncRows.HOME, hidden = hidden.filter { it != HOME_CAROUSEL }, updatedAt = 0).normalized().hidden
+        return if (shown) others else (others.take(SyncRows.MAX_KEYS - 1) + HOME_CAROUSEL).sorted()
+    }
 
     /** The key of a provider category: `cat:<id>|<name>`, its name as [normalizedName] gives it. */
     fun categoryKey(id: String, name: String): String = "$CATEGORY_PREFIX${clean(id)}|${normalizedName(name)}"

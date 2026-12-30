@@ -49,11 +49,13 @@ public enum RowOrder {
     /// Whether Home's carousel is hidden: `homeCarousel` among the keys hidden in Home's record (`hidden`).
     public static func carouselHidden(_ hidden: [String]?) -> Bool { hidden?.contains(homeCarousel) == true }
 
-    /// Home's hidden keys once the viewer showed (`shown` true) or hid its carousel: the others as they are, sorted and
-    /// each once, as `savingHidden` gives them.
+    /// Home's hidden keys once the viewer showed (`shown` true) or hid its carousel: the others as a record keeps them
+    /// (`SyncRows.normalized`: valid, each once, sorted, `SyncRows.maxKeys` at most), the carousel's key kept even when
+    /// the list is full (the last of the others then gives way to it).
     public static func withCarousel(_ hidden: [String], shown: Bool) -> [String] {
-        let others = hidden.filter { $0 != homeCarousel && isValidKey($0) }
-        return Array(Set(others + (shown ? [] : [homeCarousel]))).sorted { $0.isBefore($1) }
+        let others = SyncRows(tab: SyncRows.home, hidden: hidden.filter { $0 != homeCarousel }, updatedAt: 0).normalized().hidden
+        if shown { return others }
+        return (Array(others.prefix(SyncRows.maxKeys - 1)) + [homeCarousel]).sorted { $0.isBefore($1) }
     }
 
     /// The key of a provider category: `cat:<id>|<name>`, its name as `normalizedName` gives it.

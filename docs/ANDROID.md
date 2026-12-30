@@ -77,8 +77,9 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   featured titles…") and its number ("Step 2 of 3"), and it stays until the carousel is there, so the rows worked out
   before the carousel never come up and go down again (`HomeUiState.pending`, `HomeStep`). With the carousel hidden
   (Settings → Row order, its switch first under Home: the key `carousel` in Home's hidden rows, each profile's and
-  synced with the order), Home has no frame, no such place and no header in its place: it starts at its first row,
-  right under the TV's top bar, the focus on its first card, Up from there reaching the bar; no title is picked for
+  synced with the order), Home is one without featured titles: no frame and no such place, the playlist's name above
+  its first row, the focus on its first card, Up from there reaching the bar; hidden or shown again from Settings, the
+  focus lands where Home starts (the first card, or Play), never on an item gone; no title is picked for
   the carousel and its release dates are not asked (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`); Home kept
   for the next start is kept without it, and the switch changes its fingerprint. `ColdStartTimingTest`
   (`./gradlew :app:coldStartTest`, a 100,000-movie catalogue, in a test JVM of its own with a 2 GB heap, after the other

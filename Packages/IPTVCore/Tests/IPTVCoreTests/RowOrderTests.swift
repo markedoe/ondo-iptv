@@ -105,5 +105,11 @@ final class RowOrderTests: XCTestCase {
         XCTAssertEqual(keys(RowOrder.arrange(current: current, order: ["carousel"], hidden: hidden)), current)
         XCTAssertEqual(RowOrder.savingHidden(current: current, hiddenNow: ["trending"], previous: hidden), ["carousel", "trending"])
         XCTAssertEqual(RowOrder.savingHidden(current: current, hiddenNow: [], previous: hidden), ["carousel"])
+        // A full list of hidden keys: the carousel's is kept, the last of the others giving way to it.
+        let full = (1...SyncRows.maxKeys).map { "cat:\($0)|z" }
+        let withIt = RowOrder.withCarousel(full, shown: false)
+        XCTAssertEqual(withIt.count, SyncRows.maxKeys)
+        XCTAssertTrue(RowOrder.carouselHidden(withIt))
+        XCTAssertEqual(SyncRows(tab: SyncRows.home, hidden: withIt, updatedAt: 1).normalized().hidden, withIt)
     }
 }
