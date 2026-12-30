@@ -68,6 +68,34 @@ class HangGuardTests(CheckTestCase):
         self.assertFails("hang_guard", "android/app/src/test/kotlin/TwoTest.kt: SecondTest")
 
 
+    def test_every_class_declaration_and_test_annotation_counts(self):
+        cases = {
+            "abstract": "abstract class ZzBase {\n    @Test fun hangs() {}\n}\n",
+            "annotated": "@RunWith(RobolectricTestRunner::class) class ZzTest {\n    @Test fun hangs() {}\n}\n",
+            "private": "private class ZzTest {\n    @Test fun hangs() {}\n}\n",
+            "nested": "object ZzHolder {\n    class ZzTest {\n        @Test fun hangs() {}\n    }\n}\n",
+            "qualified": "class ZzTest {\n    @org.junit.Test fun hangs() {}\n}\n",
+            "alias": "import org.junit.Test as Check\nclass ZzTest {\n    @Check fun hangs() {}\n}\n",
+            "in a comment": "class ZzTest {\n    // " + self.GUARD.strip() + "\n    @Test fun hangs() {}\n}\n",
+            "endless": "class ZzTest {\n    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard(Long.MAX_VALUE)\n"
+                       "    @Test fun hangs() {}\n}\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(name):
+                self.write("android/app/src/test/kotlin/ZzTest.kt", source)
+                self.assertFails("hang_guard", "android/app/src/test/kotlin/ZzTest.kt: Zz")
+        self.write("android/app/src/test/kotlin/ZzTest.kt", "class Placeholder")
+        self.write("android/app/src/androidTest/kotlin/ZzTest.kt", "class ZzTest {\n    @Test fun hangs() {}\n}\n")
+        self.assertFails("hang_guard", "android/app/src/androidTest/kotlin/ZzTest.kt: ZzTest")
+
+    def test_helpers_nested_in_a_guarded_test_class_and_braces_in_strings_pass(self):
+        self.write("android/app/src/test/kotlin/ZzTest.kt",
+                   "class ZzTest {\n" + self.GUARD.replace("HangGuard()", "HangGuard(limitSeconds = 300)") +
+                   '    private class Panel {\n        val body = """{"a":{"b":1}}""" + "}"\n        val url = "https://example.com"\n    }\n'
+                   "    @Test fun works() {}\n}\n")
+        self.assertPasses("hang_guard")
+
+
 LANGUAGES = ("fr", "es", "pt", "zh-Hans", "ar", "hi")
 
 
@@ -84,7 +112,38 @@ class TranslationsTests(CheckTestCase):
         self.write("App/Home.swift", 'Shelf(title: "New Movies", metrics: metrics)\n'
                                      'Text("Ondo")\nTextField("Server", text: $server, prompt: Text("http://example.com:8080"))\n'
                                      'Text("\\(count) items")\n')
-        self.catalogue({"New Movies": french("Nouveaux films"), "Server": french("Serveur")})
+        self.catalogue({"New Movies": french("Nouveaux films"), "Server": french("Serveur"),
+                        "%lld items": french("%lld éléments")})
+        self.assertPasses("translations")
+
+    def test_an_interpolated_text_needs_its_key(self):
+        self.write("App/Home.swift", 'Text("\\(count) new things")\nText("\\(name) has \\(rows.filter { $0.on }.count) rows, '
+                                     '\\(on ? "on" : "off") at 50%")\nText("\\(count)")\n')
+        self.catalogue({"%@ has %lld rows, %@ at 50%%": french("%1$@ a %2$lld lignes, %3$@ à 50 %%")})
+        self.assertFails("translations", "App/Home.swift:1: '\\\\(count) new things' has no key in Localizable.xcstrings")
+        self.catalogue({"%@ has %lld rows, %@ at 50%%": french("%1$@ a %2$lld lignes, %3$@ à 50 %%"),
+                        "%lld new things": french("%lld nouveautés")})
+        self.assertPasses("translations")
+
+    def test_a_shown_text_whose_key_is_stale_or_not_to_translate_fails(self):
+        self.write("App/Home.swift", 'Text("Brand new")\n')
+        for entry in ({"extractionState": "stale"}, {"shouldTranslate": False}):
+            with self.subTest(entry=entry):
+                self.catalogue({"Brand new": entry})
+                self.assertFails("translations", "'Brand new' is shown, but Localizable.xcstrings marks it stale or not to translate")
+
+    def test_every_localizing_form_is_read(self):
+        forms = ('Tab("A tab", systemImage: "tv") {}', 'ShareLink("A share", item: url)', '.navigationSubtitle("A subtitle")',
+                 '.accessibilityValue("A value")', '.badge("A badge")', '.searchable(text: $query, prompt: "A prompt")',
+                 'Text(LocalizedStringResource("A resource"))', 'Text(NSLocalizedString("A legacy", comment: ""))',
+                 'let title: LocalizedStringKey = "A title"', 'Text(on ? "A choice" : "Other")',
+                 'Text(on ? "Other" : "A choice")')
+        for form in forms:
+            with self.subTest(form=form):
+                self.write("App/Home.swift", form + "\n")
+                self.catalogue({"Other": french("Autre")})
+                self.assertFails("translations", "App/Home.swift:1: 'A ")
+        self.write("App/Home.swift", 'Text(initials.isEmpty ? "TV" : initials)\n')
         self.assertPasses("translations")
 
     def test_a_key_without_french_fails(self):
@@ -338,6 +397,35 @@ class NeutralityTests(CheckTestCase):
         self.write("Tests/Fixtures/sample.m3u", "#EXTM3U\n#EXTINF:-1,France 2 HD\nhttp://example.com/2.m3u8\n")
         self.assertFails("neutrality", "sample.m3u:2", "real channel")
 
+    def test_more_apps_free_wordings_and_channels_fail(self):
+        for text, reason in (("Works like Plex.", "another IPTV app"), ("An alternative to Televizo.", "another IPTV app"),
+                             ("Better than Kodi.", "another IPTV app"), ("OTT Player and IPTVX.", "another IPTV app"),
+                             ("IPTV 100% free.", "calls IPTV free"), ("IPTV totally free.", "calls IPTV free"),
+                             ("Free live TV channels.", "calls IPTV free"), ("free m3u playlists", "calls IPTV free"),
+                             ("free Xtream IPTV lists", "calls IPTV free"), ("IPTV gratuitement.", "calls IPTV free"),
+                             ("Des chaînes gratuites.", "calls IPTV free"), ("Watch free\nIPTV.", "calls IPTV free"),
+                             ('let names = ["BBC One", "ESPN"]', "real channel"), ("France 24 live", "real channel"), ("RTL Zwei HD", "real channel")):
+            with self.subTest(text=text):
+                self.write("docs/zz.md", text + "\n")
+                self.assertFails("neutrality", "docs/zz.md:1", reason)
+
+    def test_free_elsewhere_and_a_kodi_tag_pass(self):
+        self.write("docs/zz.md", "Memory is free while a large playlist loads.\nThe #KODIPROP lines of a Kodi playlist.\n"
+                   "Arabic reads right to left (RTL).\n"
+                   "The rule: never \"free\" IPTV.\n")
+        self.assertPasses("neutrality")
+
+    def test_a_file_name_and_a_file_that_is_not_utf8_are_checked(self):
+        self.write("docs/tivimate-comparison.md", "x\n")
+        self.assertFails("neutrality", "docs/tivimate-comparison.md: its name names another IPTV app")
+        (self.root / "docs/tivimate-comparison.md").unlink()
+        self.write("docs/zz.txt", "Better than TiviMate\n".encode("utf-16"))
+        self.assertFails("neutrality", "docs/zz.txt:1: names another IPTV app")
+        self.write("docs/zz.txt", "caf\xe9\n".encode("latin-1"))
+        self.assertFails("neutrality", "docs/zz.txt: not UTF-8 text")
+        self.write("docs/zz.txt", b"\x1aE\xdf\xa3\x00\x00binary")
+        self.assertPasses("neutrality")
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -510,6 +598,112 @@ class AppStoreTests(CheckTestCase):
                     "enum FeatureFlags {\n", f"enum FeatureFlags {{\n    static var unlocked: Bool {{ {switch} }}\n"))
                 self.assertFails("app_store", "FeatureFlags reads something at run time")
 
+    def test_a_dormant_flag_or_switch_outside_enum_feature_flags_fails(self):
+        self.write("App/Features/Common/Hidden.swift",
+                   "struct HiddenSwitches {\n    static let secretRecorder = false\n"
+                   "    static var unlocked: Bool { UserDefaults.standard.bool(forKey: \"unlock\") }\n}\n")
+        self.assertFails("app_store", "HiddenSwitches.secretRecorder is off in the App Store edition",
+                         "HiddenSwitches reads something at run time")
+        self.write("App/Features/Common/Hidden.swift",
+                   "extension FeatureFlags {\n    static let recorder = false\n"
+                   "    static var remote: Bool { Date() > Date(timeIntervalSince1970: 1_800_000_000) }\n}\n")
+        self.assertFails("app_store", "FeatureFlags.recorder is off in the App Store edition",
+                         "FeatureFlags reads something at run time")
+        for constant, name in (("static let enableRecorder = false", "enableRecorder"),
+                               ("static var showRecorder: Bool { false }", "showRecorder"),
+                               ("static var recorderFeature = !true", "recorderFeature"),
+                               ("let recorderEnabled = false", "recorderEnabled"),
+                               ("private let allowRecorder = false", "allowRecorder")):
+            with self.subTest(constant=constant):
+                top_level = "static" not in constant
+                self.write("App/Features/Common/Hidden.swift",
+                           constant + "\n" if top_level else f"struct Player {{\n    {constant}\n}}\n")
+                self.assertFails("app_store", f"{name} is off for good in the App Store edition")
+
+    def test_ordinary_false_values_and_test_hooks_are_not_dormant_flags(self):
+        self.write("App/Features/Common/Hidden.swift",
+                   "private struct RisenKey: EnvironmentKey {\n    static let defaultValue = false\n}\n"
+                   "final class Player {\n    static var isRunning = false\n    private var value = false\n"
+                   "    func f() { let done = false; _ = done }\n    #if DEBUG\n"
+                   "    private static let stays = ProcessInfo.processInfo.arguments.contains(\"-uitest-fixture\")\n"
+                   "    #else\n    private static let stays = false\n    #endif\n"
+                   "    #if DEBUG\n    static let showGrid = ProcessInfo.processInfo.arguments.contains(\"-uitest-grid\")\n"
+                   "    #else\n    static let showGrid = false\n    #endif\n"
+                   "    static let limit = 2 > 1\n    static let pending = false || Self.isRunning\n}\n")
+        self.assertPasses("app_store")
+
+    def test_ordinary_code_that_writes_false_is_no_dormant_flag(self):
+        for code in ("final class Field: UIView {\n    override var canBecomeFirstResponder: Bool { false }\n}\n",
+                     "protocol Playable {}\nextension Playable {\n    var isLive: Bool { false }\n"
+                     "    static var showsBadge: Bool { false }\n}\n",
+                     "struct Channel {\n    func isLive() -> Bool { false }\n    static func useCache() -> Bool { false }\n}\n",
+                     "struct Settings {\n    static let defaultAutoplay = false\n    var showRatings = false\n}\n",
+                     "private let x = false\nlet shouldRetry = false\n",
+                     "final class Base {\n    override class var enableX: Bool { false }\n}\n"):
+            with self.subTest(code=code):
+                self.write("App/Features/Common/Hidden.swift", code)
+                self.assertPasses("app_store")
+
+    def test_only_a_declaration_from_a_test_argument_is_a_test_hook(self):
+        # The debug build compares the switch with a test argument, but does not declare it from one: still dormant.
+        self.write("App/Features/Common/Hidden.swift",
+                   "struct Player {\n    static let showRecorder = false\n    #if DEBUG\n"
+                   "    static let probe = showRecorder == ProcessInfo.processInfo.arguments.contains(\"-uitest-x\")\n"
+                   "    #endif\n}\n")
+        self.assertFails("app_store", "showRecorder is off for good in the App Store edition")
+
+    def test_a_lone_flag_or_a_features_type_is_no_switch_holder(self):
+        # RemuxServer's `Flag` (an atomic Bool), a country's flag, what a player can do: not the edition's switches.
+        self.write("App/Player/Remux.swift",
+                   "private final class Flag {\n    private var value = false\n    var isSet: Bool { value }\n}\n"
+                   "struct CountryFlag {\n    let url = URL(string: \"https://example.com/fr.png\")\n}\n"
+                   "enum PlayerFeatures {\n    static let version = Bundle.main.infoDictionary\n"
+                   "    static var since: Date { Date() }\n    static let pip = false\n}\n")
+        self.assertPasses("app_store")
+        for holder in ("enum PlayerFeatureFlags", "struct HiddenToggles", "enum Experiments"):
+            with self.subTest(holder=holder):
+                self.write("App/Player/Remux.swift", f"{holder} {{\n    static var since: Bool {{ Date() > .distantPast }}\n}}\n")
+                self.assertFails("app_store", "reads something at run time")
+
+    def test_a_flag_that_is_false_however_it_is_written_is_dormant(self):
+        for flag in ("static let extra = !true", "static var extra: Bool { 1 > 2 }", "static let extra = Bool(false)"):
+            with self.subTest(flag=flag):
+                self.write("App/Features/Flags.swift", self.FLAGS.replace("enum FeatureFlags {\n", f"enum FeatureFlags {{\n    {flag}\n"))
+                self.assertFails("app_store", "FeatureFlags.extra is off in the App Store edition")
+
+    def test_private_api_after_a_url_string_on_the_same_line_fails(self):
+        self.write("App/Model/Hack.swift",
+                   'func f(_ o: NSObject) { let u = "https://example.com"; _ = o.perform(NSSelectorFromString("_x")); _ = u }\n')
+        self.assertFails("app_store", "App/Model/Hack.swift: looks up or swaps code by name")
+
+    def test_every_spelling_of_a_runtime_lookup_or_method_swap_fails(self):
+        for call in ('_ = o.perform(Selector(("_setHidden:")))', '_ = objc_getClass("Private")',
+                     "let m = class_getClassMethod(NSObject.self, #selector(NSObject.copy))!",
+                     "method_setImplementation(m, imp)", '_ = NSProtocolFromString("_UIPrivate")',
+                     "_ = Selector(name)"):
+            with self.subTest(call=call):
+                self.write("App/Model/Hack.swift", f"func f(_ o: NSObject, _ name: String) {{\n    {call}\n}}\n")
+                self.assertFails("app_store", "App/Model/Hack.swift: looks up or swaps code by name")
+        self.write("App/Model/Hack.swift", "let action = #selector(NSObject.copy) // Selector(\"_x\") in a comment\n")
+        self.assertPasses("app_store")
+
+    def test_launch_arguments_read_through_a_name_or_over_several_lines_fail(self):
+        for code in ('let info = ProcessInfo.processInfo\nlet on = info.arguments.contains("-unlock")\n',
+                     'func on(_ p: ProcessInfo) -> Bool { p.environment["UNLOCK"] != nil }\n',
+                     'let on = ProcessInfo\n    .processInfo\n    .environment["UNLOCK"] != nil\n'):
+            with self.subTest(code=code):
+                self.write("App/Model/Unlock.swift", code)
+                self.assertFails("app_store", "App/Model/Unlock.swift: the App Store edition reads its launch arguments")
+        self.write("App/Model/Unlock.swift", 'let info = ProcessInfo.processInfo\nlet low = info.isLowPowerModeEnabled\n'
+                   'let v = Text("x").environment(\\.locale, .current)\n')
+        self.assertPasses("app_store")
+
+    def test_a_directive_inside_a_string_or_a_block_comment_is_text(self):
+        self.write("App/Model/Note.swift", 'let note = """\n#if TESTFLIGHT_DOWNLOADS\n"""\n'
+                   "func f(_ s: URLSession, _ u: URL) { s.downloadTask(with: u).resume() }\n"
+                   "/*\n#endif\n*/\nlet end = 1\n")
+        self.assertFails("app_store", "App/Model/Note.swift: the App Store edition compiles download code")
+
     def test_launch_arguments_read_by_the_app_store_edition_are_a_hidden_switch(self):
         hook = 'private static let autoAdvances = !ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-uitest") }\n'
         self.write("App/Features/Home/Hero.swift", hook)
@@ -517,7 +711,7 @@ class AppStoreTests(CheckTestCase):
         self.assertFails("app_store", "App/Features/Home/Hero.swift: the App Store edition reads its launch arguments",
                          "Packages/IPTVCore/Sources/IPTVCore/Mode.swift: the App Store edition reads its launch arguments")
         self.write("App/Features/Home/Hero.swift", f"#if DEBUG\n{hook}#else\nprivate static let autoAdvances = true\n#endif\n")
-        self.write("Packages/IPTVCore/Sources/IPTVCore/Mode.swift", "let verbose = false\n")
+        self.write("Packages/IPTVCore/Sources/IPTVCore/Mode.swift", "let verbose = Log.isVerbose\n")
         self.assertPasses("app_store")
 
     def test_launch_arguments_read_through_user_defaults_are_a_hidden_switch_too(self):
@@ -938,6 +1132,23 @@ class AppStoreTests(CheckTestCase):
     def test_the_copyright_must_be_this_years(self):
         self.write("fastlane/metadata/copyright.txt", f"© {self.YEAR - 1} example\n")
         self.assertFails("app_store", "copyright.txt must name this year", "NSHumanReadableCopyright")
+
+    def test_the_copyright_year_is_the_one_written_first_or_a_range_that_holds_it(self):
+        def copyright(text):
+            self.write("fastlane/metadata/copyright.txt", text + "\n")
+            self.write("project.yml", (self.root / "project.yml").read_text(encoding="utf-8").replace(
+                self.shown, text))
+            self.shown = text
+        self.shown = f"© {self.YEAR} example"
+        for text in (f"© {self.YEAR - 7} example (updated {self.YEAR})", f"© {self.YEAR - 2}–{self.YEAR - 1} example",
+                     f"© {self.YEAR + 1} example"):
+            with self.subTest(text=text):
+                copyright(text)
+                self.assertFails("app_store", "copyright.txt must name this year")
+        for text in (f"© {self.YEAR - 1}–{self.YEAR} example", f"© {self.YEAR}–{self.YEAR + 1} example"):
+            with self.subTest(text=text):
+                copyright(text)
+                self.assertPasses("app_store")
 
     def test_every_permission_and_entitlement_is_explained_to_the_reviewer(self):
         self.project("        NSCameraUsageDescription: Scans codes.\n")

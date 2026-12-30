@@ -53,6 +53,18 @@ configuration, les tests du cœur Swift) tourne dans chaque run *CI*, jamais sau
 une pull request que le filtre de chemins de *CI* écarte ne lance aucun run *CI*, donc pas `core-linux` (`security.yml`
 lance quand même `check_app_store.py`).
 
+Limites connues de `check_app_store.py` (il lit le code avec des motifs, pas comme le compilateur), donc les règles
+d'App Review demandent encore une relecture :
+- Hors des types qui portent des interrupteurs (`FeatureFlags`, `…FeatureFlags`, `…Switches`, `…Toggles`,
+  `…Experiments`), une valeur toujours fausse n'est un drapeau dormant que pour un `static let`, un `static var` ou un
+  `let` de premier niveau nommé comme un interrupteur (`enable…`, `…Enabled`, `isEnabled`, `show…`, `allow…`, `use…`,
+  `feature…`, `…Feature`, `…Flag`). Un `let` d'instance, un `override`, une fonction, la valeur par défaut d'une
+  extension de protocole ou un autre nom ne sont pas lus.
+- Le code mort écrit sur place n'est pas vu : `if false { … }`, `guard true else`, `#if false`, une condition sur une
+  constante d'un autre fichier.
+- Un interrupteur lu à l'exécution n'est trouvé que dans ces types, et un argument de lancement seulement par
+  `ProcessInfo` (y compris un nom qui lui est lié) ou `CommandLine`.
+
 ## Workflows
 
 | Workflow | Quand | Jobs (machine) | Ce qu'il vérifie ou fait |
@@ -207,8 +219,12 @@ lancement à la main est une simulation tant que `dry_run` reste coché, et seul
 `KEEP_PLAY_REVIEW`, donc un examen Google Play en cours n'est jamais annulé, et attend tant que le test fermé est
 en retard sur le test interne. Quand une plateforme n'a pas reçu une version déjà taguée, un lancement suivant lance
 sa publication sur ce tag (rattrapage, sans nouveau tag) : Apple seulement si aucun *Release* n'a tourné sur le tag,
-Google Play quand il ne détient aucun bundle du run du tag, une fois de plus au maximum ; une publication en échec
-sur le tag fait passer *Ship* au rouge pour un humain. À la
+Google Play quand il ne détient aucun bundle du run du tag, une fois de plus au maximum ; une publication sur le tag
+qui n'a échoué que dans l'infrastructure, avant tout envoi (pas de runner, un runner perdu, un téléchargement de
+dépendance refusé), est relancée une fois, et tout autre échec fait passer *Ship* au rouge pour un humain jusqu'à ce que la publication
+d'un tag plus récent réussisse sur cette plateforme. Un tag dépassé par une version plus récente sur main n'est pas
+rattrapé, et des changements embarqués sur main
+sous une version déjà taguée donnent un avertissement : monter la version et réécrire les notes. À la
 main, `baseline_tag` et `baseline_sha` créent seulement le premier tag de version. *Ship* ne monte jamais la version
 et n'écrit jamais les notes :
 le propriétaire fait les deux en intégrant le travail.

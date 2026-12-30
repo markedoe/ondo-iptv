@@ -208,14 +208,27 @@ user-selected files).
      shipped-change gates against the tag before it (a baseline tag never does, so Ship never releases it), the
      platform's long tests passed on its commit and the queues are idle:
      - Apple: only if **no *Release* run ever ran on the tag** (one running: Ship waits; one passed: nothing to do; one
-       failed: a human looks, the Ship run turns red and Ship never starts it again), Apple's gates hold and App Store
+       failed: see below), Apple's gates hold and App Store
        Connect has no version of that number past preparation on iOS or macOS (waiting, in review, approved, live,
        rejected or withdrawn: a human). By hand: `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true`;
      - Google Play: when Google Play holds no bundle of the version code a *Release Android* run on the tag built
-       (1000 + its run number), no review seems to be going on, and no run on the tag failed (red, a human) or is
+       (1000 + its run number), no review seems to be going on, and no run on the tag failed (see below) or is
        running. A green run that delivered nothing (Google Play refused the internal upload during a review, which
        `KEEP_PLAY_REVIEW` turns into a warning) is followed by one more at most; after two, the Ship run turns red and
        a human looks.
+     - A failed release on the tag, either platform: Ship starts it again **once** (*Re-run all jobs*, attempt 2) when
+       it failed in the infrastructure only and before any upload step ran: a job GitHub never gave a runner, a runner
+       lost, a dependency download refused (Maven's 429, a 5xx), and the gate that only reports those
+       (`App Store screenshots captured`). The platform's gates are read again first. A test that failed, a job that
+       timed out, a refused gate, an upload step that ran, or a second failure: the Ship run turns red and a human looks.
+     - When main already carries a version above the tag, the tag is superseded: no catch-up; the next night tests the
+       new version and Ship tags it. A failed or rejected release keeps its alarm (red) on each platform until the
+       release of a newer tag passes there, so a version that never ships is still heard about.
+
+     **Same version, newer code.** When main changes shipped files after the commit that carries (or gets) the tag,
+     under that same version, Ship adds a warning (the run stays green): those changes reach testers through a push's
+     delivery but never a store, and Google Play's testers get the tag's older code under a higher version code than
+     main's build. The fix: bump the version and rewrite the release notes in every App Store and Google Play language.
 
      When it ships, it creates the tag on that commit (GitHub API) and starts *Release* (target `release`, `submit`)
      and *Release Android* from the tag. Android goes through internal testing with the listing (`internal`,

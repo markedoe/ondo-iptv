@@ -213,15 +213,30 @@ réseau, fichiers choisis par l'utilisateur).
      base ne les passe jamais, donc *Ship* ne le publie jamais), si les tests longs de la plateforme ont réussi sur
      son commit et si les files sont libres :
      - Apple : seulement si **aucun run de *Release* n'a jamais tourné sur le tag** (un en cours : *Ship* attend ; un
-       réussi : rien à faire ; un en échec : un humain regarde, le run de *Ship* passe au rouge et *Ship* ne le relance
-       jamais), si les conditions d'Apple sont réunies et si App Store Connect n'a, ni sur iOS ni sur macOS, aucune
+       réussi : rien à faire ; un en échec : voir plus bas), si les conditions d'Apple sont réunies et si App Store Connect n'a, ni sur iOS ni sur macOS, aucune
        version de ce numéro au-delà de la préparation (en attente, en review, approuvée, en vente, refusée ou retirée :
        un humain). À la main : `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true` ;
      - Google Play : quand Google Play ne détient aucun bundle du version code construit par un run de *Release
        Android* sur le tag (1000 + son numéro de run), qu'aucun examen ne semble en cours et qu'aucun run sur le tag
-       n'a échoué (rouge, un humain) ni ne tourne. Un run vert qui n'a rien livré (Google Play a refusé l'envoi
+       n'a échoué (voir plus bas) ni ne tourne. Un run vert qui n'a rien livré (Google Play a refusé l'envoi
        interne pendant un examen, ce que `KEEP_PLAY_REVIEW` change en avertissement) est suivi d'un seul autre au
        plus ; après deux, le run de *Ship* passe au rouge et un humain regarde.
+     - Une publication en échec sur le tag, quelle que soit la plateforme : *Ship* la relance **une fois** (*Re-run
+       all jobs*, tentative 2) quand elle n'a échoué que dans l'infrastructure et avant toute étape d'envoi : un job
+       auquel GitHub n'a jamais donné de runner, un runner perdu, un téléchargement de dépendance refusé (le 429 de
+       Maven, un 5xx), et la porte qui ne fait que les signaler (`App Store screenshots captured`). Les conditions de
+       la plateforme sont relues avant. Un test en échec, un job hors délai, une porte refusée, une étape d'envoi qui a
+       tourné, ou un deuxième échec : le run de *Ship* passe au rouge et un humain regarde.
+     - Quand main porte déjà une version au-dessus du tag, le tag est dépassé : pas de rattrapage ; la nuit suivante
+       teste la nouvelle version et *Ship* la tague. Une publication en échec ou refusée garde son alarme (rouge) sur
+       chaque plateforme jusqu'à ce que la publication d'un tag plus récent y réussisse : une version qui ne sort jamais
+       ne passe pas inaperçue.
+
+     **Même version, code plus récent.** Quand main change des fichiers embarqués après le commit qui porte (ou
+     reçoit) le tag, sous cette même version, *Ship* ajoute un avertissement (le run reste vert) : ces changements
+     arrivent aux testeurs par la livraison d'un push mais jamais dans un store, et les testeurs Google Play reçoivent
+     le code plus ancien du tag sous un version code plus haut que le build de main. La correction : monter la
+     version et réécrire les notes de version dans toutes les langues de l'App Store et de Google Play.
 
      Quand il publie, il crée le tag sur ce commit (API GitHub) puis lance depuis le tag *Release* (cible `release`,
      `submit`) et *Release Android*. Android passe par le test interne avec la fiche (`internal`, `completed`, fiche

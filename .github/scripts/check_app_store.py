@@ -6,9 +6,11 @@ submitted, its listing and its review notes are checked here, before any upload:
 
 1. Nothing hidden or dormant. The App Store edition is a Release build without TESTFLIGHT_DOWNLOADS: its code (App/,
    read as that build compiles it) holds no download code; no build setting turns TESTFLIGHT_DOWNLOADS on for it and a
-   tag, the release that gets submitted, builds it; `FeatureFlags` reads nothing at run time and switches nothing off
-   for good (code no build can use is left out of the build), and no code reads the launch arguments or the
-   environment (test hooks are `#if DEBUG`). No edition says "beta" anywhere (2.2): no beta badge, no beta
+   tag, the release that gets submitted, builds it; `FeatureFlags` (and any type or extension holding flags or
+   switches) reads nothing at run time and switches nothing off for good (code no build can use is left out of the
+   build), no constant anywhere is always false (`false`, `!true`, `Bool(false)`, `1 > 2`), and no code reads the
+   launch arguments or the environment, however it reaches them (test hooks are `#if DEBUG`). Code is read as the
+   compiler reads it: comments out, strings whole, a `#if` inside a string or a comment is no directive. No edition says "beta" anywhere (2.2): no beta badge, no beta
    word in an app string, in Swift or Kotlin UI code or on the website. Nor do the App Store texts speak of
    downloads ("Downloads", "Downloaded files…"): App Review would look for a feature the build does not have (2.3.1).
 2. No private API: no class, selector or symbol looked up by name, no method swapped, no script run (2.5.1, 2.5.2).
@@ -77,9 +79,14 @@ DOWNLOAD_CODE = re.compile(
     r"\b(?:DownloadManager|DownloadRecord|DownloadButton|DownloadsView|DownloadAction|DownloadDetailsView)\b|"
     r"FeatureFlags\.downloads\b|\bshowsDownloads\b|\bcase downloads\b|URLSessionConfiguration\.background\b|"
     r"\.downloadTask\(")
+# Names looked up at run time (`Selector("…")`, `Selector(("…"))`, `Selector(name)`: `#selector` is checked by the
+# compiler), the Objective-C runtime's class, method and protocol functions (method swapping by
+# `method_setImplementation` or `class_replaceMethod` included), and scripts.
 PRIVATE_API = re.compile(
-    r"NSSelectorFromString|NSClassFromString|\bSelector\(\"|\bdlopen\(|\bdlsym\(|objc_msgSend|objc_lookUpClass|"
-    r"method_exchangeImplementations|class_getInstanceMethod|forKey(?:Path)?: *\"_|\bJSContext\b|evaluateJavaScript")
+    r"NSSelectorFromString|NSClassFromString|NSProtocolFromString|(?<!#)\bSelector\s*\(|\bdlopen\(|\bdlsym\(|"
+    r"\bobjc_(?:msgSend|lookUpClass|getClass|getMetaClass|getRequiredClass|getProtocol|copyClassList|allocateClassPair)\b|"
+    r"\bclass_(?:get|copy|add|replace)\w*\(|\bmethod_(?:exchange|set|get)Implementations?\b|\bimp_implementationWithBlock\b|"
+    r"\bobject_(?:setClass|getIvar|setIvar)\b|forKey(?:Path)?: *\"_|\bJSContext\b|evaluateJavaScript")
 DONATION_LINK = re.compile(
     r"(?i)github\.com/sponsors|ko-fi\.com|paypal\.(?:me|com)|liberapay\.com|buymeacoffee\.com|patreon\.com|"
     r"opencollective\.com|tipeee\.com|utip\.io|(?:buy|donate|checkout)\.stripe\.com|polar\.sh")
@@ -120,11 +127,30 @@ BONJOUR_SERVICE = re.compile(r'"(_[A-Za-z0-9-]+\._(?:tcp|udp))"')
 SYNC_SERVICE = "_ondo._tcp"
 # The conditions of the Mac App Store edition: the App Store edition's, on macOS.
 MAC_EDITION = {**EDITION, "os(macOS)": True, "os(iOS)": False}
+# A Bool written so that it is always false: `false`, `!true`, `Bool(false)`, `(false)`, a comparison of two numbers.
+FALSE_VALUE = r"(?:!\s*\(?\s*true\s*\)?|\(?\s*false\s*\)?|Bool\(\s*false\s*\)|\d+\s*(?:==|!=|<=|>=|<|>)\s*\d+)"
 # A flag that is off for good: `static let x = false`, `static var x: Bool { false }`, `static func x() -> Bool { false }`,
-# `static let x: Bool = { return false }()`.
+# `static let x: Bool = { return false }()`, with any of those spellings of false. Group 1: `static`, 2: let/var/func,
+# 3: the name, 4: the value of a stored one, 5: the value of a computed one.
 DORMANT_FLAG = re.compile(
-    r"static\s+(?:let|var|func)\s+(\w+)\s*(?:\(\s*\)\s*->\s*Bool|:\s*Bool)?\s*"
-    r"(?:=\s*false\b|=?\s*\{\s*(?:get\s*\{\s*)?(?:return\s+)?false\s*\})")
+    r"(?<![\w.])(static\s+|class\s+)?(let|var|func)\s+(\w+)\s*(?:\(\s*\)\s*->\s*Bool|:\s*Bool)?\s*"
+    rf"(?:=\s*({FALSE_VALUE})(?![\w.(]|\s*(?:[&|?:+\-*/%<>=]|\.\.))|"
+    rf"=?\s*\{{\s*(?:get\s*\{{\s*)?(?:return\s+)?({FALSE_VALUE})\s*\}})")
+# A type that holds switches by its name (`FeatureFlags`, `extension FeatureFlags`, `HiddenSwitches`, `Experiments`):
+# whatever it holds is checked as FeatureFlags is. Not a lone `Flag` (an atomic Bool) nor `…Features` (a description
+# of what something can do).
+FLAG_TYPE = re.compile(
+    r"\b(?:enum|struct|class|actor|extension)\s+((?:\w+\.)*\w*(?:FeatureFlags|Switches|Toggles|Experiments))\b")
+# Outside those types, the name of a constant that reads like a feature switch: enableX, xEnabled, isEnabled, showX,
+# allowX, useX, featureX, xFeature, xFlag.
+SWITCH_NAME = re.compile(r"^(?:(?:enable|show|allow|use|feature)(?:[A-Z0-9_]\w*)?|\w*(?:Enabled|Feature|Flag)|isEnabled)$")
+# Type bodies whose declarations are not switches of the app's: protocol requirements and extensions (defaults,
+# conformances).
+NOT_A_SWITCH_BODY = re.compile(r"\b(?:protocol|extension)\s+[\w.]+[^{\n]*\{")
+# A name bound to the process's information, whose arguments and environment are launch switches as well.
+PROCESS_INFO_NAME = re.compile(r"\b(\w+)\s*(?::\s*ProcessInfo\b|(?::\s*ProcessInfo\s*)?=\s*ProcessInfo\s*(?:\.\s*processInfo\b|\(\s*\)))")
+# The full spelling written over several lines (`ProcessInfo\n.processInfo\n.arguments`).
+LAUNCH_SWITCH_LINES = re.compile(r"\bProcessInfo\s*(?:\.\s*processInfo|\(\s*\))\s*\.\s*(?:arguments|environment)\b")
 
 # The tips in every language of the listing, and their products: a listing text speaks of them in every language or
 # in none.
@@ -205,13 +231,15 @@ def condition_value(expression: str, conditions: dict = EDITION):
 
 def edition_source(text: str, conditions: dict = EDITION) -> str:
     """The lines the App Store edition compiles (or a build with the conditions given): `#if` branches decided by its
-    conditions are kept or dropped, the others (platform, imports) are all kept."""
+    conditions are kept or dropped, the others (platform, imports) are all kept. A `#if` written inside a string or a
+    block comment is text, not a directive."""
     kept = []
     # Each open #if: (whether its enclosing code is compiled, whether a branch was surely taken, whether this branch is
     # compiled).
     stack = []
-    for line in text.splitlines():
-        directive = line.split("//", 1)[0].strip()
+    _, in_code = swift_scan(text)
+    for number, line in enumerate(text.splitlines()):
+        directive = line.split("//", 1)[0].strip() if number >= len(in_code) or in_code[number] else ""
         enclosing = stack[-1][2] if stack else True
         if directive.startswith("#if"):
             value = condition_value(directive[3:], conditions)
@@ -234,8 +262,112 @@ def edition_source(text: str, conditions: dict = EDITION) -> str:
     return "\n".join(kept)
 
 
+def swift_scan(text: str):
+    """Swift (or C) source read as the compiler reads it: (the text with its comments blanked out, strings kept, line
+    breaks kept; for each line, whether it starts in code rather than inside a string or a block comment). Knows
+    `//` and nested `/* */` comments, "…", multi-line \"\"\"…\"\"\", raw #"…"# strings and their `\\( )` interpolations."""
+    out = []
+    starts = [True]
+    # Each entry: ["code", parentheses open] (the file, or an interpolation), ["string", hashes, multi-line],
+    # ["block", depth].
+    stack = [["code", 0]]
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        top = stack[-1]
+        if c == "\n":
+            if top[0] == "string" and not top[2]:
+                # An unclosed single-line string ends with its line (the compiler would refuse it anyway).
+                while stack[-1][0] == "string" and not stack[-1][2]:
+                    stack.pop()
+            out.append(c)
+            i += 1
+            starts.append(len(stack) == 1)
+            continue
+        if top[0] == "block":
+            if text.startswith("/*", i):
+                top[1] += 1
+                i += 2
+            elif text.startswith("*/", i):
+                top[1] -= 1
+                i += 2
+                if top[1] == 0:
+                    stack.pop()
+                    out.append(" ")
+            else:
+                i += 1
+            continue
+        if top[0] == "string":
+            hashes, multiline = top[1], top[2]
+            closing = ('"""' if multiline else '"') + "#" * hashes
+            escape = "\\" + "#" * hashes
+            if text.startswith(escape, i):
+                if text.startswith(escape + "(", i):
+                    out.append(escape + "(")
+                    i += len(escape) + 1
+                    stack.append(["code", 0])
+                    continue
+                if hashes == 0:
+                    out.append(text[i:i + 2])
+                    i += 2
+                    continue
+            if text.startswith(closing, i):
+                out.append(closing)
+                i += len(closing)
+                stack.pop()
+                continue
+            out.append(c)
+            i += 1
+            continue
+        # Code.
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            continue
+        if text.startswith("/*", i):
+            stack.append(["block", 1])
+            i += 2
+            continue
+        if c == "'":
+            # A C character literal ('"' must not open a string); Swift has none.
+            end = i + 1
+            while end < n and text[end] not in "'\n":
+                end += 2 if text[end] == "\\" else 1
+            out.append(text[i:end + 1])
+            i = end + 1
+            continue
+        if c == "#" or c == '"':
+            j = i
+            while j < n and text[j] == "#":
+                j += 1
+            if j < n and text[j] == '"':
+                hashes = j - i
+                multiline = text.startswith('"""', j)
+                opening = text[i:j + (3 if multiline else 1)]
+                out.append(opening)
+                i += len(opening)
+                stack.append(["string", hashes, multiline])
+                continue
+            out.append(text[i:j] or c)
+            i = max(j, i + 1)
+            continue
+        if c == "(":
+            top[1] += 1
+        elif c == ")" and len(stack) > 1:
+            if top[1] == 0:
+                stack.pop()
+                out.append(c)
+                i += 1
+                continue
+            top[1] -= 1
+        out.append(c)
+        i += 1
+    return "".join(out), starts
+
+
 def without_comments(text: str) -> str:
-    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+    """The code without its comments, strings kept whole (a `//` inside "https://…" is no comment)."""
+    return swift_scan(text)[0]
 
 
 def swift_files(*folders: str):
@@ -276,10 +408,60 @@ def check_beta(problems: list) -> None:
                                 f"{line.strip()[:120]}")
 
 
+def always_false(value: str) -> bool:
+    """Whether a value DORMANT_FLAG matched is false (a comparison of two numbers can also be true)."""
+    comparison = re.fullmatch(r"(\d+)\s*(==|!=|<=|>=|<|>)\s*(\d+)", value.strip())
+    if not comparison:
+        return True
+    left, operator, right = int(comparison.group(1)), comparison.group(2), int(comparison.group(3))
+    return not {"==": left == right, "!=": left != right, "<=": left <= right, ">=": left >= right,
+                "<": left < right, ">": left > right}[operator]
+
+
+def line_of(code: str, offset: int) -> str:
+    start = code.rfind("\n", 0, offset) + 1
+    end = code.find("\n", offset)
+    return code[start:end if end >= 0 else len(code)].strip()
+
+
+def top_level(code: str, offset: int) -> bool:
+    """Whether a declaration at `offset` is outside every type and function (a global constant)."""
+    return code.count("{", 0, offset) == code.count("}", 0, offset)
+
+
+def dormant_flags(code: str, debug_code: str, in_flag_type: bool) -> list:
+    """The flags of `code` (one file, as the App Store edition compiles it) that are off for good. In a type that holds
+    switches, every static one. Elsewhere only a `static let`, a `static var` or a top-level `let` named like a switch
+    (SWITCH_NAME) that is always false: not an `override`, a function, an instance property or a protocol extension's
+    default, which ordinary code writes `false` in. Never a protocol's `defaultValue` (EnvironmentKey…) nor a test hook
+    declared, in the debug build, from a `-uitest` launch argument (its `#else` is the shipped behaviour)."""
+    found = []
+    for match in DORMANT_FLAG.finditer(code):
+        static, kind, name, stored, computed = match.groups()
+        if not always_false(stored or computed or ""):
+            continue
+        if in_flag_type:
+            if not static:
+                continue
+        else:
+            line_start = code.rfind("\n", 0, match.start()) + 1
+            if re.search(r"\boverride\b", code[line_start:match.start()]) or kind == "func" or \
+                    not SWITCH_NAME.match(name):
+                continue
+            if not ((static and static.strip() == "static") or
+                    (kind == "let" and stored is not None and top_level(code, match.start()))):
+                continue
+        if name == "defaultValue" or re.search(rf"\b(?:let|var)\s+{name}\b[^\n]*=[^\n]*\"-uitest", debug_code):
+            continue
+        found.append(name)
+    return found
+
+
 def check_code(problems: list) -> None:
     for path in swift_files("App", "Packages/IPTVCore/Sources"):
         relative = path.relative_to(ROOT).as_posix()
-        code = without_comments(edition_source(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        code = without_comments(edition_source(text))
         for line in code.splitlines():
             if PRIVATE_API.search(line):
                 problems.append(f"{relative}: looks up or swaps code by name, or runs a script: {line.strip()}")
@@ -293,15 +475,41 @@ def check_code(problems: list) -> None:
             if relative.startswith("App/") and DOWNLOAD_TEXT.search(line):
                 problems.append(f"{relative}: the App Store edition speaks of downloads, which it does not have: "
                                 f"{line.strip()} (2.3.1: put it under `#if TESTFLIGHT_DOWNLOADS || DEBUG`, or reword it)")
-        match = re.search(r"\benum FeatureFlags\b", code)
-        if match:
-            flags = braced_body(code, match.end())
-            for name in DORMANT_FLAG.findall(flags):
-                problems.append(f"{relative}: FeatureFlags.{name} is off in the App Store edition: a feature nobody "
+        # The same launch switches written over several lines, or through a name bound to the process's information.
+        launch = [line_of(code, match.start()) for match in LAUNCH_SWITCH_LINES.finditer(code)
+                  if not LAUNCH_SWITCH.search(line_of(code, match.start()))]
+        for name in sorted({match.group(1) for match in PROCESS_INFO_NAME.finditer(code)} - {"ProcessInfo"}):
+            launch += [line_of(code, match.start())
+                       for match in re.finditer(rf"(?<![\w.])\b{name}\s*\.\s*(?:arguments|environment)\b", code)]
+        for line in dict.fromkeys(launch):
+            problems.append(f"{relative}: the App Store edition reads its launch arguments or environment: {line} "
+                            "(a switch an argument can turn is a hidden feature, 2.5.19: put it under `#if DEBUG`)")
+        debug_code = without_comments(edition_source(text, {**EDITION, "DEBUG": True}))
+        flag_spans = []
+        for match in FLAG_TYPE.finditer(code):
+            if "{" not in code[match.end():]:
+                continue
+            body = braced_body(code, match.end())
+            start = code.index("{", match.end())
+            flag_spans.append((start, start + len(body) + 2))
+            type_name = match.group(1).split(".")[-1]
+            for name in dormant_flags(body, debug_code, in_flag_type=True):
+                problems.append(f"{relative}: {type_name}.{name} is off in the App Store edition: a feature nobody "
                                 "can use is a dormant feature (2.5.19); leave its code out of the build instead")
-            if RUNTIME_SWITCH.search(flags):
-                problems.append(f"{relative}: FeatureFlags reads something at run time in the App Store edition: "
+            if RUNTIME_SWITCH.search(body):
+                problems.append(f"{relative}: {type_name} reads something at run time in the App Store edition: "
                                 "a switch that settings, a server, a date or an argument can turn is a hidden feature")
+        # Outside those types, a switch-like constant that is always false is a dormant flag just the same; protocols
+        # and extensions are left out (requirements, defaults).
+        for match in NOT_A_SWITCH_BODY.finditer(code):
+            start = match.end() - 1
+            flag_spans.append((start, start + len(braced_body(code, start)) + 2))
+        outside = code
+        for start, end in flag_spans:
+            outside = outside[:start] + re.sub(r"[^\n]", " ", outside[start:end]) + outside[end:]
+        for name in dormant_flags(outside, debug_code, in_flag_type=False):
+            problems.append(f"{relative}: {name} is off for good in the App Store edition: a feature nobody can use "
+                            "is a dormant feature (2.5.19); leave its code out of the build instead")
 
 
 def check_build_settings(problems: list) -> None:
@@ -350,9 +558,13 @@ def check_listing(problems: list) -> None:
 
     copyright_path = METADATA / "copyright.txt"
     copyright_text = copyright_path.read_text(encoding="utf-8").strip() if copyright_path.is_file() else ""
-    year = str(datetime.datetime.now(datetime.timezone.utc).year)
-    if year not in copyright_text:
-        problems.append(f"fastlane/metadata/copyright.txt must name this year ({year}): \"{copyright_text}\"")
+    year = datetime.datetime.now(datetime.timezone.utc).year
+    # "© 2026 Name" or "© 2026–2027 Name": this year is the year written, or within the range, at the start (a year
+    # elsewhere, as in "© 2019 Name (updated 2026)", is not the copyright's).
+    written = re.match(r"©\s*(\d{4})(?:\s*[–-]\s*(\d{4}))?\s", copyright_text + " ")
+    if not written or not int(written.group(1)) <= year <= int(written.group(2) or written.group(1)):
+        problems.append(f"fastlane/metadata/copyright.txt must name this year ({year}) as \"© {year} …\" or a range "
+                        f"that holds it: \"{copyright_text}\"")
     shown = re.search(r"NSHumanReadableCopyright:\s*(.+)", (ROOT / "project.yml").read_text(encoding="utf-8"))
     if shown and shown.group(1).strip().strip('"') != copyright_text:
         problems.append("project.yml: NSHumanReadableCopyright must be the listing's copyright (copyright.txt)")
