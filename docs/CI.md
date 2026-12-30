@@ -197,8 +197,10 @@ some hours after 01:47, since GitHub often starts the night's runs late. A run b
 Android goes through internal testing with the listing and `KEEP_PLAY_REVIEW`, so a Google Play review in progress
 is never cancelled, and waits while closed testing is behind internal testing. When a platform did not get a tagged
 version, a later run starts its release on that tag (catch-up, no new tag): Apple only if no *Release* ran on the tag,
-Google Play when it holds no bundle of the tag's run, once more at most; a failed release on the tag turns Ship red
-for a human. By hand, `baseline_tag` and `baseline_sha` create the first version tag only.
+Google Play when it holds no bundle of the tag's run, once more at most; a release on the tag that failed in the
+infrastructure only, before any upload (no runner, a runner lost, a dependency download refused), is started again
+once, and any other failure turns Ship red for a human. A tag superseded by a newer version on main raises no alarm,
+and shipped changes on main under an already tagged version get a warning: bump the version and rewrite the notes. By hand, `baseline_tag` and `baseline_sha` create the first version tag only.
 Ship never raises the version or writes the notes: the owner does both when landing the work.
 
 ## App Store screenshots

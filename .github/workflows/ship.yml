@@ -8,8 +8,9 @@ name: Ship
 # with GITHUB_TOKEN fires no push event, so those runs are started here; a tag a human pushes starts them through its
 # push. Android waits while closed testing is behind internal testing (the sign of a review). When a platform did not
 # get a tagged version, a later run starts its release on that same tag (catch-up): Apple only if no Release ran on the
-# tag, Google Play when it holds no bundle of the tag's run, once more at most; a failed release on the tag turns this
-# run red for a human. By hand, baseline_tag and
+# tag, Google Play when it holds no bundle of the tag's run, once more at most; a release on the tag that failed in the
+# infrastructure only, before any upload, is started again once (ship.py, infrastructure_failure), any other failure
+# turns this run red for a human. By hand, baseline_tag and
 # baseline_sha create the first version tag only, checked, and start nothing. Never bumps a version, never commits,
 # never Google Play production.
 on:
@@ -49,9 +50,11 @@ jobs:
     name: Next version to review
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # contents: write creates the tag; actions: write starts the release workflows (and reads the runs).
+    # contents: write creates the tag; actions: write starts the release workflows or one failed in the infrastructure
+    # again (and reads the runs and their logs); checks: read: GitHub's message on a job never given a runner.
     permissions:
       actions: write
+      checks: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

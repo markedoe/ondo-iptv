@@ -38,13 +38,22 @@ Catch-up, when the version at S is exactly the highest tag (tagged, but a platfo
 history and its commit carries that version, the tag passed gates c and d against the tag before it (a baseline tag,
 with none before it, never does), the platform's long tests passed on the tag's commit and the queues are idle. Then,
 on that existing tag, no new tag:
-  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one failed: a human, the Ship run
-    turns red; one passed: nothing), Apple's gates hold and App Store Connect has no version of that number past
-    preparation (in review, approved, live, rejected or withdrawn: a human);
+  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one passed: nothing), Apple's gates
+    hold and App Store Connect has no version of that number past preparation (in review, approved, live, rejected or
+    withdrawn: a human);
   - Android: Release Android (internal, listing), when Google Play holds no bundle of the version code a run on the tag
     built (1000 + its run number, release-android.yml), once more at most after a green run that delivered nothing
-    (KEEP_PLAY_REVIEW swallows a refusal during a review), never after a failed run (a human, red), and only when
-    Google Play shows no review waiting (above).
+    (KEEP_PLAY_REVIEW swallows a refusal during a review), and only when Google Play shows no review waiting (above).
+  - A failed release run on the tag (either platform) is started again once ("Re-run all jobs", attempt 2) when it
+    failed in the infrastructure only and before any upload step ran (infrastructure_failure: a job never given a
+    runner, a runner lost, a dependency download refused with a 429 or a 5xx, and the gate that only reports them),
+    with the same gates as a first catch-up. Any other failure (a test, a timeout, a refused gate, an upload step that
+    ran), or a second failure: a human, the Ship run turns red.
+  - main carrying a version above the tag supersedes it: no catch-up, no alarm for it.
+
+A warning (the run stays green) when main changes shipped files after the commit that carries or gets the tag, under
+that same version: those changes never reach a store, and Google Play's testers get the tag's older code under a higher
+version code than main's build. The fix: bump the version and rewrite the release notes in every language.
 
 Never bumps a version, never commits, never touches Google Play production. Prints no secret.
 """
@@ -68,6 +77,7 @@ def _load(name: str):
 
 
 ci_scope = _load("ci_scope")
+rerun_unacquired = _load("rerun_unacquired")
 asset_library = _load("asset_library")
 play_catchup = _load("play_catchup")
 play_status = play_catchup.play_status
@@ -121,6 +131,36 @@ VERSION_CODE_BASE = 1000
 # Runs of Release Android on one tag that ended green without Google Play holding their bundle: after this many, a human.
 ANDROID_ATTEMPTS = 2
 RELEASE_WORKFLOWS = {"apple": "release.yml", "android": "release-android.yml"}
+
+# A failed release on a tag is started again by Ship, once (attempt 2; "Re-run all jobs"), only when it failed in the
+# infrastructure alone and before anything was uploaded: a job GitHub never gave a runner, a runner lost, a dependency
+# download refused or cut (Maven's 429, a 5xx). A test that failed, a job that timed out, a gate that refused, or any
+# upload step that ran: a human looks.
+RELEASE_ATTEMPTS = 2
+# The steps that send something to App Store Connect or Google Play: when one of them ran, nothing is started again.
+UPLOAD_STEPS = {
+    # (What to Test, which runs in every run, only reads what the upload steps said.)
+    "release.yml": re.compile(r"→|^Submit |App Store listing|^App Store screenshots$|Withdraw|External testers builds|"
+                              r"Tips' review screenshot$"),
+    "release-android.yml": re.compile(r"Upload to Google Play|Closed testing"),
+}
+# A step that only reports the failure of an earlier job (release.yml: no build without the screenshots).
+CONSEQUENCE_STEPS = {"release.yml": {"App Store screenshots captured"}}
+# GitHub's words when a runner went away during a job.
+RUNNER_LOST = re.compile(r"(?i)runner has received a shutdown signal|lost communication with the server|"
+                         r"runner .{0,40}(?:was|has been) lost|hosted runner encountered an error")
+# A dependency that could not be fetched (Gradle, Swift packages, gems, Homebrew)…
+DEPENDENCY_FETCH = re.compile(r"Could not resolve all (?:files|dependencies|artifacts)|Could not (?:GET|HEAD|download) |"
+                              r"Could not resolve package dependencies|Failed to (?:clone|fetch|download)|"
+                              r"Gem::RemoteFetcher|Error: Failed to download")
+# … because the server or the network said no for now.
+NETWORK_REFUSAL = re.compile(r"(?i)status code (?:429|5\d\d)\b|too many requests|returned error: (?:429|5\d\d)\b|"
+                             r"service unavailable|bad gateway|gateway time-?out|could not resolve host|"
+                             r"connection (?:reset|timed out|refused)|read timed out|remote end hung up")
+# A test that ran and failed: never a reason to start again.
+TEST_FAILURE = re.compile(r"(?m) > \S.* FAILED\s*$|tests completed, \d+ failed|There were failing tests|"
+                          r"\*\* TEST (?:EXECUTE )?FAILED \*\*|XCTAssert\w* failed|with [1-9]\d* failures? \(|"
+                          r"Test Case .{0,200} failed")
 
 
 # --- Pure decisions -------------------------------------------------------------------------------------------------
@@ -333,6 +373,48 @@ def android_catchup(state: str, numbers: list, bundles, tracks, tag: str) -> tup
     return True, [f"Android catch-up: Release Android starts on {tag} (internal testing, listing)"], False
 
 
+def infrastructure_failure(workflow: str, run: dict, jobs: list, annotations_of, log_of) -> tuple:
+    """(whether the failed release [run] of [workflow] failed in the infrastructure only, before any upload, and can be
+    started again once; why). [annotations_of(job)] gives GitHub's messages on a job, [log_of(job)] its log."""
+    attempt = run.get("run_attempt") or 1
+    if attempt >= RELEASE_ATTEMPTS:
+        return False, f"attempt {attempt}: started again once already"
+    red = [job for job in jobs if job.get("conclusion") in ("failure", "cancelled", "timed_out")]
+    if not red:
+        return False, "no failed job"
+    uploads = UPLOAD_STEPS.get(workflow)
+    for job in jobs:
+        for step in job.get("steps") or []:
+            if uploads and uploads.search(step.get("name") or "") and step.get("conclusion") not in (None, "skipped"):
+                return False, f"{job.get('name')}: step {step.get('name')} ran ({step.get('conclusion')})"
+    causes, consequences = [], []
+    for job in red:
+        name = job.get("name")
+        if job.get("conclusion") == "timed_out":
+            return False, f"{name} timed out (a hang is not the infrastructure's)"
+        annotations = annotations_of(job)
+        if rerun_unacquired.unacquired(job, annotations):
+            causes.append(f"{name}: never given a runner")
+            continue
+        if any(RUNNER_LOST.search(annotation.get("message") or "") for annotation in annotations):
+            causes.append(f"{name}: its runner was lost")
+            continue
+        failed = [step.get("name") for step in job.get("steps") or [] if step.get("conclusion") == "failure"]
+        if failed and set(failed) <= CONSEQUENCE_STEPS.get(workflow, set()):
+            consequences.append(name)
+            continue
+        if job.get("conclusion") == "failure" and failed:
+            log = log_of(job) or ""
+            refusal = NETWORK_REFUSAL.search(log)
+            if DEPENDENCY_FETCH.search(log) and refusal and not TEST_FAILURE.search(log):
+                causes.append(f"{name}: a dependency download was refused ({refusal.group(0)})")
+                continue
+        return False, f"{name} failed in {', '.join(failed) or job.get('conclusion')}: not the infrastructure"
+    if not causes:
+        return False, "only a gate failed, with no infrastructure cause before it"
+    return True, "; ".join(causes + [f"{name}: stopped by the jobs above" for name in consequences])
+
+
 def busy_queues(runs_by_workflow: dict) -> list:
     """The workflows of the release queues with a run waiting or running ([runs_by_workflow]: file → runs or None)."""
     busy = []
@@ -361,10 +443,12 @@ def platforms_to_ship(common: list, apple: list, android: list) -> tuple:
     return platforms, lines
 
 
-def plan(mode: str, sha: str, tag: str, platforms: list, repository: str, dry_run: str, ref: str) -> list:
+def plan(mode: str, sha: str, tag: str, platforms: list, repository: str, dry_run: str, ref: str,
+         reruns: dict = None) -> list:
     """The commands to run, in order: none unless DRY_RUN is the literal "false" on main and something ships.
-    ship: the tag, then each platform's release; catchup: Apple's release on the existing tag, no tag; baseline: the
-    tag alone."""
+    ship: the tag, then each platform's release; catchup: each platform's release on the existing tag, no tag, or,
+    for a platform in [reruns] (platform → run id), its failed release run started again (all its jobs); baseline:
+    the tag alone."""
     if dry_run != "false" or ref != "refs/heads/main" or not sha or not tag:
         return []
     create = ["gh", "api", "-X", "POST", f"repos/{repository}/git/refs", "-f", f"ref=refs/tags/{tag}", "-f", f"sha={sha}"]
@@ -372,6 +456,10 @@ def plan(mode: str, sha: str, tag: str, platforms: list, repository: str, dry_ru
         return [create]
     if mode == "catchup":
         commands = []
+        for platform in ("apple", "android"):
+            if platform in platforms and platform in (reruns or {}):
+                commands.append(["gh", "api", "-X", "POST", f"repos/{repository}/actions/runs/{reruns[platform]}/rerun"])
+        platforms = [platform for platform in platforms if platform not in (reruns or {})]
         if "apple" in platforms:
             commands.append(["gh", "workflow", "run", "release.yml", "--repo", repository, "--ref", tag, *RELEASE_APPLE])
         if "android" in platforms:
@@ -406,6 +494,10 @@ def git(*args: str, cwd=None) -> str:
 
 def gh_api(path: str):
     return json.loads(subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True).stdout)
+
+
+def gh_text(path: str) -> str:
+    return subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True).stdout
 
 
 def show(run_git, sha: str, path: str):
@@ -493,6 +585,39 @@ def runs_on(api, repository: str, workflow: str, sha: str) -> list:
     return runs
 
 
+def shipped_files(run_git, base: str, commit: str) -> list:
+    """The files the apps ship (DELIVER_PATHS) that changed between [base] and [commit], a version line alone left out."""
+    shipped = []
+    for paths in DELIVER_PATHS.values():
+        shipped += run_git("diff", "--name-only", base, commit, "--", *paths.split()).split()
+    return [path for path in shipped
+            if not (path in (PROJECT_YML, GRADLE) and version_only(run_git("diff", "-U0", base, commit, "--", path)))]
+
+
+def unreleased_warning(run_git, base: str, version: str, head: str, what: str):
+    """The warning when main, after [base] (the commit that carries or gets the tag v[version]), changes what the apps
+    ship under that same version: those changes reach testers (a push's delivery) but never a store, and Google Play's
+    testers get the tag's older code under a higher version code than main's build. None when main moved on in
+    version, or shipped nothing new."""
+    try:
+        head_sha = run_git("rev-parse", head).strip()
+        base_sha = run_git("rev-parse", f"{base}^{{commit}}").strip()
+    except subprocess.CalledProcessError:
+        return None
+    if head_sha == base_sha:
+        return None
+    at_head, why = apps_version(show(run_git, head_sha, PROJECT_YML), show(run_git, head_sha, GRADLE))
+    if why or at_head != version:
+        return None
+    shipped = shipped_files(run_git, base_sha, head_sha)
+    if not shipped:
+        return None
+    return (f"main ({head_sha[:8]}) changes {len(shipped)} shipped file(s) since {what} under the same version {version}, "
+            f"such as {shipped[0]}: they never reach a store, and Google Play's testers get the tag's older code under "
+            "a higher version code. Bump the version and rewrite the release notes in every App Store and Google Play "
+            "language (Ship never does).")
+
+
 def content_gates(run_git, base: str, commit: str, lines: list):
     """Gates c and d between the tag [base] and [commit]: None when they hold, else why not."""
     changed = run_git("diff", "--no-renames", "--name-only", base, commit).split()
@@ -503,22 +628,38 @@ def content_gates(run_git, base: str, commit: str, lines: list):
     missing = missing_notes(changed, apple_locales, play_locales, texts)
     if missing:
         return f"release notes not rewritten since {base}: {', '.join(missing)}"
-    shipped = []
-    for paths in DELIVER_PATHS.values():
-        shipped += run_git("diff", "--name-only", base, commit, "--", *paths.split()).split()
-    shipped = [path for path in shipped
-               if not (path in (PROJECT_YML, GRADLE) and version_only(run_git("diff", "-U0", base, commit, "--", path)))]
+    shipped = shipped_files(run_git, base, commit)
     if not shipped:
         return f"nothing the apps ship changed since {base} (a version bump alone does not count)"
     lines.append(f"{len(shipped)} shipped file(s) changed since {base}, such as {shipped[0]}.")
     return None
 
 
-def catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version) -> dict:
+def retry_failed(api, text_api, repository: str, workflow: str, run: dict) -> tuple:
+    """infrastructure_failure for a release run, read from GitHub (any read error: not started again)."""
+    try:
+        jobs = api(f"repos/{repository}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+        return infrastructure_failure(
+            workflow, run, jobs, lambda job: api(f"repos/{repository}/check-runs/{job['id']}/annotations") or [],
+            lambda job: text_api(f"repos/{repository}/actions/jobs/{job['id']}/logs"))
+    except Exception as error:  # noqa: BLE001 - unreadable: a human
+        return False, f"its jobs could not be read ({error})"
+
+
+def catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version,
+            head="HEAD", text_api=None) -> dict:
     """Catch-up on the existing [tag], when S carries exactly its version: each platform that did not get it."""
     lines = decision["lines"]
     decision["mode"], decision["tag"] = "catchup", tag
     lines.append(f"Version {version} is already tagged {tag}: catch-up only, no new tag.")
+    # main already carries a newer version: the night will test it and Ship tag it; catching up the old tag would only
+    # send a version that is about to be replaced (and a failed release on it needs no one any more).
+    head_version, _ = apps_version(show(run_git, head, PROJECT_YML), show(run_git, head, GRADLE))
+    if head_version and parse_version(head_version) and newer(head_version, tag):
+        lines.append(f"{tag} is superseded: main carries {head_version}, which the next night tests and Ship tags. "
+                     f"No catch-up of {tag}.")
+        decision["platforms"] = []
+        return decision
     try:
         tag_sha = run_git("rev-parse", f"{tag}^{{commit}}").strip()
         run_git("merge-base", "--is-ancestor", tag_sha, sha)
@@ -538,15 +679,44 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     if busy:
         return stop(f"a release queue is busy ({', '.join(busy)}): nothing waiting is pushed out; the next Ship tries again")
 
-    platforms = []
+    warning = unreleased_warning(run_git, tag, version, head, tag)
+    if warning:
+        decision.setdefault("warnings", []).append(warning)
+    platforms, reruns = [], {}
     for platform, workflow in RELEASE_WORKFLOWS.items():
         try:
-            state, numbers = tag_runs(runs_on(api, repository, workflow, tag_sha), tag)
+            runs = runs_on(api, repository, workflow, tag_sha)
+            state, numbers = tag_runs(runs, tag)
         except Exception as error:  # noqa: BLE001 - unreadable: no catch-up
             lines.append(f"{platform.capitalize()} catch-up: the {workflow} runs on {tag} could not be read ({error})")
             continue
         if production("ci" if platform == "apple" else "android", tag_sha) != 0:
             lines.append(f"{platform.capitalize()} catch-up: the long tests did not pass on {tag_sha}")
+            continue
+        name = "Apple" if platform == "apple" else "Android"
+        mine = [run for run in runs if run.get("head_branch") == tag]
+        if state == "failed":
+            failed = [run for run in mine if run.get("conclusion") != "success"]
+            again, why = (retry_failed(api, text_api or gh_text, repository, workflow, failed[0]) if len(failed) == 1
+                          else (False, f"{len(failed)} failed runs"))
+            if not again:
+                lines.append(f"{name} catch-up: a {'Release' if platform == 'apple' else 'Release Android'} run on {tag} "
+                             f"failed ({why}): a human looks, Ship does not start it again")
+                decision["human"] = True
+                continue
+            if platform == "apple":
+                versions, submissions = apple()
+                blockers = apple_catchup_blockers(versions, submissions, version)
+            else:
+                tracks, _ = play()
+                blockers = play_blockers(tracks)
+            if blockers:
+                lines += [f"{name} catch-up waits to start run {failed[0].get('id')} again: {reason}" for reason in blockers]
+                continue
+            lines.append(f"{name} catch-up: run {failed[0].get('id')} on {tag} failed in the infrastructure only, before "
+                         f"any upload ({why}): Ship starts it again, once")
+            reruns[platform] = failed[0].get("id")
+            platforms.append(platform)
             continue
         if platform == "apple":
             versions, submissions = apple() if state == "none" else (None, None)
@@ -559,6 +729,7 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
         if go:
             platforms.append(platform)
     decision["platforms"] = platforms
+    decision["reruns"] = reruns
     return decision
 
 
@@ -588,7 +759,7 @@ def evaluate_baseline(tag: str, sha: str, run_git=git, head: str = "HEAD") -> di
 
 
 def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, production=None, head: str = "HEAD",
-             play=read_play) -> dict:
+             play=read_play, text_api=gh_text) -> dict:
     """Every gate, in order; the first shared one that fails stops the reading. Returns the decision."""
     production = production or (lambda workflow, sha: ci_scope.production(workflow, sha, repository, api))
     decision = {"mode": "ship", "sha": None, "version": None, "tag": None, "platforms": [], "lines": [], "human": False}
@@ -629,7 +800,8 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     lines.append(f"Version {version} at {sha}; last tag {tag}.")
     # The tag names this very version (the same string, as release.yml and release-android.yml compare it).
     if tag == f"v{version}":
-        return catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version)
+        return catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version,
+                       head, text_api)
     if not newer(version, tag):
         return stop(f"version {version} is not above {tag}: the owner bumps it with the work (the workflow never does)")
     if run_git("tag", "--list", decision["tag"]).strip():
@@ -648,6 +820,10 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(tracks))
     decision["platforms"] = platforms
     lines.extend(more)
+    if platforms:
+        warning = unreleased_warning(run_git, sha, version, head, f"the night's commit {sha[:8]}, which gets {decision['tag']}")
+        if warning:
+            decision.setdefault("warnings", []).append(warning)
     return decision
 
 
@@ -675,13 +851,16 @@ def main() -> int:
         summary = f"Catch-up of {tag} ({decision['sha']}): {', '.join(platforms)}" if platforms else "No ship today"
     else:
         summary = f"Ship {tag} ({decision['sha']}): {', '.join(platforms)}" if platforms else "No ship today"
-    commands = plan(mode, decision["sha"], tag, platforms, repository, dry_run, ref)
+    commands = plan(mode, decision["sha"], tag, platforms, repository, dry_run, ref, decision.get("reruns"))
     if platforms and not commands:
         summary += f" (dry run: nothing created or started; DRY_RUN={dry_run}, {ref})"
     print(summary)
+    for warning in decision.get("warnings", []):
+        print(f"::warning::{warning}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
-            output.write(f"### {summary}\n\n" + "".join(f"- {line}\n" for line in decision["lines"]))
+            output.write(f"### {summary}\n\n" + "".join(f"- {line}\n" for line in
+                                                       decision["lines"] + decision.get("warnings", [])))
     if mode == "baseline" and not platforms:
         return 1
     for index, command in enumerate(commands):
@@ -691,10 +870,11 @@ def main() -> int:
                 # A human's tag of the same name, a ruleset, a missing permission: nothing was started.
                 print(f"::error::The tag {tag} could not be created ({result.stderr.strip()}): nothing was started.")
             else:
-                print(f"::error::{command[3]} could not be started ({result.stderr.strip()}). The tag {tag} exists: start "
-                      f"what is left by hand: {recovery(tag, repository, platforms)}")
+                print(f"::error::{command[3] if command[1] == 'workflow' else command[4]} could not be started "
+                      f"({result.stderr.strip()}). The tag {tag} exists: start what is left by hand: "
+                      f"{recovery(tag, repository, platforms)}")
             return 1
-        print(" ".join(command[:4]) + f" {tag}: done")
+        print((" ".join(command[:4]) if command[1] == "workflow" else f"{command[4]} (all its jobs again)") + f" {tag}: done")
     if commands and mode == "ship":
         for platform in ("apple", "android"):
             if platform not in platforms:

@@ -4,6 +4,7 @@ Run: python3 -m unittest discover -s .github/scripts/tests
 """
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -39,6 +40,33 @@ def version(platform: str, string: str, store: str, app_version: str = None) -> 
 def tag_run(branch: str, number: int, conclusion: str = "success", status: str = "completed") -> dict:
     return {"head_branch": branch, "run_number": number, "status": status,
             "conclusion": conclusion if status == "completed" else None}
+
+
+def job(ident: int, name: str, conclusion: str = "success", failed_step: str = None, steps: list = None,
+        runner: str = "GitHub Actions 1") -> dict:
+    """A job of a run as GitHub lists it: [steps] (name, conclusion) or one step per name, [failed_step] failed."""
+    if steps is None:
+        steps = [("Set up job", "success")] + ([(failed_step, "failure")] if failed_step else [])
+    return {"id": ident, "name": name, "conclusion": conclusion, "runner_name": runner,
+            "steps": [{"name": step, "conclusion": result} for step, result in steps]}
+
+
+def unacquired_job(ident: int, name: str) -> dict:
+    return {"id": ident, "name": name, "conclusion": "cancelled", "runner_name": "", "steps": []}
+
+
+NOT_ACQUIRED = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"}]
+MAVEN_429 = ("* What went wrong:\n> Could not resolve all files for configuration ':app:robolectricRuntime'.\n"
+             "   > Could not GET 'https://repo.maven.apache.org/maven2/x.jar'.\n"
+             "      > Received status code 429 from server: Too Many Requests\nBUILD FAILED in 17s\n")
+# Release v2.3.1 (run 52610604622): two screenshot jobs never got a macOS runner, so the upload job stopped at its gate.
+UNACQUIRED_RELEASE = [job(1, "Long tests passed on this commit"), job(2, "App Store screenshots / iphone-max"),
+                      unacquired_job(3, "App Store screenshots / ipad-13"), unacquired_job(4, "App Store screenshots / mac"),
+                      job(5, "TestFlight / App Store Connect", "failure", steps=[
+                          ("Run actions/checkout", "success"), ("App Store screenshots captured", "failure"),
+                          ("Xcode", "skipped"), ("iOS → TestFlight", "skipped"), ("Submit iOS for review", "skipped"),
+                          ("What to Test", "success"), ("Build log", "success")]),
+                      job(6, "TestFlight edition again", "skipped", steps=[])]
 
 
 SETTLED = [version("IOS", "2.0.0", "READY_FOR_SALE", "READY_FOR_DISTRIBUTION"),
@@ -326,6 +354,78 @@ class CatchupRulesTests(unittest.TestCase):
             self.assertEqual(ship.read_play(), (None, None))
 
 
+class InfrastructureFailureTests(unittest.TestCase):
+    """A failed release is started again once when the infrastructure alone failed it, before any upload; never a test."""
+
+    def decide(self, workflow, jobs, logs=None, attempt=1, annotations=None):
+        annotations = annotations or {}
+        return ship.infrastructure_failure(
+            workflow, {"id": 9, "run_attempt": attempt}, jobs,
+            lambda job: annotations.get(job["id"], NOT_ACQUIRED if not job["steps"] else []),
+            lambda job: (logs or {}).get(job["id"], ""))
+
+    def test_jobs_never_given_a_runner_and_the_gate_they_stopped_are_infrastructure(self):
+        again, why = self.decide("release.yml", UNACQUIRED_RELEASE)
+        self.assertTrue(again, why)
+        self.assertIn("ipad-13: never given a runner", why)
+
+    def test_a_dependency_download_refused_is_infrastructure(self):
+        # Release Android v2.2.0 (run 46073701700): Maven Central's 429 while the tests resolved their jars.
+        jobs = [job(1, "Google Play", "failure", steps=[("Check secrets", "success"), ("Tests and listing screenshots", "failure"),
+                                                        ("Upload to Google Play", "skipped"), ("Closed testing", "skipped")])]
+        again, why = self.decide("release-android.yml", jobs, {1: MAVEN_429})
+        self.assertTrue(again, why)
+        self.assertIn("429", why)
+
+    def test_a_runner_lost_is_infrastructure(self):
+        jobs = [job(1, "Google Play", "failure", "Tests and listing screenshots")]
+        again, why = self.decide("release-android.yml", jobs, annotations={
+            1: [{"message": "The runner has received a shutdown signal."}]})
+        self.assertTrue(again, why)
+
+    def test_a_test_that_failed_is_never_started_again(self):
+        # Release v2.3.0 (run 47144063490): a screenshot test failed on the iPad; the gate stopped the upload.
+        jobs = [job(1, "App Store screenshots / ipad-13", "failure", "Capture and export, each language"),
+                job(2, "TestFlight / App Store Connect", "failure", "App Store screenshots captured")]
+        again, why = self.decide("release.yml", jobs, {1: "XCTAssertTrue failed\n** TEST EXECUTE FAILED **\n"})
+        self.assertFalse(again, why)
+        self.assertIn("ipad-13 failed in Capture and export", why)
+        # A test failure is a test failure even when a download was refused in the same log.
+        android = [job(1, "Google Play", "failure", "Tests and listing screenshots")]
+        log = MAVEN_429 + "PlayerTest > zaps FAILED\n10 tests completed, 1 failed\n"
+        self.assertFalse(self.decide("release-android.yml", android, {1: log})[0])
+        # A plain build error, with no network refusal.
+        self.assertFalse(self.decide("release-android.yml", android, {1: "e: Unresolved reference: foo\nBUILD FAILED\n"})[0])
+
+    def test_never_after_an_upload_step_ran_a_timeout_a_second_attempt_or_a_gate_alone(self):
+        uploaded = [unacquired_job(3, "App Store screenshots / mac"),
+                    job(5, "TestFlight / App Store Connect", "failure", steps=[
+                        ("App Store screenshots captured", "success"), ("iOS → TestFlight", "success"),
+                        ("macOS → TestFlight", "failure")])]
+        for workflow, jobs, attempt, reason in (
+                ("release.yml", uploaded, 1, "step iOS → TestFlight ran"),
+                ("release-android.yml", [job(1, "Google Play", "timed_out", "Tests and listing screenshots")], 1, "timed out"),
+                ("release.yml", UNACQUIRED_RELEASE, 2, "attempt 2"),
+                ("release.yml", [job(5, "TestFlight / App Store Connect", "failure", "App Store screenshots captured")], 1,
+                 "only a gate failed")):
+            with self.subTest(reason=reason):
+                again, why = self.decide(workflow, jobs, attempt=attempt)
+                self.assertFalse(again, why)
+                self.assertIn(reason, why)
+
+    def test_the_upload_steps_named_are_the_release_workflows_own(self):
+        for workflow, names in (("release.yml", ["iOS → TestFlight", "macOS → App Review", "Submit iOS for review",
+                                                 "App Store listing", "App Store screenshots"]),
+                                ("release-android.yml", ["Upload to Google Play", "Closed testing"])):
+            steps = re.findall(r"^      - name: (.+)$", (WORKFLOWS / workflow).read_text(encoding="utf-8"), re.MULTILINE)
+            for name in names:
+                with self.subTest(workflow=workflow, step=name):
+                    self.assertIn(name, steps)
+                    self.assertTrue(ship.UPLOAD_STEPS[workflow].search(name))
+            for name in ship.CONSEQUENCE_STEPS.get(workflow, ()):
+                self.assertIn(name, steps)
+
+
 class BaselineTests(unittest.TestCase):
     def test_a_good_baseline(self):
         self.assertEqual(ship.baseline_problems("v2.0.0", "2.0.0", True, False), [])
@@ -520,6 +620,12 @@ class EvaluateTests(unittest.TestCase):
         return self.git("rev-parse", "HEAD").strip()
 
     def api(self, path: str) -> dict:
+        for run_id, jobs in getattr(self, "jobs", {}).items():
+            if path.endswith(f"/actions/runs/{run_id}/jobs?per_page=100"):
+                return {"jobs": jobs}
+            for item in jobs:
+                if path.endswith(f"/check-runs/{item['id']}/annotations"):
+                    return NOT_ACQUIRED if not item["steps"] else []
         for workflow, runs in self.tag_runs.items():
             if f"/workflows/{workflow}/runs?head_sha=" in path:
                 return {"workflow_runs": runs, "total_count": len(runs)}
@@ -756,6 +862,77 @@ class EvaluateTests(unittest.TestCase):
                 self.assertEqual(decision["platforms"], [], decision["lines"])
                 self.assertEqual(decision["human"], human, decision["lines"])
 
+    def evaluate_with_logs(self, logs=None) -> dict:
+        tagged = self.tested
+        return ship.evaluate("o/r", run_git=self.git, api=self.api, apple=lambda: self.apple(), play=lambda: self.play(),
+                             production=lambda workflow, sha: 0 if sha in (tagged, self.night) else 1,
+                             text_api=lambda path: (logs or {}).get(path, ""))
+
+    def test_a_release_failed_in_the_infrastructure_only_is_started_again_once(self):
+        # v2.3.1: Apple's release lost its macOS runners before any build; Ship starts it again, then leaves attempt 2.
+        self.android_only_shipped()
+        self.tag_runs["release.yml"] = [{**tag_run("v2.0.1", 4, "failure"), "id": 77, "run_attempt": 1}]
+        self.jobs = {77: UNACQUIRED_RELEASE}
+        decision = self.evaluate_with_logs()
+        self.assertEqual((decision["platforms"], decision["human"], decision["reruns"]), (["apple"], False, {"apple": 77}),
+                         decision["lines"])
+        commands = ship.plan(decision["mode"], decision["sha"], decision["tag"], decision["platforms"], "o/r", "false",
+                             "refs/heads/main", decision["reruns"])
+        self.assertEqual(commands, [["gh", "api", "-X", "POST", "repos/o/r/actions/runs/77/rerun"]])
+        # Its second attempt failed too: a human.
+        self.tag_runs["release.yml"][0]["run_attempt"] = 2
+        decision = self.evaluate_with_logs()
+        self.assertEqual((decision["platforms"], decision["human"]), ([], True), decision["lines"])
+
+    def test_a_release_android_lost_to_a_maven_429_is_started_again_a_test_failure_is_not(self):
+        self.android_only_shipped()
+        self.apple = lambda: (SETTLED + [version("IOS", "2.0.1", "WAITING_FOR_REVIEW"),
+                                         version("MAC_OS", "2.0.1", "WAITING_FOR_REVIEW")], [])
+        self.tag_runs["release.yml"] = [tag_run("v2.0.1", 5)]
+        self.tag_runs["release-android.yml"] = [{**tag_run("v2.0.1", 7, "failure"), "id": 88, "run_attempt": 1}]
+        self.jobs = {88: [job(8, "Google Play", "failure", steps=[("Tests and listing screenshots", "failure"),
+                                                                 ("Upload to Google Play", "skipped")])]}
+        self.play = lambda: ([], [])
+        for log, platforms, human in ((MAVEN_429, ["android"], False),
+                                      (MAVEN_429 + "10 tests completed, 1 failed\n", [], True)):
+            with self.subTest(log=log[-30:]):
+                decision = self.evaluate_with_logs({"repos/o/r/actions/jobs/8/logs": log})
+                self.assertEqual((decision["platforms"], decision["human"]), (platforms, human), decision["lines"])
+
+    def test_a_tag_superseded_by_a_newer_version_on_main_raises_no_alarm(self):
+        # v2.3.0's 48 red runs: its failed release needs no one once main carries 2.3.1.
+        self.android_only_shipped()
+        self.tag_runs["release.yml"] = [{**tag_run("v2.0.1", 4, "failure"), "id": 77, "run_attempt": 2}]
+        self.write_version("2.0.2", "2.0.2")
+        self.commit("2.0.2")
+        decision = self.evaluate_with_logs()
+        self.assertEqual((decision["mode"], decision["platforms"], decision["human"]), ("catchup", [], False),
+                         decision["lines"])
+        self.assertTrue(any("v2.0.1 is superseded: main carries 2.0.2" in line for line in decision["lines"]),
+                        decision["lines"])
+
+    def test_shipped_changes_under_a_tagged_version_say_to_bump_it(self):
+        # v2.3.0, then v2.3.1: main went on changing the apps under the tagged version, and Ship said nothing.
+        self.android_only_shipped()
+        self.assertEqual(self.evaluate_with_logs().get("warnings", []), [], "a change of the docs ships nothing")
+        self.write("android/app/src/main/Main.kt", "newer")
+        self.commit("newer")
+        warnings = self.evaluate_with_logs()["warnings"]
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("since v2.0.1 under the same version 2.0.1, such as android/app/src/main/Main.kt", warnings[0])
+        self.assertIn("Bump the version and rewrite the release notes", warnings[0])
+        # Once main carries the next version, nothing to say.
+        self.write_version("2.0.2", "2.0.2")
+        self.commit("2.0.2")
+        self.assertEqual(self.evaluate_with_logs().get("warnings", []), [])
+
+    def test_a_ship_of_the_nights_commit_warns_when_main_changed_the_apps_after_it_under_that_version(self):
+        self.write("App/OndoApp.swift", "after the night")
+        self.commit("after the night")
+        decision = self.evaluate()
+        self.assertEqual(decision["platforms"], ["apple", "android"], decision["lines"])
+        self.assertIn("under the same version 2.0.1, such as App/OndoApp.swift", decision["warnings"][0])
+
     def test_a_baseline_on_main_with_its_version(self):
         decision = ship.evaluate_baseline("v2.0.1", self.tested, run_git=self.git)
         self.assertEqual((decision["platforms"], decision["sha"]), (["baseline"], self.tested), decision["lines"])
@@ -829,6 +1006,17 @@ class MainTests(unittest.TestCase):
                 mock.patch.object(ship.subprocess, "run") as run, mock.patch("builtins.print"):
             self.assertEqual(ship.main(), 1)
         run.assert_not_called()
+
+    def test_warnings_are_annotations_and_keep_the_run_green(self):
+        decision = {"mode": "catchup", "sha": "a" * 40, "version": "2.0.1", "tag": "v2.0.1", "platforms": [],
+                    "lines": [], "human": False, "warnings": ["main changes 3 shipped file(s). Bump the version"]}
+        environment = {"GITHUB_REPOSITORY": "o/r", "DRY_RUN": "false", "GITHUB_REF": "refs/heads/main", "GITHUB_STEP_SUMMARY": ""}
+        with mock.patch.dict(os.environ, environment), mock.patch.object(ship, "evaluate", lambda repository: decision), \
+                mock.patch.object(ship.subprocess, "run") as run, mock.patch("builtins.print") as printed:
+            self.assertEqual(ship.main(), 0)
+        run.assert_not_called()
+        self.assertIn("::warning::main changes 3 shipped file(s). Bump the version",
+                      [call.args[0] for call in printed.call_args_list])
 
     def test_a_dry_run_starts_nothing(self):
         code, calls, output = self.run_main(["apple", "android"], "true")
