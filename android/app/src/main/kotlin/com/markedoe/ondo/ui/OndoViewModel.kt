@@ -1144,6 +1144,9 @@ class OndoViewModel(
 
     /** The playlist being added from the form, until it is added, refused, or the form is left ([cancelAddPlaylist]). */
     private var adding: Job? = null
+
+    /** The playlist of [adding] is saved and in use: the add ends as it began, with its catalogue saved. */
+    private var addCommitted = false
     private val _isAdding = MutableStateFlow(false)
 
     /** The form's Add runs: its button waits (not the background refreshes' [OndoState.isLoading]). */
@@ -1152,11 +1155,13 @@ class OndoViewModel(
     /** Adds the playlist of [form], once: a second Add while one runs adds nothing. [onAdded] once it is added. */
     fun addPlaylist(form: PlaylistForm, onAdded: () -> Unit) {
         if (adding?.isActive == true) return
+        addCommitted = false
+        val committed = { addCommitted = true }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val result = when (form) {
-                    is PlaylistForm.Xtream -> repository.addPlaylist(form.name, form.server, form.username, form.password)
-                    is PlaylistForm.M3u -> repository.addPlaylist(form.name, form.url, epgUrl = form.epgUrl)
+                    is PlaylistForm.Xtream -> repository.addPlaylist(form.name, form.server, form.username, form.password, committed = committed)
+                    is PlaylistForm.M3u -> repository.addPlaylist(form.name, form.url, epgUrl = form.epgUrl, committed = committed)
                 }
                 if (result.isSuccess) onAdded()
             } finally {
@@ -1171,9 +1176,14 @@ class OndoViewModel(
         job.start()
     }
 
-    /** The form was left (Back, or its page closed): the add stops there, nothing is added and [onAdded] never runs. */
+    /**
+     * The form was left (Back, or its page closed). Before its playlist is saved, the add stops there: nothing is added
+     * and [addPlaylist]'s onAdded never runs. Once it is saved (Welcome leaves the screen for Home then), the add goes
+     * on to its end: its catalogue saved, onAdded run.
+     */
     fun cancelAddPlaylist() {
         val job = adding ?: return
+        if (addCommitted) return
         adding = null
         _isAdding.value = false
         job.cancel()

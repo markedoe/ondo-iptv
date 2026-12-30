@@ -249,8 +249,9 @@ fun OndoApp(viewModel: OndoViewModel, launch: Long = 0L) {
                 ),
             )
             // A page of the profile left (its tabs' saved pages, the page on screen) is never reached from another
-            // profile: each profile's pages start anew on its Home.
-            else -> key(state.activeProfile.id) { MainTabs(viewModel, launch) }
+            // profile: the viewer's switch starts the pages anew on its Home. Only the viewer's: a profile renamed or
+            // added by sync leaves the screen as it is.
+            else -> key(state.profileSwitches) { MainTabs(viewModel, launch) }
         }
     }
 }

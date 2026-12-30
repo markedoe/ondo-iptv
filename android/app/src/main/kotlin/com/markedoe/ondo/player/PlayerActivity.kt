@@ -1973,41 +1973,10 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Playback that [onPause] paused, to play again in [onResume] (a window over the player, the TV's own panel) or once
-     * Picture-in-Picture turns out to have started. Not after [onStop]: back from another app, the player waits paused,
-     * as before.
-     */
-    private var pausedByPause = false
-
-    override fun onPause() {
-        super.onPause()
-        // In Picture-in-Picture the video goes on in its window; anywhere else nobody watches it.
-        if (!isInPictureInPictureMode && player?.playWhenReady == true) {
-            pausedByPause = true
-            player?.pause()
-            // The app's pause, not the viewer's: a live channel plays on live, not from the archive ([LivePause]).
-            livePausedAt = null
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        playPausedByPause()
-    }
-
-    private fun playPausedByPause() {
-        if (!pausedByPause) return
-        pausedByPause = false
-        player?.play()
-    }
-
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPictureInPicture = isInPictureInPictureMode
         if (isInPictureInPictureMode) controls.hide()
-        // Picture-in-Picture told after onPause: the video plays on in its window.
-        if (isInPictureInPictureMode) playPausedByPause()
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
             // The PiP window was closed (not expanded): the player goes away with it instead of staying allocated.
             saveProgress()
@@ -2018,7 +1987,6 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        pausedByPause = false
         saveProgress()
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.

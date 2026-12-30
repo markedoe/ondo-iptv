@@ -613,6 +613,21 @@ class OndoViewModelTest {
         assertFalse("its buttons come back", repository.state.value.isLoading)
     }
 
+    /** The form left once its playlist is in (Welcome giving way to Home): the add is not stopped, onAdded runs. */
+    @Test
+    fun anAddLeftOnceItsPlaylistIsInEnds() = runTest {
+        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to catalogue)), backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        var added = 0
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, "")) { added++ }
+        settleUntil { repository.state.value.playlists.isNotEmpty() }
+        viewModel.cancelAddPlaylist()
+        settleUntil { added > 0 }
+        assertEquals(1, added)
+        assertEquals(1, repository.state.value.playlists.size)
+        assertFalse(viewModel.isAdding.value)
+    }
+
     /** A second Add while the first one loads (a second tap, a refresh ending meanwhile) adds the playlist once. */
     @Test
     fun aSecondAddWhileOneRunsAddsNothing() = runTest {

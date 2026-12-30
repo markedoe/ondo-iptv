@@ -161,6 +161,11 @@ data class OndoState(
     /** A parent's PIN was given in this Kids profile session: its settings are open until the profile changes. */
     val kidsUnlocked: Boolean = false,
     /**
+     * The viewer's own profile switches ([OndoRepository.switchProfile]) since launch: the pages start anew on the new
+     * profile's Home. Not a profile renamed or added by sync, which changes nothing on screen.
+     */
+    val profileSwitches: Int = 0,
+    /**
      * The keys sync carries that are kept outside the settings ([SyncedKeyStore]: the subtitle services'), as the store
      * holds them; not saved with the state.
      */
@@ -602,8 +607,18 @@ class OndoRepository(
 
     // MARK: Playlists
 
-    /** Loads the playlist once to check it, then saves and activates it. */
-    suspend fun addPlaylist(name: String, url: String, username: String? = null, password: String? = null, epgUrl: String? = null): Result<Unit> {
+    /**
+     * Loads the playlist once to check it, then saves and activates it. [committed]: the playlist is in the state (the
+     * point from which the add is no longer stopped: it ends with its catalogue saved).
+     */
+    suspend fun addPlaylist(
+        name: String,
+        url: String,
+        username: String? = null,
+        password: String? = null,
+        epgUrl: String? = null,
+        committed: () -> Unit = {},
+    ): Result<Unit> {
         val time = stamp()
         val saved = SavedPlaylist(
             id = UUID.randomUUID().toString(),
@@ -618,7 +633,7 @@ class OndoRepository(
         _state.update { it.copy(isLoading = true, error = null) }
         val started = System.nanoTime()
         return try {
-            add(saved, started)
+            add(saved, started, committed)
         } catch (cancelled: CancellationException) {
             // Left before it loaded (Back on Welcome closes the screen and its scope): the buttons come back.
             _state.update { it.copy(isLoading = false) }
@@ -627,12 +642,14 @@ class OndoRepository(
     }
 
     /** [started]: when Add was pressed ([System.nanoTime]), for the measurements ([LaunchMarks]). */
-    private suspend fun add(saved: SavedPlaylist, started: Long): Result<Unit> =
+    private suspend fun add(saved: SavedPlaylist, started: Long, committed: () -> Unit = {}): Result<Unit> =
         loadCatching { withContext(io) { loader().load(saved.toCorePlaylist()) } }
             .map { content ->
                 LaunchMarks.timed("add: downloaded and parsed", started)
                 startDetails(saved.id)
                 val shown = shown(content)
+                // From here the add ends as it began, whoever leaves the form: the playlist goes into the state now.
+                committed()
                 // The playlists and settings as they are once saved: a playlist synced or added meanwhile stays.
                 _state.update {
                     it.copy(
@@ -736,7 +753,7 @@ class OndoRepository(
         val library = otherLibraries[profile.id] ?: LibraryState()
         otherLibraries = otherLibraries - profile.id + (state.activeProfile.id to state.library)
         val settings = state.settings.copy(activeProfileId = profile.id)
-        _state.update { it.copy(library = library, settings = settings, needsProfileSelection = false, kidsUnlocked = false) }
+        _state.update { it.copy(library = library, settings = settings, needsProfileSelection = false, kidsUnlocked = false, profileSwitches = it.profileSwitches + 1) }
         persist { saveSettings(settings) }
     }
 

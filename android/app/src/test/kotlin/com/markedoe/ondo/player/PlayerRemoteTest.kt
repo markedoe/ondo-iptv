@@ -157,20 +157,19 @@ class PlayerRemoteTest {
     }
 
     /**
-     * Covered (onPause: the TV's own panel, a window over the player), the video pauses at once, not only once the
-     * player is out of sight (onStop); uncovered, it plays on. Left for another app, it waits paused on return.
+     * Covered only (onPause: the TV's picture or sound panel, the input picker, the assistant), the video plays on: the
+     * viewer adjusts the very picture it shows, and a live channel keeps up with live. Out of sight (onStop), it pauses.
      */
     @Test
-    fun thePlayerPausesAsSoonAsItIsCovered() {
+    fun onlyLeavingThePlayerPausesItNotAPanelOverIt() {
         launch(app.repository.playRequest(app.repository.state.value.content.movies.first()))
         scenario.onActivity { assertTrue("playing", playerView(it).player!!.playWhenReady) }
         scenario.moveToState(Lifecycle.State.STARTED)
-        scenario.onActivity { assertFalse("paused once covered", playerView(it).player!!.playWhenReady) }
+        scenario.onActivity { assertTrue("still playing under a panel", playerView(it).player!!.playWhenReady) }
         scenario.moveToState(Lifecycle.State.RESUMED)
-        scenario.onActivity { assertTrue("plays again once uncovered", playerView(it).player!!.playWhenReady) }
+        scenario.onActivity { assertTrue("playing once it closes", playerView(it).player!!.playWhenReady) }
         scenario.moveToState(Lifecycle.State.CREATED)
-        scenario.moveToState(Lifecycle.State.RESUMED)
-        scenario.onActivity { assertFalse("back from another app, it waits paused", playerView(it).player!!.playWhenReady) }
+        scenario.onActivity { assertFalse("paused out of sight", playerView(it).player!!.playWhenReady) }
     }
 
     /**
