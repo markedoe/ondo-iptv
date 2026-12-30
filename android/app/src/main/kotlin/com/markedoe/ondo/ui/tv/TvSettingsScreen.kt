@@ -137,6 +137,8 @@ enum class TvSettingsSection(val label: Int, val icon: ImageVector, val tag: Str
 @Composable
 fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChooseAppLanguage: Boolean = true) {
     var section by rememberSaveable { mutableStateOf(TvSettingsSection.PLAYLISTS) }
+    // Diagnostics only in a build that has a relay.
+    val sections = TvSettingsSection.entries.filter { it != TvSettingsSection.DIAGNOSTICS || actions.shownDiagnostics != null }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
     var choosingBuffer by remember { mutableStateOf<BufferChoice?>(null) }
     var choosingRefresh by remember { mutableStateOf(false) }
@@ -175,7 +177,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 24.dp),
             )
-            TvSettingsSection.entries.forEach { item ->
+            sections.forEach { item ->
                 SectionItem(
                     item = item,
                     selected = item == section,
@@ -628,18 +630,14 @@ private fun TvTmdbToken(state: SettingsUiState, actions: SettingsActions) {
 
 /** Live diagnostics (docs/DIAGNOSTICS.md): the switch, the code it asks for, and the session's code while it runs. */
 private fun LazyListScope.diagnostics(actions: SettingsActions, first: FocusRequester) {
+    val diagnostics = actions.shownDiagnostics ?: return
     title(R.string.live_diagnostics)
-    actions.liveDiagnostics?.let { diagnostics ->
-        item(key = "liveDiagnostics") {
-            com.markedoe.ondo.ui.components.LiveDiagnosticsSettings(
-                diagnostics,
-                Modifier.padding(vertical = 4.dp),
-                firstField = Modifier.focusRequester(first).focusMemory("settings-liveDiagnostics"),
-            )
-        }
-    } ?: item(key = "liveDiagnosticsNone") {
-        // Without it (tests that leave it out), the part still has a row for the remote to enter on.
-        SettingRow(stringResource(R.string.live_diagnostics), Icons.Rounded.BugReport, onClick = {}, modifier = Modifier.focusRequester(first))
+    item(key = "liveDiagnostics") {
+        com.markedoe.ondo.ui.components.LiveDiagnosticsSettings(
+            diagnostics,
+            Modifier.padding(vertical = 4.dp),
+            firstField = Modifier.focusRequester(first).focusMemory("settings-liveDiagnostics"),
+        )
     }
 }
 

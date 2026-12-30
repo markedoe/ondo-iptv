@@ -72,6 +72,7 @@ the Play Console (*App integrity*), without republishing the app.
 | `ANDROID_KEY_ALIAS` | `upload` (the alias chosen in C1) |
 | `ANDROID_KEY_PASSWORD` | key password (often the same) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | the whole content of the service account's JSON file |
+| `ONDO_DIAGNOSTICS_RELAY` (optional) | the diagnostics relay's `https://` address ([DIAGNOSTICS.md](DIAGNOSTICS.md)), a secret so that the logs mask it; without it, the build has no Live diagnostics in Settings |
 
 Never put the `.jks` or the JSON in the repository: `*.jks`, `*.keystore` and `secrets/` are ignored by git
 and rejected by the leak guard (`.claude/hooks/leak_guard.py`).

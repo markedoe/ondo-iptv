@@ -483,5 +483,6 @@ lancement depuis l'écran d'accueil (chaînes recommandées).
 - Politique « Contenu non autorisé / propriété intellectuelle » : comme sur l'App Store, aucune chaîne
   fournie et pas de démo, avertissement clair ; les examinateurs testent avec une playlist hébergée sur le site
   du projet, qui ne contient que du contenu dont nous avons les droits (site/review).
-- Déclarations : pas de collecte de données (formulaire *Data safety*), autorisations minimales
+- Déclarations : *Sécurité des données* ne déclare que le diagnostic en direct (diagnostics, facultatif, non partagé :
+  [RELEASE-ANDROID.fr.md](RELEASE-ANDROID.fr.md), D6), autorisations minimales
   (réseau, notifications, premier plan pour la lecture).

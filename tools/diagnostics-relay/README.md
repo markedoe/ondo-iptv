@@ -4,7 +4,7 @@
 
 Ondo's diagnostics relay: a small Cloudflare Worker that receives the live diagnostics of the Android app
 ([docs/DIAGNOSTICS.md](../../docs/DIAGNOSTICS.md)) and serves them to whoever holds the read key. The app has its
-address built in (`DIAGNOSTICS_RELAY` in `android/app/build.gradle.kts`). One Durable Object per session (SQLite
+address built in, from `ONDO_DIAGNOSTICS_RELAY` at build time. One Durable Object per session (SQLite
 storage, available on Workers' free plan); no account id, namespace id or key is in this folder.
 
 ## How a session starts
@@ -50,8 +50,8 @@ started. Without the read key set, every endpoint but `/` answers 503.
    npx wrangler@4 deploy
    ```
 
-   Wrangler prints the address, `https://ondo-diagnostics-relay.<your-subdomain>.workers.dev`. If it differs from
-   `DIAGNOSTICS_RELAY` in `android/app/build.gradle.kts`, change that line.
+   Wrangler prints the address, `https://ondo-diagnostics-relay.<your-subdomain>.workers.dev`. Save it in
+   the GitHub secret `ONDO_DIAGNOSTICS_RELAY`, never in a file of this repository: the app's builds take it from there.
 3. Set the read key (the command asks for the value; use a long random one, e.g. `openssl rand -hex 24`):
 
    ```sh

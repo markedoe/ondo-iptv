@@ -2,7 +2,9 @@ package com.markedoe.ondo.diagnostics
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -10,10 +12,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /** What the relay said to a diagnostics code. */
 enum class ClaimAnswer { ACCEPTED, REFUSED, TOO_MANY, UNREACHABLE, INVALID_CODE }
@@ -27,8 +32,11 @@ data class RelayClaim(val answer: ClaimAnswer, val session: String? = null, val 
  */
 enum class RelayAnswer { SENT, REFUSED, FULL, TOO_LARGE, BAD, FAILED }
 
-/** A diagnostics code as the viewer types it: six digits. */
-fun diagnosticsCode(typed: String): String? = typed.trim().takeIf { it.length == CODE_DIGITS && it.all(Char::isDigit) }
+/** The digits of [typed] as 0 to 9: an Arabic or a Hindi keyboard types its own (٣, ३), which the relay does not read. */
+fun asciiDigits(typed: String): String = typed.filter(Char::isDigit).map { '0' + it.digitToInt() }.joinToString("")
+
+/** A diagnostics code as the viewer types it: six digits, of any script. */
+fun diagnosticsCode(typed: String): String? = typed.trim().takeIf { it.length == CODE_DIGITS && it.all(Char::isDigit) }?.let(::asciiDigits)
 
 const val CODE_DIGITS = 6
 
@@ -56,11 +64,11 @@ class RelayClient(shared: OkHttpClient, appVersion: String) {
 
     suspend fun claim(address: String, code: String): RelayClaim = withContext(Dispatchers.IO) {
         val body = JsonObject(mapOf("code" to JsonPrimitive(code))).toString().toRequestBody(JSON)
-        val request = Request.Builder().url("$address/v1/claim").header("User-Agent", userAgent).post(body).build()
         try {
-            http.newCall(request).execute().use { response ->
+            val request = Request.Builder().url("$address/v1/claim").header("User-Agent", userAgent).post(body).build()
+            http.newCall(request).answered { response ->
                 val answer = claimAnswer(response.code)
-                if (answer != ClaimAnswer.ACCEPTED) return@use RelayClaim(answer)
+                if (answer != ClaimAnswer.ACCEPTED) return@answered RelayClaim(answer)
                 val json = runCatching { Json.parseToJsonElement(response.body.string()).jsonObject }.getOrNull()
                 val session = json?.get("session")?.jsonPrimitive?.contentOrNull?.takeIf { SESSION.matches(it) }
                 val token = json?.get("token")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -74,19 +82,34 @@ class RelayClient(shared: OkHttpClient, appVersion: String) {
     }
 
     suspend fun send(address: String, token: String, session: String, batch: String): RelayAnswer = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url("$address/v1/$session/events")
-            .header(TOKEN_HEADER, token)
-            .header("User-Agent", userAgent)
-            .post(batch.toRequestBody(JSON))
-            .build()
         try {
-            http.newCall(request).execute().use { response -> sendAnswer(response.code, response.header(REASON_HEADER)) }
+            val request = Request.Builder()
+                .url("$address/v1/$session/events")
+                .header(TOKEN_HEADER, token)
+                .header("User-Agent", userAgent)
+                .post(batch.toRequestBody(JSON))
+                .build()
+            http.newCall(request).answered { response -> sendAnswer(response.code, response.header(REASON_HEADER)) }
         } catch (_: IOException) {
             RelayAnswer.FAILED
         } catch (_: IllegalArgumentException) {
             RelayAnswer.FAILED
         }
+    }
+
+    /** The answer, read by [read]; the request is cancelled with its coroutine (a session that stops, its batch on the way). */
+    private suspend fun <T> Call.answered(read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
+        val call = this
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching { response.use(read) })
+            }
+        })
     }
 
     companion object {

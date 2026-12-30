@@ -2,13 +2,18 @@ package com.markedoe.ondo.diagnostics
 
 import com.markedoe.ondo.HangGuard
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -103,5 +108,32 @@ class RelayClientTest {
     fun aCodeIsSixDigits() {
         assertEquals("123456", diagnosticsCode(" 123456 "))
         for (typed in listOf("", "12345", "1234567", "12a456", "12 456")) assertNull(typed, diagnosticsCode(typed))
+    }
+
+    @Test
+    fun arabicAndHindiDigitsAreReadAsDigits() {
+        val typed = listOf(
+            "\u0661\u0662\u0663\u0664\u0665\u0666", // Arabic
+            "\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6", // Persian and Urdu
+            "\u0967\u0968\u0969\u096A\u096B\u096C", // Hindi
+        )
+        for (code in typed) {
+            assertEquals("123456", diagnosticsCode(code))
+            assertEquals("123456", asciiDigits(code))
+        }
+        assertEquals("120", asciiDigits("a1-2 \u0660"))
+    }
+
+    @Test
+    fun aBatchOnTheWayIsCancelledWithItsSession() = runBlocking {
+        // The relay takes the request and does not answer.
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val sending = launch(Dispatchers.Default) { client.send(address, "token-example", "ABCD2345", "{}") }
+        assertEquals("/v1/ABCD2345/events", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        val cancelled = System.nanoTime()
+        sending.cancelAndJoin()
+        while (shared.dispatcher.runningCallsCount() > 0 && System.nanoTime() - cancelled < 5_000_000_000) Thread.sleep(10)
+        assertEquals("the request is cancelled, not left to its 10 seconds", 0, shared.dispatcher.runningCallsCount())
+        assertTrue(System.nanoTime() - cancelled < 5_000_000_000)
     }
 }

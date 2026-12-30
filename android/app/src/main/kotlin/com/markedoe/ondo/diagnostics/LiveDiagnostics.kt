@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Nothing here runs while it is off: no session, no listener, no timer ([sink] is [DiagnosticsSink.None]).
  */
 class LiveDiagnostics(
-    /** Ondo's diagnostics relay (BuildConfig.DIAGNOSTICS_RELAY). */
+    /** Ondo's diagnostics relay (BuildConfig.DIAGNOSTICS_RELAY); empty in a build made without it. */
     val address: String,
     private val claim: suspend (address: String, code: String) -> RelayClaim,
     private val send: suspend (address: String, token: String, session: String, batch: String) -> RelayAnswer,
@@ -29,6 +29,9 @@ class LiveDiagnostics(
     private val clock: () -> Long,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    /** This build has a relay: without one, Settings has no Live diagnostics. */
+    val isAvailable: Boolean get() = address.isNotEmpty()
+
     private val sessionState = MutableStateFlow<DiagnosticsSession?>(null)
     private val stopState = MutableStateFlow<StopReason?>(null)
 
@@ -52,6 +55,7 @@ class LiveDiagnostics(
      */
     suspend fun turnOn(typedCode: String): ClaimAnswer {
         sessionState.value?.let { return ClaimAnswer.ACCEPTED }
+        if (!isAvailable) return ClaimAnswer.UNREACHABLE
         val code = diagnosticsCode(typedCode) ?: return ClaimAnswer.INVALID_CODE
         val before = stops
         val claimed = claim(address, code)

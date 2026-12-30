@@ -12,6 +12,13 @@ plugins {
 // so that anyone can build and test the release variant.
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+// Ondo's diagnostics relay (docs/DIAGNOSTICS.md), from the environment at build time and never written here; without it
+// the build has no Live diagnostics in Settings. The error does not repeat the value.
+val diagnosticsRelay: String = System.getenv("ONDO_DIAGNOSTICS_RELAY").orEmpty().trim().trimEnd('/')
+require(diagnosticsRelay.isEmpty() || Regex("https://[A-Za-z0-9.-]+").matches(diagnosticsRelay)) {
+    "ONDO_DIAGNOSTICS_RELAY is an https:// address with a host only (docs/DIAGNOSTICS.md)"
+}
+
 android {
     namespace = "com.markedoe.ondo"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -23,8 +30,7 @@ android {
         versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("ANDROID_VERSION_NAME") ?: "2.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Ondo's diagnostics relay (tools/diagnostics-relay, docs/DIAGNOSTICS.md): a public Worker address, no secret.
-        buildConfigField("String", "DIAGNOSTICS_RELAY", "\"https://ondo-diagnostics-relay.example.workers.dev\"")
+        buildConfigField("String", "DIAGNOSTICS_RELAY", "\"$diagnosticsRelay\"")
     }
 
     androidResources {

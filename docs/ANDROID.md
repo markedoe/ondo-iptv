@@ -430,5 +430,6 @@ launch from the home screen (recommended channels).
 - "Unauthorized content / intellectual property" policy: as on the App Store, no channels
   provided and no demo, clear disclaimer; reviewers test with a playlist hosted on the project's site that holds
   only content we have the rights to (site/review).
-- Declarations: no data collection (*Data safety* form), minimal permissions
+- Declarations: *Data safety* declares Live diagnostics alone (diagnostics, optional, not shared:
+  [RELEASE-ANDROID.md](RELEASE-ANDROID.md), D6), minimal permissions
   (network, notifications, foreground for playback).

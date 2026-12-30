@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.ui.screens.SettingsActions
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -69,10 +70,22 @@ class LiveDiagnosticsTest {
         LiveDiagnostics(address, relay::claim, relay::send, clock = clock, dispatcher = dispatcher)
 
     @Test
-    fun theRelaysAddressIsBuiltIn() {
-        assertEquals("https://ondo-diagnostics-relay.example.workers.dev", BuildConfig.DIAGNOSTICS_RELAY)
+    fun theRelaysAddressComesFromTheBuild() {
         val app = ApplicationProvider.getApplicationContext<OndoApplication>()
-        assertEquals(BuildConfig.DIAGNOSTICS_RELAY, app.liveDiagnostics.address)
+        // Not said on a failure: a build may have the real one.
+        assertTrue(BuildConfig.DIAGNOSTICS_RELAY == app.liveDiagnostics.address)
+        assertEquals(BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty(), app.liveDiagnostics.isAvailable)
+    }
+
+    @Test
+    fun aBuildWithoutARelayHasNoLiveDiagnostics() = runTest {
+        val relay = Relay()
+        val live = LiveDiagnostics("", relay::claim, relay::send, clock = { 0 }, dispatcher = Dispatchers.Unconfined)
+        assertNull("left out of Settings", SettingsActions(liveDiagnostics = live).shownDiagnostics)
+        assertEquals(ClaimAnswer.UNREACHABLE, live.turnOn("123456"))
+        assertTrue("nothing asked", relay.claimed.isEmpty())
+        val withRelay = diagnostics(relay)
+        assertSame(withRelay, SettingsActions(liveDiagnostics = withRelay).shownDiagnostics)
     }
 
     @Test

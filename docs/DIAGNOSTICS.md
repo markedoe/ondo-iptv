@@ -12,7 +12,7 @@ unchanged.
 Settings → Diagnostics → Live diagnostics (on a TV, the Diagnostics part of Settings) has one switch. Turned on, it
 asks for a **diagnostics code**: six digits, on the number keys (the remote's or the screen's), given by whoever
 troubleshoots. "Ask for a diagnostics code; it works once, for 10 minutes." **Start** sends it to the relay
-(`POST /v1/claim`), whose address is built into the app (`DIAGNOSTICS_RELAY` in `android/app/build.gradle.kts`), and
+(`POST /v1/claim`), whose address is built into the app ([below](#the-relays-address)), and
 says what happened:
 
 - accepted: the session starts and its code (8 letters and digits, no 0/O or 1/I/L) shows in large type;
@@ -29,7 +29,8 @@ the app, Home included (the dot alone in picture in picture). Nothing about it i
 while it cannot be seen. The session ends:
 
 - when the switch is turned off;
-- as soon as Ondo leaves the screen (the process stops: Home, another app, the TV asleep), and so at the next launch
+- as soon as Ondo leaves the screen (not in picture in picture, where it goes on;
+  the process stops: Home, another app, the TV asleep), and so at the next launch
   too; a code answered after that starts nothing;
 - when the relay refuses the token (401) or is full for the session (429 with its reason), with a message under the
   switch.
@@ -115,6 +116,20 @@ used once; the relay keeps only the SHA-256 of each session's token, and a token
 limit on codes is on traffic: 20 entries an hour in all, right or wrong. Data is deleted 24 hours after a session
 started, and the list of recent sessions forgets it then too; a session holds 8 MiB at most, a request 64 KiB and
 200 events.
+
+### The relay's address
+
+The address is not in this repository. Gradle reads it from the `ONDO_DIAGNOSTICS_RELAY` environment variable at build
+time (`https://` and a host, nothing else) into `BuildConfig.DIAGNOSTICS_RELAY`. **Without the variable, the build has
+no Live diagnostics in Settings**: that is the case of a local build, of CI and of the tests, which use
+`https://relay.example.com`. *Release Android* takes it from the GitHub secret of the same name, so its logs mask it.
+
+```sh
+ONDO_DIAGNOSTICS_RELAY=https://<relay> ./gradlew :app:assembleDebug
+```
+
+It is kept out of the repository and the logs, but it is no secret from whoever has the app: it can be read in the
+bundle and in the app's traffic. Give the relay an address that says nothing private.
 
 ## Code
 

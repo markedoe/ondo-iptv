@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,6 +48,7 @@ import com.markedoe.ondo.diagnostics.CODE_DIGITS
 import com.markedoe.ondo.diagnostics.ClaimAnswer
 import com.markedoe.ondo.diagnostics.LiveDiagnostics
 import com.markedoe.ondo.diagnostics.StopReason
+import com.markedoe.ondo.diagnostics.asciiDigits
 import com.markedoe.ondo.ui.tv.TvActionButton
 import com.markedoe.ondo.ui.tv.TvSwitchRow
 import com.markedoe.ondo.ui.tv.TvTextInput
@@ -88,24 +90,41 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
     val scope = rememberCoroutineScope()
     val television = isTelevision()
     val codeFocus = remember { FocusRequester() }
+    val switchFocus = remember { FocusRequester() }
+    // The switch was just pressed: the only time the code field takes the focus by itself.
+    var justAsked by remember { mutableStateOf(false) }
+    var focusInside by remember { mutableStateOf(false) }
     fun submit() {
         if (checking || code.length != CODE_DIGITS) return
         checking = true
         scope.launch {
             val result = diagnostics.turnOn(code)
-            answer = result
             checking = false
             code = ""
+            // Turned off while the relay was asked: nothing to say.
+            if (!askingCode) return@launch
+            answer = result
+            // On a TV the code field and Start go once accepted: the remote is on the switch before; refused, on the code
+            // to type again. Nowhere if the viewer left this part meanwhile.
+            if (television && focusInside) {
+                runCatching { (if (result == ClaimAnswer.ACCEPTED) switchFocus else codeFocus).requestFocus() }
+            }
             if (result == ClaimAnswer.ACCEPTED) askingCode = false
         }
     }
-    // Asked by the switch: the remote goes straight to the code.
-    LaunchedEffect(askingCode) { if (askingCode && !asking) runCatching { codeFocus.requestFocus() } }
+    // Asked by the switch: the remote goes straight to the code. Not when this part shows again with the code still
+    // asked (the remote moving down the parts of Settings).
+    LaunchedEffect(justAsked) {
+        if (!justAsked) return@LaunchedEffect
+        runCatching { codeFocus.requestFocus() }
+        justAsked = false
+    }
     val title = stringResource(R.string.live_diagnostics)
     val onSwitch: (Boolean) -> Unit = { on ->
         answer = null
         if (on) {
             askingCode = true
+            justAsked = true
         } else {
             askingCode = false
             code = ""
@@ -113,11 +132,13 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
         }
     }
     val switchedOn = session != null || askingCode
-    Column(modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // "Accepted" holds only while its session runs: once it ended, why it ended shows instead.
+    val said = answer.takeUnless { it == ClaimAnswer.ACCEPTED && session == null }
+    Column(modifier.widthIn(max = 900.dp).onFocusChanged { focusInside = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.live_diagnostics_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val subtitle = stringResource(R.string.live_diagnostics_privacy)
         if (television) {
-            TvSwitchRow(title, subtitle, switchedOn, onSwitch, firstField.testTag("liveDiagSwitch"))
+            TvSwitchRow(title, subtitle, switchedOn, onSwitch, firstField.focusRequester(switchFocus).testTag("liveDiagSwitch"))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -135,12 +156,12 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
             Text(stringResource(R.string.live_diagnostics_code_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val codeTag = Modifier.fillMaxWidth().focusRequester(codeFocus).testTag("liveDiagCodeField")
             val onCode: (String) -> Unit = {
-                code = it.filter(Char::isDigit).take(CODE_DIGITS)
+                code = asciiDigits(it).take(CODE_DIGITS)
                 answer = null
             }
             val label = stringResource(R.string.live_diagnostics_code)
             if (television) {
-                TvTextInput(value = code, onValueChange = onCode, label = label, keyboardType = KeyboardType.NumberPassword, onImeAction = ::submit, modifier = codeTag)
+                TvTextInput(value = code, onValueChange = onCode, label = label, keyboardType = KeyboardType.NumberPassword, onImeAction = ::submit, moveOn = false, modifier = codeTag)
             } else {
                 OutlinedTextField(
                     value = code,
@@ -153,7 +174,8 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
                 )
             }
             val startTag = Modifier.testTag("liveDiagStart")
-            val canStart = code.length == CODE_DIGITS && !checking
+            // Still in the remote's reach while the relay is asked ([submit] asks once): a disabled button loses the focus.
+            val canStart = code.length == CODE_DIGITS
             if (television) {
                 TvActionButton(onClick = ::submit, enabled = canStart, modifier = startTag) { androidx.tv.material3.Text(stringResource(R.string.live_diagnostics_start)) }
             } else {
@@ -161,7 +183,7 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
             }
         }
         if (checking) Text(stringResource(R.string.tmdb_checking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        claimStatus(answer)?.let { (text, good) ->
+        claimStatus(said)?.let { (text, good) ->
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = tmdbStatusColor(good), modifier = Modifier.testTag("liveDiagStatus"))
         }
         session?.let { running ->
@@ -179,7 +201,7 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
                 Text(stringResource(R.string.live_diagnostics_running), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (session == null && answer == null) stopMessage(stopped)?.let {
+        if (session == null && said == null) stopMessage(stopped)?.let {
             Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("liveDiagStopped"))
         }
     }

@@ -13,7 +13,7 @@ Réglages → Diagnostic → Diagnostic en direct (sur un téléviseur, la parti
 interrupteur. Activé, il demande un **code de diagnostic** : six chiffres, sur les touches numériques (celles de la
 télécommande ou de l'écran), donnés par qui fait le dépannage. « Demandez un code de diagnostic ; il sert une fois,
 pendant 10 minutes. » **Démarrer** l'envoie au relais (`POST /v1/claim`), dont l'adresse est intégrée à l'app
-(`DIAGNOSTICS_RELAY` dans `android/app/build.gradle.kts`), et dit ce qui s'est passé :
+([plus bas](#ladresse-du-relais)), et dit ce qui s'est passé :
 
 - accepté : la session démarre et son code (8 lettres et chiffres, sans 0/O ni 1/I/L) s'affiche en grand ;
 - refusé : le code est faux, déjà utilisé ou expiré (401), et l'interrupteur reste désactivé ;
@@ -29,7 +29,8 @@ de l'app, l'accueil compris (le point seul en image dans l'image). Rien n'en est
 quand il n'est pas visible. La session s'arrête :
 
 - quand on désactive l'interrupteur ;
-- dès qu'Ondo quitte l'écran (le processus s'arrête : accueil du système, une autre app, le téléviseur en veille), et
+- dès qu'Ondo quitte l'écran (pas en image dans l'image, où il continue ;
+  le processus s'arrête : accueil du système, une autre app, le téléviseur en veille), et
   donc aussi au lancement suivant ; un code dont la réponse arrive après ne démarre rien ;
 - quand le relais refuse le jeton (401) ou est plein pour la session (429 avec sa raison), avec un message sous
   l'interrupteur.
@@ -119,6 +120,21 @@ garde que le SHA-256 du jeton de chaque session, et un jeton n'écrit que dans s
 les codes porte sur le trafic : 20 saisies par heure au total, justes ou fausses. Les données sont effacées 24 heures
 après le début d'une session, et la liste des sessions récentes l'oublie alors aussi ; une session garde 8 Mio au
 plus, une requête 64 Kio et 200 événements.
+
+### L'adresse du relais
+
+L'adresse n'est pas dans ce dépôt. Gradle la lit dans la variable d'environnement `ONDO_DIAGNOSTICS_RELAY` au moment du
+build (`https://` et un hôte, rien d'autre) vers `BuildConfig.DIAGNOSTICS_RELAY`. **Sans la variable, le build n'a pas
+de diagnostic en direct dans les Réglages** : c'est le cas d'un build local, de la CI et des tests, qui utilisent
+`https://relay.example.com`. *Release Android* la prend dans le secret GitHub du même nom, pour que ses journaux la
+masquent.
+
+```sh
+ONDO_DIAGNOSTICS_RELAY=https://<relais> ./gradlew :app:assembleDebug
+```
+
+Elle reste hors du dépôt et des journaux, mais ce n'est pas un secret pour qui a l'app : on peut la lire dans le
+bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien de privé.
 
 ## Code
 

@@ -162,8 +162,8 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
             Surface(
                 "liveDiagnostics", null,
                 listOf(
-                    // The diagnostics code, asked once the switch is on: six digits.
-                    Field("liveDiagCodeField", "123456", After.Leaves),
+                    // The diagnostics code, asked once the switch is on: six digits; not accepted here, to type again.
+                    Field("liveDiagCodeField", "123456", After.Stays),
                 ),
             ) {
                 val diagnostics = remember {

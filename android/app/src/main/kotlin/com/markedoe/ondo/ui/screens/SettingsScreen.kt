@@ -165,7 +165,10 @@ class SettingsActions(
     val onTip: (Tip) -> Unit = {},
     /** Settings → Rate Ondo: Google Play's page of Ondo. */
     val onRate: () -> Unit = {},
-)
+) {
+    /** Live diagnostics when this build has a relay: the Diagnostics part shows only then. */
+    val shownDiagnostics: com.markedoe.ondo.diagnostics.LiveDiagnostics? get() = liveDiagnostics?.takeIf { it.isAvailable }
+}
 
 /** Playlists, player and about (player-only disclaimer, privacy policy). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -349,7 +352,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                 item { SectionTitle(stringResource(R.string.subtitle_services)) }
                 item(key = "subtitleServices") { com.markedoe.ondo.ui.components.SubtitleServicesSettings(services, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             }
-            actions.liveDiagnostics?.let { diagnostics ->
+            actions.shownDiagnostics?.let { diagnostics ->
                 item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
                 item { SectionTitle(stringResource(R.string.diagnostics_section)) }
                 item(key = "liveDiagnostics") { com.markedoe.ondo.ui.components.LiveDiagnosticsSettings(diagnostics, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }

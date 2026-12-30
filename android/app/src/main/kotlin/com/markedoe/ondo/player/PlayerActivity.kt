@@ -492,7 +492,7 @@ class PlayerActivity : ComponentActivity() {
             diagnostics = bound
             switching.diagnostics = bound
             bound.start(lifecycleScope)
-            // The session ends while the player is open (turned off, its 2 hours, the relay): nothing listens any more.
+            // The session ends while the player is open (turned off, Ondo left, the relay): nothing listens any more.
             // A new one is taken by the next player opened.
             lifecycleScope.launch {
                 live.session.first { it !== session }

@@ -73,6 +73,7 @@ elle peut être réinitialisée depuis la Play Console (*Intégrité de l'applic
 | `ANDROID_KEY_ALIAS` | `upload` (l'alias choisi en C1) |
 | `ANDROID_KEY_PASSWORD` | mot de passe de la clé (souvent le même) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | tout le contenu du fichier JSON du compte de service |
+| `ONDO_DIAGNOSTICS_RELAY` (facultatif) | l'adresse `https://` du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)), en secret pour que les journaux la masquent ; sans elle, le build n'a pas de diagnostic en direct dans les Réglages |
 
 Ne mettez jamais le `.jks` ni le JSON dans le dépôt : `*.jks`, `*.keystore` et `secrets/` sont ignorés
 par git et refusés par le garde anti-fuite (`.claude/hooks/leak_guard.py`).

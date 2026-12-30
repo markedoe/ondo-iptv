@@ -63,6 +63,26 @@ class LiveDiagnosticsSettingsTest {
     }
 
     @Test
+    fun onceTheSessionEndedItNoLongerSaysOn() {
+        val live = live(ClaimAnswer.ACCEPTED)
+        typeACode(live)
+        compose.onNodeWithTag("liveDiagStatus").assertTextContains(text(R.string.live_diagnostics_accepted))
+        compose.runOnIdle { live.appLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("liveDiagStatus").assertDoesNotExist()
+        compose.onNodeWithTag("liveDiagStopped").assertTextContains(text(R.string.live_diagnostics_stopped_left))
+        compose.onNodeWithTag("liveDiagSwitch").assertIsOff()
+    }
+
+    @Test
+    fun arabicDigitsAreTypedAsDigits() {
+        compose.setContent { LiveDiagnosticsSettings(live(ClaimAnswer.ACCEPTED)) }
+        compose.onNodeWithTag("liveDiagSwitch").performClick()
+        compose.onNodeWithTag("liveDiagCodeField").performTextInput("\u0661\u0662\u0663\u0664\u0665\u0666")
+        compose.onNodeWithTag("liveDiagCodeField").assertTextContains("123456")
+    }
+
+    @Test
     fun anAcceptedCodeStartsTheSession() {
         val live = live(ClaimAnswer.ACCEPTED)
         typeACode(live)
