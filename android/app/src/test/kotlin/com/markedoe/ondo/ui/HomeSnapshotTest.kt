@@ -291,6 +291,8 @@ class HomeSnapshotTest {
         /** After [act], off the main thread: free to wait for what the view model does next. */
         after: (OndoViewModel) -> Unit = {},
         http: HttpClient = FakeHttp(emptyMap()),
+        /** Each Home as the screen gets it, on the main thread. */
+        shown: (HomeUiState) -> Unit = {},
         act: (OndoViewModel) -> Unit = {},
     ): Start {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "main").apply { isDaemon = true } }
@@ -306,7 +308,14 @@ class HomeSnapshotTest {
             model = viewModel
             val homes = Collections.synchronizedList(mutableListOf<HomeUiState>())
             val requests = Collections.synchronizedList(mutableListOf<PlayRequest>())
-            watching.launch { viewModel.home.collect { home -> if (home != null) homes += home } }
+            watching.launch {
+                viewModel.home.collect { home ->
+                    if (home != null) {
+                        homes += home
+                        shown(home)
+                    }
+                }
+            }
             watching.launch { viewModel.playRequests.collect { requests += it } }
             val file = folder.root.resolve("app/home-${Fixtures.PLAYLIST_ID}.json")
             val deadline = System.currentTimeMillis() + 20_000
@@ -717,21 +726,29 @@ class HomeSnapshotTest {
     /**
      * Nothing kept from a last start: every Home shown before the carousel keeps its place and says which step it is at,
      * from the catalogue's read to the carousel's pick; the rows worked out before the carousel no longer take its place
-     * away (they did: the rows came up, then down again when the carousel showed).
+     * away (they did: the rows came up, then down again when the carousel showed). The catalogue is read only once the
+     * screen has the Home that waits for it: read before Home was first looked at, it leaves no step to say, the first
+     * Home shown being whole.
      */
     @Test
     fun withoutHomeKeptEveryHomeBeforeTheCarouselKeepsItsPlace() {
-        val first = start(store(launchProfile = me.id))
+        store(launchProfile = me.id)
+        val waiting = CountDownLatch(1)
+        val gated = AppStore(folder.root.resolve("app"), open = { file ->
+            if (file.name.startsWith("content-")) waiting.await(15, TimeUnit.SECONDS)
+            file.inputStream()
+        })
+        val first = start(gated, shown = { if (it.pending == HomeStep.READING) waiting.countDown() })
         assertEquals("nothing kept before the first start", 0, first.savedHomesShown)
         val before = first.homes.takeWhile { it.hero.isEmpty() }
         for (home in before) {
             assertTrue("the carousel's place kept at ${home.pending} (restoring ${home.isRestoring}, rows ${home.shownRows})", home.awaitsCarousel)
             assertTrue("a step to say, not a bare wheel", home.pending != null)
         }
-        // Homes are sampled from a conflated flow, so a quick step may be skipped; the steps seen never go back.
+        // Homes are sampled from a conflated flow, so a quick later step may be skipped; the steps seen never go back.
         val steps = before.mapNotNull { it.pending }
         assertEquals("the steps come in order: $steps", steps.sortedBy { it.ordinal }, steps)
-        assertTrue("a step said before the carousel: $steps", steps.isNotEmpty())
+        assertEquals("a step said before the carousel, from the catalogue's read: $steps", HomeStep.READING, steps.firstOrNull())
         val whole = first.homes.last()
         assertTrue("then its carousel", whole.hero.isNotEmpty())
         assertNull("Home whole waits for nothing", whole.pending)
