@@ -25,7 +25,7 @@ and `SourceSwitching` on Apple (`App/Player/`).
   The first time the same source is opened again; the next time the viewer is asked: about another source or, when there is none to offer,
   "This source is too slow: the video keeps stopping." with **Try Again** (the source opens again where the film is)
   and **Keep trying**. After Keep trying the source plays on as it is, slow but watchable, until Try Again, another
-  source or a seek outside what was loaded; while the picture waits, a small line says "Slow source: waiting for the
+  source or a seek outside what was loaded (the same after Keep trying to the question about another source); while the picture waits, a small line says "Slow source: waiting for the
   video…". Without an answer, a minute of good playback closes the question and the source is watched again. A drip
   never leads to the error: only stops past the bounds above and errors do.
 - **An end far from the end**: the server closed the connection and the player took it for the end of the file. More

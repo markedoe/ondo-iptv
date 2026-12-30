@@ -1,6 +1,7 @@
 package com.markedoe.ondo.player
 
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.core.playback.PlaybackRecovery
 import com.markedoe.ondo.core.playback.RecoveryFault
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -453,6 +454,8 @@ class RecoveryDriverTest {
         assertEquals(1, player.suspected)
         driver.questionWithdrawn()
         assertFalse(driver.asksSlow)
+        // The picture moves before the next wait: added to the last one, it would be a stall, another reason to ask.
+        position = play(driver, position, 2_000)
         position = drip(driver, position, 5) { driver.asksSlow }
         assertTrue("asked again", driver.asksSlow)
         assertEquals(2, player.suspected)
@@ -474,6 +477,58 @@ class RecoveryDriverTest {
         assertEquals("its waits are said", RecoveryNotice.SlowSource, driver.notice)
         play(driver, position, 2_000)
         assertNull("until the picture moves", driver.notice)
+    }
+
+    /**
+     * A question put by the sleep timer to one side, then a stall (the wait goes on) and more drips: two reasons to ask,
+     * one question on screen. Answered Keep trying, the drips that follow ask nothing: before the fix they asked about
+     * the next version, although the viewer had chosen to keep this one.
+     */
+    @Test
+    fun aStallThenDripsAskOnceAndNotAgainOnceAnswered() = runTest {
+        for (answers in listOf(false, true)) {
+            val player = Player()
+            val driver = driver(player)
+            val switching = SourceSwitching(
+                { 0 },
+                object : SourceSwitching.Host {
+                    override fun positionMs() = 0L
+
+                    override fun play(source: PlaySource, positionMs: Long): Unit = error("nothing is switched")
+
+                    override fun note(text: String) = Unit
+
+                    override fun keptTrying() = driver.keepTrying()
+                },
+            )
+            switching.known(
+                PlaySource("fhd", "Full HD", listOf("http://example.com/fhd.mkv")),
+                listOf("hd", "sd").map { PlaySource(it, it, listOf("http://example.com/$it.mkv"), AlternateSource.Kind.QUALITY) },
+            )
+            var questions = 0
+            player.onSuspect = {
+                val shown = switching.asks
+                switching.offer(driver.asksSlow)
+                if (switching.asks && !shown) questions++
+            }
+            player.onExpired = switching::withdraw
+            driver.opened(0)
+            var position = drip(driver, play(driver, 0, 10_000), 10) { switching.asks }
+            assertEquals(1, questions)
+            switching.withdraw()
+            driver.questionWithdrawn()
+            val opens = player.opens.size
+            position = play(driver, position, 15_000, moving = false, receiving = true)
+            assertEquals("half a minute still: opened again", opens + 1, player.opens.size)
+            assertTrue("and asked about", switching.asks)
+            assertEquals(2, questions)
+            if (answers) switching.keepTrying()
+            drip(driver, position, 10)
+            assertEquals("one question, answered: $answers", 2, questions)
+            assertEquals(!answers, switching.asks)
+            assertEquals("the drips open nothing again", opens + 1, player.opens.size)
+            driver.cancel()
+        }
     }
 
     /** What a source does in each half second: true when the picture moves. */

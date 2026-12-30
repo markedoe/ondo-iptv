@@ -166,7 +166,7 @@ public struct PlaybackRecovery {
     /// The drips of this source (`starvedBound`): the first one reconnects, the next one asks the viewer, then the source
     /// plays on as it is, until `restart` or a seek outside what the player holds.
     private var drips = 0
-    /// The viewer answered Keep trying about the slow source: it is left alone, even once it plays well again.
+    /// The viewer answered Keep trying about this source: however slow, it is left alone, even once it plays well again.
     private var kept = false
     /// The picture stands still at the last sample, meant to play.
     private var waiting = false
@@ -356,9 +356,10 @@ public struct PlaybackRecovery {
         forgetDrips()
     }
 
-    /// The viewer answered Keep trying: a slow source is left alone until `restart` or a seek outside the buffer.
+    /// The viewer answered Keep trying, whatever they were asked for: the source is not asked about for being slow until
+    /// `restart` or a seek outside the buffer.
     public mutating func keepTrying() {
-        if drips >= Self.dripsAsked { kept = true }
+        kept = true
     }
 
     /// The question went without an answer (nobody is there): it may come again with the next evidence, not before.
@@ -380,6 +381,7 @@ public struct PlaybackRecovery {
         drips += 1
         if drips == 1, attempts < rules.reconnects, recentActions(now) < rules.maxActions { return fault(now, .stalled, nil) }
         drips = Self.dripsAsked
+        if kept { return .none }
         offersAlternate = true
         return RecoveryAction(.ask, fault: .stalled)
     }

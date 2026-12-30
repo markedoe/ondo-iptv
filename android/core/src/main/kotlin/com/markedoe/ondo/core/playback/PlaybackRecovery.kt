@@ -198,7 +198,7 @@ class PlaybackRecovery(
      */
     private var drips = 0
 
-    /** The viewer answered Keep trying about the slow source: it is left alone, even once it plays well again. */
+    /** The viewer answered Keep trying about this source: however slow, it is left alone, even once it plays well again. */
     private var kept = false
 
     /** The picture stands still at the last sample, meant to play. */
@@ -385,9 +385,12 @@ class PlaybackRecovery(
         forgetDrips()
     }
 
-    /** The viewer answered Keep trying: a slow source is left alone until [restart] or a seek outside the buffer. */
+    /**
+     * The viewer answered Keep trying, whatever they were asked for: the source is not asked about for being slow until
+     * [restart] or a seek outside the buffer.
+     */
     fun keepTrying() {
-        if (drips >= DRIPS_ASKED) kept = true
+        kept = true
     }
 
     /** The question went without an answer (nobody is there): it may come again with the next evidence, not before. */
@@ -411,6 +414,7 @@ class PlaybackRecovery(
         drips += 1
         if (drips == 1 && attempts < rules.reconnects && recentActions(now) < rules.maxActions) return fault(now, RecoveryFault.STALLED, null)
         drips = DRIPS_ASKED
+        if (kept) return RecoveryAction.NONE
         offersAlternate = true
         return RecoveryAction(RecoveryAction.Kind.ASK, fault = RecoveryFault.STALLED)
     }

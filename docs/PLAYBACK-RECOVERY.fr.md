@@ -28,7 +28,7 @@ et `SourceSwitching` sur Apple (`App/Player/`).
   suivante le spectateur est interrogé : sur une autre source ou, quand il n'y en a pas à proposer, « Cette source est
   trop lente : la vidéo s'arrête sans cesse. » avec **Réessayer** (la source est rouverte là où en est le film) et
   **Continuer d'essayer**. Après Continuer d'essayer la source continue telle quelle, lente mais regardable, jusqu'à
-  Réessayer, une autre source ou un déplacement hors de ce qui était chargé ; quand l'image attend, une petite ligne dit
+  Réessayer, une autre source ou un déplacement hors de ce qui était chargé (de même après Continuer d'essayer à la question sur une autre source) ; quand l'image attend, une petite ligne dit
   « Source lente : en attente de la vidéo… ». Sans réponse, une minute de bonne lecture ferme la question et la source
   est de nouveau surveillée. Un compte-gouttes ne mène jamais à
   l'erreur : seuls les arrêts au-delà des limites ci-dessus et les erreurs y mènent.
