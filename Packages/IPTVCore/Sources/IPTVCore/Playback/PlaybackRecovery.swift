@@ -73,7 +73,8 @@ public struct RecoveryAction: Equatable, Sendable {
 /// `network`) with its own clock in seconds, and does the one thing it answers. docs/PLAYBACK-RECOVERY.md.
 ///
 /// - **Watchdogs** (`progress`, twice a second): nothing played `startBound` after an opening; or, meant to play, the
-///   picture has not moved for `stallBound`, or for `quietStallBound` with no byte received either.
+///   picture has not moved for `stallBound`, or for `quietStallBound` with no byte received either; or it stood still
+///   `starvedBound` of the last `starvedWindow` in short stops (a source that drips).
 /// - **Ladder**: the same address again after a backoff (`baseDelay` doubled each time, at most `maxDelay`, times a
 ///   jitter), `reconnects` times; then a new player once; then the error. A decoder error prepares again at once, then
 ///   rebuilds the player. A refusal waits longer, twice at most; a 404 or an unknown format gives up at once; "busy"
@@ -81,7 +82,8 @@ public struct RecoveryAction: Equatable, Sendable {
 /// - **Network**: with no network nothing is tried and no try is spent; when it is back the ladder goes on, and an
 ///   error already shown is tried again once.
 /// - **Limits**: the tries are forgotten after `freshAfter` of good playback; never more than `maxActions` actions in
-///   `actionWindow`.
+///   `actionWindow`. `troubleFaults` faults in `troubleWindow` let the app ask the viewer about another source, good
+///   minutes between them or not.
 /// - **Another source** is never chosen here: `offersAlternate` only says when the app may ask the viewer.
 public struct PlaybackRecovery {
     public struct Rules: Sendable {
@@ -90,6 +92,10 @@ public struct PlaybackRecovery {
         public var resumeStartBound: Double = 30
         public var stallBound: Double = 30
         public var quietStallBound: Double = 12
+        /// Started, the picture stood still this long in all within the last `starvedWindow`, in stops each shorter
+        /// than `stallBound`: the data comes too slowly, the film plays a moment, then waits again.
+        public var starvedBound: Double = 40
+        public var starvedWindow: Double = 90
         public var reconnects = 3
         public var baseDelay: Double = 1
         public var maxDelay: Double = 30
@@ -100,6 +106,9 @@ public struct PlaybackRecovery {
         public var freshAfter: Double = 60
         public var maxActions = 12
         public var actionWindow: Double = 300
+        /// This many faults within `troubleWindow`, whatever played between them: the viewer may be asked.
+        public var troubleFaults = 3
+        public var troubleWindow: Double = 600
         /// An end this far from the duration, or further, is not the end: seconds, and a share of the duration.
         public var earlyEndSeconds: Double = 30
         public var earlyEndShare: Double = 0.02
@@ -144,9 +153,19 @@ public struct PlaybackRecovery {
     private var lastBytesAt: Double = 0
     private var goodSince: Double?
     private var played: Double?
+    private var sampledAt: Double?
+    /// The stops of the picture since the opening, within `starvedWindow`: when, how long, and their sum.
+    private var stopTimes: [Double] = []
+    private var stopLengths: [Double] = []
+    private var stopped: Double = 0
+    /// When the faults of this playback came, within `troubleWindow`: not forgotten by a good minute.
+    private var faultTimes: [Double] = []
 
     /// The picture moved: more than this many seconds since the last sample.
     private static let moved = 0.05
+    /// A sample counts for this long at most: two samples' time (the app held longer is no stall either).
+    private static let maxGap = 1.0
+    private static let epsilon = 1e-9
 
     public init(rules: Rules = Rules(), jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }) {
         self.rules = rules
@@ -173,6 +192,8 @@ public struct PlaybackRecovery {
         goodSince = nil
         playedWell = false
         if played == nil && position > 0 { played = position + rules.resumeBack }
+        sampledAt = nil
+        clearStops()
     }
 
     /// The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there.
@@ -183,12 +204,15 @@ public struct PlaybackRecovery {
         if !started { openedAt = now }
         goodSince = nil
         played = position + rules.resumeBack
+        clearStops()
     }
 
     /// Twice a second: where the picture is (`position`, seconds), the bytes received so far, and whether the film is
     /// meant to play (`wantsToPlay`: not paused by the viewer or the system).
     public mutating func progress(now: Double, position: Double, receivedBytes: Int64, wantsToPlay: Bool) -> RecoveryAction {
         guard phase == .playing else { return .none }
+        let gap = sampledAt.map { now - $0 } ?? 0
+        sampledAt = now
         guard wantsToPlay else {
             // Paused: no watchdog runs, and the pause is not good playback.
             lastMovedAt = now
@@ -213,7 +237,7 @@ public struct PlaybackRecovery {
                 playedWell = true
                 if attempts > 0 {
                     attempts = 0
-                    offersAlternate = false
+                    offersAlternate = troubled(now)
                 }
             }
             return .none
@@ -229,6 +253,8 @@ public struct PlaybackRecovery {
         if still >= rules.stallBound || (still >= rules.quietStallBound && quiet >= rules.quietStallBound) {
             return fault(now, .stalled, nil)
         }
+        // Short stops that add up: each one is forgiven by the bounds above, not all of them.
+        if stoppedFor(now, gap) >= rules.starvedBound - Self.epsilon { return fault(now, .stalled, nil) }
         return .none
     }
 
@@ -284,6 +310,31 @@ public struct PlaybackRecovery {
         offersAlternate = false
         gaveUpFor = nil
         actionTimes.removeAll()
+        faultTimes.removeAll()
+    }
+
+    private mutating func clearStops() {
+        stopTimes.removeAll()
+        stopLengths.removeAll()
+        stopped = 0
+    }
+
+    /// The picture stood still for the `gap` since the last sample: the seconds it stood still in the window.
+    private mutating func stoppedFor(_ now: Double, _ gap: Double) -> Double {
+        let length = min(gap, Self.maxGap)
+        stopTimes.append(now)
+        stopLengths.append(length)
+        stopped += length
+        while let first = stopTimes.first, now - first >= rules.starvedWindow {
+            stopTimes.removeFirst()
+            stopped -= stopLengths.removeFirst()
+        }
+        return stopped
+    }
+
+    private mutating func troubled(_ now: Double) -> Bool {
+        while let first = faultTimes.first, now - first > rules.troubleWindow { faultTimes.removeFirst() }
+        return faultTimes.count >= rules.troubleFaults
     }
 
     private mutating func recentActions(_ now: Double) -> Int {
@@ -304,8 +355,9 @@ public struct PlaybackRecovery {
             return RecoveryAction(.waitForNetwork, fault: fault)
         }
         if recentActions(now) >= rules.maxActions { return giveUp(fault) }
+        faultTimes.append(now)
         attempts += 1
-        if fault.blamesSource || attempts >= 2 { offersAlternate = true }
+        if fault.blamesSource || attempts >= 2 || troubled(now) { offersAlternate = true }
         let n = attempts
         let action: RecoveryAction
         switch fault {

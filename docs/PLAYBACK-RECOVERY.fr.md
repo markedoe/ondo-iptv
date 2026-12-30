@@ -22,6 +22,9 @@ et `SourceSwitching` sur Apple (`App/Player/`).
 - **Un film qui s'arrête sans erreur** : l'image n'a pas bougé depuis 12 secondes et rien n'est arrivé du réseau non
   plus, ou l'image n'a pas bougé depuis 30 secondes quoi qu'il arrive. Une pause, un déplacement et le temps où
   l'appareil dormait ne sont pas un blocage.
+- **Un film qui arrive au compte-gouttes** : une fois lancé, l'image est restée immobile 40 secondes en tout sur les 90
+  dernières, en courts arrêts (il joue un instant, puis attend de nouveau pendant que les données arrivent peu à peu).
+  Chaque arrêt seul est plus court que les limites ci-dessus.
 - **Une fin loin de la fin** : le serveur a fermé la connexion et le lecteur l'a prise pour la fin du fichier. Plus de
   30 secondes (ou 2 % de la durée) avant la fin, c'est une panne, et le film n'est pas marqué comme vu. Un flux de
   durée inconnue se termine quand il se termine.
@@ -54,6 +57,7 @@ Des règles qui valent à chaque marche :
 - **Sans réseau rien n'est tenté et aucune marche n'est dépensée** : « En attente du réseau… », puis le film continue
   au retour du réseau, depuis l'écran d'erreur aussi.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
+  Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles.
 
 ## Une autre source : demandée, montrée, annulable
 
@@ -61,7 +65,7 @@ Un titre a souvent plusieurs sources : les autres flux de sa pastille, ses autre
 ([VERSIONS.fr.md](VERSIONS.fr.md)) ; pour un épisode, la même saison et le même numéro d'épisode dans les autres
 versions de la série.
 
-- **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
+- **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, la troisième en dix minutes, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
   **Continuer d'essayer**. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après

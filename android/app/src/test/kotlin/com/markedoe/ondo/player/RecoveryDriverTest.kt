@@ -88,15 +88,13 @@ class RecoveryDriverTest {
     private var received = 0L
 
     /** Plays (or not) for [ms], sampled twice a second as the player does; returns where the film is. */
-    private fun TestScope.play(driver: RecoveryDriver, from: Long, ms: Long, moving: Boolean = true): Long {
+    private fun TestScope.play(driver: RecoveryDriver, from: Long, ms: Long, moving: Boolean = true, receiving: Boolean = moving): Long {
         var position = from
         repeat((ms / 500).toInt()) {
             advanceTimeBy(500)
             runCurrent()
-            if (moving) {
-                position += 500
-                received += 1_000
-            }
+            if (moving) position += 500
+            if (receiving) received += 1_000
             driver.sample(position, received, wantsToPlay = true)
         }
         return position
@@ -385,5 +383,62 @@ class RecoveryDriverTest {
         play(driver, reached, 120_000)
         assertEquals("once per opening", 1, player.playedWell)
         assertEquals(0, player.gaveUp.size)
+    }
+
+    /**
+     * Before the fix a source that drips (the picture plays a second, then waits 20 s with the bytes trickling in,
+     * again and again) was never caught: each wait was shorter than the stall bound and every second of picture started
+     * the watch again, so the spinner turned for good and the viewer was never asked. Now the waits add up: reconnected
+     * within 45 s, asked within 110 s, the error within 300 s.
+     */
+    @Test
+    fun aSourceThatDripsIsAskedAboutThenGivenUp() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(600_000)
+        var position = play(driver, 600_000, 10_000)
+        val start = testScheduler.currentTime
+        var reconnectedAt: Long? = null
+        var askedAt: Long? = null
+        var gaveUpAt: Long? = null
+        while (gaveUpAt == null && testScheduler.currentTime - start < 400_000) {
+            repeat(40) {
+                position = play(driver, position, 500, moving = false, receiving = true)
+                val elapsed = testScheduler.currentTime - start
+                if (reconnectedAt == null && player.opens.isNotEmpty()) reconnectedAt = elapsed
+                if (askedAt == null && player.suspected > 0) askedAt = elapsed
+                if (gaveUpAt == null && player.gaveUp.isNotEmpty()) gaveUpAt = elapsed
+            }
+            position = play(driver, position, 1_000)
+        }
+        assertTrue("reconnected at $reconnectedAt", (reconnectedAt ?: Long.MAX_VALUE) <= 45_000)
+        assertTrue("asked at $askedAt", (askedAt ?: Long.MAX_VALUE) <= 110_000)
+        assertTrue("gave up at $gaveUpAt", (gaveUpAt ?: Long.MAX_VALUE) <= 300_000)
+        assertEquals(listOf(RecoveryFault.STALLED), player.gaveUp)
+        assertEquals("three reconnections and a new player", 4, player.opens.size)
+        assertFalse("nothing stays open behind the error", player.connected)
+    }
+
+    /**
+     * Before the fix a source that played a minute, then stopped, again and again, was never asked about: each good
+     * minute forgot the tries, and with them the question. The third fault within ten minutes asks.
+     */
+    @Test
+    fun aSourceThatStopsEveryMinuteIsAskedAboutAtItsThirdFault() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        var position = 0L
+        repeat(3) { cycle ->
+            assertEquals("not asked before fault ${cycle + 1}", 0, player.suspected)
+            position = play(driver, position, 65_000)
+            // No picture and no byte: caught after 12 s; then opened again.
+            position = play(driver, position, 12_500, moving = false)
+            advanceTimeBy(1_100)
+            runCurrent()
+            assertEquals(cycle + 1, player.opens.size)
+        }
+        assertTrue("asked at the third fault", player.suspected > 0)
+        assertEquals("never given up: it plays between the faults", 0, player.gaveUp.size)
     }
 }

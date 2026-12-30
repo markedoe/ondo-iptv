@@ -226,6 +226,55 @@
         { "do": "opened", "t": 3, "position": 98.5 },
         { "do": "error", "t": 4, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "resume": 98.5, "offers": false } }
       ]
+    },
+    {
+      "name": "the picture plays a second, then waits 20 s, again and again: caught at 40 s still in 90 s, and asked about at the second time",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 10.5, "to": 30, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 30.5, "to": 31.5, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 32, "to": 60, "moving": false, "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "STALLED", "at": 51.5 }, "state": { "offers": false } },
+        { "do": "opened", "t": 52.5, "position": 10 },
+        { "do": "play", "from": 53, "to": 55, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 55.5, "to": 75, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 75.5, "to": 76.5, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 77, "to": 110, "moving": false, "expect": { "kind": "RECONNECT", "after": 2, "attempt": 2, "of": 4, "fault": "STALLED", "at": 96.5 }, "state": { "offers": true, "phase": "RECOVERING" } }
+      ]
+    },
+    {
+      "name": "a short wait now and then is no fault",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 50, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 50.5, "to": 55, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 55.5, "to": 80, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 80.5, "to": 85, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 85.5, "to": 110, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 110.5, "to": 115, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 115.5, "to": 140, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 140.5, "to": 145, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 145.5, "to": 200, "expect": { "kind": "NONE" }, "state": { "phase": "PLAYING", "attempts": 0, "offers": false } }
+      ]
+    },
+    {
+      "name": "a source that stops every minute or so is asked about at its third fault in ten minutes, good minutes between them or not",
+      "steps": [
+        { "do": "opened", "t": 0 },
+        { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
+        { "do": "error", "t": 10, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": false } },
+        { "do": "opened", "t": 11, "position": 8 },
+        { "do": "play", "from": 11, "to": 75, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": false } },
+        { "do": "error", "t": 76, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": false } },
+        { "do": "opened", "t": 77, "position": 70 },
+        { "do": "play", "from": 77, "to": 140, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": false } },
+        { "do": "error", "t": 141, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": true } },
+        { "do": "opened", "t": 142, "position": 130 },
+        { "do": "play", "from": 142, "to": 210, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": true } },
+        { "do": "restart" },
+        { "do": "opened", "t": 212, "position": 190 },
+        { "do": "error", "t": 213, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": false } }
+      ]
     }
   ],
   "statuses": { "200": "OTHER", "401": "HTTP_REFUSED", "403": "HTTP_REFUSED", "404": "HTTP_GONE", "410": "HTTP_GONE", "429": "HTTP_BUSY", "500": "HTTP_SERVER", "502": "HTTP_SERVER", "503": "HTTP_BUSY" },

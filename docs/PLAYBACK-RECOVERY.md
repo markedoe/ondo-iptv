@@ -20,6 +20,8 @@ and `SourceSwitching` on Apple (`App/Player/`).
 - **A film that stops without an error**: the picture has not moved for 12 seconds and nothing has arrived from the
   network either, or the picture has not moved for 30 seconds whatever arrives. A pause, a seek and the time the
   device slept are not a stall.
+- **A film that drips**: once started, the picture stood still 40 seconds in all within the last 90, in short stops
+  (it plays a moment, then waits again while the data trickles in). Each stop alone is shorter than the bounds above.
 - **An end far from the end**: the server closed the connection and the player took it for the end of the file. More
   than 30 seconds (or 2 % of the length) before the end is a fault, and the film is not marked as watched. A stream
   of unknown length ends when it ends.
@@ -51,14 +53,14 @@ Rules that hold at every step:
 - **Without a network nothing is tried and no step is spent**: "Waiting for the network…", then the film goes on
   when the network is back, from the error screen too.
 - **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
-  happens.
+  happens. Three faults within ten minutes still ask about another source (below), good minutes between them or not.
 
 ## Another source: asked, shown, undone
 
 A title often has several sources: the other streams of its chip, its other qualities, its other languages
 ([VERSIONS.md](VERSIONS.md)); for an episode, the same season and episode number in the series' other versions.
 
-- **Asked.** The player never changes source by itself. After the second fault in a row, or as soon as an answer of the server puts the source in question, it asks, over the video,
+- **Asked.** The player never changes source by itself. After the second fault in a row, the third within ten minutes, or as soon as an answer of the server puts the source in question, it asks, over the video,
   which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
   trying**. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
   title. Another language is said in the question ("HD · English (another language)") and comes after the same

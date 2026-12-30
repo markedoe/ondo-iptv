@@ -90,7 +90,8 @@ data class RecoveryAction(
  * [network]) with its own clock in seconds, and does the one thing it answers. docs/PLAYBACK-RECOVERY.md.
  *
  * - **Watchdogs** ([progress], twice a second): nothing played [Rules.startBound] after an opening; or, meant to play,
- *   the picture has not moved for [Rules.stallBound], or for [Rules.quietStallBound] with no byte received either.
+ *   the picture has not moved for [Rules.stallBound], or for [Rules.quietStallBound] with no byte received either; or
+ *   it stood still [Rules.starvedBound] of the last [Rules.starvedWindow] in short stops (a source that drips).
  * - **Ladder**: the same address again after a backoff ([Rules.baseDelay] doubled each time, at most
  *   [Rules.maxDelay], times a jitter), [Rules.reconnects] times; then a new player once; then the error. A decoder
  *   error prepares again at once, then rebuilds the player. A refusal waits longer, twice at most; a 404 or an unknown
@@ -98,7 +99,8 @@ data class RecoveryAction(
  * - **Network**: with no network nothing is tried and no try is spent; when it is back the ladder goes on, and an
  *   error already shown is tried again once.
  * - **Limits**: the tries are forgotten after [Rules.freshAfter] of good playback; never more than
- *   [Rules.maxActions] actions in [Rules.actionWindow].
+ *   [Rules.maxActions] actions in [Rules.actionWindow]. [Rules.troubleFaults] faults in [Rules.troubleWindow] let the
+ *   app ask the viewer about another source, good minutes between them or not.
  * - **Another source** is never chosen here: [offersAlternate] only says when the app may ask the viewer.
  */
 class PlaybackRecovery(
@@ -112,6 +114,12 @@ class PlaybackRecovery(
         val resumeStartBound: Double = 30.0,
         val stallBound: Double = 30.0,
         val quietStallBound: Double = 12.0,
+        /**
+         * Started, the picture stood still this long in all within the last [starvedWindow], in stops each shorter than
+         * [stallBound]: the data comes too slowly, the film plays a moment, then waits again.
+         */
+        val starvedBound: Double = 40.0,
+        val starvedWindow: Double = 90.0,
         val reconnects: Int = 3,
         val baseDelay: Double = 1.0,
         val maxDelay: Double = 30.0,
@@ -122,6 +130,9 @@ class PlaybackRecovery(
         val freshAfter: Double = 60.0,
         val maxActions: Int = 12,
         val actionWindow: Double = 300.0,
+        /** This many faults within [troubleWindow], whatever played between them: the viewer may be asked. */
+        val troubleFaults: Int = 3,
+        val troubleWindow: Double = 600.0,
         /** An end this far from the duration, or further, is not the end: seconds, and a share of the duration. */
         val earlyEndSeconds: Double = 30.0,
         val earlyEndShare: Double = 0.02,
@@ -165,6 +176,15 @@ class PlaybackRecovery(
     private var lastBytesAt = 0.0
     private var goodSince: Double? = null
     private var played: Double? = null
+    private var sampledAt: Double? = null
+
+    /** The stops of the picture since the opening, within [Rules.starvedWindow]: when, how long, and their sum. */
+    private val stopTimes = ArrayDeque<Double>()
+    private val stopLengths = ArrayDeque<Double>()
+    private var stopped = 0.0
+
+    /** When the faults of this playback came, within [Rules.troubleWindow]: not forgotten by a good minute. */
+    private val faultTimes = ArrayDeque<Double>()
 
     /** The tries of the ladder for a fault that reconnects: the reconnections, then the new player. */
     val ladderLength: Int get() = rules.reconnects + 1
@@ -186,6 +206,8 @@ class PlaybackRecovery(
         goodSince = null
         playedWell = false
         if (played == null && position > 0) played = position + rules.resumeBack
+        sampledAt = null
+        clearStops()
     }
 
     /** The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there. */
@@ -196,6 +218,7 @@ class PlaybackRecovery(
         if (!started) openedAt = now
         goodSince = null
         played = position + rules.resumeBack
+        clearStops()
     }
 
     /**
@@ -204,6 +227,8 @@ class PlaybackRecovery(
      */
     fun progress(now: Double, position: Double, receivedBytes: Long, wantsToPlay: Boolean): RecoveryAction {
         if (phase != Phase.PLAYING) return RecoveryAction.NONE
+        val gap = sampledAt?.let { now - it } ?: 0.0
+        sampledAt = now
         if (!wantsToPlay) {
             // Paused: no watchdog runs, and the pause is not good playback.
             lastMovedAt = now
@@ -228,7 +253,7 @@ class PlaybackRecovery(
                 playedWell = true
                 if (attempts > 0) {
                     attempts = 0
-                    offersAlternate = false
+                    offersAlternate = troubled(now)
                 }
             }
             return RecoveryAction.NONE
@@ -244,6 +269,8 @@ class PlaybackRecovery(
         if (still >= rules.stallBound || (still >= rules.quietStallBound && quiet >= rules.quietStallBound)) {
             return fault(now, RecoveryFault.STALLED, null)
         }
+        // Short stops that add up: each one is forgiven by the bounds above, not all of them.
+        if (stoppedFor(now, gap) >= rules.starvedBound - EPSILON) return fault(now, RecoveryFault.STALLED, null)
         return RecoveryAction.NONE
     }
 
@@ -301,6 +328,31 @@ class PlaybackRecovery(
         offersAlternate = false
         gaveUpFor = null
         actionTimes.clear()
+        faultTimes.clear()
+    }
+
+    private fun clearStops() {
+        stopTimes.clear()
+        stopLengths.clear()
+        stopped = 0.0
+    }
+
+    /** The picture stood still for the [gap] since the last sample: the seconds it stood still in the window. */
+    private fun stoppedFor(now: Double, gap: Double): Double {
+        val length = min(gap, MAX_GAP)
+        stopTimes.addLast(now)
+        stopLengths.addLast(length)
+        stopped += length
+        while (stopTimes.isNotEmpty() && now - stopTimes.first() >= rules.starvedWindow) {
+            stopTimes.removeFirst()
+            stopped -= stopLengths.removeFirst()
+        }
+        return stopped
+    }
+
+    private fun troubled(now: Double): Boolean {
+        while (faultTimes.isNotEmpty() && now - faultTimes.first() > rules.troubleWindow) faultTimes.removeFirst()
+        return faultTimes.size >= rules.troubleFaults
     }
 
     private fun recentActions(now: Double): Int {
@@ -321,8 +373,9 @@ class PlaybackRecovery(
             return RecoveryAction(RecoveryAction.Kind.WAIT_FOR_NETWORK, fault = fault)
         }
         if (recentActions(now) >= rules.maxActions) return giveUp(fault)
+        faultTimes.addLast(now)
         attempts += 1
-        if (fault.blamesSource || attempts >= 2) offersAlternate = true
+        if (fault.blamesSource || attempts >= 2 || troubled(now)) offersAlternate = true
         val n = attempts
         val action = when (fault) {
             RecoveryFault.HTTP_GONE -> return giveUp(fault)
@@ -362,6 +415,11 @@ class PlaybackRecovery(
     companion object {
         /** The picture moved: more than this many seconds since the last sample. */
         private const val MOVED = 0.05
+
+        /** A sample counts for this long at most: two samples' time (the app held longer is no stall either). */
+        private const val MAX_GAP = 1.0
+
+        private const val EPSILON = 1e-9
 
         /** The fault of an HTTP status the provider answered a stream request with. */
         fun fault(httpStatus: Int): RecoveryFault = when (httpStatus) {
