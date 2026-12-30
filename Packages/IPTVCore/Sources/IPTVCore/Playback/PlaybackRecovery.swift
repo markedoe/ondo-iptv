@@ -160,12 +160,19 @@ public struct PlaybackRecovery {
     private var stopped: Double = 0
     /// When the faults of this playback came, within `troubleWindow`: not forgotten by a good minute.
     private var faultTimes: [Double] = []
+    /// The drips of this source (`starvedBound`): the first one reconnects, the next one asks the viewer, then the source
+    /// plays on as it is, until `restart` or a seek outside what the player holds.
+    private var drips = 0
+    /// The wait for the network ran out (`goOnWithoutNetwork`): tries are spent until the network is said back.
+    private var withoutNetwork = false
 
     /// The picture moved: more than this many seconds since the last sample.
     private static let moved = 0.05
     /// A sample counts for this long at most: two samples' time (the app held longer is no stall either).
     private static let maxGap = 1.0
     private static let epsilon = 1e-9
+    /// The drips after which the viewer was asked: no more are counted.
+    private static let dripsAsked = 2
 
     public init(rules: Rules = Rules(), jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }) {
         self.rules = rules
@@ -196,8 +203,10 @@ public struct PlaybackRecovery {
         clearStops()
     }
 
-    /// The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there.
-    public mutating func seeked(now: Double, position: Double) {
+    /// The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there. Outside what
+    /// the player holds (`withinBuffer` false) the source is watched for drips again.
+    public mutating func seeked(now: Double, position: Double, withinBuffer: Bool = false) {
+        if !withinBuffer { drips = 0 }
         lastPosition = nil
         lastMovedAt = now
         lastBytesAt = now
@@ -235,7 +244,8 @@ public struct PlaybackRecovery {
             if goodSince == nil { goodSince = now }
             if now - (goodSince ?? now) >= rules.freshAfter {
                 playedWell = true
-                if attempts > 0 {
+                // The question, too, lasts only as long as the faults behind it.
+                if attempts > 0 || offersAlternate {
                     attempts = 0
                     offersAlternate = troubled(now)
                 }
@@ -254,7 +264,7 @@ public struct PlaybackRecovery {
             return fault(now, .stalled, nil)
         }
         // Short stops that add up: each one is forgiven by the bounds above, not all of them.
-        if stoppedFor(now, gap) >= rules.starvedBound - Self.epsilon { return fault(now, .stalled, nil) }
+        if drips < Self.dripsAsked, stoppedFor(now, gap) >= rules.starvedBound - Self.epsilon { return dripped(now) }
         return .none
     }
 
@@ -285,6 +295,7 @@ public struct PlaybackRecovery {
         if available == networkUp { return .none }
         networkUp = available
         guard available else { return .none }
+        withoutNetwork = false
         switch phase {
         case .waitingForNetwork:
             phase = .recovering
@@ -303,6 +314,17 @@ public struct PlaybackRecovery {
         }
     }
 
+    /// The wait for the network ran out while the device may have one after all (a callback missed): the ladder goes on,
+    /// its tries spent, to the question and the error. The network is still said down, so that when it is said back the
+    /// error on screen is tried again once (`network`).
+    public mutating func goOnWithoutNetwork(now: Double) -> RecoveryAction {
+        guard phase == .waitingForNetwork else { return .none }
+        withoutNetwork = true
+        phase = .recovering
+        actionTimes.append(now)
+        return RecoveryAction(.reconnect, after: 0, attempt: max(1, attempts), of: ladderLength)
+    }
+
     /// Try Again, or another source chosen by the viewer: everything starts from nothing; `opened` follows.
     public mutating func restart() {
         phase = .recovering
@@ -311,6 +333,18 @@ public struct PlaybackRecovery {
         gaveUpFor = nil
         actionTimes.removeAll()
         faultTimes.removeAll()
+        drips = 0
+    }
+
+    /// The picture stood still too long in short stops: once, the same address again; then the viewer is asked, and the
+    /// source plays on as it is. A drip never leads to the error: a slow source may still be watched.
+    private mutating func dripped(_ now: Double) -> RecoveryAction {
+        clearStops()
+        drips += 1
+        if drips == 1, attempts < rules.reconnects, recentActions(now) < rules.maxActions { return fault(now, .stalled, nil) }
+        drips = Self.dripsAsked
+        offersAlternate = true
+        return .none
     }
 
     private mutating func clearStops() {
@@ -325,7 +359,7 @@ public struct PlaybackRecovery {
         stopTimes.append(now)
         stopLengths.append(length)
         stopped += length
-        while let first = stopTimes.first, now - first >= rules.starvedWindow {
+        while let first = stopTimes.first, now - first > rules.starvedWindow {
             stopTimes.removeFirst()
             stopped -= stopLengths.removeFirst()
         }
@@ -350,7 +384,7 @@ public struct PlaybackRecovery {
 
     private mutating func fault(_ now: Double, _ fault: RecoveryFault, _ retryAfter: Double?) -> RecoveryAction {
         // Without a network no source is at fault and no try is spent.
-        guard networkUp else {
+        guard networkUp || withoutNetwork else {
             phase = .waitingForNetwork
             return RecoveryAction(.waitForNetwork, fault: fault)
         }

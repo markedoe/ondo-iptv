@@ -209,6 +209,19 @@ class TvPlayerRemoteTest {
         showControls()
     }
 
+    /** The sleep timer's time is up with the question on screen: the film pauses, the question goes, the controls show. */
+    @Test
+    fun theSleepTimerClosesTheQuestionAndPauses() {
+        askAboutAnotherSource()
+        assertTrue(promptShown())
+        scenario.onActivity { it.sleepTimeUp() }
+        settle(100)
+        assertFalse("nobody is there to answer", promptShown())
+        assertFalse("paused", player().playWhenReady)
+        assertTrue("the controls show", controlsShown())
+        compose.onNodeWithTag("tvPlayPause").assertIsFocused()
+    }
+
     /** The controls alone (no panel), shown when the question is due: the question shows, Keep trying focused. */
     @Test
     fun theQuestionAboutAnotherSourceShowsOverTheControls() {

@@ -63,8 +63,9 @@ class PlaybackRecoveryTest {
                     }
                     "seeked" -> {
                         position = step.number("position")!!
-                        recovery.seeked(step.number("t")!!, position)
+                        recovery.seeked(step.number("t")!!, position, step.flag("withinBuffer", false))
                     }
+                    "goOnWithoutNetwork" -> action = recovery.goOnWithoutNetwork(step.number("t")!!)
                     "restart" -> recovery.restart()
                     "play" -> {
                         val from = step.number("from")!!

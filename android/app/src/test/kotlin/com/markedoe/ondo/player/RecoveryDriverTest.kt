@@ -392,11 +392,11 @@ class RecoveryDriverTest {
     /**
      * Before the fix a source that drips (the picture plays a second, then waits 20 s with the bytes trickling in,
      * again and again) was never caught: each wait was shorter than the stall bound and every second of picture started
-     * the watch again, so the spinner turned for good and the viewer was never asked. Now the waits add up: reconnected
-     * within 45 s, asked within 110 s, the error within 300 s.
+     * the watch again, so the spinner turned for good and the viewer was never asked. Now the waits add up: opened
+     * again once within 45 s, the viewer asked within 110 s; then the source plays on as it is, never given up for it.
      */
     @Test
-    fun aSourceThatDripsIsAskedAboutThenGivenUp() = runTest {
+    fun aSourceThatDripsIsOpenedAgainOnceThenAskedAbout() = runTest {
         val player = Player()
         val driver = driver(player)
         driver.opened(600_000)
@@ -404,23 +404,20 @@ class RecoveryDriverTest {
         val start = testScheduler.currentTime
         var reconnectedAt: Long? = null
         var askedAt: Long? = null
-        var gaveUpAt: Long? = null
-        while (gaveUpAt == null && testScheduler.currentTime - start < 400_000) {
+        while (testScheduler.currentTime - start < 400_000) {
             repeat(40) {
                 position = play(driver, position, 500, moving = false, receiving = true)
                 val elapsed = testScheduler.currentTime - start
                 if (reconnectedAt == null && player.opens.isNotEmpty()) reconnectedAt = elapsed
                 if (askedAt == null && player.suspected > 0) askedAt = elapsed
-                if (gaveUpAt == null && player.gaveUp.isNotEmpty()) gaveUpAt = elapsed
             }
             position = play(driver, position, 1_000)
         }
-        assertTrue("reconnected at $reconnectedAt", (reconnectedAt ?: Long.MAX_VALUE) <= 45_000)
+        assertTrue("opened again at $reconnectedAt", (reconnectedAt ?: Long.MAX_VALUE) <= 45_000)
         assertTrue("asked at $askedAt", (askedAt ?: Long.MAX_VALUE) <= 110_000)
-        assertTrue("gave up at $gaveUpAt", (gaveUpAt ?: Long.MAX_VALUE) <= 300_000)
-        assertEquals(listOf(RecoveryFault.STALLED), player.gaveUp)
-        assertEquals("three reconnections and a new player", 4, player.opens.size)
-        assertFalse("nothing stays open behind the error", player.connected)
+        assertEquals("opened again once only", 1, player.opens.size)
+        assertEquals("never given up for a drip", 0, player.gaveUp.size)
+        assertTrue(player.connected)
     }
 
     /**
@@ -488,5 +485,12 @@ class RecoveryDriverTest {
         }
         assertEquals(listOf(RecoveryFault.CONNECTION), other.gaveUp)
         assertTrue("asked about another source on the way", other.suspected > 0)
+        // The network really back: the error on screen is tried again once, where the film was.
+        val opened = other.opens.size
+        stuck.network(true)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(opened + 1, other.opens.size)
+        assertEquals(8_000L, other.opens.last())
     }
 }

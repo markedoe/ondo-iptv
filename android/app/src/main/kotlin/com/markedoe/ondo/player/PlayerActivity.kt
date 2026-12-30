@@ -431,10 +431,15 @@ class PlayerActivity : ComponentActivity() {
 
     /** Pauses the video when its time is up (the player's More); it keeps running across the channels zapped to. */
     private val sleepTimer by lazy {
-        SleepTimer(lifecycleScope) {
-            player?.pause()
-            showControls()
-        }
+        SleepTimer(lifecycleScope) { sleepTimeUp() }
+    }
+
+    /** The sleep timer's time is up: the film pauses, a question about another source goes (nobody is there to answer). */
+    @VisibleForTesting
+    internal fun sleepTimeUp() {
+        player?.pause()
+        switching.withdraw()
+        showControls()
     }
 
     /** Bytes the player received from the network (counted on its loading threads). */
@@ -637,7 +642,8 @@ class PlayerActivity : ComponentActivity() {
                         )
                     }
                     // Not over the Episodes row, which offers the next episode too.
-                    upNext?.takeIf { !controls.episodesShown }?.let { offer ->
+                    // Nor under the question about another source, which has the remote.
+                    upNext?.takeIf { !controls.episodesShown && switching.prompt == null }?.let { offer ->
                         UpNextCard(
                             offer,
                             television = television,
@@ -1124,7 +1130,9 @@ class PlayerActivity : ComponentActivity() {
                             reporter.seek(oldPosition.positionMs, newPosition.positionMs)
                             // The wait until the picture moves again is not a freeze.
                             health.restart()
-                            if (player === exoPlayer) recovery?.seeked(newPosition.positionMs)
+                            // Into what the player held at the last sample: a source that drips stays as the viewer kept it.
+                            val withinBuffer = newPosition.positionMs >= oldPosition.positionMs && newPosition.positionMs <= bufferedToMs
+                            if (player === exoPlayer) recovery?.seeked(newPosition.positionMs, withinBuffer)
                         }
                     }
 
@@ -1255,12 +1263,13 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * The question about another source, at once: the controls and their panels close for it, so that it shows and, on
-     * a TV, Keep trying has the remote; they do not open over it until it is answered (Back keeps trying).
+     * The question about another source, at once. On a TV the controls and their panels close for it, so that Keep
+     * trying has the remote, and they do not open over it until it is answered (Back keeps trying). On a phone it shows
+     * over the controls, which stay (the viewer may be scrubbing).
      */
     private fun offerAnotherSource() {
         switching.offer()
-        if (switching.prompt != null && controls.shown) controls.hide()
+        if (television && switching.prompt != null && controls.shown) controls.hide()
     }
 
     /** The title's sources are known and the source playing is in question (tests). */
@@ -1729,7 +1738,11 @@ class PlayerActivity : ComponentActivity() {
         // The watchdogs of a film or an episode: paused by the viewer or the system, none runs.
         val wantsToPlay = exoPlayer.playWhenReady && exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         recovery?.sample(exoPlayer.currentPosition, receivedBytes.get(), wantsToPlay)
+        bufferedToMs = exoPlayer.bufferedPosition
     }
+
+    /** Where the player's buffer ended at the last sample ([sampleHealth]). */
+    private var bufferedToMs = 0L
 
     /**
      * The position in the stream itself, in seconds: a live channel's position in its window steps back each time

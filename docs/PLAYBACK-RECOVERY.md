@@ -22,6 +22,9 @@ and `SourceSwitching` on Apple (`App/Player/`).
   device slept are not a stall.
 - **A film that drips**: once started, the picture stood still 40 seconds in all within the last 90, in short stops
   (it plays a moment, then waits again while the data trickles in). Each stop alone is shorter than the bounds above.
+  The first time the same source is opened again; the next time the viewer is asked about another one, and the source
+  then plays on as it is, slow but watchable, until Try Again, another source or a seek outside what was loaded. A
+  drip never leads to the error: only stops past the bounds above and errors do.
 - **An end far from the end**: the server closed the connection and the player took it for the end of the file. More
   than 30 seconds (or 2 % of the length) before the end is a fault, and the film is not marked as watched. A stream
   of unknown length ends when it ends.
@@ -52,7 +55,8 @@ Rules that hold at every step:
   three seconds apart; a missing file (404, 410) is not tried again: the error shows with the other sources. An answer that cannot be read as a film is opened again twice first: a busy provider often answers a page or nothing where the film should be.
 - **Without a network nothing is tried and no step is spent**: "Waiting for the network…", then the film goes on
   when the network is back, from the error screen too. The wait has an end: after a minute if the device has a
-  working network all the same, after three minutes otherwise; the steps then go on to the question and the error.
+  working network all the same, after three minutes otherwise; the steps then go on to the question and the error,
+  and the network said back later still tries the error again once.
 - **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
   happens. Three faults within ten minutes still ask about another source (below), good minutes between them or not.
 
@@ -63,7 +67,7 @@ A title often has several sources: the other streams of its chip, its other qual
 
 - **Asked.** The player never changes source by itself. After the second fault in a row, the third within ten minutes, or as soon as an answer of the server puts the source in question, it asks, over the video,
   which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
-  trying**. It shows as soon as it is due: the controls and their panels close for it and do not open over it until it is answered. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
+  trying**. It shows as soon as it is due. On a TV the controls and their panels close for it and do not open over it until it is answered, and Up next waits behind it; on a phone it shows over the controls, which stay. The sleep timer, when its time is up, pauses the film and closes the question. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
   title. Another language is said in the question ("HD · English (another language)") and comes after the same
   language. When every try failed, the error lists up to three other sources under Retry.
 - **Shown.** A change is said for eight seconds: "Switched: Full HD · French → HD · French". The title block then

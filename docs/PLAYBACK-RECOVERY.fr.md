@@ -24,7 +24,10 @@ et `SourceSwitching` sur Apple (`App/Player/`).
   l'appareil dormait ne sont pas un blocage.
 - **Un film qui arrive au compte-gouttes** : une fois lancé, l'image est restée immobile 40 secondes en tout sur les 90
   dernières, en courts arrêts (il joue un instant, puis attend de nouveau pendant que les données arrivent peu à peu).
-  Chaque arrêt seul est plus court que les limites ci-dessus.
+  Chaque arrêt seul est plus court que les limites ci-dessus. La première fois la même source est rouverte ; la
+  suivante une autre source est proposée, et la source continue ensuite telle quelle, lente mais regardable, jusqu'à
+  Réessayer, une autre source ou un déplacement hors de ce qui était chargé. Un compte-gouttes ne mène jamais à
+  l'erreur : seuls les arrêts au-delà des limites ci-dessus et les erreurs y mènent.
 - **Une fin loin de la fin** : le serveur a fermé la connexion et le lecteur l'a prise pour la fin du fichier. Plus de
   30 secondes (ou 2 % de la durée) avant la fin, c'est une panne, et le film n'est pas marqué comme vu. Un flux de
   durée inconnue se termine quand il se termine.
@@ -56,7 +59,8 @@ Des règles qui valent à chaque marche :
   (401, 403) n'est essayé que deux fois, à trois secondes d'écart ; un fichier absent (404, 410) n'est pas réessayé : l'erreur s'affiche avec les autres sources. Une réponse qui ne se lit pas comme un film est d'abord rouverte deux fois : un fournisseur occupé répond souvent une page, ou rien, à la place du film.
 - **Sans réseau rien n'est tenté et aucune marche n'est dépensée** : « En attente du réseau… », puis le film continue
   au retour du réseau, depuis l'écran d'erreur aussi. L'attente a une fin : une minute si l'appareil a malgré tout un
-  réseau qui fonctionne, trois minutes sinon ; les marches reprennent alors jusqu'à la question et l'erreur.
+  réseau qui fonctionne, trois minutes sinon ; les marches reprennent alors jusqu'à la question et l'erreur, et le
+  réseau annoncé de retour plus tard réessaie encore l'erreur une fois.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
   Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles.
 
@@ -68,7 +72,7 @@ versions de la série.
 
 - **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, la troisième en dix minutes, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
-  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due : les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
+  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due. Sur une TV les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse, et « À suivre » attend derrière elle ; sur un téléphone elle s'affiche par-dessus les commandes, qui restent. La minuterie de sommeil, à son terme, met le film en pause et ferme la question. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
   la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
 - **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc

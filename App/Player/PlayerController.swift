@@ -138,6 +138,11 @@ final class PlayerController: NSObject {
     var recoveryNotice: RecoveryNotice?
     /// The wait before the stream opens again.
     @ObservationIgnored var recoveryTask: Task<Void, Never>?
+    /// How long a film waits for the network: after `check` seconds it goes on if the device has one after all (a change
+    /// missed), after `ceiling` whatever it has (PlayerController+Recovery; shorter in tests).
+    @ObservationIgnored var networkWait: (check: Double, ceiling: Double) = (check: 60, ceiling: 180)
+    /// Whether the device has a network, whatever recovery was told (tests); nil: the network monitor's path.
+    @ObservationIgnored var hasNetwork: (() -> Bool)?
     @ObservationIgnored var recoverySampledAt: Double?
     /// Where the picture was at the first sample after an opening: the line goes once it moved on from there.
     @ObservationIgnored var recoveryMovedFrom: Double?

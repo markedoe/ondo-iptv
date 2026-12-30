@@ -186,6 +186,15 @@ class PlaybackRecovery(
     /** When the faults of this playback came, within [Rules.troubleWindow]: not forgotten by a good minute. */
     private val faultTimes = ArrayDeque<Double>()
 
+    /**
+     * The drips of this source ([Rules.starvedBound]): the first one reconnects, the next one asks the viewer, then the
+     * source plays on as it is, until [restart] or a seek outside what the player holds.
+     */
+    private var drips = 0
+
+    /** The wait for the network ran out ([goOnWithoutNetwork]): tries are spent until the network is said back. */
+    private var withoutNetwork = false
+
     /** The tries of the ladder for a fault that reconnects: the reconnections, then the new player. */
     val ladderLength: Int get() = rules.reconnects + 1
 
@@ -210,8 +219,12 @@ class PlaybackRecovery(
         clearStops()
     }
 
-    /** The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there. */
-    fun seeked(now: Double, position: Double) {
+    /**
+     * The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there. Outside what
+     * the player holds ([withinBuffer] false) the source is watched for drips again.
+     */
+    fun seeked(now: Double, position: Double, withinBuffer: Boolean = false) {
+        if (!withinBuffer) drips = 0
         lastPosition = null
         lastMovedAt = now
         lastBytesAt = now
@@ -251,7 +264,8 @@ class PlaybackRecovery(
             val since = goodSince ?: now.also { goodSince = it }
             if (now - since >= rules.freshAfter) {
                 playedWell = true
-                if (attempts > 0) {
+                // The question, too, lasts only as long as the faults behind it.
+                if (attempts > 0 || offersAlternate) {
                     attempts = 0
                     offersAlternate = troubled(now)
                 }
@@ -270,7 +284,7 @@ class PlaybackRecovery(
             return fault(now, RecoveryFault.STALLED, null)
         }
         // Short stops that add up: each one is forgiven by the bounds above, not all of them.
-        if (stoppedFor(now, gap) >= rules.starvedBound - EPSILON) return fault(now, RecoveryFault.STALLED, null)
+        if (drips < DRIPS_ASKED && stoppedFor(now, gap) >= rules.starvedBound - EPSILON) return dripped(now)
         return RecoveryAction.NONE
     }
 
@@ -302,6 +316,7 @@ class PlaybackRecovery(
         if (available == networkUp) return RecoveryAction.NONE
         networkUp = available
         if (!available) return RecoveryAction.NONE
+        withoutNetwork = false
         return when (phase) {
             Phase.WAITING_FOR_NETWORK -> {
                 phase = Phase.RECOVERING
@@ -321,6 +336,19 @@ class PlaybackRecovery(
         }
     }
 
+    /**
+     * The wait for the network ran out while the device may have one after all (a callback missed): the ladder goes on,
+     * its tries spent, to the question and the error. The network is still said down, so that when it is said back
+     * the error on screen is tried again once ([network]).
+     */
+    fun goOnWithoutNetwork(now: Double): RecoveryAction {
+        if (phase != Phase.WAITING_FOR_NETWORK) return RecoveryAction.NONE
+        withoutNetwork = true
+        phase = Phase.RECOVERING
+        actionTimes.addLast(now)
+        return RecoveryAction(RecoveryAction.Kind.RECONNECT, 0.0, max(1, attempts), ladderLength)
+    }
+
     /** Try Again, or another source chosen by the viewer: everything starts from nothing; [opened] follows. */
     fun restart() {
         phase = Phase.RECOVERING
@@ -329,6 +357,20 @@ class PlaybackRecovery(
         gaveUpFor = null
         actionTimes.clear()
         faultTimes.clear()
+        drips = 0
+    }
+
+    /**
+     * The picture stood still too long in short stops: once, the same address again; then the viewer is asked, and
+     * the source plays on as it is. A drip never leads to the error: a slow source may still be watched.
+     */
+    private fun dripped(now: Double): RecoveryAction {
+        clearStops()
+        drips += 1
+        if (drips == 1 && attempts < rules.reconnects && recentActions(now) < rules.maxActions) return fault(now, RecoveryFault.STALLED, null)
+        drips = DRIPS_ASKED
+        offersAlternate = true
+        return RecoveryAction.NONE
     }
 
     private fun clearStops() {
@@ -343,7 +385,7 @@ class PlaybackRecovery(
         stopTimes.addLast(now)
         stopLengths.addLast(length)
         stopped += length
-        while (stopTimes.isNotEmpty() && now - stopTimes.first() >= rules.starvedWindow) {
+        while (stopTimes.isNotEmpty() && now - stopTimes.first() > rules.starvedWindow) {
             stopTimes.removeFirst()
             stopped -= stopLengths.removeFirst()
         }
@@ -368,7 +410,7 @@ class PlaybackRecovery(
 
     private fun fault(now: Double, fault: RecoveryFault, retryAfter: Double?): RecoveryAction {
         // Without a network no source is at fault and no try is spent.
-        if (!networkUp) {
+        if (!networkUp && !withoutNetwork) {
             phase = Phase.WAITING_FOR_NETWORK
             return RecoveryAction(RecoveryAction.Kind.WAIT_FOR_NETWORK, fault = fault)
         }
@@ -420,6 +462,9 @@ class PlaybackRecovery(
         private const val MAX_GAP = 1.0
 
         private const val EPSILON = 1e-9
+
+        /** The drips after which the viewer was asked: no more are counted. */
+        private const val DRIPS_ASKED = 2
 
         /** The fault of an HTTP status the provider answered a stream request with. */
         fun fault(httpStatus: Int): RecoveryFault = when (httpStatus) {

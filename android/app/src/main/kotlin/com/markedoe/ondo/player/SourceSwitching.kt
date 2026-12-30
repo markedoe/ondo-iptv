@@ -130,6 +130,11 @@ class SourceSwitching(
         prompt = null
     }
 
+    /** Nobody is there to answer (the sleep timer paused the film): the question goes, nothing is refused. */
+    fun withdraw() {
+        prompt = null
+    }
+
     /** A source the viewer picked on the error screen. */
     fun choose(source: PlaySource) = switchTo(source, SourceSwitch.Reason.NOT_RESPONDING)
 

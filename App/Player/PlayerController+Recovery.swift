@@ -200,6 +200,7 @@ extension PlayerController {
             closeEngines()
             state = .loading
             recoveryNotice = .waitingForNetwork
+            waitForNetwork()
         case .reprepare, .reconnect, .rebuild:
             note("recovery: \(action.kind.rawValue.lowercased()) \(action.attempt)/\(action.of) in \(String(format: "%.1f", action.after)) s")
             keepRecoveryPosition()
@@ -233,6 +234,29 @@ extension PlayerController {
             if countsDown { self.recoveryNotice = notice }
             self.loadCurrentCandidate()
         }
+    }
+
+    /// Waiting for the network is bounded, as on Android: after `networkWait.check` the film goes on if the device has a
+    /// network after all, after `networkWait.ceiling` whatever it has, so that the ladder reaches the question or the
+    /// error. The network is still said down: when it is said back, the error on screen is tried again once.
+    private func waitForNetwork() {
+        let (check, ceiling) = networkWait
+        recoveryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(check))
+            guard !Task.isCancelled, let self else { return }
+            if !self.deviceHasNetwork() {
+                try? await Task.sleep(for: .seconds(max(0, ceiling - check)))
+                guard !Task.isCancelled else { return }
+            }
+            guard self.recovery?.phase == .waitingForNetwork else { return }
+            self.note("recovery: waited for the network long enough, going on")
+            self.perform(self.recovery?.goOnWithoutNetwork(now: self.clock) ?? RecoveryAction.none)
+        }
+    }
+
+    private func deviceHasNetwork() -> Bool {
+        if let hasNetwork { return hasNetwork() }
+        return networkMonitor?.currentPath.status == .satisfied
     }
 
     /// The film opens again where it last played, not where it was opened.

@@ -25,11 +25,12 @@ final class PlaybackRecoveryTests: XCTestCase {
             var receiving: Bool?
             var plays: Bool?
             var available: Bool?
+            var withinBuffer: Bool?
             var expect: Expected?
             var state: State?
             enum CodingKeys: String, CodingKey {
                 case action = "do"
-                case t, from, to, position, bytes, fault, retryAfter, duration, moving, receiving, plays, available, expect, state
+                case t, from, to, position, bytes, fault, retryAfter, duration, moving, receiving, plays, available, withinBuffer, expect, state
             }
         }
         struct Expected: Decodable {
@@ -117,7 +118,9 @@ final class PlaybackRecoveryTests: XCTestCase {
                     recovery.opened(now: try XCTUnwrap(step.t, place), position: position)
                 case "seeked":
                     position = try XCTUnwrap(step.position, place)
-                    recovery.seeked(now: try XCTUnwrap(step.t, place), position: position)
+                    recovery.seeked(now: try XCTUnwrap(step.t, place), position: position, withinBuffer: step.withinBuffer ?? false)
+                case "goOnWithoutNetwork":
+                    action = recovery.goOnWithoutNetwork(now: try XCTUnwrap(step.t, place))
                 case "restart":
                     recovery.restart()
                 case "play":

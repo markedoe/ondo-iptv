@@ -109,9 +109,10 @@ class RecoveryDriver(
         recovery.opened(now(), positionMs / 1_000.0)
     }
 
-    fun seeked(positionMs: Long) {
+    /** The viewer moved to [positionMs]; [withinBuffer]: into what the player already holds. */
+    fun seeked(positionMs: Long, withinBuffer: Boolean = false) {
         firstSampleMs = null
-        recovery.seeked(now(), positionMs / 1_000.0)
+        recovery.seeked(now(), positionMs / 1_000.0, withinBuffer)
     }
 
     /** Twice a second. */
@@ -217,7 +218,7 @@ class RecoveryDriver(
             if (!host.hasNetwork()) delay(NETWORK_CEILING_MS - NETWORK_CHECK_MS)
             job = null
             host.note("recovery: waited for the network long enough, going on")
-            perform(recovery.network(now(), true))
+            perform(recovery.goOnWithoutNetwork(now()))
         }
     }
 
