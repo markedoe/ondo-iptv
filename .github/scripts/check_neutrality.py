@@ -42,7 +42,7 @@ RULES = [
         # Hindi: मुफ़्त / मुफ्त (with or without the nukta, precomposed or not) IPTV, and the reverse order.
         r"|मु(?:फ़?|फ़)्त\s*iptv|iptv\s*मु(?:फ़?|फ़)्त")),
     ("uses a real channel name (tests and comments use fictional ones)", re.compile(
-        r"\b(?:TF ?1|BFMTV|CNews|beIN|France (?:[2-5]|24)|M6|Arte|BBC (?:One|Two|News)|CNN|ESPN|Sky (?:Sports|News)|RTL|"
+        r"\b(?:TF ?1|BFMTV|CNews|beIN|France (?:[2-5]|24)|M6|Arte|BBC (?:One|Two|News)|CNN|ESPN|Sky (?:Sports|News)|RTL (?:Television|Zwei|Nitro|9)|"
         r"Canal Plus|Eurosport|RMC Sport)\b|Canal\+")),
 ]
 

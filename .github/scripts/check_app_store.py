@@ -137,8 +137,16 @@ DORMANT_FLAG = re.compile(
     rf"(?:=\s*({FALSE_VALUE})(?![\w.(]|\s*(?:[&|?:+\-*/%<>=]|\.\.))|"
     rf"=?\s*\{{\s*(?:get\s*\{{\s*)?(?:return\s+)?({FALSE_VALUE})\s*\}})")
 # A type that holds switches by its name (`FeatureFlags`, `extension FeatureFlags`, `HiddenSwitches`, `Experiments`):
-# whatever it holds is checked as FeatureFlags is.
-FLAG_TYPE = re.compile(r"\b(?:enum|struct|class|actor|extension)\s+((?:\w+\.)*\w*(?:Flags?|Switches|Toggles|Features|Experiments))\b")
+# whatever it holds is checked as FeatureFlags is. Not a lone `Flag` (an atomic Bool) nor `…Features` (a description
+# of what something can do).
+FLAG_TYPE = re.compile(
+    r"\b(?:enum|struct|class|actor|extension)\s+((?:\w+\.)*\w*(?:FeatureFlags|Switches|Toggles|Experiments))\b")
+# Outside those types, the name of a constant that reads like a feature switch: enableX, xEnabled, isEnabled, showX,
+# allowX, useX, featureX, xFeature, xFlag.
+SWITCH_NAME = re.compile(r"^(?:(?:enable|show|allow|use|feature)(?:[A-Z0-9_]\w*)?|\w*(?:Enabled|Feature|Flag)|isEnabled)$")
+# Type bodies whose declarations are not switches of the app's: protocol requirements and extensions (defaults,
+# conformances).
+NOT_A_SWITCH_BODY = re.compile(r"\b(?:protocol|extension)\s+[\w.]+[^{\n]*\{")
 # A name bound to the process's information, whose arguments and environment are launch switches as well.
 PROCESS_INFO_NAME = re.compile(r"\b(\w+)\s*(?::\s*ProcessInfo\b|(?::\s*ProcessInfo\s*)?=\s*ProcessInfo\s*(?:\.\s*processInfo\b|\(\s*\)))")
 # The full spelling written over several lines (`ProcessInfo\n.processInfo\n.arguments`).
@@ -423,9 +431,10 @@ def top_level(code: str, offset: int) -> bool:
 
 def dormant_flags(code: str, debug_code: str, in_flag_type: bool) -> list:
     """The flags of `code` (one file, as the App Store edition compiles it) that are off for good. In a type that holds
-    switches, every static one; elsewhere a constant (`static let`, a global `let`) or a computed Bool that is always
-    false, but not a protocol's `defaultValue` (EnvironmentKey…) nor a test hook whose debug build reads a `-uitest`
-    launch argument (its `#else` is the shipped behaviour, not a feature turned off)."""
+    switches, every static one. Elsewhere only a `static let`, a `static var` or a top-level `let` named like a switch
+    (SWITCH_NAME) that is always false: not an `override`, a function, an instance property or a protocol extension's
+    default, which ordinary code writes `false` in. Never a protocol's `defaultValue` (EnvironmentKey…) nor a test hook
+    declared, in the debug build, from a `-uitest` launch argument (its `#else` is the shipped behaviour)."""
     found = []
     for match in DORMANT_FLAG.finditer(code):
         static, kind, name, stored, computed = match.groups()
@@ -434,9 +443,15 @@ def dormant_flags(code: str, debug_code: str, in_flag_type: bool) -> list:
         if in_flag_type:
             if not static:
                 continue
-        elif stored is not None and not ((static and kind == "let") or (kind == "let" and top_level(code, match.start()))):
-            continue
-        if name == "defaultValue" or re.search(rf"\b{name}\b[^\n]*=[^\n]*\"-uitest", debug_code):
+        else:
+            line_start = code.rfind("\n", 0, match.start()) + 1
+            if re.search(r"\boverride\b", code[line_start:match.start()]) or kind == "func" or \
+                    not SWITCH_NAME.match(name):
+                continue
+            if not ((static and static.strip() == "static") or
+                    (kind == "let" and stored is not None and top_level(code, match.start()))):
+                continue
+        if name == "defaultValue" or re.search(rf"\b(?:let|var)\s+{name}\b[^\n]*=[^\n]*\"-uitest", debug_code):
             continue
         found.append(name)
     return found
@@ -484,7 +499,11 @@ def check_code(problems: list) -> None:
             if RUNTIME_SWITCH.search(body):
                 problems.append(f"{relative}: {type_name} reads something at run time in the App Store edition: "
                                 "a switch that settings, a server, a date or an argument can turn is a hidden feature")
-        # Outside those types, a constant that is always false is a dormant flag just the same.
+        # Outside those types, a switch-like constant that is always false is a dormant flag just the same; protocols
+        # and extensions are left out (requirements, defaults).
+        for match in NOT_A_SWITCH_BODY.finditer(code):
+            start = match.end() - 1
+            flag_spans.append((start, start + len(braced_body(code, start)) + 2))
         outside = code
         for start, end in flag_spans:
             outside = outside[:start] + re.sub(r"[^\n]", " ", outside[start:end]) + outside[end:]

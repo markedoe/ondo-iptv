@@ -404,13 +404,14 @@ class NeutralityTests(CheckTestCase):
                              ("Free live TV channels.", "calls IPTV free"), ("free m3u playlists", "calls IPTV free"),
                              ("free Xtream IPTV lists", "calls IPTV free"), ("IPTV gratuitement.", "calls IPTV free"),
                              ("Des chaînes gratuites.", "calls IPTV free"), ("Watch free\nIPTV.", "calls IPTV free"),
-                             ('let names = ["BBC One", "ESPN"]', "real channel"), ("France 24 live", "real channel")):
+                             ('let names = ["BBC One", "ESPN"]', "real channel"), ("France 24 live", "real channel"), ("RTL Zwei HD", "real channel")):
             with self.subTest(text=text):
                 self.write("docs/zz.md", text + "\n")
                 self.assertFails("neutrality", "docs/zz.md:1", reason)
 
     def test_free_elsewhere_and_a_kodi_tag_pass(self):
         self.write("docs/zz.md", "Memory is free while a large playlist loads.\nThe #KODIPROP lines of a Kodi playlist.\n"
+                   "Arabic reads right to left (RTL).\n"
                    "The rule: never \"free\" IPTV.\n")
         self.assertPasses("neutrality")
 
@@ -608,11 +609,16 @@ class AppStoreTests(CheckTestCase):
                    "    static var remote: Bool { Date() > Date(timeIntervalSince1970: 1_800_000_000) }\n}\n")
         self.assertFails("app_store", "FeatureFlags.recorder is off in the App Store edition",
                          "FeatureFlags reads something at run time")
-        for constant in ("static let recorder = false", "let recorder = false", "var recorder: Bool { false }"):
+        for constant, name in (("static let enableRecorder = false", "enableRecorder"),
+                               ("static var showRecorder: Bool { false }", "showRecorder"),
+                               ("static var recorderFeature = !true", "recorderFeature"),
+                               ("let recorderEnabled = false", "recorderEnabled"),
+                               ("private let allowRecorder = false", "allowRecorder")):
             with self.subTest(constant=constant):
-                self.write("App/Features/Common/Hidden.swift", f"struct Player {{\n    {constant}\n}}\n"
-                           if not constant.startswith("let") else constant + "\n")
-                self.assertFails("app_store", "recorder is off for good in the App Store edition")
+                top_level = "static" not in constant
+                self.write("App/Features/Common/Hidden.swift",
+                           constant + "\n" if top_level else f"struct Player {{\n    {constant}\n}}\n")
+                self.assertFails("app_store", f"{name} is off for good in the App Store edition")
 
     def test_ordinary_false_values_and_test_hooks_are_not_dormant_flags(self):
         self.write("App/Features/Common/Hidden.swift",
@@ -621,8 +627,43 @@ class AppStoreTests(CheckTestCase):
                    "    func f() { let done = false; _ = done }\n    #if DEBUG\n"
                    "    private static let stays = ProcessInfo.processInfo.arguments.contains(\"-uitest-fixture\")\n"
                    "    #else\n    private static let stays = false\n    #endif\n"
+                   "    #if DEBUG\n    static let showGrid = ProcessInfo.processInfo.arguments.contains(\"-uitest-grid\")\n"
+                   "    #else\n    static let showGrid = false\n    #endif\n"
                    "    static let limit = 2 > 1\n    static let pending = false || Self.isRunning\n}\n")
         self.assertPasses("app_store")
+
+    def test_ordinary_code_that_writes_false_is_no_dormant_flag(self):
+        for code in ("final class Field: UIView {\n    override var canBecomeFirstResponder: Bool { false }\n}\n",
+                     "protocol Playable {}\nextension Playable {\n    var isLive: Bool { false }\n"
+                     "    static var showsBadge: Bool { false }\n}\n",
+                     "struct Channel {\n    func isLive() -> Bool { false }\n    static func useCache() -> Bool { false }\n}\n",
+                     "struct Settings {\n    static let defaultAutoplay = false\n    var showRatings = false\n}\n",
+                     "private let x = false\nlet shouldRetry = false\n",
+                     "final class Base {\n    override class var enableX: Bool { false }\n}\n"):
+            with self.subTest(code=code):
+                self.write("App/Features/Common/Hidden.swift", code)
+                self.assertPasses("app_store")
+
+    def test_only_a_declaration_from_a_test_argument_is_a_test_hook(self):
+        # The debug build compares the switch with a test argument, but does not declare it from one: still dormant.
+        self.write("App/Features/Common/Hidden.swift",
+                   "struct Player {\n    static let showRecorder = false\n    #if DEBUG\n"
+                   "    static let probe = showRecorder == ProcessInfo.processInfo.arguments.contains(\"-uitest-x\")\n"
+                   "    #endif\n}\n")
+        self.assertFails("app_store", "showRecorder is off for good in the App Store edition")
+
+    def test_a_lone_flag_or_a_features_type_is_no_switch_holder(self):
+        # RemuxServer's `Flag` (an atomic Bool), a country's flag, what a player can do: not the edition's switches.
+        self.write("App/Player/Remux.swift",
+                   "private final class Flag {\n    private var value = false\n    var isSet: Bool { value }\n}\n"
+                   "struct CountryFlag {\n    let url = URL(string: \"https://example.com/fr.png\")\n}\n"
+                   "enum PlayerFeatures {\n    static let version = Bundle.main.infoDictionary\n"
+                   "    static var since: Date { Date() }\n    static let pip = false\n}\n")
+        self.assertPasses("app_store")
+        for holder in ("enum PlayerFeatureFlags", "struct HiddenToggles", "enum Experiments"):
+            with self.subTest(holder=holder):
+                self.write("App/Player/Remux.swift", f"{holder} {{\n    static var since: Bool {{ Date() > .distantPast }}\n}}\n")
+                self.assertFails("app_store", "reads something at run time")
 
     def test_a_flag_that_is_false_however_it_is_written_is_dormant(self):
         for flag in ("static let extra = !true", "static var extra: Bool { 1 > 2 }", "static let extra = Bool(false)"):

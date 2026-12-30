@@ -227,8 +227,10 @@ réseau, fichiers choisis par l'utilisateur).
        Maven, un 5xx), et la porte qui ne fait que les signaler (`App Store screenshots captured`). Les conditions de
        la plateforme sont relues avant. Un test en échec, un job hors délai, une porte refusée, une étape d'envoi qui a
        tourné, ou un deuxième échec : le run de *Ship* passe au rouge et un humain regarde.
-     - Quand main porte déjà une version au-dessus du tag, le tag est dépassé : ni rattrapage ni alarme pour lui ; la
-       nuit suivante teste la nouvelle version et *Ship* la tague.
+     - Quand main porte déjà une version au-dessus du tag, le tag est dépassé : pas de rattrapage ; la nuit suivante
+       teste la nouvelle version et *Ship* la tague. Une publication en échec ou refusée garde son alarme (rouge) sur
+       chaque plateforme jusqu'à ce que la publication d'un tag plus récent y réussisse : une version qui ne sort jamais
+       ne passe pas inaperçue.
 
      **Même version, code plus récent.** Quand main change des fichiers embarqués après le commit qui porte (ou
      reçoit) le tag, sous cette même version, *Ship* ajoute un avertissement (le run reste vert) : ces changements

@@ -49,7 +49,8 @@ on that existing tag, no new tag:
     runner, a runner lost, a dependency download refused with a 429 or a 5xx, and the gate that only reports them),
     with the same gates as a first catch-up. Any other failure (a test, a timeout, a refused gate, an upload step that
     ran), or a second failure: a human, the Ship run turns red.
-  - main carrying a version above the tag supersedes it: no catch-up, no alarm for it.
+  - main carrying a version above the tag supersedes it: no catch-up. A failed or rejected release keeps its alarm (red)
+    on each platform until the release of a newer tag passes there (unanswered, alarm).
 
 A warning (the run stays green) when main changes shipped files after the commit that carries or gets the tag, under
 that same version: those changes never reach a store, and Google Play's testers get the tag's older code under a higher
@@ -373,15 +374,46 @@ def android_catchup(state: str, numbers: list, bundles, tracks, tag: str) -> tup
     return True, [f"Android catch-up: Release Android starts on {tag} (internal testing, listing)"], False
 
 
+def failed_step_log(log: str) -> str:
+    """The part of a job's log written by the step that failed: from the last step header (`##[group]Run …`) before
+    the first `##[error]` line to that line. Empty when the log names no error: then nothing in it can prove a cause."""
+    lines = (log or "").splitlines()
+    error = next((index for index, line in enumerate(lines) if "##[error]" in line), None)
+    if error is None:
+        return ""
+    start = max((index for index in range(error) if "##[group]Run " in lines[index]), default=0)
+    return "\n".join(lines[start:error + 1])
+
+
+def dependency_refusal(log: str):
+    """The refusal (429, 5xx…) that failed the failed step of [log] while fetching a dependency, or None. Only the failed
+    step's own lines count, and after Gradle's "What went wrong" when it has one: a download refused and retried in an
+    earlier step, or before the build's real error, is not the cause."""
+    section = failed_step_log(log)
+    wrong = section.rfind("What went wrong")
+    if wrong >= 0:
+        section = section[wrong:]
+    refusal = NETWORK_REFUSAL.search(section)
+    if refusal and DEPENDENCY_FETCH.search(section) and not TEST_FAILURE.search(failed_step_log(log)):
+        return refusal.group(0)
+    return None
+
+
 def infrastructure_failure(workflow: str, run: dict, jobs: list, annotations_of, log_of) -> tuple:
     """(whether the failed release [run] of [workflow] failed in the infrastructure only, before any upload, and can be
     started again once; why). [annotations_of(job)] gives GitHub's messages on a job, [log_of(job)] its log."""
     attempt = run.get("run_attempt") or 1
     if attempt >= RELEASE_ATTEMPTS:
         return False, f"attempt {attempt}: started again once already"
+    if run.get("conclusion") not in (None, "failure", "cancelled"):
+        return False, f"concluded {run.get('conclusion')}"
     red = [job for job in jobs if job.get("conclusion") in ("failure", "cancelled", "timed_out")]
     if not red:
         return False, "no failed job"
+    # A run cancelled as a whole was stopped by someone (or by GitHub when no runner came): only the second is ours.
+    if run.get("conclusion") == "cancelled" and \
+            not all(rerun_unacquired.unacquired(job, annotations_of(job)) for job in red):
+        return False, "the run was cancelled, not lost to the infrastructure"
     uploads = UPLOAD_STEPS.get(workflow)
     for job in jobs:
         for step in job.get("steps") or []:
@@ -404,10 +436,9 @@ def infrastructure_failure(workflow: str, run: dict, jobs: list, annotations_of,
             consequences.append(name)
             continue
         if job.get("conclusion") == "failure" and failed:
-            log = log_of(job) or ""
-            refusal = NETWORK_REFUSAL.search(log)
-            if DEPENDENCY_FETCH.search(log) and refusal and not TEST_FAILURE.search(log):
-                causes.append(f"{name}: a dependency download was refused ({refusal.group(0)})")
+            refusal = dependency_refusal(log_of(job) or "")
+            if refusal:
+                causes.append(f"{name}: a dependency download was refused ({refusal})")
                 continue
         return False, f"{name} failed in {', '.join(failed) or job.get('conclusion')}: not the infrastructure"
     if not causes:
@@ -646,6 +677,41 @@ def retry_failed(api, text_api, repository: str, workflow: str, run: dict) -> tu
         return False, f"its jobs could not be read ({error})"
 
 
+# App Store states of a version Apple refused: a human answers.
+REJECTED = {"REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
+
+
+def unanswered(api, repository: str, run_git, tag: str, versions=None) -> dict:
+    """What a human must answer on [tag], by platform: a release run on it that failed, or (with App Store Connect's
+    [versions]) its version rejected. Unreadable runs count as nothing here: the next Ship reads them again."""
+    found = {}
+    try:
+        tag_sha = run_git("rev-parse", f"{tag}^{{commit}}").strip()
+    except subprocess.CalledProcessError:
+        return found
+    for platform, workflow in RELEASE_WORKFLOWS.items():
+        try:
+            state, _ = tag_runs(runs_on(api, repository, workflow, tag_sha), tag)
+        except Exception:  # noqa: BLE001
+            continue
+        if state == "failed":
+            found[platform] = f"a {'Release' if platform == 'apple' else 'Release Android'} run on {tag} failed"
+    for item in versions or []:
+        attributes = item.get("attributes") or {}
+        states = {attributes.get("appStoreState"), attributes.get("appVersionState")}
+        if attributes.get("platform") in APPLE_PLATFORMS and states & REJECTED and \
+                parse_version(attributes.get("versionString") or "") == parse_version(tag[1:]):
+            found["apple"] = f"Apple rejected {attributes.get('platform')} {tag[1:]} ({', '.join(sorted(states & REJECTED))})"
+    return found
+
+
+def alarm(decision: dict, found: dict, why: str) -> None:
+    """Keep the alarm (a red Ship run) for each failed or rejected release in [found]."""
+    for platform, reason in sorted(found.items()):
+        decision["lines"].append(f"{reason}: a human looks ({why})")
+        decision["human"] = True
+
+
 def catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version,
             head="HEAD", text_api=None) -> dict:
     """Catch-up on the existing [tag], when S carries exactly its version: each platform that did not get it."""
@@ -659,6 +725,10 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
         lines.append(f"{tag} is superseded: main carries {head_version}, which the next night tests and Ship tags. "
                      f"No catch-up of {tag}.")
         decision["platforms"] = []
+        # Its failed or rejected release keeps its alarm until a newer tag's release passes on that platform: the newer
+        # version may never ship.
+        versions, _ = apple()
+        alarm(decision, unanswered(api, repository, run_git, tag, versions), f"until a release above {tag} passes")
         return decision
     try:
         tag_sha = run_git("rev-parse", f"{tag}^{{commit}}").strip()
@@ -682,11 +752,13 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     warning = unreleased_warning(run_git, tag, version, head, tag)
     if warning:
         decision.setdefault("warnings", []).append(warning)
-    platforms, reruns = [], {}
+    platforms, reruns, passed = [], {}, set()
     for platform, workflow in RELEASE_WORKFLOWS.items():
         try:
             runs = runs_on(api, repository, workflow, tag_sha)
             state, numbers = tag_runs(runs, tag)
+            if state == "passed":
+                passed.add(platform)
         except Exception as error:  # noqa: BLE001 - unreadable: no catch-up
             lines.append(f"{platform.capitalize()} catch-up: the {workflow} runs on {tag} could not be read ({error})")
             continue
@@ -712,6 +784,8 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
                 blockers = play_blockers(tracks)
             if blockers:
                 lines += [f"{name} catch-up waits to start run {failed[0].get('id')} again: {reason}" for reason in blockers]
+                # That version went to App Review some other way, or was rejected or withdrawn: a human decides.
+                decision["human"] = decision["human"] or any("a human decides" in reason for reason in blockers)
                 continue
             lines.append(f"{name} catch-up: run {failed[0].get('id')} on {tag} failed in the infrastructure only, before "
                          f"any upload ({why}): Ship starts it again, once")
@@ -730,6 +804,10 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
             platforms.append(platform)
     decision["platforms"] = platforms
     decision["reruns"] = reruns
+    # The tag before: its failed release keeps its alarm on each platform this tag's release has not passed yet.
+    older = {platform: reason for platform, reason in unanswered(api, repository, run_git, previous).items()
+             if platform not in passed}
+    alarm(decision, older, f"until {tag}'s release passes on that platform")
     return decision
 
 
@@ -807,6 +885,10 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     if run_git("tag", "--list", decision["tag"]).strip():
         return stop(f"tag {decision['tag']} already exists")
 
+    # The last tag's failed release keeps its alarm until the release of a newer tag passes on that platform (not
+    # tagged yet: today at best). Its rejected version is read with App Store Connect below.
+    alarm(decision, unanswered(api, repository, run_git, tag), f"until a release above {tag} passes")
+
     why = content_gates(run_git, tag, sha, lines)
     if why:
         return stop(why)
@@ -816,6 +898,9 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
         return stop(f"a release queue is busy ({', '.join(busy)}): nothing waiting is pushed out; the next Ship tries again")
 
     versions, submissions = apple()
+    rejected = {platform: reason for platform, reason in unanswered(api, repository, run_git, tag, versions).items()
+                if platform == "apple" and reason.startswith("Apple rejected")}
+    alarm(decision, rejected, f"until a release above {tag} passes")
     tracks, _ = play()
     platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(tracks))
     decision["platforms"] = platforms

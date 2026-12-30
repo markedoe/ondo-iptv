@@ -50,6 +50,17 @@ SwiftLint, `check_app_store.py` and the other configuration checks, the Swift co
 skipped by *What to run*; but a push or a pull request that *CI*'s path filter leaves out starts no *CI* run at all, so
 `core-linux` does not run for it (`security.yml` still runs `check_app_store.py`).
 
+Known limits of `check_app_store.py` (it reads code with patterns, not as the compiler does), so App Review's rules
+still need a reader:
+- Outside the types that hold switches (`FeatureFlags`, `…FeatureFlags`, `…Switches`, `…Toggles`, `…Experiments`), a
+  value that is always false is a dormant flag only for a `static let`, a `static var` or a top-level `let` named like
+  a switch (`enable…`, `…Enabled`, `isEnabled`, `show…`, `allow…`, `use…`, `feature…`, `…Feature`, `…Flag`). An
+  instance `let`, an `override`, a function, a protocol extension's default or another name is not read.
+- Dead code written in place is not seen: `if false { … }`, `guard true else`, `#if false`, a condition on a constant
+  of another file.
+- A switch read at run time is found only inside those types, and a launch argument only through `ProcessInfo` (a
+  name bound to it included) or `CommandLine`.
+
 ## Workflows
 
 | Workflow | When | Jobs (runner) | What it checks or does |
@@ -199,8 +210,8 @@ is never cancelled, and waits while closed testing is behind internal testing. W
 version, a later run starts its release on that tag (catch-up, no new tag): Apple only if no *Release* ran on the tag,
 Google Play when it holds no bundle of the tag's run, once more at most; a release on the tag that failed in the
 infrastructure only, before any upload (no runner, a runner lost, a dependency download refused), is started again
-once, and any other failure turns Ship red for a human. A tag superseded by a newer version on main raises no alarm,
-and shipped changes on main under an already tagged version get a warning: bump the version and rewrite the notes. By hand, `baseline_tag` and `baseline_sha` create the first version tag only.
+once, and any other failure turns Ship red for a human until a newer tag's release passes on that platform. A tag
+superseded by a newer version on main is not caught up, and shipped changes on main under an already tagged version get a warning: bump the version and rewrite the notes. By hand, `baseline_tag` and `baseline_sha` create the first version tag only.
 Ship never raises the version or writes the notes: the owner does both when landing the work.
 
 ## App Store screenshots

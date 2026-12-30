@@ -221,8 +221,9 @@ user-selected files).
        lost, a dependency download refused (Maven's 429, a 5xx), and the gate that only reports those
        (`App Store screenshots captured`). The platform's gates are read again first. A test that failed, a job that
        timed out, a refused gate, an upload step that ran, or a second failure: the Ship run turns red and a human looks.
-     - When main already carries a version above the tag, the tag is superseded: no catch-up and no alarm for it; the
-       next night tests the new version and Ship tags it.
+     - When main already carries a version above the tag, the tag is superseded: no catch-up; the next night tests the
+       new version and Ship tags it. A failed or rejected release keeps its alarm (red) on each platform until the
+       release of a newer tag passes there, so a version that never ships is still heard about.
 
      **Same version, newer code.** When main changes shipped files after the commit that carries (or gets) the tag,
      under that same version, Ship adds a warning (the run stays green): those changes reach testers through a push's
