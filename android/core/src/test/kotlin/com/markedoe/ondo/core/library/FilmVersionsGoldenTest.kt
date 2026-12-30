@@ -5,6 +5,7 @@ import com.markedoe.ondo.core.model.Movie
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -60,6 +61,23 @@ class FilmVersionsGoldenTest {
             }
             // Every row in exactly one group.
             assertEquals(rows.indices.toList(), groups.flatten().sorted(), name)
+        }
+    }
+
+    /**
+     * `fixtures/film-versions/title-tags.json`, Apple's too: every word a chip reads is in its list, and the title key of
+     * each name is the one written there, so the grouping never keeps a word that gives a chip.
+     */
+    @Test
+    fun aWordThatGivesAChipIsNeverPartOfTheTitleKey() {
+        val fixture = Json.parseToJsonElement(File("../../fixtures/film-versions/title-tags.json").readText()).jsonObject
+        val chipWords = FilmVersions.TAG_WORDS.keys + FilmVersions.SOURCE_WORDS.keys + FilmVersions.SOURCE_CAPS.keys + FilmVersions.EDGE_CODES.keys
+        assertEquals(chipWords.sorted(), fixture["words"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val titles = fixture["titles"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(titles.size > chipWords.size)
+        for (title in titles) {
+            val name = title["name"]!!.jsonPrimitive.content
+            assertEquals(title["key"]!!.jsonPrimitive.content, FilmVersions.titleKey(name), name)
         }
     }
 
