@@ -138,9 +138,10 @@ final class PlayerController: NSObject {
     var recoveryNotice: RecoveryNotice?
     /// The wait before the stream opens again.
     @ObservationIgnored var recoveryTask: Task<Void, Never>?
-    /// How long a film waits for the network: after `check` seconds it goes on if the device has one after all (a change
-    /// missed), after `ceiling` whatever it has (PlayerController+Recovery; shorter in tests).
-    @ObservationIgnored var networkWait: (check: Double, ceiling: Double) = (check: 60, ceiling: 180)
+    /// Recovery's waits, in seconds (tests end them by hand).
+    @ObservationIgnored var recoverySleep: @MainActor (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+    /// The device's network is listened to while a film plays; false in tests, which say themselves what it does.
+    @ObservationIgnored var monitorsNetwork = true
     /// Whether the device has a network, whatever recovery was told (tests); nil: the network monitor's path.
     @ObservationIgnored var hasNetwork: (() -> Bool)?
     @ObservationIgnored var recoverySampledAt: Double?

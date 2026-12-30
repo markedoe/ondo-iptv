@@ -13,6 +13,10 @@ extension PlayerController {
     static let recoveryGap: Double = 0.3
     /// Samples come twice a second: further apart than this, the app was not running, and that time is no stall.
     static let heldSeconds: Double = 5
+    /// Waiting for the network this long, the film goes on if the device has one after all (a change missed)…
+    static let networkCheck: Double = 60
+    /// …and this long, whatever it has.
+    static let networkCeiling: Double = 180
 
     // MARK: Start and stop
 
@@ -62,7 +66,7 @@ extension PlayerController {
     }
 
     private func startNetworkMonitor() {
-        guard networkMonitor == nil else { return }
+        guard monitorsNetwork, networkMonitor == nil else { return }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let available = path.status == .satisfied
@@ -221,11 +225,11 @@ extension PlayerController {
         candidateIndex = 0
         if rebuilding { forceVLCForItem = false }
         recoveryNotice = countsDown ? .busy(seconds: Int(wait.rounded(.up))) : notice
-        recoveryTask = Task { [weak self] in
+        recoveryTask = Task { [weak self, sleep = recoverySleep] in
             var left = wait
             while left > 0 {
                 let step = min(left, 1)
-                try? await Task.sleep(for: .seconds(step))
+                await sleep(step)
                 guard !Task.isCancelled, let self else { return }
                 left -= step
                 if countsDown, left > 0 { self.recoveryNotice = .busy(seconds: Int(left.rounded(.up))) }
@@ -236,16 +240,15 @@ extension PlayerController {
         }
     }
 
-    /// Waiting for the network is bounded, as on Android: after `networkWait.check` the film goes on if the device has a
-    /// network after all, after `networkWait.ceiling` whatever it has, so that the ladder reaches the question or the
+    /// Waiting for the network is bounded, as on Android: after `networkCheck` the film goes on if the device has a
+    /// network after all, after `networkCeiling` whatever it has, so that the ladder reaches the question or the
     /// error. The network is still said down: when it is said back, the error on screen is tried again once.
     private func waitForNetwork() {
-        let (check, ceiling) = networkWait
-        recoveryTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(check))
+        recoveryTask = Task { [weak self, sleep = recoverySleep] in
+            await sleep(Self.networkCheck)
             guard !Task.isCancelled, let self else { return }
             if !self.deviceHasNetwork() {
-                try? await Task.sleep(for: .seconds(max(0, ceiling - check)))
+                await sleep(Self.networkCeiling - Self.networkCheck)
                 guard !Task.isCancelled else { return }
             }
             guard self.recovery?.phase == .waitingForNetwork else { return }

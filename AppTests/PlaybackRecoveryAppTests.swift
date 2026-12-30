@@ -280,28 +280,67 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         XCTAssertNotEqual(controller.recoveryNotice, .waitingForNetwork)
     }
 
-    /// Before the fix a network said lost and never said back kept "Waiting for the network…" for good. A network the
-    /// device has goes on after `networkWait.check`; without one the film goes on after the ceiling, its tries are spent
-    /// to the error, and the network said back still tries the error again once. As on Android's `RecoveryDriverTest`.
-    func testAWaitForTheNetworkEnds() async throws {
-        let validated = player()
-        validated.networkWait = (check: 0.05, ceiling: 30)
-        validated.hasNetwork = { true }
-        validated.load(film())
-        validated.networkChanged(false)
-        XCTAssertTrue(validated.recover(from: .connection, saying: ("Network problem", .network)))
-        XCTAssertEqual(validated.recoveryNotice, .waitingForNetwork)
-        try await settle { validated.recovery?.phase != .waitingForNetwork }
-        XCTAssertEqual(validated.recovery?.phase, .recovering, "a network the device has: the film goes on")
+    /// Recovery's waits, ended by hand: what was asked for, and nothing goes on before `end`.
+    @MainActor
+    private final class Waits {
+        private(set) var asked: [Double] = []
+        private var held: [CheckedContinuation<Void, Never>] = []
 
+        func wait(_ seconds: Double) async {
+            guard !Task.isCancelled else { return }
+            await withCheckedContinuation { continuation in
+                asked.append(seconds)
+                held.append(continuation)
+            }
+        }
+
+        func end() {
+            let ended = held
+            held = []
+            for wait in ended { wait.resume() }
+        }
+    }
+
+    /// A film that waits for a network said lost: its waits are `waits`, and the only network it hears of is the test's.
+    /// The device's own monitor would say the network is back in the middle of the test.
+    private func waitingForNetwork(_ waits: Waits, deviceHasNetwork: Bool) -> PlayerController {
         let controller = player()
-        controller.networkWait = (check: 0.05, ceiling: 0.3)
-        controller.hasNetwork = { false }
+        controller.monitorsNetwork = false
+        controller.recoverySleep = { await waits.wait($0) }
+        controller.hasNetwork = { deviceHasNetwork }
         controller.load(film())
         controller.networkChanged(false)
         XCTAssertTrue(controller.recover(from: .connection, saying: ("Network problem", .network)))
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(controller.recovery?.phase, .waitingForNetwork, "no network the device knows of: still waiting")
+        XCTAssertEqual(controller.recoveryNotice, .waitingForNetwork)
+        return controller
+    }
+
+    /// Before the fix a network said lost and never said back kept "Waiting for the network…" for good. A network the
+    /// device has after all: the film goes on after a minute.
+    func testAWaitForTheNetworkEndsWhenTheDeviceHasOne() async throws {
+        let waits = Waits()
+        let controller = waitingForNetwork(waits, deviceHasNetwork: true)
+        try await settle { waits.asked.count == 1 }
+        XCTAssertEqual(waits.asked, [60])
+        XCTAssertEqual(controller.recovery?.phase, .waitingForNetwork)
+        waits.end()
+        try await settle { controller.recovery?.phase != .waitingForNetwork }
+        XCTAssertEqual(controller.recovery?.phase, .recovering)
+        controller.stop()
+        waits.end()
+    }
+
+    /// Without a network the film goes on after three minutes, its tries are spent to the error, and the network said
+    /// back still tries the error again once. As on Android's `RecoveryDriverTest`.
+    func testAWaitForTheNetworkEndsWithoutOneAndTheNetworkBackTriesAgain() async throws {
+        let waits = Waits()
+        let controller = waitingForNetwork(waits, deviceHasNetwork: false)
+        try await settle { waits.asked.count == 1 }
+        waits.end()
+        try await settle { waits.asked.count == 2 }
+        XCTAssertEqual(waits.asked, [60, 120], "no network the device knows of: it waits on, three minutes in all")
+        XCTAssertEqual(controller.recovery?.phase, .waitingForNetwork)
+        waits.end()
         try await settle { controller.recovery?.phase != .waitingForNetwork }
         XCTAssertEqual(controller.recovery?.phase, .recovering)
         // The tries are spent, each opening failing, to the error.
@@ -316,6 +355,8 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         controller.networkChanged(true)
         XCTAssertEqual(controller.recovery?.phase, .recovering)
         XCTAssertFalse(controller.isFailed)
+        controller.stop()
+        waits.end()
     }
 
     /// A channel and a replay keep the retries they had: recovery does not take their errors, and asks nothing.
