@@ -64,11 +64,15 @@ import kotlin.math.abs
  */
 data class RowOrderEntry(val key: String, val category: String?, val hidden: Boolean, val selection: SyncSelection? = null)
 
-/** The rows of the Home, Movies and Series tabs, in the viewer's order. */
+/**
+ * The rows of the Home, Movies and Series tabs, in the viewer's order, and whether Home's carousel is hidden (its switch
+ * first under Home: it stays at the top, it does not move).
+ */
 data class RowOrderUiState(
     val movies: List<RowOrderEntry> = emptyList(),
     val series: List<RowOrderEntry> = emptyList(),
     val home: List<RowOrderEntry> = emptyList(),
+    val carouselHidden: Boolean = false,
 ) {
     /** The rows of a [tab] as sync names it ([RowOrder.HOME], [RowOrder.MOVIES], [RowOrder.SERIES]). */
     fun rows(tab: String): List<RowOrderEntry> = when (tab) {
@@ -103,6 +107,8 @@ class RowOrderActions(
     val onSave: (tab: String, arranged: List<String>, hidden: List<String>) -> Unit = { _, _, _ -> },
     /** Default order: the tab's rows in their default order again. */
     val onReset: (tab: String) -> Unit = {},
+    /** Home's carousel shown (true) or hidden: saved at once. */
+    val onCarousel: (shown: Boolean) -> Unit = {},
     /** New selection: a row made of tags, shown in this tab at first. */
     val onNewSelection: (tab: String) -> Unit = {},
     /** A selection's row: its tags, name and tabs, to change or delete. */
@@ -189,7 +195,7 @@ fun RowOrderScreen(state: RowOrderUiState, actions: RowOrderActions) {
             }
             for (syncTab in RowOrderUiState.TABS) {
                 val rows = dragged?.takeIf { it.first == syncTab }?.second ?: state.rows(syncTab)
-                tab(syncTab, rows, list, actions, onDrag = { dragged = it?.let { syncTab to it } })
+                tab(syncTab, rows, list, actions, onDrag = { dragged = it?.let { syncTab to it } }, carouselHidden = state.carouselHidden)
             }
         }
     }
@@ -201,6 +207,7 @@ private fun LazyListScope.tab(
     list: LazyListState,
     actions: RowOrderActions,
     onDrag: (List<RowOrderEntry>?) -> Unit,
+    carouselHidden: Boolean = false,
 ) {
     val tab = RowOrderUiState.tag(syncTab)
     item(key = "title-$tab") {
@@ -217,6 +224,24 @@ private fun LazyListScope.tab(
                 }
             },
         )
+    }
+    // Home's carousel first: always at the top, so it has no handle; its switch hides it.
+    if (syncTab == RowOrder.HOME) {
+        item(key = "$tab|${RowOrder.HOME_CAROUSEL}") {
+            val name = stringResource(R.string.carousel)
+            ListItem(
+                headlineContent = { Text(name, maxLines = 1) },
+                trailingContent = {
+                    Switch(
+                        checked = !carouselHidden,
+                        onCheckedChange = actions.onCarousel,
+                        colors = ondoSwitchColors(),
+                        modifier = Modifier.testTag("rowSwitch-$tab-${RowOrder.HOME_CAROUSEL}").semantics { contentDescription = name },
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().testTag("row-$tab-${RowOrder.HOME_CAROUSEL}"),
+            )
+        }
     }
     items(rows, key = { "$tab|${it.key}" }) { entry ->
         val name = rowName(entry, syncTab)

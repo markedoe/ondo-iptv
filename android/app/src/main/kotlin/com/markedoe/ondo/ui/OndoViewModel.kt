@@ -293,8 +293,9 @@ class OndoViewModel(
         val pending = when {
             state.content.isEmpty -> if (state.isRestoring) HomeStep.READING else if (state.isLoading) HomeStep.DOWNLOADING else null
             whole -> null
-            // Channels only: no carousel will come, no place is kept for one.
+            // Channels only, or the carousel hidden: no carousel will come, no place is kept for one.
             state.content.movies.isEmpty() && state.content.series.isEmpty() -> null
+            UiMappers.carouselHidden(state) -> null
             else -> HomeStep.FINISHING
         }
         // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
@@ -309,7 +310,7 @@ class OndoViewModel(
         }
         // Whole: kept for the next start, and the tabs worked out.
         if (whole) {
-            if (home.hero.isNotEmpty()) {
+            if (home.hero.isNotEmpty() || home.carouselHidden) {
                 workedOutWhole.compareAndSet(0L, System.nanoTime())
                 LaunchMarks.mark("home whole")
             }
@@ -328,10 +329,10 @@ class OndoViewModel(
 
     /**
      * Whether [state]'s carousel is all it will be: without a TMDb token nothing is asked ([fillCarouselReleases]);
-     * with one, once the release dates were asked for this catalogue.
+     * with one, once the release dates were asked for this catalogue; hidden by the viewer, none will come.
      */
     private fun carouselSettled(state: OndoState): Boolean =
-        state.settings.tmdbToken == null || state.tmdbRefused || carouselSettledFor === state.content
+        state.settings.tmdbToken == null || state.tmdbRefused || carouselSettledFor === state.content || UiMappers.carouselHidden(state)
 
     /**
      * [content]'s release dates were asked. A Home still without a carousel was not kept while they could bring one
@@ -356,7 +357,7 @@ class OndoViewModel(
      * Whether Home can be drawn with its content now (the saved one while the catalogue is read: its carousel, or its rows
      * when it was kept without one): the splash screen goes.
      */
-    val homeShown: Boolean get() = home.value?.let { it.hero.isNotEmpty() || (it.keptWithoutCarousel && it.shownRows.isNotEmpty()) } == true
+    val homeShown: Boolean get() = home.value?.let { it.hero.isNotEmpty() || ((it.keptWithoutCarousel || it.carouselHidden) && it.shownRows.isNotEmpty()) } == true
 
     /** A catalogue and a profile, which the Movies and Series tabs are worked out for (compared by identity). */
     private class TabsFor(val content: PlaylistContent, val profileId: String) {
@@ -1179,6 +1180,9 @@ class OndoViewModel(
 
     fun resetRowOrder(tab: String) = repository.resetRowOrder(tab)
 
+    /** Shows or hides Home's carousel (Settings → Row order, first under Home). */
+    fun setHomeCarouselShown(shown: Boolean) = repository.setHomeCarouselShown(shown)
+
     /** Saves a selection (Settings → Row order → New selection); [id] null makes a new one. */
     fun saveSelection(id: String?, name: String, tags: List<String>, all: Boolean, tabs: List<String>) = repository.saveSelection(id, name, tags, all, tabs)
 
@@ -1228,7 +1232,11 @@ class OndoViewModel(
                 // Not while the app is still starting or the catalogue is being shown.
                 delay(PREPARE_START_DELAY_MS)
                 val now = clock()
-                val titles = withContext(computation) { UiMappers.showcase(state.value).aheadTitles(now, PREPARE_LIMIT) }
+                val titles = withContext(computation) {
+                    val current = state.value
+                    // The carousel hidden: neither its titles nor those whose release it needs.
+                    UiMappers.showcase(current).aheadTitles(now, PREPARE_LIMIT, carousel = !UiMappers.carouselHidden(current))
+                }
                 try {
                     val askedBefore = repository.titlesAskedAhead.get()
                     titles.forEachIndexed { index, item ->
@@ -1258,7 +1266,8 @@ class OndoViewModel(
      */
     suspend fun fillCarouselReleases() {
         state
-            .map { PrepareInput(it.settings.tmdbToken != null && !it.tmdbRefused, it.content) }
+            // Nothing while the viewer hides the carousel (Settings → Row order); shown again, it is filled at once.
+            .map { PrepareInput(it.settings.tmdbToken != null && !it.tmdbRefused && !UiMappers.carouselHidden(it), it.content) }
             .distinctUntilChanged { old, new -> old.on == new.on && old.content === new.content }
             .collectLatest { input ->
                 if (!input.on) return@collectLatest

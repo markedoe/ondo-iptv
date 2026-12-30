@@ -123,7 +123,9 @@ private const val HERO_ADVANCE_MS = 8_000L
  * 8 s while the focus is elsewhere. The frame stays at the top: while the remote is in the rows below, it is smaller and
  * shows the poster with the focus (its picture, title, facts and synopsis), the carousel back once Up reaches its
  * buttons. While Home has nothing to focus (its catalogue replaced and coming again), the
- * remote can only be on the top bar: Play takes it back once it shows.
+ * remote can only be on the top bar: Play takes it back once it shows. With the carousel hidden (Settings → Row order,
+ * [HomeUiState.carouselHidden]), no frame, place or header: the rows start under the top bar, the focus on the first
+ * card of the first row, Up from it going to the bar.
  */
 @Composable
 fun TvHomeScreen(
@@ -192,7 +194,9 @@ fun TvHomeScreen(
     // A row coming above the first one while the list is at its top, the remote not in it (a selection's titles worked
     // out after Home was drawn): the list stays at its top, the new row shown, rather than kept on the row that was
     // first (a lazy list keeps its first item in place).
-    val firstItem = if (!hasHero) "hero" else if (state.tagSuggestion != null) "suggestion" else state.shownRows.firstOrNull()
+    // The carousel hidden by the viewer: no frame and no header in its place, the rows from the top.
+    val bare = state.carouselHidden && !hasHero
+    val firstItem = if (!hasHero && !bare) "hero" else if (state.tagSuggestion != null) "suggestion" else state.shownRows.firstOrNull()
     val shownFirst = remember { FirstItem(firstItem) }
     if (firstItem != shownFirst.key) {
         shownFirst.key = firstItem
@@ -201,9 +205,11 @@ fun TvHomeScreen(
         }
     }
     val bar = LocalTvTopBar.current
+    val barSpace = tvTopBarSpace()
     // Whether the viewer has pressed a key on Home yet: until then, Home is theirs to start from its top.
     var viewerMoved by rememberSaveable { mutableStateOf(false) }
-    // Where Home starts: Play; without featured titles (not read yet, or none), the first card of the first row.
+    // Where Home starts: its first focusable item at the top. Play; without featured titles (not read yet, none, or
+    // the carousel hidden), the first card of the first row.
     val firstRow = state.shownRows.firstOrNull()
     val initialKey: String? = when {
         hasHero -> HERO_PLAY
@@ -329,10 +335,11 @@ fun TvHomeScreen(
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
-                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
+                    // Without the carousel, the first row right under the top bar.
+                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else if (bare) barSpace else 0.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
-                    if (!heroRoom) item(key = "hero") { TvHomeHeader(state) }
+                    if (!heroRoom && !bare) item(key = "hero") { TvHomeHeader(state) }
                     state.tagSuggestion?.let { suggestion ->
                         item(key = "suggestion") {
                             // Above the first row under the frame: kept for the remote's Up.

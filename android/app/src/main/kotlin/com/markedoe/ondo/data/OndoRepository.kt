@@ -1339,6 +1339,19 @@ class OndoRepository(
         updateLibrary { it.keepingRowOrder(dated) }
     }
 
+    /**
+     * Shows ([shown] true) or hides Home's carousel (Settings → Row order, its switch first under Home): kept in Home's
+     * record as a hidden key ([RowOrder.HOME_CAROUSEL]), the rows' order and choices as they are; dated for sync.
+     */
+    fun setHomeCarouselShown(shown: Boolean) {
+        if (_state.value.activeProfile.isKids) return
+        val previous = _state.value.library.rowOrder(RowOrder.HOME)
+        val hidden = RowOrder.withCarousel(previous?.hidden.orEmpty(), shown)
+        if (hidden == previous?.hidden.orEmpty()) return
+        val record = SyncRows(tab = RowOrder.HOME, order = previous?.order.orEmpty(), hidden = hidden, updatedAt = stamp()).normalized()
+        updateLibrary { it.keepingRowOrder(record) }
+    }
+
     /** The Movies ([series] false) or Series tab's: [setRowOrder] with its tab. */
     fun setRowOrder(series: Boolean, arranged: List<String>, hidden: Collection<String>) =
         setRowOrder(if (series) SyncRows.SERIES else SyncRows.MOVIES, arranged, hidden)

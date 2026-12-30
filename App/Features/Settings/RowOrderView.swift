@@ -66,11 +66,19 @@ struct RowOrderView: View {
         }
     }
 
-    /// Home's rows (below its carousel, which stays at the top).
+    /// Home's carousel first (it stays at the top: its switch hides it, it does not move), then Home's rows.
     private var home: some View {
         let rows = model.arrangedHomeRows()
         let tab = SyncRows.home
         return Section {
+            Toggle(isOn: Binding(
+                get: { !model.homeCarouselHidden },
+                set: { model.setHomeCarouselShown($0) }
+            )) {
+                Text("Carousel")
+            }
+            .accessibilityIdentifier("row-\(tab)-\(RowOrder.homeCarousel)")
+            .moveDisabled(true)
             ForEach(rows, id: \.key) { row in
                 HStack {
                     editButton(row.key, tab: tab)

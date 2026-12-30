@@ -114,10 +114,15 @@ data class HomeUiState(
     val pending: com.markedoe.ondo.ui.HomeStep? = null,
     /** Home kept from the last start, which had no carousel: no place is kept for one while the catalogue is read. */
     val keptWithoutCarousel: Boolean = false,
+    /**
+     * The viewer hid the carousel (Settings → Row order): no featured title, no place kept for them, Home starts at its
+     * first row (on a TV, the focus on its first card).
+     */
+    val carouselHidden: Boolean = false,
 ) {
     /** Whether a TV keeps the carousel's place: no featured title yet, and Home still waits for them. */
     val awaitsCarousel: Boolean
-        get() = hero.isEmpty() && !keptWithoutCarousel && (pending != null || isRestoring || (isLoading && updatedAt == null))
+        get() = hero.isEmpty() && !keptWithoutCarousel && !carouselHidden && (pending != null || isRestoring || (isLoading && updatedAt == null))
 
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
     val shownRows: List<String>

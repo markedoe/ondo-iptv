@@ -37,7 +37,7 @@ struct HomeView: View {
         }
         // The carousel's release dates: what the store kept at once, then (with a TMDb token) those it lacks, in the
         // background at TMDb's pace, while Home is on screen.
-        .task(id: "carousel-\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)") {
+        .task(id: "carousel-\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.homeCarouselHidden)") {
             await model.fillCarouselReleases()
         }
         .task(id: prefetchKey(hero)) {

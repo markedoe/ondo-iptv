@@ -260,4 +260,49 @@ class RowOrderAppTest {
         press(Key.DirectionCenter)
         assertTrue(state.home.first { it.key == "mylist" }.hidden)
     }
+
+    /**
+     * Home's carousel has its switch first under Home, on a phone and on a TV (OK on it): no handle, never moved, and
+     * switched off it hides the carousel, on again it shows it.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun theCarouselsSwitchComesFirstUnderHomeOnEverySettingsScreen() {
+        var state by mutableStateOf(UiMappers.rowOrder(Fixtures.state()))
+        val shown = mutableListOf<Boolean>()
+        val actions = RowOrderActions(onCarousel = { on ->
+            shown += on
+            state = state.copy(carouselHidden = !on)
+        })
+        var tv by mutableStateOf(false)
+        var inputModes: InputModeManager? = null
+        compose.setContent {
+            inputModes = LocalInputModeManager.current
+            if (tv) OndoTheme { TelevisionFrame { TvRowOrderScreen(state, actions) } } else OndoTheme { RowOrderScreen(state, actions) }
+        }
+        compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
+        val top = { tag: String -> compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+        for (onTv in listOf(false, true)) {
+            compose.runOnIdle { tv = onTv; state = state.copy(carouselHidden = false); shown.clear() }
+            compose.waitForIdle()
+            val switch = "rowSwitch-home-carousel"
+            assertTrue("tv $onTv: under Home's title", top("rowOrderDefault-home") < top(switch))
+            assertTrue("tv $onTv: before Home's first row", top(switch) < top("row-home-continue-movies"))
+            assertTrue("tv $onTv: no handle", compose.onAllNodesWithTag("rowHandle-home-carousel").fetchSemanticsNodes().isEmpty())
+            if (onTv) {
+                compose.onNodeWithTag(switch).requestFocus()
+                compose.waitForIdle()
+                compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            } else {
+                compose.onNodeWithTag(switch).performClick()
+            }
+            compose.waitForIdle()
+            assertEquals("tv $onTv: hidden", listOf(false), shown)
+            assertTrue(state.carouselHidden)
+            if (onTv) compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } else compose.onNodeWithTag(switch).performClick()
+            compose.waitForIdle()
+            assertEquals("tv $onTv: shown again", listOf(false, true), shown)
+            assertFalse(state.carouselHidden)
+        }
+    }
 }

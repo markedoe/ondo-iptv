@@ -1,0 +1,258 @@
+package com.markedoe.ondo.ui
+
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.Fixtures
+import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.RowOrder
+import com.markedoe.ondo.core.model.Movie
+import com.markedoe.ondo.core.sync.SyncRows
+import com.markedoe.ondo.data.LibraryState
+import com.markedoe.ondo.ui.components.HeroPage
+import com.markedoe.ondo.ui.model.ResumeItem
+import com.markedoe.ondo.ui.model.ShowcaseItem
+import com.markedoe.ondo.ui.screens.HomeActions
+import com.markedoe.ondo.ui.screens.HomeScreen
+import com.markedoe.ondo.ui.screens.HomeUiState
+import com.markedoe.ondo.ui.theme.OndoTheme
+import com.markedoe.ondo.ui.tv.FocusEntry
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
+import com.markedoe.ondo.ui.tv.OndoTvTheme
+import com.markedoe.ondo.ui.tv.TelevisionFrame
+import com.markedoe.ondo.ui.tv.TvHomeScreen
+import com.markedoe.ondo.ui.tv.TvNavigationFrame
+import com.markedoe.ondo.ui.tv.rememberFocusMemory
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Home's carousel hidden in Settings → Row order (its switch first under Home, kept in Home's record as the key
+ * [RowOrder.HOME_CAROUSEL]): no title is picked for it, Home starts at its first row on every Home (no frame, no place
+ * kept for it, no header in its place), a TV's focus lands on the first card of the first row and Up from there goes
+ * to the top bar, never to a ghost of the carousel; shown again, the carousel is back at once. The Apple apps have the
+ * same checks (`HomeCarouselHiddenTests`). A new Home goes in [surfaces].
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class HomeCarouselHiddenTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val labels = Labels("Movie", "Series", Locale.US)
+
+    private fun hiding(library: LibraryState = LibraryState(), at: Long = 1) =
+        library.keepingRowOrder(SyncRows(SyncRows.HOME, order = library.rowOrder(SyncRows.HOME)?.order.orEmpty(), hidden = listOf(RowOrder.HOME_CAROUSEL), updatedAt = at))
+
+    @Test
+    fun homeHiddenPicksNoCarouselKeepsItsRowsAndShownAgainHasItBack() {
+        val shown = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, Fixtures.kept())
+        assertTrue("a carousel by default", shown.hero.isNotEmpty())
+        assertFalse(shown.carouselHidden)
+        val hiddenState = Fixtures.state(library = hiding())
+        val hidden = UiMappers.home(hiddenState, labels, Fixtures.NOW, Fixtures.kept())
+        assertTrue("no title picked", hidden.hero.isEmpty())
+        assertTrue(hidden.carouselHidden)
+        assertEquals("the rows as they were", shown.shownRows, hidden.shownRows)
+        // No place kept for it on a TV, whatever Home still waits for.
+        for (waiting in listOf(hidden.copy(isRestoring = true), hidden.copy(pending = HomeStep.FINISHING), hidden.copy(isLoading = true, updatedAt = null))) {
+            assertFalse("no place kept: $waiting", waiting.awaitsCarousel)
+        }
+        // Settings → Row order: its switch off, not a row of Home.
+        val settings = UiMappers.rowOrder(hiddenState)
+        assertTrue(settings.carouselHidden)
+        assertFalse(settings.home.any { it.key == RowOrder.HOME_CAROUSEL })
+        assertFalse(UiMappers.rowOrder(Fixtures.state()).carouselHidden)
+        // Shown again: the same carousel, at once.
+        val again = Fixtures.state(library = hiddenState.library.keepingRowOrder(SyncRows(SyncRows.HOME, hidden = emptyList(), updatedAt = 2)))
+        assertEquals(shown.hero.map { it.item.key }, UiMappers.home(again, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.key })
+    }
+
+    /** Prepare new titles asks neither the carousel's titles nor those whose release it needs while it is hidden. */
+    @Test
+    fun nothingIsPreparedForAHiddenCarousel() {
+        val showcase = UiMappers.showcase(Fixtures.state(), Fixtures.kept())
+        assertTrue("a carousel to leave out", showcase.heroItems(Fixtures.NOW).isNotEmpty())
+        // Only the rows' titles: the new movies and series, and the trending ones.
+        val forRows = (showcase.newReleases(Fixtures.NOW, 50) + showcase.trending()).distinctBy { it.key }.take(50).map { it.key }
+        assertEquals(forRows, showcase.aheadTitles(Fixtures.NOW, 50, carousel = false).map { it.key })
+        assertTrue("with the carousel, its titles too", showcase.aheadTitles(Fixtures.NOW, 50).map { it.key }.containsAll(showcase.heroItems(Fixtures.NOW).map { it.key }))
+    }
+
+    // Every Home.
+
+    /** A Home and the tag of its first row. */
+    private class Surface(val name: String, val content: @Composable (HomeUiState) -> Unit)
+
+    /** Every Home of the Android app: a phone's or a tablet's, and a TV's. A new Home goes here. */
+    private val surfaces = listOf(
+        Surface("phone") { state -> OndoTheme { HomeScreen(state, HomeActions(), autoAdvance = false) } },
+        Surface("tv") { state -> OndoTvTheme { TvHomeScreen(state, HomeActions(), autoAdvance = false) } },
+    )
+
+    private fun movie(id: String, name: String) = ShowcaseItem.MovieItem(
+        Movie(id = id, name = name, categoryId = "m-drama", streamUrl = "https://example.com/movie/$id.mp4", year = 2024, addedAt = 1_700_000_000L),
+    )
+
+    private val movies = (1..8).map { movie("$it", "Example Film $it") }
+    private val resume = movies.take(3).map { ResumeItem("resume:${it.key}", it.title, subtitle = "2024", imageUrl = null, progress = 0.4f, minutesLeft = 7, hasPage = true, showcase = it) }
+    private val hero = listOf(HeroPage(movies[5], meta = "Movie · 2024", inMyList = false, resumable = false, plot = "A keeper counts the ships that never come."))
+    private val rows = HomeUiState(playlistName = "Example Playlist", continueWatching = resume, newMovies = movies, hasVod = true, updatedAt = 1_760_000_000_000L)
+
+    private fun top(tag: String): Dp = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().top
+
+    private fun count(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /**
+     * On every Home ([surfaces]), the carousel hidden: no frame, no place kept for it (even while Home still waits for
+     * its catalogue), and the first row no lower than on a Home that has no carousel at all, higher than under one.
+     */
+    @Test
+    fun everyHomeStartsAtItsFirstRowWithTheCarouselHidden() {
+        val states = mapOf(
+            "with the carousel" to rows.copy(hero = hero),
+            "without one" to rows.copy(keptWithoutCarousel = true),
+            "hidden" to rows.copy(carouselHidden = true),
+            "hidden, Home still getting ready" to rows.copy(carouselHidden = true, isRestoring = true, pending = HomeStep.READING),
+        )
+        var surface by mutableIntStateOf(0)
+        var state by mutableStateOf(rows)
+        compose.setContent { surfaces[surface].content(state) }
+        surfaces.forEachIndexed { index, each ->
+            val tops = states.mapValues { (_, shown) ->
+                compose.runOnIdle {
+                    surface = index
+                    state = shown
+                }
+                compose.waitForIdle()
+                top("shelfResumeMovies")
+            }
+            for (hidden in listOf("hidden", "hidden, Home still getting ready")) {
+                compose.runOnIdle { state = states.getValue(hidden) }
+                compose.waitForIdle()
+                assertEquals("${each.name}, $hidden: no carousel", 0, count("hero"))
+                assertEquals("${each.name}, $hidden: no place kept for it", 0, count("heroPlaceholder"))
+                assertTrue("${each.name}, $hidden: ${tops[hidden]} no lower than without one (${tops["without one"]})", tops.getValue(hidden) <= tops.getValue("without one"))
+                assertTrue("${each.name}, $hidden: ${tops[hidden]} above the row under a carousel (${tops["with the carousel"]})", tops.getValue(hidden) < tops.getValue("with the carousel"))
+            }
+        }
+    }
+
+    // A TV's focus.
+
+    private var homeState by mutableStateOf(rows)
+
+    private fun show(initial: HomeUiState) {
+        homeState = initial
+        var inputModes: InputModeManager? = null
+        compose.setContent {
+            inputModes = LocalInputModeManager.current
+            OndoTheme {
+                TelevisionFrame {
+                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}) {
+                        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
+                            FocusEntry { TvHomeScreen(homeState, HomeActions(), autoAdvance = false) }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
+        compose.mainClock.autoAdvance = false
+        advance(1_500)
+    }
+
+    private fun advance(ms: Long) {
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        compose.onAllNodes(isFocused()).onLast().performKeyInput { pressKey(key) }
+        advance(500)
+    }
+
+    private fun focusedTag(): String =
+        compose.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
+    private fun focusedIn(tag: String) = compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(tag))).fetchSemanticsNodes().isNotEmpty()
+
+    private fun firstCardFocused(shelf: String): Boolean = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(shelf))).onFirst()
+        .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+
+    /**
+     * The carousel hidden, at a cold start too (the catalogue still read): Home's first focusable item is the first card
+     * of its first row, right under the top bar; Up from it goes to the bar, not to a place for the carousel; Down comes
+     * back to that card.
+     */
+    @Test
+    fun aTvFocusesTheFirstCardAndUpFromTheFirstRowReachesTheBar() {
+        show(rows.copy(carouselHidden = true, isRestoring = true, pending = HomeStep.READING))
+        assertEquals("no place kept for the carousel", 0, count("heroPlaceholder"))
+        assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        assertTrue("on its first card", firstCardFocused("shelfResumeMovies"))
+        val shelfTop = top("shelfResumeMovies")
+        assertTrue("right under the top bar (84 dp): $shelfTop", shelfTop >= 84.dp && shelfTop <= 84.dp + 24.dp)
+        // Home whole: nothing moves.
+        homeState = rows.copy(carouselHidden = true)
+        advance(1_000)
+        assertTrue("the first row did not move: $shelfTop then ${top("shelfResumeMovies")}", (top("shelfResumeMovies") - shelfTop).value in -1f..1f)
+        press(Key.DirectionUp)
+        assertTrue("Up from the first row: the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        assertFalse("nothing of Home has the focus", focusedIn("home"))
+        press(Key.DirectionDown)
+        assertTrue("Down: back on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+    }
+
+    /** Shown again (back from Settings), the carousel is there at once, Play focused as Home opens at its top. */
+    @Test
+    fun shownAgainTheCarouselIsBackWithPlayFocused() {
+        show(rows.copy(carouselHidden = true))
+        assertTrue(focusedIn("shelfResumeMovies"))
+        homeState = rows.copy(hero = hero)
+        advance(1_500)
+        assertEquals("the carousel back", 1, count("heroPlay"))
+        assertNull("no place kept: it is there", compose.onAllNodesWithTag("heroPlaceholder", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull())
+    }
+}

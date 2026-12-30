@@ -34,7 +34,8 @@ for the others. That document holds everything per profile:
 - the sound and subtitles chosen for each film and series, and the profile's languages (Settings, Player; docs/TRACKS.md),
   on the device only;
 - the hidden categories, the hidden languages and countries, the hidden styles;
-- the order of the rows of the Home, Movies and Series tabs (Settings → Row order), and the selections (Settings → My
+- the order of the rows of the Home, Movies and Series tabs (Settings → Row order), with whether Home's carousel is
+  hidden, and the selections (Settings → My
   selections); a Kids profile cannot change its own.
 
 Shared by every profile: the lists and collections shared with every profile (see "Shared lists"), the playlists, the TMDb token and the other service keys, the playback settings (buffers,

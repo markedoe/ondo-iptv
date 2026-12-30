@@ -118,9 +118,10 @@ chaque changement de l'interface.
 - **Ordre des rangées** (Réglages) : les rangées de l'Accueil, Films et Séries dans l'ordre choisi, chacune affichée ou
   masquée (glisser pour déplacer) ; « Tous les films » / « Toutes les séries » en tête par défaut, avec le nombre de
   titres du catalogue : les derniers ajouts, puis Tout voir. Les nouvelles catégories vont à la fin, celle que le
-  fournisseur retire garde sa place, et l'ordre se synchronise. Chaque rangée qui contient plus qu'elle n'affiche
-  (Nouveaux films, Nouvelles séries, Titres primés, sur l'Accueil aussi) finit par Tout voir : tous ses titres, dans
-  l'ordre de la rangée.
+  fournisseur retire garde sa place, et l'ordre se synchronise. Le carrousel de l'Accueil a son propre interrupteur,
+  en tête sous Accueil : masqué, l'Accueil commence à sa première rangée. Chaque rangée qui contient plus qu'elle
+  n'affiche (Nouveaux films, Nouvelles séries, Titres primés, sur l'Accueil aussi) finit par Tout voir : tous ses
+  titres, dans l'ordre de la rangée.
 - **Présélections** (Réglages → Mes présélections, ou Ordre des rangées → Nouvelle présélection) : des rangées à vous
   composées de tags (genres, récompenses, décennies, styles), un titre devant avoir l'un des tags ou tous, dans l'Accueil,
   Films ou Séries ; une nouvelle sélection chaque jour, les mieux notés sur TMDb plus souvent en tête et les titres déjà
@@ -182,7 +183,9 @@ chaque changement de l'interface.
 - **Ordre des rangées** (Réglages) : les rangées de l'Accueil, Films et Séries dans l'ordre choisi, chacune affichée ou
   masquée (glisser sur un téléphone ; sur une TV, OK prend une rangée, Haut et Bas la déplacent, OK la pose, Retour
   annule) ; « Tous les films » / « Toutes les séries » en tête par défaut, avec le nombre de titres du catalogue :
-  les derniers ajouts, puis Tout voir. L'ordre se synchronise. Chaque rangée qui contient plus qu'elle n'affiche
+  les derniers ajouts, puis Tout voir. L'ordre se synchronise. Le carrousel de l'Accueil a son propre interrupteur,
+  en tête sous Accueil : masqué, l'Accueil commence à sa première rangée (sur une TV, le focus sur sa première carte).
+  Chaque rangée qui contient plus qu'elle n'affiche
   (Nouveaux films, Nouvelles séries, Titres primés, sur l'Accueil aussi) finit par Tout voir : tous ses titres, dans
   l'ordre de la rangée.
 - **Présélections** (Réglages → Mes présélections, ou Ordre des rangées → Nouvelle présélection) : des rangées à vous

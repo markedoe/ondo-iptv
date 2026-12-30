@@ -9,7 +9,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
 - **Cœur** `android/core` : port Kotlin d'IPTVCore (M3U, XSPF, JSON, Xtream, XMLTV, catch-up, recherche,
   éléments de lecture), testé avec les mêmes cas que les tests Swift.
 - **App** `android/app` (Compose, Material 3, Navigation type-safe, barre d'onglets ou rail selon l'écran) :
-  accueil (carrousel, Films en cours, Séries en cours, Ma liste, Nouveaux films, Nouvelles séries, chaînes),
+  accueil (carrousel, que Réglages → Ordre des rangées peut masquer, Films en cours, Séries en cours, Ma liste, Nouveaux films, Nouvelles séries, chaînes),
   onglets Films et Séries (Continuer à regarder, Ma liste, Titres primés, une rangée par catégorie,
   grilles filtrables), un appui long qui retire une carte en cours de l'Accueil ou de Continuer à regarder (un menu
   sur un téléphone, OK maintenu et une question sur une TV : `ui/components/Shelves.kt` ; une série dont le dernier
@@ -85,7 +85,13 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   synchronisation), la place du carrousel ne montre jamais une roue seule : elle dit « Préparation de l'accueil »,
   l'étape en mots (« Lecture de la playlist… », « Téléchargement de la playlist… », « Tri des films et des séries… »,
   « Choix des titres à la une… ») et son numéro (« Étape 2 sur 3 »), et elle reste jusqu'à l'arrivée du carrousel : les
-  rangées calculées avant lui ne montent plus pour redescendre ensuite (`HomeUiState.pending`, `HomeStep`).
+  rangées calculées avant lui ne montent plus pour redescendre ensuite (`HomeUiState.pending`, `HomeStep`). Le
+  carrousel masqué (Réglages → Ordre des rangées, son interrupteur en tête sous Accueil : la clé `carousel` dans les
+  rangées masquées de l'Accueil, propre à chaque profil et synchronisée avec l'ordre), l'Accueil n'a ni cadre, ni
+  cette place, ni en-tête à sa place : il commence à sa première rangée, juste sous la barre du haut de la TV, le focus
+  sur sa première carte, Haut depuis là menant à la barre ; aucun titre n'est choisi pour le carrousel et ses dates de
+  sortie ne sont pas demandées (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`) ; l'Accueil gardé pour le
+  démarrage suivant l'est sans lui, et l'interrupteur change son empreinte.
   `ColdStartTimingTest` (`./gradlew :app:coldStartTest`, un catalogue de 100 000 films, dans
   une JVM de test à part avec un tas de 2 Go, après les autres tests et jamais à côté d'eux) mesure le démarrage à froid : il vérifie toujours que l'Accueil gardé
   s'affiche, au premier démarrage d'un autre jour aussi, avant la lecture du catalogue, sans rien demander au réseau ni

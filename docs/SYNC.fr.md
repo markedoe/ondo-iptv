@@ -229,7 +229,10 @@ Toutes les séries), `continue` (Continuer à regarder), `mylist`, `new` (nouvea
 l’Accueil (sous son carrousel, qui reste en haut) sont `continue-movies` et `continue-series` (les films et séries en
 cours), `mylist`, `new-movies`, `new-series`, `trending`, `collections` (les listes, sur les appareils Apple) et
 `channels` (les chaînes de Ma liste, ou celles regardées récemment) ; par défaut dans cet ordre, `channels` juste après
-`mylist` sur une playlist sans films ni séries. Un appareil qui n’affiche pas une rangée de l’Accueil garde sa clé à sa
+`mylist` sur une playlist sans films ni séries. Le carrousel n’est pas une rangée : il reste en haut et ne bouge
+jamais, mais `carousel` dans le `hidden` de l’Accueil le masque (son interrupteur, en tête sous Accueil) ; un appareil
+d’avant cet interrupteur garde la clé comme une rangée qu’il n’a pas, elle repart donc telle quelle. Un appareil qui
+n’affiche pas une rangée de l’Accueil garde sa clé à sa
 place, comme pour une catégorie partie. La clé d’une catégorie contient son identifiant tel que la playlist le donne (`movie-12`, sans caractères de contrôle ni `|`), puis son nom sans espaces autour, chaque suite d’espaces et
 de caractères de contrôle réduite à une espace, A à Z en minuscules (les autres lettres gardent leur casse). Un
 appareil retrouve une catégorie par la même clé, sinon par son identifiant, sinon par son nom : une catégorie que le

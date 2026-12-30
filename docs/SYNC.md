@@ -205,7 +205,9 @@ Watching), `mylist`, `new` (new movies or series), `trending`, `awards` (award w
 `cat:<category id>|<name>` for a provider category. Home's rows (below its carousel, which stays at the top) are
 `continue-movies` and `continue-series` (the movies and series in progress), `mylist`, `new-movies`, `new-series`,
 `trending`, `collections` (the viewer's lists, on Apple devices) and `channels` (the channels in My List, or those
-watched lately); by default in that order, `channels` right after `mylist` on a playlist without movies or series. A
+watched lately); by default in that order, `channels` right after `mylist` on a playlist without movies or series. The
+carousel is no row: it stays at the top and never moves, but `carousel` in Home's `hidden` hides it (its switch, first
+under Home); a device from before that switch keeps the key as a row it does not have, so it travels on unchanged. A
 device that does not show a row of Home keeps its key where it is, as for a category gone. A category's key holds its
 ID as the playlist gives it (`movie-12`, without control characters or `|`), then its name trimmed, runs of spaces and
 control characters made one space, A to Z in lowercase (other letters keep their case). A device finds a

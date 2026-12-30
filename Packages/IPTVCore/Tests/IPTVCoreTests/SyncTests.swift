@@ -255,6 +255,26 @@ final class SyncTests: XCTestCase {
     }
 
     /// An older version sends no rows: the merge keeps the device's own, and its snapshot reads as before.
+    /// Home's carousel hidden travels in Home's record as a hidden key (`carousel`): it goes and comes back unchanged, a
+    /// later save shows it again everywhere, and a record from before the carousel's switch reads as the carousel shown.
+    /// As in Kotlin.
+    func testTheCarouselHiddenTravelsInHomesRecordAndAnOldRecordShowsIt() throws {
+        let hidden = SyncRows(tab: SyncRows.home, order: ["trending", "mylist"], hidden: ["carousel", "new-series"], updatedAt: 900)
+        let sent = SyncSnapshot(device: "tv", rows: [hidden])
+        let received = try XCTUnwrap(SyncSnapshot.decode(try sent.encoded()))
+        XCTAssertEqual(received.rows, [hidden])
+        XCTAssertTrue(RowOrder.carouselHidden(received.rows.first?.hidden))
+        var shownAgain = hidden
+        shownAgain.hidden = ["new-series"]
+        shownAgain.updatedAt = 950
+        let phone = SyncSnapshot(device: "phone", rows: [shownAgain])
+        XCTAssertEqual(SyncMerge.merge(received, phone).rows, [shownAgain])
+        XCTAssertEqual(SyncMerge.merge(phone, received).rows, [shownAgain])
+        let old = try XCTUnwrap(SyncSnapshot.decode(Data(
+            #"{"type":"ondo-sync","version":1,"device":"old","rows":[{"tab":"home","order":["mylist"],"hidden":["trending"],"updatedAt":800}]}"#.utf8)))
+        XCTAssertFalse(RowOrder.carouselHidden(old.rows.first?.hidden))
+    }
+
     func testASnapshotWithoutRowsChangesNone() throws {
         let mine = SyncSnapshot(device: "a", rows: [SyncRows(tab: SyncRows.series, order: ["mylist", "all"], hidden: ["new"], updatedAt: 700)])
         let old = try XCTUnwrap(SyncSnapshot.decode(Data(#"{"type":"ondo-sync","version":1,"device":"old","keys":[]}"#.utf8)))

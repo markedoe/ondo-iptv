@@ -9,7 +9,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Core** `android/core`: Kotlin port of IPTVCore (M3U, XSPF, JSON, Xtream, XMLTV, catch-up, search,
   playback items), tested with the same cases as the Swift tests.
 - **App** `android/app` (Compose, Material 3, type-safe Navigation, tab bar or rail depending on the screen):
-  home (carousel, Movies in Progress, Series in Progress, My List, New Movies, New Series, channels),
+  home (carousel, which Settings → Row order can hide, Movies in Progress, Series in Progress, My List, New Movies, New Series, channels),
   Movies and Series tabs (Continue Watching, My List, Award winners, one row per category, filterable
   grids), a long press that takes a card in progress out of Home or Continue Watching (a menu on a phone, OK held
   and a question on a TV: `ui/components/Shelves.kt`; a series whose last episode watched was finished goes on with the
@@ -75,7 +75,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   launch, a playlist that came by sync), the carousel's place never shows a wheel alone: it says "Getting Home ready",
   the step in words ("Reading the playlist…", "Downloading the playlist…", "Sorting movies and series…", "Choosing the
   featured titles…") and its number ("Step 2 of 3"), and it stays until the carousel is there, so the rows worked out
-  before the carousel never come up and go down again (`HomeUiState.pending`, `HomeStep`). `ColdStartTimingTest`
+  before the carousel never come up and go down again (`HomeUiState.pending`, `HomeStep`). With the carousel hidden
+  (Settings → Row order, its switch first under Home: the key `carousel` in Home's hidden rows, each profile's and
+  synced with the order), Home has no frame, no such place and no header in its place: it starts at its first row,
+  right under the TV's top bar, the focus on its first card, Up from there reaching the bar; no title is picked for
+  the carousel and its release dates are not asked (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`); Home kept
+  for the next start is kept without it, and the switch changes its fingerprint. `ColdStartTimingTest`
   (`./gradlew :app:coldStartTest`, a 100,000-movie catalogue, in a test JVM of its own with a 2 GB heap, after the other
   tests and never beside them) times the cold
   start: it always checks that Home kept is shown, on the first start of another day too, before the catalogue is read,

@@ -95,7 +95,10 @@ object HomeSnapshots {
             title.series != null -> (title.ids + title.series.id).any { library.isFavorite(playlistId, ItemKind.SERIES, it) }
             else -> false
         }
-        val hero = snapshot.hero.filterNot { isWatched(it.title, watched, state) }
+        // The carousel hidden since (the fingerprint then differs, but a Home kept while it was hidden has none either):
+        // no title of it, no place kept for it.
+        val noCarousel = UiMappers.carouselHidden(state)
+        val hero = if (noCarousel) emptyList() else snapshot.hero.filterNot { isWatched(it.title, watched, state) }
             .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot) } }
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,
@@ -130,8 +133,9 @@ object HomeSnapshots {
             isRestoring = state.isRestoring,
             profile = state.activeProfile.takeIf { state.profiles.isNotEmpty() },
             // Every title of its carousel watched since: its place stays until Home is worked out anew, which picks others.
-            pending = if (hero.isEmpty() && snapshot.hero.isNotEmpty()) (if (state.isRestoring) HomeStep.READING else HomeStep.FINISHING) else null,
+            pending = if (!noCarousel && hero.isEmpty() && snapshot.hero.isNotEmpty()) (if (state.isRestoring) HomeStep.READING else HomeStep.FINISHING) else null,
             keptWithoutCarousel = snapshot.hero.isEmpty(),
+            carouselHidden = noCarousel,
         )
     }
 
@@ -154,7 +158,8 @@ object HomeSnapshots {
     /**
      * What Home is made of besides its catalogue, the time, what the device kept of TMDb and the profile's lists (checked
      * as it is shown), as one value: the playlist, the profile, hidden categories, languages and words, the rows' order
-     * and selections, the settings Home reads, and the app's words and language.
+     * (with whether the carousel is hidden: a key of Home's record) and selections, the settings Home reads, and the
+     * app's words and language.
      */
     fun fingerprint(state: OndoState, labels: Labels): String {
         val settings = state.settings

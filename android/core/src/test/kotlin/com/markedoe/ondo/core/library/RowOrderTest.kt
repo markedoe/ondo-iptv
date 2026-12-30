@@ -107,4 +107,25 @@ class RowOrderTest {
         assertEquals(listOf("channels", "collections", "mylist", "continue-series", "continue-movies", "new-movies", "new-series", "trending"), RowOrder.saving(arranged, listOf("channels", "collections", "mylist", "continue-series")))
         assertEquals(listOf("collections", "new-movies"), RowOrder.savingHidden(arranged, listOf("new-movies"), listOf("new-movies", "collections")))
     }
+
+    /**
+     * Home's carousel is a hidden key of Home's record ([RowOrder.HOME_CAROUSEL]), never a row: a device that saves Home's
+     * rows (this one, or one from before the carousel's switch) keeps it hidden or shown as it was.
+     */
+    @Test
+    fun theCarouselIsAHiddenKeyOfHomeThatARowSaveKeeps() {
+        assertEquals(false, RowOrder.carouselHidden(null))
+        assertEquals(false, RowOrder.carouselHidden(listOf("trending")))
+        val hidden = RowOrder.withCarousel(listOf("trending", "mylist"), shown = false)
+        assertEquals(listOf("carousel", "mylist", "trending"), hidden)
+        assertEquals(true, RowOrder.carouselHidden(hidden))
+        assertEquals(listOf("mylist", "trending"), RowOrder.withCarousel(hidden, shown = true))
+        // Not a row of Home: it never shows among them, nor is moved.
+        val current = RowOrder.homeBuiltIns(hasVod = true, collections = false)
+        assertEquals(false, RowOrder.HOME_CAROUSEL in current)
+        assertEquals(current, keys(RowOrder.arrange(current, listOf("carousel"), hidden)))
+        // A row hidden, or shown, afterwards: the carousel stays hidden.
+        assertEquals(listOf("carousel", "trending"), RowOrder.savingHidden(current, listOf("trending"), hidden))
+        assertEquals(listOf("carousel"), RowOrder.savingHidden(current, emptyList(), hidden))
+    }
 }

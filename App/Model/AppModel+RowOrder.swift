@@ -115,6 +115,22 @@ extension AppModel {
                                 order: saved?.order ?? [], hidden: saved?.hidden ?? [])
     }
 
+    /// Whether the viewer hid Home's carousel (Settings → Row Order, its switch first under Home): Home then starts at
+    /// its first row, and nothing is picked or fetched for the carousel (`heroItems`, `fillCarouselReleases`). Kept in
+    /// Home's record as a hidden key (`RowOrder.homeCarousel`), so it follows the open profile and syncs with the order.
+    var homeCarouselHidden: Bool { RowOrder.carouselHidden(savedRowOrder(tab: SyncRows.home)?.hidden) }
+
+    /// Shows (`shown` true) or hides Home's carousel; the rows' order and choices stay as they are. Dated for sync.
+    func setHomeCarouselShown(_ shown: Bool) {
+        guard canChangeRowOrder else { return }
+        let previous = savedRowOrder(tab: SyncRows.home)
+        let hidden = RowOrder.withCarousel(previous?.hidden ?? [], shown: shown)
+        guard hidden != (previous?.hidden ?? []) else { return }
+        let record = SyncRows(tab: SyncRows.home, order: previous?.order ?? [], hidden: hidden,
+                              updatedAt: syncStamp().syncMilliseconds).normalized()
+        keepRowOrder(record)
+    }
+
     /// The keys of the rows Home shows, in their order: those the viewer hid are left out on iPhone, iPad and Mac alike
     /// (one `HomeView`); an empty row shows nothing.
     func homeRowKeysShown() -> [String] { arrangedHomeRows().filter { !$0.hidden }.map(\.key) }

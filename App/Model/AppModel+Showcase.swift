@@ -201,6 +201,8 @@ extension AppModel {
     /// the background, `RatingFill.limit` at most, at the pace of the other requests; the carousel is picked again twice,
     /// not at each answer. Stops when Home goes (its task is cancelled).
     func fillCarouselReleases(now: Date = .now) async {
+        // The carousel hidden (Settings → Row Order): nothing to fill. Shown again, Home's task runs this again.
+        guard !homeCarouselHidden else { return }
         let state = tmdbMetadata
         let items = Array(releasesToAsk(now: now).prefix(Self.carouselCandidates))
         guard !items.isEmpty else { return }
@@ -262,7 +264,10 @@ extension AppModel {
     /// a movie, a series watched to its last episode; the next titles take their place, those in progress stay), whatever
     /// Settings says of watched movies; each film, and each series, once.
     /// Picked again when the carousel's fill brought dates (`TMDbMetadata.carouselRevision`) or something was watched.
+    /// None while the viewer hides the carousel (`homeCarouselHidden`).
     func heroItems(limit: Int = 5, now: Date = .now) -> [ShowcaseItem] {
+        // Hidden by the viewer (Settings → Row Order): none, and nothing is picked.
+        guard !homeCarouselHidden else { return [] }
         let today = RecentReleases.today(now)
         let watched = watchedKeys
         let key = newKey("hero", today...today) + "|\(limit)|\(watched.hashValue)|\(tmdbMetadata.carouselRevision)|\(films.isGrouped)|\(shows.isGrouped)"

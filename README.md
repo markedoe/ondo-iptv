@@ -112,7 +112,8 @@ interface changes.
   The filter button is on the Movies, Series and Live TV screens.
 - **Row order** (Settings): the rows of Home, Movies and Series in the order you choose, each shown or hidden (drag
   to move); "All Movies" / "All Series" at the top by default, with the catalogue's count: the latest additions, then
-  See All. New categories go to the end, one the provider removes keeps its place, and the order syncs. Every row
+  See All. New categories go to the end, one the provider removes keeps its place, and the order syncs. Home's
+  carousel has its own switch, first under Home: hidden, Home starts at its first row. Every row
   that holds more than it shows (New Movies, New Series, Award Winners, on Home too) ends with See All: all its
   titles, in the row's order.
 - **Selections** (Settings → My selections, or Row order → New selection): rows of your own made of tags (genres,
@@ -166,7 +167,8 @@ interface changes.
 - **Row order** (Settings): the rows of Home, Movies and Series in the order you choose, each shown or hidden (drag on
   a phone; on a TV, OK picks a row up, Up and Down move it, OK puts it down, Back cancels); "All movies" / "All
   series" at the top by default, with the catalogue's count: the latest additions, then See all. The order syncs.
-  Every row that holds more than it shows (New movies, New series, Award winners, on Home too) ends with See all:
+  Home's carousel has its own switch, first under Home: hidden, Home starts at its first row (on a TV, its first card
+  focused). Every row that holds more than it shows (New movies, New series, Award winners, on Home too) ends with See all:
   all its titles, in the row's order.
 - **Selections** (Settings → My selections, or Row order → New selection): rows of your own made of tags (genres,
   awards, decades, styles), a title needing any tag or all of them, in Home, Movies or Series; a new pick every day,
