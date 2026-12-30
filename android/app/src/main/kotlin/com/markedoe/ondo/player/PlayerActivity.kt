@@ -16,6 +16,7 @@ import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -276,6 +277,11 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun sourceSuspect() = askAboutAnotherSource()
+
+        override fun hasNetwork(): Boolean = runCatching {
+            val connectivity = getSystemService(ConnectivityManager::class.java)
+            connectivity?.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }.getOrDefault(false)
 
         // No longer asked about last: it plays well again.
         override fun playedWell() = repository.sourceRecovered(request, switching.current?.id)
@@ -680,7 +686,8 @@ class PlayerActivity : ComponentActivity() {
                     recovery?.notice?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
                         RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp))
                     }
-                    val asked = switching.prompt?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
+                    // The question shows as soon as it is due, over whatever is open ([offerAnotherSource] closed the controls).
+                    val asked = switching.prompt?.takeIf { !inPictureInPicture && errorMessage == null }
                     val changed = switching.notice?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
                     // On a TV, Back answers the question (Keep trying) or closes the notice.
                     LaunchedEffect(asked, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || changed != null) }
@@ -1020,6 +1027,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** The controls, with where the video is now (they are kept up to date only while they show). */
     private fun showControls(panel: PlayerPanel? = null) {
+        // On a TV the question about another source keeps the remote until it is answered.
+        if (television && switching.prompt != null) return
         player?.let(controls::refresh)
         controls.show(panel)
     }
@@ -1232,7 +1241,7 @@ class PlayerActivity : ComponentActivity() {
         val asked = request
         val pending = sourcesJob
         if (pending != null) {
-            if (pending.isCompleted && recovery?.gaveUp != true) switching.offer()
+            if (pending.isCompleted && recovery?.gaveUp != true) offerAnotherSource()
             return
         }
         sourcesJob = lifecycleScope.launch {
@@ -1241,8 +1250,24 @@ class PlayerActivity : ComponentActivity() {
             if (request !== asked || sources == null) return@launch
             switching.known(sources.first, sources.second)
             // Over the error, the sources are listed under Try Again instead.
-            if (recovery?.gaveUp != true) switching.offer()
+            if (recovery?.gaveUp != true) offerAnotherSource()
         }
+    }
+
+    /**
+     * The question about another source, at once: the controls and their panels close for it, so that it shows and, on
+     * a TV, Keep trying has the remote; they do not open over it until it is answered (Back keeps trying).
+     */
+    private fun offerAnotherSource() {
+        switching.offer()
+        if (switching.prompt != null && controls.shown) controls.hide()
+    }
+
+    /** The title's sources are known and the source playing is in question (tests). */
+    @VisibleForTesting
+    internal fun askAboutAnotherSource(original: PlaySource, others: List<PlaySource>) {
+        switching.known(original, others)
+        offerAnotherSource()
     }
 
     /** The notice of a change of source stays a few seconds, longer while the remote is on it. */
@@ -1415,7 +1440,7 @@ class PlayerActivity : ComponentActivity() {
             RemoteAction.PreviousChannel -> zap(-1)
             RemoteAction.LastChannel -> backToLastChannel()
             RemoteAction.ShowControls -> showControls()
-            RemoteAction.ShowEpisodes -> {
+            RemoteAction.ShowEpisodes -> if (!television || switching.prompt == null) {
                 player?.let(controls::refresh)
                 controls.showEpisodes()
             }

@@ -14,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.core.playback.AlternateSource
 import java.net.ServerSocket
 import java.net.Socket
 import java.time.Duration
@@ -171,6 +172,55 @@ class TvPlayerRemoteTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertFalse(player().playWhenReady)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
+    }
+
+    private fun promptShown(): Boolean = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("switchPrompt")).fetchSemanticsNodes().isNotEmpty()
+
+    /** Recovery puts the source playing in question: the title's other sources are known, the viewer is asked. */
+    private fun askAboutAnotherSource() {
+        val started = PlaySource("fhd", "Full HD · French", listOf("http://127.0.0.1:${server.port}/1.mp4"))
+        val hd = PlaySource("hd", "HD · French", listOf("http://127.0.0.1:${server.port}/2.mp4"), AlternateSource.Kind.QUALITY)
+        scenario.onActivity { it.askAboutAnotherSource(started, listOf(hd)) }
+        settle(100)
+    }
+
+    /**
+     * Before the fix the question about another source waited, hidden, while the controls were shown, and for good
+     * while a panel was open. Now it shows as soon as it is due: the controls and their panel close, Keep trying has
+     * the remote, a key does not bring the controls back over it, and Back answers it (Keep trying).
+     */
+    @Test
+    fun theQuestionAboutAnotherSourceShowsOverAnOpenPanelWithTheFocusOnKeepTrying() {
+        showControls()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithTag("tvTrackPanel").assertExists()
+        askAboutAnotherSource()
+        assertTrue("the question shows", promptShown())
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        compose.onNodeWithTag("tvTrackPanel").assertDoesNotExist()
+        assertFalse("the controls closed for it", controlsShown())
+        press(KeyEvent.KEYCODE_INFO)
+        assertFalse("no controls over the question", controlsShown())
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        back()
+        assertFalse("Back keeps trying", promptShown())
+        scenario.onActivity { assertFalse("and the player stays", it.isFinishing) }
+        showControls()
+    }
+
+    /** The controls alone (no panel), shown when the question is due: the question shows, Keep trying focused. */
+    @Test
+    fun theQuestionAboutAnotherSourceShowsOverTheControls() {
+        showControls()
+        askAboutAnotherSource()
+        assertTrue("the question shows", promptShown())
+        assertFalse(controlsShown())
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        // OK on it keeps trying: the source stays, the question goes.
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFalse(promptShown())
+        scenario.onActivity { assertFalse(it.isFinishing) }
     }
 }
 

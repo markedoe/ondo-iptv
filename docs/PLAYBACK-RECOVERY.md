@@ -51,7 +51,8 @@ Rules that hold at every step:
   at most) and says so ("The provider is busy. Trying again in 12 s"). A refusal (401, 403) is tried twice only,
   three seconds apart; a missing file (404, 410) is not tried again: the error shows with the other sources. An answer that cannot be read as a film is opened again twice first: a busy provider often answers a page or nothing where the film should be.
 - **Without a network nothing is tried and no step is spent**: "Waiting for the network…", then the film goes on
-  when the network is back, from the error screen too.
+  when the network is back, from the error screen too. The wait has an end: after a minute if the device has a
+  working network all the same, after three minutes otherwise; the steps then go on to the question and the error.
 - **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
   happens. Three faults within ten minutes still ask about another source (below), good minutes between them or not.
 
@@ -62,7 +63,7 @@ A title often has several sources: the other streams of its chip, its other qual
 
 - **Asked.** The player never changes source by itself. After the second fault in a row, the third within ten minutes, or as soon as an answer of the server puts the source in question, it asks, over the video,
   which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
-  trying**. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
+  trying**. It shows as soon as it is due: the controls and their panels close for it and do not open over it until it is answered. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
   title. Another language is said in the question ("HD · English (another language)") and comes after the same
   language. When every try failed, the error lists up to three other sources under Retry.
 - **Shown.** A change is said for eight seconds: "Switched: Full HD · French → HD · French". The title block then

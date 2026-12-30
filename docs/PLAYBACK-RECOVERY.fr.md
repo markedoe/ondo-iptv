@@ -55,7 +55,8 @@ Des règles qui valent à chaque marche :
   `Retry-After` (deux minutes au plus) et le dit (« Le fournisseur est occupé. Nouvel essai dans 12 s »). Un refus
   (401, 403) n'est essayé que deux fois, à trois secondes d'écart ; un fichier absent (404, 410) n'est pas réessayé : l'erreur s'affiche avec les autres sources. Une réponse qui ne se lit pas comme un film est d'abord rouverte deux fois : un fournisseur occupé répond souvent une page, ou rien, à la place du film.
 - **Sans réseau rien n'est tenté et aucune marche n'est dépensée** : « En attente du réseau… », puis le film continue
-  au retour du réseau, depuis l'écran d'erreur aussi.
+  au retour du réseau, depuis l'écran d'erreur aussi. L'attente a une fin : une minute si l'appareil a malgré tout un
+  réseau qui fonctionne, trois minutes sinon ; les marches reprennent alors jusqu'à la question et l'erreur.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
   Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles.
 
@@ -67,7 +68,7 @@ versions de la série.
 
 - **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, la troisième en dix minutes, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
-  **Continuer d'essayer**. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
+  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due : les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
   la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
 - **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc

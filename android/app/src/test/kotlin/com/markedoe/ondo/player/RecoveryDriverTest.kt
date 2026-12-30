@@ -37,6 +37,9 @@ class RecoveryDriverTest {
         val closedAt = mutableListOf<Long>()
         var now: () -> Long = { 0 }
         var lastClose = Long.MIN_VALUE / 2
+        var validated = false
+
+        override fun hasNetwork() = validated
 
         override fun close() {
             if (connected) lastClose = now()
@@ -194,7 +197,8 @@ class RecoveryDriverTest {
         driver.network(false)
         driver.error(RecoveryFault.CONNECTION)
         assertEquals(RecoveryNotice.WaitingForNetwork, driver.notice)
-        advanceTimeBy(600_000)
+        // Less than the ceiling of the wait ([aWaitForTheNetworkEnds]).
+        advanceTimeBy(RecoveryDriver.NETWORK_CEILING_MS - 10_000)
         runCurrent()
         assertTrue(player.opens.isEmpty())
         assertTrue(player.gaveUp.isEmpty())
@@ -440,5 +444,49 @@ class RecoveryDriverTest {
         }
         assertTrue("asked at the third fault", player.suspected > 0)
         assertEquals("never given up: it plays between the faults", 0, player.gaveUp.size)
+    }
+
+    /**
+     * Before the fix a network said lost and never said back (a callback missed, or out of order) kept "Waiting for
+     * the network…" for good. A validated network goes on after a minute; without one the film goes on after three,
+     * and the ladder reaches the question and the error.
+     */
+    @Test
+    fun aWaitForTheNetworkEnds() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        play(driver, 0, 10_000)
+        driver.network(false)
+        player.validated = true
+        driver.error(RecoveryFault.CONNECTION)
+        assertEquals(RecoveryNotice.WaitingForNetwork, driver.notice)
+        advanceTimeBy(RecoveryDriver.NETWORK_CHECK_MS - 1_000)
+        runCurrent()
+        assertTrue(player.opens.isEmpty())
+        advanceTimeBy(1_000 + RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals("a validated network: on after a minute, where the film was", listOf(8_000L), player.opens)
+
+        // No network the device knows of either: on after the ceiling, then each try is spent until the error.
+        val other = Player()
+        val stuck = driver(other)
+        stuck.opened(0)
+        play(stuck, 0, 10_000)
+        stuck.network(false)
+        stuck.error(RecoveryFault.CONNECTION)
+        advanceTimeBy(RecoveryDriver.NETWORK_CHECK_MS + 1_000)
+        runCurrent()
+        assertTrue("no validated network: still waiting after a minute", other.opens.isEmpty())
+        advanceTimeBy(RecoveryDriver.NETWORK_CEILING_MS - RecoveryDriver.NETWORK_CHECK_MS)
+        runCurrent()
+        assertEquals(1, other.opens.size)
+        repeat(5) {
+            stuck.error(RecoveryFault.CONNECTION)
+            advanceTimeBy(20_000)
+            runCurrent()
+        }
+        assertEquals(listOf(RecoveryFault.CONNECTION), other.gaveUp)
+        assertTrue("asked about another source on the way", other.suspected > 0)
     }
 }

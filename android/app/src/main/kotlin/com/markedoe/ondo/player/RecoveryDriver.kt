@@ -58,6 +58,9 @@ class RecoveryDriver(
         /** There is evidence against the source: the viewer may be asked about another one. */
         fun sourceSuspect()
 
+        /** The device has a network that reaches the internet (validated), whatever the network callbacks said. */
+        fun hasNetwork(): Boolean = false
+
         /**
          * The source played well again ([PlaybackRecovery.playedWell]: a minute in a row since it was opened, not its
          * first picture): no longer one that failed lately. Once per opening.
@@ -199,6 +202,23 @@ class RecoveryDriver(
         heardNetwork = null
         val waiting = pendingOpen
         if (job == null && waiting != null && recovery.phase == PlaybackRecovery.Phase.RECOVERING) after(GAP_MS, waiting)
+        if (job == null && recovery.phase == PlaybackRecovery.Phase.WAITING_FOR_NETWORK) waitForNetwork()
+    }
+
+    /**
+     * Waiting for the network is bounded: after [NETWORK_CHECK_MS] the film goes on if the device has a validated
+     * network (a callback missed or out of order), and after [NETWORK_CEILING_MS] whatever it has, so that the ladder
+     * reaches the question or the error instead of waiting for good.
+     */
+    private fun waitForNetwork() {
+        if (suspended) return
+        job = scope.launch {
+            delay(NETWORK_CHECK_MS)
+            if (!host.hasNetwork()) delay(NETWORK_CEILING_MS - NETWORK_CHECK_MS)
+            job = null
+            host.note("recovery: waited for the network long enough, going on")
+            perform(recovery.network(now(), true))
+        }
     }
 
     /** [open] once [waiting] is over; kept for [resume] when the app is not on screen. */
@@ -237,6 +257,7 @@ class RecoveryDriver(
                 host.close()
                 host.note("recovery: no network, waiting")
                 notice = RecoveryNotice.WaitingForNetwork
+                waitForNetwork()
             }
             RecoveryAction.Kind.REPREPARE, RecoveryAction.Kind.RECONNECT, RecoveryAction.Kind.REBUILD -> retry(action)
         }
@@ -291,5 +312,11 @@ class RecoveryDriver(
 
         /** The picture moved this far since the stream was opened: it plays again. */
         const val MOVING_MS = 500L
+
+        /** Waiting for the network this long, a validated network goes on ([waitForNetwork]). */
+        const val NETWORK_CHECK_MS = 60_000L
+
+        /** Waiting for the network this long, the film goes on whatever the device says. */
+        const val NETWORK_CEILING_MS = 180_000L
     }
 }
