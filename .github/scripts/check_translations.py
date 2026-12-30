@@ -3,11 +3,13 @@
 
 1. Every key of App/Resources/Localizable.xcstrings (and InfoPlist.xcstrings, the permission prompts, which has every
    NS…UsageDescription of project.yml) has a translation marked "translated" in each language of LANGUAGES (plural
-   variations included). Stale keys (no longer in the code) are ignored.
+   variations included). Stale keys (no longer in the code) are ignored, but a key the code shows (rule 2) may not be
+   stale or marked not to translate.
 2. Every literal shown by a localizing SwiftUI API in App/ (Text("…"), Label("…", …), Button("…"),
    .navigationTitle("…"), String(localized: "…"), Shelf(title: "…"), …) exists in the catalogue:
    a string added in the code but not in the catalogue appears in English in the other languages.
-   Literals with interpolation are listed but not checked (their catalogue key uses %@ / %lld).
+   A literal with interpolation ("\\(n) channels") is found by its catalogue key, where each interpolation is a
+   format specifier (%lld, %@, %lf…: the type is not known here, so any one fits).
 3. Every translation keeps the placeholders of its key (%@, %lld, %1$@…: same positions and types, no stray %,
    positional and plain ones never mixed): a %lld read as %@ crashes in that language only. A plural form may
    leave the number out (Arabic "one category") but adds none, and each language has exactly its plural forms
@@ -34,9 +36,18 @@ PATTERNS = [
     re.compile(r'\b(?:Text|Label|Button|Toggle|Section|Picker|TextField|SecureField|Menu|LabeledContent|'
                r'NavigationLink|Link|Stepper|ContentUnavailableView|ProgressView|GroupBox|DisclosureGroup)'
                r'\(\s*' + STRING),
-    re.compile(r'\.(?:navigationTitle|help|alert|confirmationDialog|accessibilityLabel|accessibilityHint)\(\s*' + STRING),
+    re.compile(r'\b(?:Tab|ShareLink)\(\s*' + STRING),
+    re.compile(r'\.(?:navigationTitle|navigationSubtitle|help|alert|confirmationDialog|accessibilityLabel|accessibilityHint|'
+               r'accessibilityValue|badge)\(\s*' + STRING),
+    re.compile(r'\.searchable\([^()"]*\bprompt:\s*' + STRING),
+    re.compile(r'\b(?:LocalizedStringResource|NSLocalizedString)\(\s*' + STRING),
+    # A text chosen by a condition between two literals, both keys: Text(on ? "A" : "B") (a literal against a String
+    # variable is a String, shown as is).
+    re.compile(r'\b(?:Text|Label|Button|Toggle|Section)\(\s*[\w.!]+\s*\?\s*' + STRING + r'\s*:\s*"'),
+    re.compile(r'\b(?:Text|Label|Button|Toggle|Section)\(\s*[\w.!]+\s*\?\s*"(?:[^"\\\n]|\\.)*"\s*:\s*' + STRING),
     re.compile(r'\bString\(localized:\s*' + STRING),
     re.compile(r'\bLocalizedStringKey\(\s*' + STRING),
+    re.compile(r':\s*(?:LocalizedStringKey|LocalizedStringResource)\s*=\s*' + STRING),
     re.compile(r'\bShelf\(\s*title:\s*' + STRING),
 ]
 
@@ -108,6 +119,75 @@ def translated(unit: dict) -> bool:
     return bool(cases) and all(translated(case) for case in cases)
 
 
+def swift_literal(text: str, start: int) -> str:
+    """The body of the string literal that opens at [start] (a quote), interpolations whole even when they hold
+    strings or parentheses: `"\\(on ? "a" : "b") left"`."""
+    index, depth, inner = start + 1, 0, False
+    while index < len(text):
+        char = text[index]
+        if depth == 0:
+            if char == "\\" and text.startswith("\\(", index):
+                depth, index = 1, index + 2
+                continue
+            if char == "\\":
+                index += 2
+                continue
+            if char in '"\n':
+                return text[start + 1:index]
+        elif inner:
+            if char == "\\":
+                index += 1
+            elif char == '"':
+                inner = False
+        elif char == '"':
+            inner = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        index += 1
+    return text[start + 1:index]
+
+
+def interpolated_key(literal: str):
+    """A pattern for the catalogue key of a literal with interpolation: each `\\(…)` a format specifier, a % written
+    in the text either % or %% (the catalogue doubles it). None when nothing but interpolations is written."""
+    parts, index, last = [], 0, 0
+    while index < len(literal):
+        if literal.startswith("\\(", index):
+            parts.append(literal[last:index])
+            depth, index = 1, index + 2
+            inner = False
+            while index < len(literal) and depth:
+                char = literal[index]
+                if inner:
+                    index += 1 if char == "\\" else 0
+                    inner = char != '"'
+                elif char == '"':
+                    inner = True
+                else:
+                    depth += {"(": 1, ")": -1}.get(char, 0)
+                index += 1
+            last = index
+            parts.append(None)
+            continue
+        index += 2 if literal[index] == "\\" else 1
+    parts.append(literal[last:])
+    texts = [part.replace('\\"', '"').replace("\\n", "\n") for part in parts if part is not None]
+    if not re.search(r"[A-Za-z]", "".join(texts)) or "://" in "".join(texts):
+        return None
+    specifier = r"%(?:[0-9]+\$)?[-+ #0']*(?:[0-9]+|\*)?(?:\.(?:[0-9]+|\*))?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGaAcCsSp]"
+    pattern = "".join(specifier if part is None else
+                      "%%?".join(re.escape(piece) for piece in part.replace('\\"', '"').replace("\\n", "\n").split("%"))
+                      for part in parts)
+    return re.compile(pattern, re.DOTALL)
+
+
+def checked(entry: dict) -> bool:
+    """Whether a catalogue entry is checked above (a stale or do-not-translate one is skipped)."""
+    return entry.get("shouldTranslate") is not False and entry.get("extractionState") != "stale"
+
+
 def main() -> int:
     strings = json.loads(CATALOGUE.read_text(encoding="utf-8"))["strings"]
     problems = []
@@ -124,7 +204,7 @@ def main() -> int:
                 problems.append(f"{key} (project.yml) is not in {INFO_PLIST_CATALOGUE.name}: it shows in English in every language")
     for file_name, entries in catalogues:
         for key, entry in entries.items():
-            if entry.get("shouldTranslate") is False or entry.get("extractionState") == "stale":
+            if not checked(entry):
                 continue
             problems.extend(format_problems(file_name, key, entry))
             for code, name in LANGUAGES.items():
@@ -139,18 +219,33 @@ def main() -> int:
             for match in pattern.finditer(text):
                 literal = match.group(1)
                 if "\\(" in literal:
+                    literal = swift_literal(text, match.start(1) - 1)
+                    key = interpolated_key(literal)
+                    if key is None:
+                        continue  # only numbers or names, nothing to translate
                     interpolated.add(literal)
+                    found = [existing for existing in strings if key.fullmatch(existing)]
+                    line = text.count("\n", 0, match.start()) + 1
+                    if not found:
+                        problems.append(f"{path.relative_to(ROOT)}:{line}: {literal!r} has no key in Localizable.xcstrings "
+                                        "(its interpolations as %@, %lld…)")
+                    elif not any(checked(strings[existing]) for existing in found):
+                        problems.append(f"{path.relative_to(ROOT)}:{line}: {literal!r} is shown, but its key {found[0]!r} is "
+                                        "marked stale or not to translate, so it is never checked")
                     continue
                 key = literal.replace('\\"', '"').replace("\\n", "\n")
                 if not re.search(r"[A-Za-z]", key) or "://" in key or key in UNTRANSLATED:
                     continue  # symbols and numbers, example addresses, names
+                line = text.count("\n", 0, match.start()) + 1
                 if key not in strings:
-                    line = text.count("\n", 0, match.start()) + 1
                     problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is not in Localizable.xcstrings")
+                elif not checked(strings[key]):
+                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is shown, but Localizable.xcstrings marks it "
+                                    "stale or not to translate, so it is never checked")
 
     for problem in problems:
         print(f"::error::{problem}")
-    print(f"{len(strings)} catalogue keys checked, {len(interpolated)} interpolated literals not checked, "
+    print(f"{len(strings)} catalogue keys checked, {len(interpolated)} interpolated literals found by their key, "
           f"{len(problems)} problem(s).")
     return 1 if problems else 0
 

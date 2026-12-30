@@ -68,6 +68,34 @@ class HangGuardTests(CheckTestCase):
         self.assertFails("hang_guard", "android/app/src/test/kotlin/TwoTest.kt: SecondTest")
 
 
+    def test_every_class_declaration_and_test_annotation_counts(self):
+        cases = {
+            "abstract": "abstract class ZzBase {\n    @Test fun hangs() {}\n}\n",
+            "annotated": "@RunWith(RobolectricTestRunner::class) class ZzTest {\n    @Test fun hangs() {}\n}\n",
+            "private": "private class ZzTest {\n    @Test fun hangs() {}\n}\n",
+            "nested": "object ZzHolder {\n    class ZzTest {\n        @Test fun hangs() {}\n    }\n}\n",
+            "qualified": "class ZzTest {\n    @org.junit.Test fun hangs() {}\n}\n",
+            "alias": "import org.junit.Test as Check\nclass ZzTest {\n    @Check fun hangs() {}\n}\n",
+            "in a comment": "class ZzTest {\n    // " + self.GUARD.strip() + "\n    @Test fun hangs() {}\n}\n",
+            "endless": "class ZzTest {\n    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard(Long.MAX_VALUE)\n"
+                       "    @Test fun hangs() {}\n}\n",
+        }
+        for name, source in cases.items():
+            with self.subTest(name):
+                self.write("android/app/src/test/kotlin/ZzTest.kt", source)
+                self.assertFails("hang_guard", "android/app/src/test/kotlin/ZzTest.kt: Zz")
+        self.write("android/app/src/test/kotlin/ZzTest.kt", "class Placeholder")
+        self.write("android/app/src/androidTest/kotlin/ZzTest.kt", "class ZzTest {\n    @Test fun hangs() {}\n}\n")
+        self.assertFails("hang_guard", "android/app/src/androidTest/kotlin/ZzTest.kt: ZzTest")
+
+    def test_helpers_nested_in_a_guarded_test_class_and_braces_in_strings_pass(self):
+        self.write("android/app/src/test/kotlin/ZzTest.kt",
+                   "class ZzTest {\n" + self.GUARD.replace("HangGuard()", "HangGuard(limitSeconds = 300)") +
+                   '    private class Panel {\n        val body = """{"a":{"b":1}}""" + "}"\n        val url = "https://example.com"\n    }\n'
+                   "    @Test fun works() {}\n}\n")
+        self.assertPasses("hang_guard")
+
+
 LANGUAGES = ("fr", "es", "pt", "zh-Hans", "ar", "hi")
 
 
@@ -84,7 +112,38 @@ class TranslationsTests(CheckTestCase):
         self.write("App/Home.swift", 'Shelf(title: "New Movies", metrics: metrics)\n'
                                      'Text("Ondo")\nTextField("Server", text: $server, prompt: Text("http://example.com:8080"))\n'
                                      'Text("\\(count) items")\n')
-        self.catalogue({"New Movies": french("Nouveaux films"), "Server": french("Serveur")})
+        self.catalogue({"New Movies": french("Nouveaux films"), "Server": french("Serveur"),
+                        "%lld items": french("%lld éléments")})
+        self.assertPasses("translations")
+
+    def test_an_interpolated_text_needs_its_key(self):
+        self.write("App/Home.swift", 'Text("\\(count) new things")\nText("\\(name) has \\(rows.filter { $0.on }.count) rows, '
+                                     '\\(on ? "on" : "off") at 50%")\nText("\\(count)")\n')
+        self.catalogue({"%@ has %lld rows, %@ at 50%%": french("%1$@ a %2$lld lignes, %3$@ à 50 %%")})
+        self.assertFails("translations", "App/Home.swift:1: '\\\\(count) new things' has no key in Localizable.xcstrings")
+        self.catalogue({"%@ has %lld rows, %@ at 50%%": french("%1$@ a %2$lld lignes, %3$@ à 50 %%"),
+                        "%lld new things": french("%lld nouveautés")})
+        self.assertPasses("translations")
+
+    def test_a_shown_text_whose_key_is_stale_or_not_to_translate_fails(self):
+        self.write("App/Home.swift", 'Text("Brand new")\n')
+        for entry in ({"extractionState": "stale"}, {"shouldTranslate": False}):
+            with self.subTest(entry=entry):
+                self.catalogue({"Brand new": entry})
+                self.assertFails("translations", "'Brand new' is shown, but Localizable.xcstrings marks it stale or not to translate")
+
+    def test_every_localizing_form_is_read(self):
+        forms = ('Tab("A tab", systemImage: "tv") {}', 'ShareLink("A share", item: url)', '.navigationSubtitle("A subtitle")',
+                 '.accessibilityValue("A value")', '.badge("A badge")', '.searchable(text: $query, prompt: "A prompt")',
+                 'Text(LocalizedStringResource("A resource"))', 'Text(NSLocalizedString("A legacy", comment: ""))',
+                 'let title: LocalizedStringKey = "A title"', 'Text(on ? "A choice" : "Other")',
+                 'Text(on ? "Other" : "A choice")')
+        for form in forms:
+            with self.subTest(form=form):
+                self.write("App/Home.swift", form + "\n")
+                self.catalogue({"Other": french("Autre")})
+                self.assertFails("translations", "App/Home.swift:1: 'A ")
+        self.write("App/Home.swift", 'Text(initials.isEmpty ? "TV" : initials)\n')
         self.assertPasses("translations")
 
     def test_a_key_without_french_fails(self):
@@ -337,6 +396,34 @@ class NeutralityTests(CheckTestCase):
     def test_a_real_channel_fails(self):
         self.write("Tests/Fixtures/sample.m3u", "#EXTM3U\n#EXTINF:-1,France 2 HD\nhttp://example.com/2.m3u8\n")
         self.assertFails("neutrality", "sample.m3u:2", "real channel")
+
+    def test_more_apps_free_wordings_and_channels_fail(self):
+        for text, reason in (("Works like Plex.", "another IPTV app"), ("An alternative to Televizo.", "another IPTV app"),
+                             ("Better than Kodi.", "another IPTV app"), ("OTT Player and IPTVX.", "another IPTV app"),
+                             ("IPTV 100% free.", "calls IPTV free"), ("IPTV totally free.", "calls IPTV free"),
+                             ("Free live TV channels.", "calls IPTV free"), ("free m3u playlists", "calls IPTV free"),
+                             ("free Xtream IPTV lists", "calls IPTV free"), ("IPTV gratuitement.", "calls IPTV free"),
+                             ("Des chaînes gratuites.", "calls IPTV free"), ("Watch free\nIPTV.", "calls IPTV free"),
+                             ('let names = ["BBC One", "ESPN"]', "real channel"), ("France 24 live", "real channel")):
+            with self.subTest(text=text):
+                self.write("docs/zz.md", text + "\n")
+                self.assertFails("neutrality", "docs/zz.md:1", reason)
+
+    def test_free_elsewhere_and_a_kodi_tag_pass(self):
+        self.write("docs/zz.md", "Memory is free while a large playlist loads.\nThe #KODIPROP lines of a Kodi playlist.\n"
+                   "The rule: never \"free\" IPTV.\n")
+        self.assertPasses("neutrality")
+
+    def test_a_file_name_and_a_file_that_is_not_utf8_are_checked(self):
+        self.write("docs/tivimate-comparison.md", "x\n")
+        self.assertFails("neutrality", "docs/tivimate-comparison.md: its name names another IPTV app")
+        (self.root / "docs/tivimate-comparison.md").unlink()
+        self.write("docs/zz.txt", "Better than TiviMate\n".encode("utf-16"))
+        self.assertFails("neutrality", "docs/zz.txt:1: names another IPTV app")
+        self.write("docs/zz.txt", "caf\xe9\n".encode("latin-1"))
+        self.assertFails("neutrality", "docs/zz.txt: not UTF-8 text")
+        self.write("docs/zz.txt", b"\x1aE\xdf\xa3\x00\x00binary")
+        self.assertPasses("neutrality")
 
 
 if __name__ == "__main__":
