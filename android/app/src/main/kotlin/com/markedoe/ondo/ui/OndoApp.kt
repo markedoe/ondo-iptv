@@ -36,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -247,7 +248,10 @@ fun OndoApp(viewModel: OndoViewModel, launch: Long = 0L) {
                     onCheckPin = viewModel::checkPin,
                 ),
             )
-            else -> MainTabs(viewModel, launch)
+            // A page of the profile left (its tabs' saved pages, the page on screen) is never reached from another
+            // profile: the viewer's switch starts the pages anew on its Home. Only the viewer's: a profile renamed or
+            // added by sync leaves the screen as it is.
+            else -> key(state.profileSwitches) { MainTabs(viewModel, launch) }
         }
     }
 }
@@ -260,10 +264,12 @@ private fun Onboarding(viewModel: OndoViewModel) {
         var picked by remember { mutableStateOf<PickedFile?>(null) }
         // System back returns to the welcome screen (without it, back closed the app).
         BackHandler { adding = false; viewModel.clearError() }
+        val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
+        AddPlaylistLeft(viewModel)
         AddPlaylistScreen(
             onSave = { form -> viewModel.addPlaylist(form) { adding = false } },
             onBack = { adding = false; viewModel.clearError() },
-            isLoading = state.isLoading,
+            isLoading = isAdding,
             error = state.error?.let { loadErrorText(it) },
             onPickFile = rememberPlaylistFilePicker { picked = it },
             pickedFile = picked,
@@ -279,6 +285,18 @@ private fun Onboarding(viewModel: OndoViewModel) {
             )
             ErrorSnackbar(viewModel, Modifier.align(Alignment.BottomCenter), onRetry = null)
         }
+    }
+}
+
+/**
+ * The Add a playlist form left (Back, its page closed) stops its add: the playlist in use stays, and nothing is added
+ * or closed later. Not when the activity is only made again (a rotation): the add goes on for the new one.
+ */
+@Composable
+private fun AddPlaylistLeft(viewModel: OndoViewModel) {
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) {
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.cancelAddPlaylist() }
     }
 }
 
@@ -387,10 +405,17 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                             if (!opened) viewModel.clearError()
                             opened = true
                         }
+                        val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
+                        AddPlaylistLeft(viewModel)
                         AddPlaylistScreen(
-                            onSave = { form -> viewModel.addPlaylist(form) { navController.popBackStack() } },
+                            // Only the form itself goes: never a page opened over it or under it meanwhile.
+                            onSave = { form ->
+                                viewModel.addPlaylist(form) {
+                                    if (navController.currentDestination?.hasRoute(Routes.AddPlaylist::class) == true) navController.popBackStack()
+                                }
+                            },
                             onBack = { viewModel.clearError(); navController.popBackStack() },
-                            isLoading = state.isLoading,
+                            isLoading = isAdding,
                             error = state.error?.let { loadErrorText(it) },
                             onPickFile = rememberPlaylistFilePicker { picked = it },
                             pickedFile = picked,

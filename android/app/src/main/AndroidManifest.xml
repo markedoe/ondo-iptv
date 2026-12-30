@@ -56,9 +56,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Ondo.Starting">
 
-        <!-- A phone's or a tablet's app icon: Ondo comes back where it was left. -->
+        <!-- A phone's or a tablet's app icon: Ondo comes back where it was left. A remote, a keyboard or a game
+             controller that connects (a sleeping Bluetooth remote woken by a key) does not make the screen again:
+             the focus, the page and the key pressed stay. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -78,9 +81,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Nothing that can change during playback makes the player again (a remote or a keyboard connecting
+             included): the stream, the sleep timer and the panel open stay. -->
         <activity
             android:name=".player.PlayerActivity"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
             android:launchMode="singleTask"
             android:resizeableActivity="true"

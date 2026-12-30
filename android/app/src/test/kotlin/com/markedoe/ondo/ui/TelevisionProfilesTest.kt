@@ -65,6 +65,7 @@ class TelevisionProfilesTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val folder = TemporaryFolder()
+    @get:Rule val otherDevice = TemporaryFolder()
 
     private lateinit var repository: OndoRepository
     private var focusManager: FocusManager? = null
@@ -189,6 +190,53 @@ class TelevisionProfilesTest {
         press(Key.DirectionCenter)
         waitFor { active().isMain && exists("hero") }
         assertFalse(repository.state.value.library.isFavorite(Fixtures.PLAYLIST_ID, ItemKind.MOVIE, Fixtures.glassCity.id))
+    }
+
+    /** Play of the carousel has the focus: Home at its top. */
+    private fun heroPlayFocused() = compose.onAllNodesWithTag("heroPlay").fetchSemanticsNodes().any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+
+    /** The viewer's switch opens the new profile's Home at its top, Play of the carousel focused, not a row left below. */
+    @Test
+    fun aSwitchOpensTheNewProfilesHomeAtItsTopWithTheHeroFocused() {
+        start(listOf(me, sam.copy(pinHash = null)), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = me.id))
+        waitFor { heroPlayFocused() }
+        // Me: down in Home's rows.
+        pressUntil(Key.DirectionDown) { !heroPlayFocused() && focusedNode() != null }
+        press(Key.DirectionDown)
+        openSwitcher()
+        pressUntil(Key.DirectionRight) { focusedTag() == "profile-${sam.id}" }
+        press(Key.DirectionCenter)
+        waitFor { active().id == sam.id && exists("hero") && heroPlayFocused() }
+    }
+
+    /**
+     * Sync matching this device's "Sam" with another device's (the smaller ID kept, docs/PROFILES.md, "Sync") renames
+     * the profile in use: no switch of the viewer's, so the screen stays as it is, the focus where it was.
+     */
+    @Test
+    fun aProfileRenamedBySyncLeavesTheScreenAndTheFocus() {
+        val here = sam.copy(id = "99999999-9999-4999-8999-999999999999", pinHash = null, updatedAt = 1)
+        val there = here.copy(id = "11111111-1111-4111-8111-111111111111")
+        start(listOf(me, here), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = here.id, syncDeviceId = "tv"))
+        assertEquals(here.id, active().id)
+        waitFor { heroPlayFocused() }
+        pressUntil(Key.DirectionDown) { !heroPlayFocused() && focusedNode() != null }
+        press(Key.DirectionDown)
+        val before = focused()
+        // The other device, with its own "Sam".
+        val other = AppStore(otherDevice.root)
+        other.savePlaylists(listOf(Fixtures.playlist))
+        other.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, syncDeviceId = "phone"))
+        other.saveProfiles(listOf(me, there))
+        val phone = OndoRepository(other, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata())
+        compose.runOnIdle { phone.bootstrap() }
+        waitFor { phone.state.value.isReady }
+        val snapshot = requireNotNull(compose.runOnIdle { phone.syncSnapshot("Phone") })
+        compose.runOnIdle { requireNotNull(repository.mergeSync(snapshot, "Phone")) }
+        settle(600)
+        assertEquals("renamed to the smaller ID", there.id, active().id)
+        assertEquals("the focus stays where it was", before, focused())
+        assertFalse("Home not opened again at its top", heroPlayFocused())
     }
 
     @Test
