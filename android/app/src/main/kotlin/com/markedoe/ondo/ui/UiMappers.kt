@@ -370,7 +370,10 @@ object UiMappers {
         return versions.filter { it.id == series.id || (it.categoryId !in hidden && it.id !in byName) }.distinctBy { it.id }
     }
 
-    /** The ids of [versions] the viewer has watched an episode of, the one watched last first. */
+    /**
+     * The ids of [versions] the viewer has watched an episode of, the one watched last first; of a tie, the first in
+     * catalogue order (as [versionWatchedLast], which the series' check mark comes from).
+     */
     private fun seriesInProgress(state: OndoState, versions: List<Series>): List<String> {
         if (versions.size < 2) return emptyList()
         val playlistId = state.activePlaylistId.orEmpty()
@@ -380,7 +383,8 @@ object UiMappers {
             if (entry.kind != ItemKind.SERIES || entry.playlistId != playlistId || entry.itemId !in ids) continue
             if (entry.lastWatchedAt > (latest[entry.itemId] ?: Long.MIN_VALUE)) latest[entry.itemId] = entry.lastWatchedAt
         }
-        return latest.entries.sortedByDescending { it.value }.map { it.key }
+        // A stable sort over the catalogue order.
+        return versions.map { it.id }.distinct().filter { it in latest }.sortedByDescending { latest.getValue(it) }
     }
 
     /**
@@ -1171,8 +1175,9 @@ object UiMappers {
     /**
      * The keys ([ShowcaseItem.key]) of the titles watched in the current playlist: the movies (every version of a film
      * once one is) and the series whose episodes, as known (the provider's seasons, else the playlist's own list), are all
-     * watched. Made once per change of the history, the catalogue or the seasons known, off the main thread ([films]):
-     * each thumbnail's badge is a lookup in it ([LocalWatchedTitles]).
+     * watched; a series of several versions (every version's key) once its version watched last is. Made once per change
+     * of the history, the catalogue or the seasons known, off the main thread ([films]): each thumbnail's badge is a lookup
+     * in it ([LocalWatchedTitles]).
      */
     fun watchedKeys(state: OndoState): Set<String> {
         val watched = state.library.watchedTitles(state.activePlaylistId.orEmpty())
@@ -1188,10 +1193,58 @@ object UiMappers {
             val known = state.seriesDetails[seriesId]?.seasons?.flatMap { season -> season.episodes.map { it.id } } ?: listed[seriesId] ?: continue
             if (watched.isSeriesWatched(seriesId, known)) keys.add("s-$seriesId")
         }
-        // A series is watched once one of its versions is (every one of its episodes), as a film.
+        // A series of several versions is watched as its version watched last is: not as a film, whose versions are the
+        // same content. A series' versions are other provider series, with their own episodes (one ahead, one with season
+        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on. Among the
+        // versions the viewer can see, as [defaultSeriesVersion] takes the one its card opens.
         val series = keys.mapNotNullTo(HashSet()) { key -> key.removePrefix("s-").takeIf { key.startsWith("s-") } }
-        if (series.isNotEmpty()) shows(state).expand(series).forEach { keys.add("s-$it") }
+        if (series.isEmpty()) return keys
+        val shows = shows(state)
+        if (!shows.isGrouped) return keys
+        val byId = index(state.content).series
+        val latest = latestSeriesWatch(state)
+        val hidden = hiddenCategoryIds(state)
+        val byName = CategoryFilter.hiddenTitles(state).series
+        fun visible(show: Series) = show.categoryId !in hidden && show.id !in byName
+        val groups = series.mapNotNull { id ->
+            val show = byId[id]?.takeIf(::visible) ?: return@mapNotNull null
+            val all = shows.versions(show)
+            Triple(id, all.filter(::visible), all).takeIf { it.second.size > 1 }
+        }
+        // A version watched to its end that is not the one watched last: not watched as the series.
+        for ((id, shown) in groups) if (versionWatchedLast(shown, latest) != id) keys.remove("s-$id")
+        // The one watched last, watched: the series is, every version's card.
+        for ((id, shown, all) in groups) if (versionWatchedLast(shown, latest) == id) all.forEach { keys.add("s-${it.id}") }
         return keys
+    }
+
+    /** The last time each series of the current playlist was watched (its latest history entry), by series id. */
+    private fun latestSeriesWatch(state: OndoState): Map<String, Long> {
+        val playlistId = state.activePlaylistId.orEmpty()
+        val latest = HashMap<String, Long>()
+        for (entry in state.library.history) {
+            if (entry.kind != ItemKind.SERIES || entry.playlistId != playlistId) continue
+            if (entry.lastWatchedAt > (latest[entry.itemId] ?: Long.MIN_VALUE)) latest[entry.itemId] = entry.lastWatchedAt
+        }
+        return latest
+    }
+
+    /**
+     * The version of a series watched last ([versions], its versions; [latest], [latestSeriesWatch]): the one its card
+     * opens and its page shows ([defaultSeriesVersion]'s first rule), so the one whose state the series has. Null when
+     * none was watched; the first in catalogue order of a tie.
+     */
+    private fun versionWatchedLast(versions: List<Series>, latest: Map<String, Long>): String? {
+        var best: String? = null
+        var at = Long.MIN_VALUE
+        for (version in versions) {
+            val time = latest[version.id] ?: continue
+            if (best == null || time > at) {
+                best = version.id
+                at = time
+            }
+        }
+        return best
     }
 
     /** The keys ([ShowcaseItem.key]) of the movies and series in My List, for the current playlist. */
@@ -1324,11 +1377,11 @@ object UiMappers {
             next = next?.first,
             nextProgress = next?.first?.let { episodeProgress[it.id] },
             episodeProgress = episodeProgress,
-            // Watched once every episode of its seasons is (as the provider lists them, each once), or once another of its
-            // versions is (its cards' check mark, [watchedKeys]).
+            // Watched once every episode of the version shown is (its seasons as the provider lists them, each once): never
+            // through another version, whose episodes are not these. Its Mark as Unwatched unmarks this version only.
             watched = state.seriesDetails[series.id]?.let { raw ->
                 state.library.watchedTitles(state.activePlaylistId.orEmpty()).isSeriesWatched(series.id, raw.seasons.flatMap { season -> season.episodes.map { it.id } })
-            } == true || (versions.size > 1 && "s-${series.id}" in watchedKeys(state)),
+            } == true,
             inMyList = isFavorite(state, item),
             similar = showcase.similarSeries(series, related = state.tmdbRelated[item.key].orEmpty().mapNotNull { (it as? TrendingMatch.SeriesMatch)?.series }) { state.seriesDetails[it]?.info }
                 .map { ShowcaseItem.SeriesItem(it) },

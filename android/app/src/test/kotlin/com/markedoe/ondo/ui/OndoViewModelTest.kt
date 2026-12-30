@@ -772,4 +772,43 @@ class OndoViewModelTest {
         assertEquals(null, gone.selectedCategoryId)
         assertEquals(2, gone.channels.size)
     }
+
+    /**
+     * Mark as Watched, then Mark as Unwatched, on the page of one version of a series: only that version's episodes. They
+     * also unmarked every other version's, whose history was erased though that version was never acted on.
+     */
+    @Test
+    fun markingAVersionOfASeriesUnwatchedLeavesTheOtherVersions() = runTest {
+        val body = """
+            #EXTM3U
+            #EXTINF:2700 group-title="Series | Drama",The Body MULTI VFF (2025) S01E01
+            http://provider.example.com/b1-101.mp4
+            #EXTINF:2700 group-title="Series | Drama",The Body MULTI VFF (2025) S01E02
+            http://provider.example.com/b1-102.mp4
+            #EXTINF:2700 group-title="Series | 4K",The Body 4K DOLBY VISION (2025) S01E01
+            http://provider.example.com/b2-101.mkv
+        """.trimIndent()
+        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to body)), backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        repository.addPlaylist("Home", list)
+        val shows = viewModel.state.first { it.content.series.size == 2 }.content.series
+        val multi = shows.single { it.name.startsWith("The Body MULTI") }
+        val uhd = shows.single { it.name.startsWith("The Body 4K") }
+        assertEquals("one series of two versions", 2, UiMappers.shows(viewModel.state.value).versions(multi).size)
+        viewModel.loadSeries(multi.id)
+        viewModel.loadSeries(uhd.id)
+        settleUntil { viewModel.state.value.seriesDetails.keys.containsAll(listOf(multi.id, uhd.id)) }
+
+        fun finished(series: Series) = viewModel.state.value.library.history.filter { it.itemId == series.id && it.isFinished }.mapNotNull { it.episodeId }.toSet()
+        viewModel.setSeriesWatched(uhd.id, true)
+        settle()
+        assertEquals(uhd.episodes.map { it.id }.toSet(), finished(uhd))
+        viewModel.setSeriesWatched(multi.id, true)
+        settle()
+        assertEquals(multi.episodes.map { it.id }.toSet(), finished(multi))
+        viewModel.setSeriesWatched(multi.id, false)
+        settle()
+        assertTrue("the version unmarked", finished(multi).isEmpty())
+        assertEquals("the other version's episodes stay watched", uhd.episodes.map { it.id }.toSet(), finished(uhd))
+    }
 }

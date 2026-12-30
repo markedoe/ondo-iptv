@@ -102,4 +102,8 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   remplacer (un chargeur de ressources) reste à décider.
 - Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
 - Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
-  playlist ne sont pas traitées.
+  playlist ne sont pas traitées. Sur Apple, une chaîne que le fournisseur ferme, qui se bloque ou qui échoue après
+  s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, après les attentes de cette échelle (1, 2, 4, 8,
+  16 s, avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
+  après une minute d'images qui avancent sans interruption, pas quand le flux s'ouvre. Sur AirPlay ou en image dans
+  l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.

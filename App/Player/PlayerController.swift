@@ -170,7 +170,15 @@ final class PlayerController: NSObject {
     @ObservationIgnored private var pipPossibleObservation: NSKeyValueObservation?
     @ObservationIgnored var candidates: [URL] = []
     @ObservationIgnored var candidateIndex = 0
-    @ObservationIgnored private var retries = 0
+    /// The reconnections a live channel made by itself (`LiveReconnects`): bounded, forgotten after a good stretch only.
+    @ObservationIgnored var liveReconnects = LiveReconnects()
+    /// A new `liveReconnects` (tests give one with set waits).
+    @ObservationIgnored var makeLiveReconnects: () -> LiveReconnects = { LiveReconnects() }
+    /// The item kept, paused, while a channel shown over AirPlay or in picture in picture waits to reconnect: its own
+    /// late failure or end is not one more reconnection.
+    @ObservationIgnored private weak var heldItem: AVPlayerItem?
+    /// Tests: whether the picture is shown elsewhere (`showsElsewhere`), in place of AirPlay's and picture in picture's.
+    @ObservationIgnored var showsElsewhereForTests: Bool?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
@@ -263,7 +271,7 @@ final class PlayerController: NSObject {
         sessionSubtitlesOff = false
         candidates = item.candidateURLs
         candidateIndex = 0
-        retries = 0
+        liveReconnects = makeLiveReconnects()
         currentTime = item.startPosition ?? 0
         duration = 0
         audioTracks = []
@@ -297,6 +305,7 @@ final class PlayerController: NSObject {
 
     func loadCurrentCandidate() {
         guard let item, candidateIndex < candidates.count else { return }
+        heldItem = nil
         state = .loading
         retryTask?.cancel()
         stallTask?.cancel()
@@ -381,7 +390,6 @@ final class PlayerController: NSObject {
         guard playerItem == player.currentItem else { return }
         switch status {
         case .readyToPlay:
-            retries = 0
             let seconds = playerItem.duration.seconds
             duration = seconds.isFinite ? seconds : 0
             seekToPendingStart(playerItem)
@@ -398,7 +406,7 @@ final class PlayerController: NSObject {
     }
 
     private func handleFailure(_ error: Error?, item playerItem: AVPlayerItem) {
-        guard playerItem == player.currentItem, activeEngine == .apple else { return }
+        guard playerItem == player.currentItem, activeEngine == .apple, playerItem !== heldItem else { return }
         noteAppleFailure(error, item: playerItem)
         keepPositionForFallback()
         if restartRemuxIfItsServerFailed() { return }
@@ -420,26 +428,16 @@ final class PlayerController: NSObject {
         }
         // 1c. A film or an episode: the same source again after a wait, never another one by itself.
         if !onTV, recover(from: Self.recoveryFault(error, item: playerItem), saying: Self.describe(error, item: playerItem)) { return }
-        // 2. Automatic retry for live streams (providers drop connections all the time).
-        if autoRetry, isLive, retries < 3 {
-            retries += 1
-            candidateIndex = 0
-            state = .loading
-            let delay = Double(retries) * 2
-            retryTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled else { return }
-                self?.loadCurrentCandidate()
-            }
+        let (message, attribution) = onTV
+            ? (String(localized: "Your TV could not open this stream over AirPlay. Some providers only accept the device that opened it; for Xtream, the HLS (m3u8) format works best."), ErrorAttribution.provider)
+            : Self.describe(error, item: playerItem)
+        // 2. Automatic reconnection for live streams (providers drop connections all the time), bounded.
+        if autoRetry, isLive {
+            reconnectLive(failure: (message, attribution))
             return
         }
-        if onTV {
-            let message = String(localized: "Your TV could not open this stream over AirPlay. Some providers only accept the device that opened it; for Xtream, the HLS (m3u8) format works best.")
-            state = .failed(message: message, attribution: .provider)
-            return
-        }
-        let (message, attribution) = Self.describe(error, item: playerItem)
         state = .failed(message: message, attribution: attribution)
+        if onTV { return }
         // Automatic reconnection off: the other sources of a film are still listed under Retry.
         lookUpSources()
     }
@@ -488,10 +486,52 @@ final class PlayerController: NSObject {
         // A film or an episode: the same source again, where it was, its tries from nothing.
         if restartRecovery() { return }
         keepPositionForFallback()
-        retries = 0
+        liveReconnects = makeLiveReconnects()
         candidateIndex = 0
         playsWhenReady = true
         loadCurrentCandidate()
+    }
+
+    /// A live channel opened again by itself (closed by the provider, stalled, failed after opening): what plays is
+    /// closed, then it opens again after `LiveReconnects`' wait. Past its limit without a good stretch of playback, the
+    /// error with Retry (`failure`, else that the channel keeps stopping). The wait, nil when it gave up or for a film.
+    @discardableResult
+    func reconnectLive(failure: (String, ErrorAttribution)? = nil) -> Double? {
+        guard let item, item.isLive else { return nil }
+        if showsElsewhere {
+            // AirPlay and picture in picture hang on the player and its layer: closing them would end both for the
+            // wait. The item stays, paused; the next opening replaces it.
+            retryTask?.cancel()
+            stallTask?.cancel()
+            player.pause()
+            isBuffering = false
+            heldItem = player.currentItem
+        } else {
+            closeEngines()
+        }
+        guard let delay = liveReconnects.next() else {
+            note("live reconnections: gave up after \(LiveReconnects.limit)")
+            let (message, attribution) = failure
+                ?? (String(localized: "This channel keeps stopping: the provider may have closed it, or the connection limit is reached."), .provider)
+            state = .failed(message: message, attribution: attribution)
+            return nil
+        }
+        note("live reconnection \(liveReconnects.count) of \(LiveReconnects.limit) in \(String(format: "%.1f", delay)) s")
+        candidateIndex = 0
+        playsWhenReady = true
+        state = .loading
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.loadCurrentCandidate()
+        }
+        return delay
+    }
+
+    /// The picture is shown through this player elsewhere: on a TV over AirPlay, or in picture in picture.
+    var showsElsewhere: Bool {
+        if let showsElsewhereForTests { return showsElsewhereForTests }
+        return activeEngine == .apple && (isExternalPlaybackActive || player.isExternalPlaybackActive || isPictureInPictureActive)
     }
 
     // MARK: - Transport
@@ -607,10 +647,10 @@ extension PlayerController {
     }
 
     private func didPlayToEnd() {
-        guard let item else { return }
+        guard let item, heldItem == nil || player.currentItem !== heldItem else { return }
         if item.isLive {
-            // A live stream "ending" means the provider closed it: reconnect.
-            retry()
+            // A live stream "ending" means the provider closed it: reconnect, after a wait, a few times.
+            reconnectLive()
             return
         }
         // A film or an episode whose server closed the connection far from the end is not over.
@@ -660,7 +700,10 @@ extension PlayerController {
             guard startSeekSent, seconds.isFinite, seconds >= start - 2 else { return }
             pendingStart = nil
         }
-        if seconds.isFinite { currentTime = seconds }
+        if seconds.isFinite {
+            if isLive, seconds > currentTime, player.timeControlStatus == .playing { liveReconnects.moved(now: clock) }
+            currentTime = seconds
+        }
         if let playerItem = player.currentItem {
             let total = playerItem.duration.seconds
             if total.isFinite && total > 0 && total != duration { duration = total }
@@ -718,7 +761,7 @@ extension PlayerController {
         stallTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(12))
             guard !Task.isCancelled, let self, self.isBuffering, self.isLive, !self.player.isExternalPlaybackActive else { return }
-            self.retry()
+            self.reconnectLive()
         }
     }
 
@@ -1044,7 +1087,6 @@ extension PlayerController {
             if state != .playing && state != .paused { state = .loading }
         case .playing:
             isBuffering = false
-            retries = 0
             // A pause made while VLC was opening may have been ignored by it.
             if !playsWhenReady { backend.pause() }
             state = playsWhenReady ? .playing : .paused
@@ -1060,7 +1102,7 @@ extension PlayerController {
             guard state != .idle else { return }
             switch Self.vlcEnd(isLive: isLive, recovers: recovery != nil, duration: duration, position: currentTime) {
             case .liveClosed:
-                if autoRetry { retry() }
+                if autoRetry { reconnectLive() }
             case .recovery:
                 // Recovery says whether it is the end, or the server closing the connection far from it.
                 perform(recovery?.ended(now: clock, position: currentTime, duration: duration) ?? RecoveryAction.none)
@@ -1143,6 +1185,7 @@ extension PlayerController {
             if current < 10 { return }
             pendingStart = nil
         }
+        if isLive, current > currentTime { liveReconnects.moved(now: clock) }
         currentTime = current
         if total > 0 && total != duration { duration = total }
         if state == .loading { state = .playing }
@@ -1159,16 +1202,8 @@ extension PlayerController {
         let message = String(localized: "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider.")
         // A film or an episode: the same source again after a wait (VLC does not say what failed).
         if recover(from: .other, saying: (message, .provider)) { return }
-        if autoRetry, isLive, retries < 3 {
-            retries += 1
-            candidateIndex = 0
-            state = .loading
-            let delay = Double(retries) * 2
-            retryTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled else { return }
-                self?.loadCurrentCandidate()
-            }
+        if autoRetry, isLive {
+            reconnectLive(failure: (message, .provider))
             return
         }
         state = .failed(message: message, attribution: .provider)

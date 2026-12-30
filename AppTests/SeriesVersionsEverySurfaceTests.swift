@@ -195,15 +195,83 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         XCTAssertTrue(model.isFavoriteSeries(shows[0]), "in My List by one version")
         model.toggleFavoriteSeries(shows[0])
         XCTAssertFalse(shows.contains { model.isFavorite(.series, id: $0.id) }, "out of My List: every version kept goes")
-        // Watched to its last episode in one version: the series is watched, on every version's card and page.
+        // Watched to its last episode in the version watched last: the series is watched, on every version's card.
         let details = try await model.details(for: shows[2])
         model.setWatched(true, series: shows[2], details: details)
         for show in shows { XCTAssertTrue(model.isWatched(.series(show)), show.name) }
+        XCTAssertTrue(model.isWatched(series: shows[2], details: details))
+        // Another version's page shows its own episodes: not watched (its Mark as Watched offered).
         let other = try await model.details(for: shows[0])
-        XCTAssertTrue(model.isWatched(series: shows[0], details: other), "another version's page says watched too")
-        // Mark as Unwatched on another version's page: every version is unwatched.
+        XCTAssertFalse(model.isWatched(series: shows[0], details: other), "another version's page: its own state")
+        // Marked watched, then unwatched, on that page: only its own episodes; the first version's stay watched.
+        model.setWatched(true, series: shows[0], details: other)
+        XCTAssertTrue(model.isWatched(series: shows[0], details: other))
         model.setWatched(false, series: shows[0], details: other)
+        XCTAssertFalse(model.isWatched(series: shows[0], details: other))
+        XCTAssertTrue(model.isWatched(series: shows[2], details: details), "the other version's history is kept")
+        // Unwatched in the version watched last: so is the series, on every card.
         for show in shows { XCTAssertFalse(model.isWatched(.series(show)), show.name) }
+    }
+
+    /// A version watched to its end says nothing of another version (one ahead of it, or with more seasons): the series'
+    /// check mark, the carousel and Continue Watching follow its version watched last, a page its own episodes, and an
+    /// episode left halfway keeps its Continue Watching card. Each surface made the series watched by its shortest version.
+    func testAVersionWatchedDoesNotMakeAnotherWatched() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        _ = try describe(model)
+        let group = Set(shows.map(\.id))
+        let long = try XCTUnwrap(model.seriesDetailsCache[shows[0].id])
+        let short = try XCTUnwrap(model.seriesDetailsCache[shows[2].id])
+        XCTAssertLessThan(short.seasons.flatMap(\.episodes).count, long.seasons.flatMap(\.episodes).count)
+        func startLong() throws {
+            let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[0].episodes.first), in: shows[0]))
+            model.recordStart(item)
+            model.recordProgress(item, position: 600, duration: 2_700)
+        }
+        func seen() -> (watched: [Bool], page: Bool, carousel: Int, resumed: [String]) {
+            (shows.map { model.isWatched(.series($0)) }, model.isWatched(series: shows[0], details: long),
+             ids(model.heroItems(limit: 15)).filter(group.contains).count,
+             model.continueWatching(.series).map(\.reference.itemID).filter(group.contains))
+        }
+
+        // The short version watched to its end, then the long one started: the viewer is on the long one.
+        model.setWatched(true, series: shows[2], details: short)
+        try startLong()
+        let on = seen()
+        XCTAssertEqual(on.watched, [false, false, false], "no check mark on any card")
+        XCTAssertFalse(on.page, "the long version's page")
+        XCTAssertEqual(on.carousel, 1, "still in the carousel")
+        XCTAssertEqual(on.resumed, [shows[0].id], "its episode in progress in Continue Watching")
+
+        // The short version watched to its end again, later: the series is watched, its episode in progress stays.
+        model.setWatched(false, series: shows[2], details: short)
+        model.setWatched(true, series: shows[2], details: short)
+        let after = seen()
+        XCTAssertEqual(after.watched, [true, true, true], "watched as its version watched last")
+        XCTAssertFalse(after.page, "the long version's page: its own episodes")
+        XCTAssertEqual(after.carousel, 0)
+        XCTAssertEqual(after.resumed, [shows[0].id], "an episode left halfway keeps its card")
+        XCTAssertTrue(model.isWatched(series: shows[2], details: short))
+    }
+
+    /// The version watched last is taken among those the viewer can see, as the card opens one: a version of a hidden
+    /// category watched to its end after another one was started does not make the series watched.
+    func testAVersionOfAHiddenCategoryDoesNotMakeTheSeriesWatched() async throws {
+        let model = try await model()
+        let shows = versions(model)
+        _ = try describe(model)
+        let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[0].episodes.first), in: shows[0]))
+        model.recordStart(item)
+        model.recordProgress(item, position: 600, duration: 2_700)
+        model.setWatched(true, series: shows[1], details: try XCTUnwrap(model.seriesDetailsCache[shows[1].id]))
+        XCTAssertEqual(shows.map { model.isWatched(.series($0)) }, [true, true, true], "seen, the 4K version watched last")
+        model.setHidden(true, category: try category("Series | 4K", model))
+        // The hidden version's own card shows nowhere; the others' have the multi version's state.
+        XCTAssertFalse(model.isWatched(.series(shows[0])))
+        XCTAssertFalse(model.isWatched(.series(shows[2])))
+        XCTAssertEqual(model.defaultVersion(of: shows[0]).id, shows[0].id, "the card opens the multi version")
+        XCTAssertEqual(ids(model.heroItems(limit: 15)).filter(Set(shows.map(\.id)).contains).count, 1, "in the carousel")
     }
 
     /// A version watched last that has no card left (its last episode finished, the other not) leaves Continue Watching

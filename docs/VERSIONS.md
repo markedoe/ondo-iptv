@@ -169,9 +169,11 @@ films' (`SeriesVersions` in both cores runs `FilmVersions` over the series, the 
   (kept apart from the films', a series and a movie can share an id); else the one the screen suits best by its name's
   tags; else the first.
 - **Stored data stays per series id**: favourites, history, progress, track memory and sync are unchanged, and nothing
-  new is synced. A series is watched (its check mark and its page, out of the carousel) once one of its versions is
-  watched to its last episode; Mark as Unwatched on its page unmarks every version's episodes, Mark as Watched marks
-  the version shown. It is in My List, and in a collection, once one of its versions is; adding from its card or page
+  new is synced. A series is watched (its check mark on every version's card, out of the carousel) once its version
+  watched last is watched to its last episode: the version its card opens, among those the viewer can see. Another version's episodes are not these
+  (one ahead, one with season 1 only), so one watched to its end says nothing of the others: a page says watched once
+  the version it shows is, Mark as Watched and Mark as Unwatched act on that version only, and an episode left halfway
+  in one version keeps its Continue Watching card though another version, watched later, gives the series its check mark. It is in My List, and in a collection, once one of its versions is; adding from its card or page
   adds the version shown, taking it out removes every version kept. Continue Watching shows the series once, by the version watched last (unlike
   a film, whose versions in progress each keep their card). The sound and subtitles chosen for one version are the
   others' too ([TRACKS.md](TRACKS.md)). Episodes' progress stays each version's own: another version's episode starts

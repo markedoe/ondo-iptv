@@ -5,9 +5,9 @@ import IPTVCore
 /// the pages. Watched is the state the end of playback leaves (`HistoryEntry.isFinished`), kept in the open profile's
 /// library: sync carries it like any position (docs/SYNC.md).
 extension AppModel {
-    /// The movies (each version of a film once one is) and the series (every episode known) watched in the active
-    /// playlist, as `ShowcaseItem.id` keys. Made again only when the history, the catalogue or the known seasons change:
-    /// a card asks it with one set lookup.
+    /// The movies (each version of a film once one is) and the series (every episode known; a series of several versions,
+    /// each version's key, once its version watched last is) watched in the active playlist, as `ShowcaseItem.id` keys.
+    /// Made again only when the history, the catalogue or the known seasons change: a card asks it with one set lookup.
     var watchedKeys: Set<String> {
         // Read on every call, so that a view asking this is redrawn when they change.
         let history = library.history
@@ -16,8 +16,12 @@ extension AppModel {
         let revision = detailsRevision
         let playlist = activePlaylist?.id
         let grouped = settings.groupVersions
+        let visibility = WatchedKeysCache.Visibility(
+            hidden: library.hiddenCategoryKeys, tags: library.hiddenCategoryTags, words: library.hiddenCategoryWords,
+            locked: lockedCategoryKeys, locks: isParentalControlActive, profile: activeProfile.id, plots: plotLanguages?.id
+        )
         if let cached = watchedKeysCache, cached.playlist == playlist, cached.revision == revision, cached.grouped == grouped,
-           cached.history == history, cached.movies == movies, cached.series == series {
+           cached.history == history, cached.movies == movies, cached.series == series, cached.visibility == visibility {
             return cached.keys
         }
         let watched = WatchedTitles(history: history, playlistID: playlist)
@@ -34,13 +38,54 @@ extension AppModel {
             }
             if watched.isSeriesWatched(seriesID, episodeIDs: known) { keys.insert("s-" + seriesID) }
         }
-        // A series is watched once one of its versions is (every one of its episodes), as a film.
-        let watchedSeries = Set(keys.compactMap { $0.hasPrefix("s-") ? String($0.dropFirst(2)) : nil })
-        if !watchedSeries.isEmpty { for id in shows.expand(watchedSeries) { keys.insert("s-" + id) } }
+        // A series of several versions is watched as its version watched last is: not as a film, whose versions are the
+        // same content. A series' versions are other provider series, with their own episodes (one ahead, one with season
+        // 1 only): one watched to its end says nothing of the others, unless it is the one the viewer is on. Among the
+        // versions the viewer can see, as `defaultVersion(of:)` takes the one its card opens.
+        let watchedSeries = keys.compactMap { $0.hasPrefix("s-") ? String($0.dropFirst(2)) : nil }
+        let shows = self.shows
+        if !watchedSeries.isEmpty, shows.isGrouped {
+            let latest = Self.latestSeriesWatch(history, playlistID: playlist)
+            let excluded = exclusions
+            let groups: [(id: String, visible: [Series], all: [Series])] = watchedSeries.compactMap { id in
+                guard let series = index.seriesByID[id], !excluded.contains(series) else { return nil }
+                let all = shows.versions(of: series)
+                let visible = all.filter { !excluded.contains($0) }
+                return visible.count > 1 ? (id, visible, all) : nil
+            }
+            // A version watched to its end that is not the one watched last: not watched as the series.
+            for group in groups where Self.versionWatchedLast(group.visible, latest: latest) != group.id { keys.remove("s-" + group.id) }
+            // The one watched last, watched: the series is, every version's card.
+            for group in groups where Self.versionWatchedLast(group.visible, latest: latest) == group.id {
+                for version in group.all { keys.insert("s-" + version.id) }
+            }
+        }
         watchedKeysCache = WatchedKeysCache(
-            playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, series: series, keys: keys
+            playlist: playlist, revision: revision, grouped: grouped, history: history, movies: movies, series: series,
+            visibility: visibility, keys: keys
         )
         return keys
+    }
+
+    /// The last time each series of the playlist was watched (its latest history entry), by series id.
+    static func latestSeriesWatch(_ history: [HistoryEntry], playlistID: UUID?) -> [String: Date] {
+        var latest: [String: Date] = [:]
+        for entry in history where entry.reference.type == .series && entry.reference.playlistID == playlistID {
+            if latest[entry.reference.itemID].map({ entry.lastWatchedAt > $0 }) ?? true { latest[entry.reference.itemID] = entry.lastWatchedAt }
+        }
+        return latest
+    }
+
+    /// The version of a series watched last (`versions`, its versions; `latest`, `latestSeriesWatch`): the one its card
+    /// opens and its page shows (`defaultVersion(of:)`'s first rule), so the one whose state the series has. Nil when none
+    /// was watched; the first in catalogue order of a tie.
+    static func versionWatchedLast(_ versions: [Series], latest: [String: Date]) -> String? {
+        var best: (id: String, at: Date)?
+        for version in versions {
+            guard let time = latest[version.id] else { continue }
+            if best.map({ time > $0.at }) ?? true { best = (version.id, time) }
+        }
+        return best?.id
     }
 
     func isWatched(_ item: ShowcaseItem) -> Bool {
@@ -106,35 +151,20 @@ extension AppModel {
         (1...UserLibrary.bulkMarkLimit).contains(count)
     }
 
-    /// The whole series: every episode of its seasons as known, when there are no more than `UserLibrary.bulkMarkLimit`.
-    /// Unwatched, every other version's watched episodes too: a series is watched once one of its versions is, as a film.
+    /// The whole series as its page shows it: every episode of that version's seasons as known, when there are no more
+    /// than `UserLibrary.bulkMarkLimit`. Another version's episodes are its own (the page's state is this version's,
+    /// `isWatched(series:details:)`): never marked or unmarked from here.
     func setWatched(_ watched: Bool, series: Series, details: SeriesDetails) {
         var seen = Set<String>()
         let episodes = details.seasons.flatMap(\.episodes).filter { seen.insert($0.id).inserted }
         setWatched(watched, episodes: episodes, in: series)
-        guard !watched, let playlist = activePlaylist else { return }
-        for version in shows.versions(of: series) where version.id != series.id {
-            let finished = Set(library.history.lazy
-                .filter { $0.reference.type == .series && $0.reference.playlistID == playlist.id && $0.reference.itemID == version.id && $0.isFinished }
-                .compactMap(\.reference.episodeID))
-            guard !finished.isEmpty else { continue }
-            let known = seriesDetailsCache[version.id]?.seasons.flatMap(\.episodes) ?? version.episodes
-            let marked = finished.map { id in
-                known.first { $0.id == id } ?? Episode(id: id, title: "", season: 0, number: 0, streamURL: Self.nowhere)
-            }
-            setWatched(false, episodes: Array(marked.prefix(UserLibrary.bulkMarkLimit)), in: version)
-        }
     }
 
-    /// What an episode known only by its id plays: nothing (it is only marked unwatched).
-    private static let nowhere = URL(string: "about:blank")!
-
-    /// A series' page: watched once every episode of its seasons is, or once one of its other versions is watched (its
-    /// cards' check mark, `watchedKeys`).
+    /// A series' page: watched once every episode of the version it shows is; never through another version, whose
+    /// episodes are not these.
     func isWatched(series: Series, details: SeriesDetails) -> Bool {
-        let own = WatchedTitles(history: library.history, playlistID: activePlaylist?.id)
+        WatchedTitles(history: library.history, playlistID: activePlaylist?.id)
             .isSeriesWatched(series.id, episodeIDs: details.seasons.lazy.flatMap(\.episodes).map(\.id))
-        return own || (shows.hasVersions(series) && watchedKeys.contains(ShowcaseItem.series(series).id))
     }
 
     /// A film's page: watched once one of its versions is.
@@ -151,5 +181,17 @@ struct WatchedKeysCache {
     let history: [HistoryEntry]
     let movies: [Movie]
     let series: [Series]
+    /// What hides a version (`exclusions`), as it is stored: cheap to compare on every card's call.
+    let visibility: Visibility
     let keys: Set<String>
+
+    struct Visibility: Equatable {
+        let hidden: Set<String>
+        let tags: [String: Date]
+        let words: [String: Date]
+        let locked: Set<String>
+        let locks: Bool
+        let profile: UUID
+        let plots: UUID?
+    }
 }

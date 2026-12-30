@@ -439,8 +439,10 @@ private fun rememberWatchedTitles(viewModel: OndoViewModel): Set<String> {
     val keys = remember(viewModel) {
         viewModel.state
             .distinctUntilChanged { old, new ->
-                old.library.history === new.library.history && old.content === new.content && old.seriesDetails === new.seriesDetails &&
-                    old.activePlaylistId == new.activePlaylistId && old.settings.groupVersions == new.settings.groupVersions
+                // The library and the settings whole: a hidden category or a profile changes the versions a series' check
+                // mark is taken among (`UiMappers.watchedKeys`).
+                old.library === new.library && old.content === new.content && old.seriesDetails === new.seriesDetails &&
+                    old.settings == new.settings && old.profiles == new.profiles
             }
             .map(UiMappers::watchedKeys)
             .distinctUntilChanged()

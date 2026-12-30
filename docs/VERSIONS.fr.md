@@ -188,9 +188,13 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
   dernier sur cet appareil (gardée à part de celles des films, une série et un film pouvant partager un identifiant) ;
   sinon celle qui convient le mieux à l'écran d'après les étiquettes de son nom ; sinon la première.
 - **Les données gardées restent par identifiant de série** : favoris, historique, progression, mémoire des pistes et
-  synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche et sa fiche, hors
-  du carrousel) quand l'une de ses versions est vue jusqu'à son dernier épisode ; Marquer comme non vu sur sa fiche
-  retire la marque des épisodes de toutes ses versions, Marquer comme vu marque la version montrée. Elle est dans Ma
+  synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche sur l'affiche de
+  chaque version, hors du carrousel) quand sa version regardée en dernier est vue jusqu'à son dernier épisode : la
+  version que son affiche ouvre, parmi celles que le spectateur voit. Les épisodes d'une autre version ne sont pas les mêmes (l'une en avance, l'autre avec la
+  saison 1 seulement), donc une version vue jusqu'au bout ne dit rien des autres : une fiche dit vu quand la version
+  qu'elle montre l'est, Marquer comme vu et Marquer comme non vu n'agissent que sur cette version, et un épisode laissé
+  en cours dans une version garde son affiche dans « Continuer à regarder » même si une autre version, vue après, donne
+  sa coche à la série. Elle est dans Ma
   liste, et dans une collection, quand l'une de ses versions y est ; l'ajouter depuis son affiche ou sa fiche ajoute la
   version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (au contraire
   d'un film, dont chaque version en cours garde son affiche). Le son et les sous-titres choisis pour une version sont
