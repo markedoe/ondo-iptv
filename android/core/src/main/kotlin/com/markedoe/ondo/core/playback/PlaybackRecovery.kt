@@ -69,6 +69,12 @@ data class RecoveryAction(
         /** No network: nothing is tried, and no try is spent, until it is back ([PlaybackRecovery.network]). */
         WAIT_FOR_NETWORK,
 
+        /**
+         * The source is too slow ([PlaybackRecovery.asksSlow]): it plays on, and the viewer is asked, about another
+         * source or, when there is none to offer, whether to keep trying or to open it again.
+         */
+        ASK,
+
         /** Every try failed: the error shows, with Try Again and the other sources. */
         GIVE_UP,
 
@@ -192,6 +198,18 @@ class PlaybackRecovery(
      */
     private var drips = 0
 
+    /** The viewer answered Keep trying about the slow source: it is left alone, even once it plays well again. */
+    private var kept = false
+
+    /** The picture stands still at the last sample, meant to play. */
+    private var waiting = false
+
+    /** The source is too slow and the viewer has not answered yet: they are to be asked. */
+    val asksSlow: Boolean get() = drips >= DRIPS_ASKED && !kept
+
+    /** The picture waits, on a source known to be slow: the app says so, whatever was answered, never a bare spinner. */
+    val waitsOnSlowSource: Boolean get() = drips >= DRIPS_ASKED && waiting && phase == Phase.PLAYING
+
     /** The wait for the network ran out ([goOnWithoutNetwork]): tries are spent until the network is said back. */
     private var withoutNetwork = false
 
@@ -216,6 +234,7 @@ class PlaybackRecovery(
         playedWell = false
         if (played == null && position > 0) played = position + rules.resumeBack
         sampledAt = null
+        waiting = false
         clearStops()
     }
 
@@ -224,7 +243,8 @@ class PlaybackRecovery(
      * the player holds ([withinBuffer] false) the source is watched for drips again.
      */
     fun seeked(now: Double, position: Double, withinBuffer: Boolean = false) {
-        if (!withinBuffer) drips = 0
+        if (!withinBuffer) forgetDrips()
+        waiting = false
         lastPosition = null
         lastMovedAt = now
         lastBytesAt = now
@@ -244,6 +264,7 @@ class PlaybackRecovery(
         sampledAt = now
         if (!wantsToPlay) {
             // Paused: no watchdog runs, and the pause is not good playback.
+            waiting = false
             lastMovedAt = now
             lastBytesAt = now
             if (!started) openedAt = now
@@ -259,11 +280,14 @@ class PlaybackRecovery(
         lastPosition = position
         if (previous != null && position > previous + MOVED) {
             started = true
+            waiting = false
             lastMovedAt = now
             played = position
             val since = goodSince ?: now.also { goodSince = it }
             if (now - since >= rules.freshAfter) {
                 playedWell = true
+                // Watched for drips again, unless the viewer chose to keep the source as it is.
+                if (!kept) drips = 0
                 // The question, too, lasts only as long as the faults behind it.
                 if (attempts > 0 || offersAlternate) {
                     attempts = 0
@@ -273,6 +297,7 @@ class PlaybackRecovery(
             return RecoveryAction.NONE
         }
         if (previous == null) return RecoveryAction.NONE
+        waiting = true
         goodSince = null
         if (!started) {
             val bound = if (resuming) rules.resumeStartBound else rules.startBound
@@ -357,7 +382,24 @@ class PlaybackRecovery(
         gaveUpFor = null
         actionTimes.clear()
         faultTimes.clear()
+        forgetDrips()
+    }
+
+    /** The viewer answered Keep trying: a slow source is left alone until [restart] or a seek outside the buffer. */
+    fun keepTrying() {
+        if (drips >= DRIPS_ASKED) kept = true
+    }
+
+    /** The question went without an answer (nobody is there): it may come again with the next evidence, not before. */
+    fun questionWithdrawn() {
+        offersAlternate = false
+        if (asksSlow) drips = DRIPS_ASKED - 1
+        clearStops()
+    }
+
+    private fun forgetDrips() {
         drips = 0
+        kept = false
     }
 
     /**
@@ -370,7 +412,7 @@ class PlaybackRecovery(
         if (drips == 1 && attempts < rules.reconnects && recentActions(now) < rules.maxActions) return fault(now, RecoveryFault.STALLED, null)
         drips = DRIPS_ASKED
         offersAlternate = true
-        return RecoveryAction.NONE
+        return RecoveryAction(RecoveryAction.Kind.ASK, fault = RecoveryFault.STALLED)
     }
 
     private fun clearStops() {

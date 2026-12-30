@@ -28,6 +28,7 @@ extension PlayerController {
         lastFailure = nil
         recoverySampledAt = nil
         recoveryMovedFrom = nil
+        recoverySuspected = false
         if keepsSources {
             // The log starts again with the item: the changes of source stay in the report.
             for change in sources.history { note("source: \(change.from) -> \(change.to) (\(change.reason.rawValue))") }
@@ -118,13 +119,24 @@ extension PlayerController {
             note("recovery: played well again")
             onSourceRecovered?(item, sources.current?.id)
         }
+        // Never a bare spinner on a source known to be slow, whatever was answered.
+        if recovery?.waitsOnSlowSource == true {
+            if recoveryNotice == nil { recoveryNotice = .slowSource }
+        } else if recoveryNotice == .slowSource {
+            recoveryNotice = nil
+        }
+        // What the question was about is over (the source plays well again): one still on screen closes.
+        if recoverySuspected, recovery?.offersAlternate != true {
+            recoverySuspected = false
+            sources.withdraw()
+        }
         guard wantsToPlay, recovery?.phase == .playing else {
             recoveryMovedFrom = nil
             return
         }
         if let from = recoveryMovedFrom {
             // The picture moves again: nothing more to say.
-            if recoveryNotice != nil, currentTime > from + 0.5 { recoveryNotice = nil }
+            if recoveryNotice != nil, recoveryNotice != .slowSource, currentTime > from + 0.5 { recoveryNotice = nil }
         } else {
             recoveryMovedFrom = currentTime
         }
@@ -153,6 +165,8 @@ extension PlayerController {
         guard recovery != nil else { return false }
         keepRecoveryPosition()
         recovery?.restart()
+        recoverySuspected = false
+        sources.withdraw()
         playsWhenReady = true
         reopen(after: Self.recoveryGap, rebuilding: true, notice: nil)
         return true
@@ -171,6 +185,7 @@ extension PlayerController {
         lastFailure = nil
         // Nothing is held against a source just chosen. Automatic reconnection off: it has no recovery either.
         if recovery != nil { recovery = freshRecovery() }
+        recoverySuspected = false
         playsWhenReady = true
         health.restart()
         reopen(after: Self.recoveryGap, rebuilding: true, notice: nil)
@@ -182,9 +197,14 @@ extension PlayerController {
     func perform(_ action: RecoveryAction) {
         switch action.kind {
         case .none:
-            return
+            // Once: the reason holds from sample to sample.
+            if recoverySuspected { return }
+        case .ask:
+            note("recovery: slow source, asking")
         case .finished:
+            sources.withdraw()
             finishPlayback(atTheEnd: activeEngine == .apple)
+            return
         case .giveUp:
             note("recovery: gave up (\(action.fault?.rawValue ?? "?"))")
             recoveryTask?.cancel()
@@ -195,8 +215,8 @@ extension PlayerController {
             state = .failed(message: failure.message, attribution: failure.attribution)
             // Kept for this playlist a while: this source is asked about last when another title's stops.
             if let item { onSourceFailed?(item, sources.current?.id) }
-            // The other sources, under Retry.
-            lookUpSources()
+            // The error takes the question's place, with the other sources under Retry.
+            sources.withdraw()
         case .waitForNetwork:
             note("recovery: waiting for the network")
             recoveryTask?.cancel()
@@ -211,9 +231,33 @@ extension PlayerController {
             let busy = action.fault == .httpBusy && action.after >= 5
             reopen(after: max(action.after, Self.recoveryGap), rebuilding: action.kind == .rebuild,
                    notice: .reconnecting(attempt: action.attempt, of: action.of), countsDown: busy)
-            // Evidence against the source: the viewer may be asked about another one. It keeps being tried meanwhile.
-            if recovery?.offersAlternate == true { lookUpSources() }
         }
+        // After every action, as on Android: evidence against the source, the viewer may be asked. It keeps being tried
+        // meanwhile.
+        if recovery?.offersAlternate == true {
+            recoverySuspected = true
+            lookUpSources()
+        }
+    }
+
+    /// The sleep timer's time is up: a question goes (nobody is there to answer), and may come again with the next
+    /// evidence once the viewer is back.
+    func withdrawQuestion() {
+        guard sources.asks else { return }
+        sources.withdraw()
+        recovery?.questionWithdrawn()
+        recoverySuspected = false
+    }
+
+    /// What the player holds already covers the way to `target`: a seek there leaves a slow source as the viewer kept it.
+    func holdsVideo(to target: Double) -> Bool {
+        guard activeEngine == .apple, target >= currentTime, let ranges = player.currentItem?.loadedTimeRanges else { return false }
+        return Self.holds(from: currentTime, to: target, in: ranges.map { ($0.timeRangeValue.start.seconds, $0.timeRangeValue.end.seconds) })
+    }
+
+    /// One of `ranges` (start and end, in seconds) covers `from` to `target`; the picture may stand just before it.
+    static func holds(from: Double, to target: Double, in ranges: [(Double, Double)]) -> Bool {
+        target >= from && ranges.contains { $0.0 <= from + 0.5 && target <= $0.1 }
     }
 
     /// Closes what plays, waits, then opens the item's address again. `rebuilding`: from its first engine (a new
@@ -288,17 +332,26 @@ extension PlayerController {
     func lookUpSources() {
         guard let item, Self.hasSources(item) else { return }
         if sourcesKnown {
-            if !isFailed { sources.offer() }
+            askAboutSource()
             return
         }
-        guard sourcesTask == nil, let playSources else { return }
+        guard let playSources else {
+            askAboutSource()
+            return
+        }
+        guard sourcesTask == nil else { return }
         sourcesTask = Task { [weak self] in
             let found = await playSources(item)
-            guard let self, !Task.isCancelled, self.item?.id == item.id, let found else { return }
-            self.sources.known(original: found.playing, others: found.others)
+            guard let self, !Task.isCancelled, self.item?.id == item.id else { return }
+            if let found { self.sources.known(original: found.playing, others: found.others) }
             self.sourcesKnown = true
-            if !self.isFailed { self.sources.offer() }
+            self.askAboutSource()
         }
+    }
+
+    /// The question, not over the error; a slow source is asked about even with no other one to offer.
+    private func askAboutSource() {
+        if !isFailed { sources.offer(slow: recovery?.asksSlow == true) }
     }
 
     /// A film or an episode: what has other sources to ask about, with or without automatic reconnection.

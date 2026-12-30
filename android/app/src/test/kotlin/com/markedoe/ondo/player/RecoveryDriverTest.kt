@@ -32,6 +32,9 @@ class RecoveryDriverTest {
         var prepared = 0
         var finished = 0
         var suspected = 0
+        var expired = 0
+        var onSuspect: () -> Unit = {}
+        var onExpired: () -> Unit = {}
         var playedWell = 0
         val gaveUp = mutableListOf<RecoveryFault>()
         val closedAt = mutableListOf<Long>()
@@ -73,6 +76,12 @@ class RecoveryDriverTest {
 
         override fun sourceSuspect() {
             suspected++
+            onSuspect()
+        }
+
+        override fun questionExpired() {
+            expired++
+            onExpired()
         }
 
         override fun playedWell() {
@@ -418,6 +427,104 @@ class RecoveryDriverTest {
         assertEquals("opened again once only", 1, player.opens.size)
         assertEquals("never given up for a drip", 0, player.gaveUp.size)
         assertTrue(player.connected)
+    }
+
+    /** Plays a second and waits 20, [times] times over, bytes trickling in; stops once [done]. */
+    private fun TestScope.drip(driver: RecoveryDriver, from: Long, times: Int, done: () -> Boolean = { false }): Long {
+        var position = from
+        repeat(times) {
+            repeat(40) { if (!done()) position = play(driver, position, 500, moving = false, receiving = true) }
+            if (!done()) position = play(driver, position, 1_000)
+        }
+        return position
+    }
+
+    /**
+     * The question of a slow source lasts as long as its reason: a good minute closes it. Gone without an answer (the
+     * sleep timer), it is asked again at the next evidence; answered Keep trying, it is not, and the waits are said.
+     */
+    @Test
+    fun theQuestionOfASlowSourceExpiresComesBackAndTakesNoForAnAnswer() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        var position = drip(driver, play(driver, 0, 10_000), 10) { driver.asksSlow }
+        assertTrue(driver.asksSlow)
+        assertEquals(1, player.suspected)
+        driver.questionWithdrawn()
+        assertFalse(driver.asksSlow)
+        position = drip(driver, position, 5) { driver.asksSlow }
+        assertTrue("asked again", driver.asksSlow)
+        assertEquals(2, player.suspected)
+        // It plays well again: the question on screen closes.
+        assertEquals(0, player.expired)
+        position = play(driver, position, 65_000)
+        assertEquals(1, player.expired)
+        assertFalse(driver.asksSlow)
+        // Slow once more: asked about once more, then kept.
+        position = drip(driver, position, 10) { driver.asksSlow }
+        assertTrue("watched again", driver.asksSlow)
+        val asked = player.suspected
+        driver.keepTrying()
+        position = play(driver, position, 65_000)
+        drip(driver, position, 10)
+        assertFalse(driver.asksSlow)
+        assertEquals("left alone", asked, player.suspected)
+        play(driver, position, 1_000, moving = false, receiving = true)
+        assertEquals("its waits are said", RecoveryNotice.SlowSource, driver.notice)
+        play(driver, position, 2_000)
+        assertNull("until the picture moves", driver.notice)
+    }
+
+    /** What a source does in each half second: true when the picture moves. */
+    private class Behaviour(val name: String, val moves: (Int) -> Boolean)
+
+    /**
+     * Whatever the source does, with no other version to offer: the picture never stands still for more than 30 s with
+     * only the spinner. A question, a line of recovery's or the error is on screen by then.
+     */
+    @Test
+    fun neverOnlyTheSpinnerForMoreThanThirtySeconds() = runTest {
+        val sources = listOf(
+            Behaviour("never starts") { false },
+            Behaviour("stops for good") { it < 20 },
+            Behaviour("plays 1 s, waits 20 s") { it < 20 || it % 42 < 2 },
+            Behaviour("plays 5 s, waits 4 s") { it < 20 || it % 18 < 10 },
+            Behaviour("plays 5 s, waits 25 s") { it < 20 || it % 60 < 10 },
+        )
+        for (source in sources) for (receiving in listOf(true, false)) for (keeps in listOf(true, false)) for (event in listOf("none", "errors", "no network")) {
+            val place = "${source.name}, receiving $receiving, keeps $keeps, $event"
+            val player = Player()
+            val driver = driver(player)
+            val switching = SourceSwitching(
+                { 0 },
+                object : SourceSwitching.Host {
+                    override fun positionMs() = 0L
+
+                    override fun play(source: PlaySource, positionMs: Long): Unit = error("nothing to switch to")
+
+                    override fun note(text: String) = Unit
+
+                    override fun keptTrying() = driver.keepTrying()
+                },
+            )
+            player.onSuspect = { if (!driver.gaveUp) switching.offer(driver.asksSlow) }
+            player.onExpired = switching::withdraw
+            driver.opened(0)
+            var position = 0L
+            var bare = 0L
+            for (step in 0 until 1_600) {
+                if (event == "no network" && step == 40) driver.network(false)
+                if (event == "errors" && step % 90 == 89) driver.error(RecoveryFault.CONNECTION)
+                val moving = source.moves(step) && driver.isPlaying
+                position = play(driver, position, 500, moving = moving, receiving = receiving || moving)
+                if (driver.gaveUp) break
+                bare = if (moving || driver.notice != null || switching.asks) 0 else bare + 500
+                assertTrue("only the spinner for $bare ms: $place", bare <= 30_000)
+                if (keeps && switching.asks) switching.keepTrying()
+            }
+            driver.cancel()
+        }
     }
 
     /**

@@ -53,6 +53,7 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
         is RecoveryNotice.Reconnecting -> stringResource(R.string.reconnecting_attempt, notice.attempt, notice.of)
         RecoveryNotice.WaitingForNetwork -> stringResource(R.string.waiting_for_network)
         is RecoveryNotice.Busy -> stringResource(R.string.provider_busy_retry, notice.seconds)
+        RecoveryNotice.SlowSource -> stringResource(R.string.slow_source_waiting)
     }
     Text(
         text,
@@ -76,9 +77,42 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
  * keeps trying (the activity's keys).
  */
 @Composable
-fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Unit, onKeepTrying: () -> Unit, modifier: Modifier = Modifier) {
+fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Unit, onKeepTrying: () -> Unit, modifier: Modifier = Modifier) =
+    QuestionCard(
+        stringResource(R.string.switch_source_prompt, source.offeredLabel()),
+        action = stringResource(R.string.switch_source),
+        actionTag = "switchAccept",
+        television = television,
+        onAction = onSwitch,
+        onKeepTrying = onKeepTrying,
+        modifier = modifier,
+    )
+
+/** The same question about a source too slow, when there is no other one to offer: Try Again (it opens again), or Keep trying. */
+@Composable
+fun SlowSourceCard(television: Boolean, onTryAgain: () -> Unit, onKeepTrying: () -> Unit, modifier: Modifier = Modifier) =
+    QuestionCard(
+        stringResource(R.string.slow_source_prompt),
+        action = stringResource(R.string.try_again),
+        actionTag = "slowTryAgain",
+        television = television,
+        onAction = onTryAgain,
+        onKeepTrying = onKeepTrying,
+        modifier = modifier,
+    )
+
+@Composable
+private fun QuestionCard(
+    text: String,
+    action: String,
+    actionTag: String,
+    television: Boolean,
+    onAction: () -> Unit,
+    onKeepTrying: () -> Unit,
+    modifier: Modifier,
+) {
     val keepFocus = remember { FocusRequester() }
-    if (television) LaunchedEffect(source.id) { takeFocus(keepFocus) }
+    if (television) LaunchedEffect(text) { takeFocus(keepFocus) }
     Column(
         modifier
             .widthIn(max = 480.dp)
@@ -88,17 +122,17 @@ fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Un
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            stringResource(R.string.switch_source_prompt, source.offeredLabel()),
+            text,
             color = Color.White,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("switchPromptText"),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = onSwitch,
+                onClick = onAction,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                modifier = Modifier.testTag("switchAccept"),
-            ) { Text(stringResource(R.string.switch_source)) }
+                modifier = Modifier.testTag(actionTag),
+            ) { Text(action) }
             OutlinedButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
                 Text(stringResource(R.string.keep_trying), color = Color.White)
             }

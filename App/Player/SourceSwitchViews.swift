@@ -25,16 +25,41 @@ struct SwitchPromptCard: View {
     var onKeepTrying: () -> Void
 
     var body: some View {
+        SourceQuestionCard(text: Text("This source isn't responding. Switch to \(source.offeredLabel)?"), action: Text("Switch"),
+                           actionIdentifier: "switchAccept", onAction: onSwitch, onKeepTrying: onKeepTrying)
+    }
+}
+
+/// The same question about a source too slow, when there is no other one to offer: Try Again (it opens again), or Keep
+/// trying.
+struct SlowSourceCard: View {
+    var onTryAgain: () -> Void
+    var onKeepTrying: () -> Void
+
+    var body: some View {
+        SourceQuestionCard(text: Text("This source is too slow: the video keeps stopping."), action: Text("Try Again"),
+                           actionIdentifier: "slowTryAgain", onAction: onTryAgain, onKeepTrying: onKeepTrying)
+    }
+}
+
+private struct SourceQuestionCard: View {
+    let text: Text
+    let action: Text
+    let actionIdentifier: String
+    var onAction: () -> Void
+    var onKeepTrying: () -> Void
+
+    var body: some View {
         VStack(spacing: 12) {
-            Text("This source isn't responding. Switch to \(source.offeredLabel)?")
+            text
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("switchPromptText")
             HStack(spacing: 12) {
-                Button("Switch", action: onSwitch)
+                Button(action: onAction) { action }
                     .buttonStyle(.ondoProminent)
-                    .accessibilityIdentifier("switchAccept")
+                    .accessibilityIdentifier(actionIdentifier)
                 Button("Keep trying", action: onKeepTrying)
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("switchKeepTrying")

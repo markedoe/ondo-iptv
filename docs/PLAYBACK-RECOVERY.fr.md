@@ -25,8 +25,12 @@ et `SourceSwitching` sur Apple (`App/Player/`).
 - **Un film qui arrive au compte-gouttes** : une fois lancé, l'image est restée immobile 40 secondes en tout sur les 90
   dernières, en courts arrêts (il joue un instant, puis attend de nouveau pendant que les données arrivent peu à peu).
   Chaque arrêt seul est plus court que les limites ci-dessus. La première fois la même source est rouverte ; la
-  suivante une autre source est proposée, et la source continue ensuite telle quelle, lente mais regardable, jusqu'à
-  Réessayer, une autre source ou un déplacement hors de ce qui était chargé. Un compte-gouttes ne mène jamais à
+  suivante le spectateur est interrogé : sur une autre source ou, quand il n'y en a pas à proposer, « Cette source est
+  trop lente : la vidéo s'arrête sans cesse. » avec **Réessayer** (la source est rouverte là où en est le film) et
+  **Continuer d'essayer**. Après Continuer d'essayer la source continue telle quelle, lente mais regardable, jusqu'à
+  Réessayer, une autre source ou un déplacement hors de ce qui était chargé ; quand l'image attend, une petite ligne dit
+  « Source lente : en attente de la vidéo… ». Sans réponse, une minute de bonne lecture ferme la question et la source
+  est de nouveau surveillée. Un compte-gouttes ne mène jamais à
   l'erreur : seuls les arrêts au-delà des limites ci-dessus et les erreurs y mènent.
 - **Une fin loin de la fin** : le serveur a fermé la connexion et le lecteur l'a prise pour la fin du fichier. Plus de
   30 secondes (ou 2 % de la durée) avant la fin, c'est une panne, et le film n'est pas marqué comme vu. Un flux de
@@ -63,6 +67,8 @@ Des règles qui valent à chaque marche :
   réseau annoncé de retour plus tard réessaie encore l'erreur une fois.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
   Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles.
+- **Jamais l'indicateur d'attente seul** : l'image ne reste pas immobile plus de 30 secondes sans une question, une ligne
+  qui dit ce qui se passe ou l'erreur à l'écran, que le titre ait d'autres sources ou non.
 
 ## Une autre source : demandée, montrée, annulable
 
@@ -72,7 +78,7 @@ versions de la série.
 
 - **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, la troisième en dix minutes, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
-  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due. Sur une TV les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse, et « À suivre » attend derrière elle ; sur un téléphone elle s'affiche par-dessus les commandes, qui restent. La minuterie de sommeil, à son terme, met le film en pause et ferme la question. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
+  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due. Sur une TV les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse, et « À suivre » attend derrière elle ; sur un téléphone elle s'affiche par-dessus les commandes, qui restent. La minuterie de sommeil, à son terme, met le film en pause et ferme la question, qui peut revenir une fois la lecture reprise. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
   la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
 - **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc

@@ -239,12 +239,14 @@ struct PlayerView: View {
             if let notice = controller.recoveryNotice, !failed {
                 RecoveryPill(notice: notice)
             }
-            if let change = controller.sources.notice, controller.sources.prompt == nil, !failed {
+            if let change = controller.sources.notice, !controller.sources.asks, !failed {
                 SwitchNoticeCard(change: change) { controller.sources.back() }
             }
             Spacer()
             if let source = controller.sources.prompt, !failed {
                 SwitchPromptCard(source: source, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
+            } else if controller.sources.tooSlow, !failed {
+                SlowSourceCard(onTryAgain: { controller.sources.tryAgain() }, onKeepTrying: { controller.sources.keepTrying() })
             }
         }
         .padding(.top, controlsVisible ? 70 : 16)

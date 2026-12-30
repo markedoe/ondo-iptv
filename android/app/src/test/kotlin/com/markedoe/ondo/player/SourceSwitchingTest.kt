@@ -25,6 +25,16 @@ class SourceSwitchingTest {
         var position = 0L
         val played = mutableListOf<Pair<PlaySource, Long>>()
         val notes = mutableListOf<String>()
+        var kept = 0
+        var again = 0
+
+        override fun keptTrying() {
+            kept++
+        }
+
+        override fun tryAgain() {
+            again++
+        }
 
         override fun positionMs() = position
 
@@ -111,6 +121,36 @@ class SourceSwitchingTest {
         switching.keepTrying()
         switching.offer()
         assertNull(switching.prompt)
+    }
+
+    /** Before the fix a slow source with nothing else to offer was never asked about: only the spinner showed. */
+    @Test
+    fun aSlowSourceIsAskedAboutWithNoOtherOneToOffer() {
+        // The title has no other source, or they could not be looked up.
+        switching.offer()
+        assertFalse("another question needs another source", switching.asks)
+        switching.offer(slow = true)
+        assertTrue(switching.tooSlow)
+        assertTrue(switching.asks)
+        assertNull(switching.prompt)
+        switching.keepTrying()
+        assertFalse(switching.asks)
+        assertEquals(1, player.kept)
+        switching.offer(slow = true)
+        switching.tryAgain()
+        assertFalse(switching.asks)
+        assertEquals(1, player.again)
+        // Every other source refused: the same question.
+        switching.known(started, listOf(hd))
+        switching.offer(slow = true)
+        assertEquals("another source comes first", hd, switching.prompt)
+        assertFalse(switching.tooSlow)
+        switching.keepTrying()
+        switching.offer(slow = true)
+        assertTrue(switching.tooSlow)
+        switching.withdraw()
+        assertFalse(switching.asks)
+        assertTrue("nothing changed", player.played.isEmpty())
     }
 
     @Test

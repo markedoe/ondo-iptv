@@ -665,6 +665,8 @@
     <string name="switch_source_prompt">यह स्रोत जवाब नहीं दे रहा। %1$s पर स्विच करें?</string>
     <string name="switch_source">स्विच करें</string>
     <string name="keep_trying">कोशिश जारी रखें</string>
+    <string name="slow_source_prompt">यह स्रोत बहुत धीमा है: वीडियो बार-बार रुक रहा है।</string>
+    <string name="slow_source_waiting">धीमा स्रोत: वीडियो का इंतज़ार है…</string>
     <string name="switched_from_to">बदला गया: %1$s → %2$s</string>
     <string name="back_to_previous_version">पिछले संस्करण पर वापस जाएँ</string>
     <string name="version_stream_number">%1$s (स्ट्रीम %2$d)</string>

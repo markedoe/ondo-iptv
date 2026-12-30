@@ -651,6 +651,8 @@
     <string name="switch_source_prompt">此来源没有响应。要切换到 %1$s 吗？</string>
     <string name="switch_source">切换</string>
     <string name="keep_trying">继续尝试</string>
+    <string name="slow_source_prompt">此来源速度太慢，视频不断停顿。</string>
+    <string name="slow_source_waiting">来源较慢：正在等待视频…</string>
     <string name="switched_from_to">已切换：%1$s → %2$s</string>
     <string name="back_to_previous_version">返回上一个版本</string>
     <string name="version_stream_number">%1$s（线路 %2$d）</string>

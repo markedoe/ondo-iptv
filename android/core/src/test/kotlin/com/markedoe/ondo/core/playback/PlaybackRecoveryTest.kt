@@ -67,6 +67,8 @@ class PlaybackRecoveryTest {
                     }
                     "goOnWithoutNetwork" -> action = recovery.goOnWithoutNetwork(step.number("t")!!)
                     "restart" -> recovery.restart()
+                    "keepTrying" -> recovery.keepTrying()
+                    "questionWithdrawn" -> recovery.questionWithdrawn()
                     "play" -> {
                         val from = step.number("from")!!
                         val samples = Math.round((step.number("to")!! - from) / 0.5).toInt()
@@ -101,6 +103,8 @@ class PlaybackRecoveryTest {
                 step["state"]?.jsonObject?.forEach { (key, value) ->
                     when (key) {
                         "offers" -> assertEquals(value.jsonPrimitive.boolean, recovery.offersAlternate, where)
+                        "asksSlow" -> assertEquals(value.jsonPrimitive.boolean, recovery.asksSlow, where)
+                        "waitsOnSlowSource" -> assertEquals(value.jsonPrimitive.boolean, recovery.waitsOnSlowSource, where)
                         "phase" -> assertEquals(PlaybackRecovery.Phase.valueOf(value.jsonPrimitive.content), recovery.phase, where)
                         "attempts" -> assertEquals(value.jsonPrimitive.int, recovery.attempts, where)
                         "resume" -> assertEquals(value.jsonPrimitive.double, recovery.resumePosition, 1e-6, where)

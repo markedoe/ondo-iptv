@@ -214,6 +214,12 @@ class PlayerActivity : ComponentActivity() {
             override fun note(text: String) {
                 reporter.note(text)
             }
+
+            override fun keptTrying() {
+                recovery?.keepTrying()
+            }
+
+            override fun tryAgain() = retry()
         },
     )
 
@@ -227,7 +233,7 @@ class PlayerActivity : ComponentActivity() {
     /** On a TV, Back answers "Keep trying" to the question about another source, and closes the notice of a change. */
     private val closeSwitchOnBack: OnBackPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (switching.prompt != null) switching.keepTrying() else closeSwitchNotice()
+            if (switching.asks) switching.keepTrying() else closeSwitchNotice()
         }
     }
 
@@ -272,11 +278,15 @@ class PlayerActivity : ComponentActivity() {
                 else -> R.string.error_generic
             }
             showError(getString(message))
+            // The error takes the question's place.
+            switching.withdraw()
             // The other sources, under Try Again.
             askAboutAnotherSource()
         }
 
         override fun sourceSuspect() = askAboutAnotherSource()
+
+        override fun questionExpired() = switching.withdraw()
 
         override fun hasNetwork(): Boolean = runCatching {
             val connectivity = getSystemService(ConnectivityManager::class.java)
@@ -438,7 +448,11 @@ class PlayerActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun sleepTimeUp() {
         player?.pause()
-        switching.withdraw()
+        if (switching.asks) {
+            switching.withdraw()
+            // Asked again if the source is still slow once the viewer is back.
+            recovery?.questionWithdrawn()
+        }
         showControls()
     }
 
@@ -643,7 +657,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                     // Not over the Episodes row, which offers the next episode too.
                     // Nor under the question about another source, which has the remote.
-                    upNext?.takeIf { !controls.episodesShown && switching.prompt == null }?.let { offer ->
+                    upNext?.takeIf { !controls.episodesShown && !switching.asks }?.let { offer ->
                         UpNextCard(
                             offer,
                             television = television,
@@ -694,9 +708,10 @@ class PlayerActivity : ComponentActivity() {
                     }
                     // The question shows as soon as it is due, over whatever is open ([offerAnotherSource] closed the controls).
                     val asked = switching.prompt?.takeIf { !inPictureInPicture && errorMessage == null }
+                    val slow = switching.tooSlow && !inPictureInPicture && errorMessage == null
                     val changed = switching.notice?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
                     // On a TV, Back answers the question (Keep trying) or closes the notice.
-                    LaunchedEffect(asked, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || changed != null) }
+                    LaunchedEffect(asked, slow, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || slow || changed != null) }
                     asked?.let { source ->
                         SwitchPromptCard(
                             source,
@@ -706,7 +721,15 @@ class PlayerActivity : ComponentActivity() {
                             modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
                         )
                     }
-                    changed?.takeIf { asked == null }?.let { change ->
+                    if (slow) {
+                        SlowSourceCard(
+                            television = television,
+                            onTryAgain = switching::tryAgain,
+                            onKeepTrying = switching::keepTrying,
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                        )
+                    }
+                    changed?.takeIf { asked == null && !slow }?.let { change ->
                         SwitchNoticeCard(
                             change,
                             television = television,
@@ -1034,7 +1057,7 @@ class PlayerActivity : ComponentActivity() {
     /** The controls, with where the video is now (they are kept up to date only while they show). */
     private fun showControls(panel: PlayerPanel? = null) {
         // On a TV the question about another source keeps the remote until it is answered.
-        if (television && switching.prompt != null) return
+        if (television && switching.asks) return
         player?.let(controls::refresh)
         controls.show(panel)
     }
@@ -1255,8 +1278,8 @@ class PlayerActivity : ComponentActivity() {
         sourcesJob = lifecycleScope.launch {
             val words = resources.versionWords()
             val sources = repository.playSources(asked, words) { label, number -> getString(R.string.version_stream_number, label, number) }
-            if (request !== asked || sources == null) return@launch
-            switching.known(sources.first, sources.second)
+            if (request !== asked) return@launch
+            sources?.let { switching.known(it.first, it.second) }
             // Over the error, the sources are listed under Try Again instead.
             if (recovery?.gaveUp != true) offerAnotherSource()
         }
@@ -1268,14 +1291,15 @@ class PlayerActivity : ComponentActivity() {
      * over the controls, which stay (the viewer may be scrubbing).
      */
     private fun offerAnotherSource() {
-        switching.offer()
-        if (television && switching.prompt != null && controls.shown) controls.hide()
+        switching.offer(slow = recovery?.asksSlow == true)
+        if (television && switching.asks && controls.shown) controls.hide()
     }
 
     /** The title's sources are known and the source playing is in question (tests). */
     @VisibleForTesting
-    internal fun askAboutAnotherSource(original: PlaySource, others: List<PlaySource>) {
+    internal fun askAboutAnotherSource(original: PlaySource, others: List<PlaySource>, slow: Boolean = false) {
         switching.known(original, others)
+        switching.offer(slow)
         offerAnotherSource()
     }
 
@@ -1449,7 +1473,7 @@ class PlayerActivity : ComponentActivity() {
             RemoteAction.PreviousChannel -> zap(-1)
             RemoteAction.LastChannel -> backToLastChannel()
             RemoteAction.ShowControls -> showControls()
-            RemoteAction.ShowEpisodes -> if (!television || switching.prompt == null) {
+            RemoteAction.ShowEpisodes -> if (!television || !switching.asks) {
                 player?.let(controls::refresh)
                 controls.showEpisodes()
             }
@@ -1472,7 +1496,7 @@ class PlayerActivity : ComponentActivity() {
         val moves = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
             event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         val presses = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-        if (switching.prompt != null) return moves || presses
+        if (switching.asks) return moves || presses
         return switching.notice != null && switchNoticeFocused && (moves || presses)
     }
 
@@ -1483,7 +1507,7 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun reachesSwitchNotice(event: KeyEvent): Boolean {
         if (!television || controls.shown || errorMessage != null || event.keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
-        if (switching.prompt != null || switching.notice == null || switchNoticeFocused) return false
+        if (switching.asks || switching.notice == null || switchNoticeFocused) return false
         switchNoticeFocused = true
         switchNoticeJob?.cancel()
         return true

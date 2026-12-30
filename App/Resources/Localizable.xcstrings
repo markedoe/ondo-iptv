@@ -17677,6 +17677,46 @@
         }
       }
     },
+    "Slow source: waiting for the video…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source lente : en attente de la vidéo…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente lenta: esperando el vídeo…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonte lenta: aguardando o vídeo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源较慢：正在等待视频…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصدر بطيء: في انتظار الفيديو…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "धीमा स्रोत: वीडियो का इंतज़ार है…"
+          }
+        }
+      }
+    },
     "Small tip": {
       "localizations": {
         "fr": {
@@ -17993,6 +18033,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "दूसरी प्रोफ़ाइलें अब “%@” नहीं देखेंगी। यह आपके संग्रहों में वापस आ जाएगा।"
+          }
+        }
+      }
+    },
+    "This source is too slow: the video keeps stopping.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette source est trop lente : la vidéo s’arrête sans cesse."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta fuente es demasiado lenta: el vídeo se detiene continuamente."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta fonte está lenta demais: o vídeo para o tempo todo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此来源速度太慢，视频不断停顿。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا المصدر بطيء جدًا: الفيديو يتوقف باستمرار."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह स्रोत बहुत धीमा है: वीडियो बार-बार रुक रहा है।"
           }
         }
       }

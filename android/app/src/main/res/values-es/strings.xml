@@ -679,6 +679,8 @@
     <string name="switch_source_prompt">Esta fuente no responde. ¿Cambiar a %1$s?</string>
     <string name="switch_source">Cambiar</string>
     <string name="keep_trying">Seguir intentando</string>
+    <string name="slow_source_prompt">Esta fuente es demasiado lenta: el vídeo se detiene continuamente.</string>
+    <string name="slow_source_waiting">Fuente lenta: esperando el vídeo…</string>
     <string name="switched_from_to">Cambio: %1$s → %2$s</string>
     <string name="back_to_previous_version">Volver a la versión anterior</string>
     <string name="version_stream_number">%1$s (flujo %2$d)</string>

@@ -145,6 +145,8 @@ final class PlayerController: NSObject {
     /// Whether the device has a network, whatever recovery was told (tests); nil: the network monitor's path.
     @ObservationIgnored var hasNetwork: (() -> Bool)?
     @ObservationIgnored var recoverySampledAt: Double?
+    /// The source was put in question, and the reason still holds.
+    @ObservationIgnored var recoverySuspected = false
     /// Where the picture was at the first sample after an opening: the line goes once it moved on from there.
     @ObservationIgnored var recoveryMovedFrom: Double?
     /// What the last error said, shown if every try fails.
@@ -221,6 +223,8 @@ final class PlayerController: NSObject {
         sources.position = { [weak self] in self?.currentTime ?? 0 }
         sources.play = { [weak self] source, position in self?.play(source, at: position) }
         sources.note = { [weak self] text in self?.note(text) }
+        sources.onKeepTrying = { [weak self] in self?.recovery?.keepTrying() }
+        sources.onTryAgain = { [weak self] in self?.retry() }
         player.allowsExternalPlayback = true
         #if os(iOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -586,10 +590,11 @@ final class PlayerController: NSObject {
     func seek(to seconds: Double, tolerance: Double = 0) {
         let target = max(0, duration > 0 ? min(seconds, duration - 1) : seconds)
         noteSeek(from: currentTime, to: target)
+        let withinBuffer = holdsVideo(to: target)
         currentTime = target
         // The wait until the picture moves again is not a freeze, nor a stall.
         health.restart()
-        recovery?.seeked(now: clock, position: target)
+        recovery?.seeked(now: clock, position: target, withinBuffer: withinBuffer)
         if activeEngine == .vlc {
             pendingStart = nil
             seekVLC(to: target)
@@ -981,9 +986,15 @@ extension PlayerController {
         sleepTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Double(minutes) * 60))
             guard !Task.isCancelled else { return }
-            self?.pause()
-            self?.sleepTimerEnd = nil
+            self?.sleepTimeUp()
         }
+    }
+
+    /// The film pauses, and a question about its source goes.
+    func sleepTimeUp() {
+        pause()
+        withdrawQuestion()
+        sleepTimerEnd = nil
     }
 }
 

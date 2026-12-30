@@ -161,6 +161,8 @@ class SourceSwitchViewsTest {
         compose.onNodeWithTag("recoveryPill").assertTextContains("Waiting for the network…")
         compose.runOnIdle { notice = RecoveryNotice.Busy(12) }
         compose.onNodeWithTag("recoveryPill").assertTextContains("The provider is busy. Trying again in 12 s")
+        compose.runOnIdle { notice = RecoveryNotice.SlowSource }
+        compose.onNodeWithTag("recoveryPill").assertTextContains("Slow source: waiting for the video…")
         compose.onNodeWithTag("control").assertIsFocused()
     }
 }

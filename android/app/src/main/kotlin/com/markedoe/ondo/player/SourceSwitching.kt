@@ -35,7 +35,7 @@ data class SourceSwitch(val atMs: Long, val from: String, val to: String, val re
  * (docs/PLAYBACK-RECOVERY.md):
  *
  * - **Asked**: nothing here changes the source by itself. [offer] only shows the question; [accept], [choose] and
- *   [back] are the viewer's.
+ *   [back] are the viewer's. A slow source with no other one to offer is asked about too ([tooSlow]).
  * - **Visible**: [notice] says what was left and what plays ("Full HD → HD"), [current] stays shown with the title, and
  *   [history] lists every change.
  * - **Reversible**: [back] returns to the source before the last change, where the film is now.
@@ -57,6 +57,12 @@ class SourceSwitching(
 
         /** A line for the problem report. */
         fun note(text: String)
+
+        /** The viewer answered Keep trying. */
+        fun keptTrying() = Unit
+
+        /** The viewer asked for the source playing to open again where the film is. */
+        fun tryAgain() = Unit
     }
 
     /** What plays now; null before the title's sources are known (it plays its own). */
@@ -74,6 +80,13 @@ class SourceSwitching(
     /** The question on screen: switch to this source? */
     var prompt by mutableStateOf<PlaySource?>(null)
         private set
+
+    /** The other question on screen: the source is too slow and there is no other one to offer. Keep trying, or again? */
+    var tooSlow by mutableStateOf(false)
+        private set
+
+    /** A question waits for the viewer's answer. */
+    val asks: Boolean get() = prompt != null || tooSlow
 
     /** The change just made, shown a few seconds with Back to the previous version. */
     var notice by mutableStateOf<SourceSwitch?>(null)
@@ -94,6 +107,7 @@ class SourceSwitching(
         previous = null
         alternates = emptyList()
         prompt = null
+        tooSlow = false
         notice = null
         history.clear()
         declined.clear()
@@ -112,10 +126,15 @@ class SourceSwitching(
         }
     }
 
-    /** The source playing is not responding: the first source not refused yet is asked about. Nothing changes. */
-    fun offer() {
-        if (prompt != null || notice != null) return
+    /**
+     * The source playing is not responding: the first source not refused yet is asked about. Nothing changes. [slow]: it
+     * is too slow, which is asked about even with no other source to offer, and over the notice of a change.
+     */
+    fun offer(slow: Boolean = false) {
+        if (asks || (notice != null && !slow)) return
         prompt = alternates.firstOrNull { it.id !in declined && it.kind != null }
+        tooSlow = slow && prompt == null
+        if (asks) notice = null
     }
 
     /** The viewer's yes to the question. */
@@ -127,12 +146,20 @@ class SourceSwitching(
     /** The viewer's no: the source playing keeps being tried, and this one is not asked about again. */
     fun keepTrying() {
         prompt?.let { declined += it.id }
-        prompt = null
+        withdraw()
+        host.keptTrying()
     }
 
-    /** Nobody is there to answer (the sleep timer paused the film): the question goes, nothing is refused. */
+    /** The viewer's other answer about a slow source: it opens again where the film is. */
+    fun tryAgain() {
+        withdraw()
+        host.tryAgain()
+    }
+
+    /** The question goes without an answer (the sleep timer, the source plays well again): nothing is refused. */
     fun withdraw() {
         prompt = null
+        tooSlow = false
     }
 
     /** A source the viewer picked on the error screen. */
@@ -158,7 +185,7 @@ class SourceSwitching(
         alternates = (alternates.filter { it.id != target.id } + from).distinctBy { it.id }
         // The source left for not responding is not asked about again.
         if (reason == SourceSwitch.Reason.NOT_RESPONDING) declined += from.id
-        prompt = null
+        withdraw()
         history += change
         notice = change
         host.note("source: ${from.label} -> ${target.label} (${reason.name.lowercase()}) at ${position / 1_000} s")

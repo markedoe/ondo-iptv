@@ -5,8 +5,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.core.view.children
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
@@ -220,6 +222,35 @@ class TvPlayerRemoteTest {
         assertFalse("paused", player().playWhenReady)
         assertTrue("the controls show", controlsShown())
         compose.onNodeWithTag("tvPlayPause").assertIsFocused()
+    }
+
+    /**
+     * Before the fix a slow source of a title with no other version left only the spinner. It is asked about too, over
+     * the controls, Keep trying focused; Back keeps trying, and Try Again opens the source again.
+     */
+    @Test
+    fun aSlowSourceWithNoOtherVersionIsAskedAbout() {
+        val started = PlaySource("fhd", "Full HD · French", listOf("http://127.0.0.1:${server.port}/1.mp4"))
+        fun ask() {
+            scenario.onActivity { it.askAboutAnotherSource(started, emptyList(), slow = true) }
+            settle(100)
+        }
+        showControls()
+        ask()
+        assertTrue("the question shows", promptShown())
+        assertFalse("the controls closed for it", controlsShown())
+        compose.onNodeWithTag("switchPromptText").assertTextContains("This source is too slow", substring = true)
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        press(KeyEvent.KEYCODE_INFO)
+        assertFalse("no controls over the question", controlsShown())
+        back()
+        assertFalse("Back keeps trying", promptShown())
+        scenario.onActivity { assertFalse("and the player stays", it.isFinishing) }
+        ask()
+        compose.onNodeWithTag("slowTryAgain").performClick()
+        settle(100)
+        assertFalse("Try Again answers it", promptShown())
+        scenario.onActivity { assertFalse(it.isFinishing) }
     }
 
     /** The controls alone (no panel), shown when the question is due: the question shows, Keep trying focused. */

@@ -42,6 +42,9 @@ public struct RecoveryAction: Equatable, Sendable {
         case rebuild = "REBUILD"
         /// No network: nothing is tried, and no try is spent, until it is back (`PlaybackRecovery.network`).
         case waitForNetwork = "WAIT_FOR_NETWORK"
+        /// The source is too slow (`PlaybackRecovery.asksSlow`): it plays on, and the viewer is asked, about another
+        /// source or, when there is none to offer, whether to keep trying or to open it again.
+        case ask = "ASK"
         /// Every try failed: the error shows, with Try Again and the other sources.
         case giveUp = "GIVE_UP"
         /// The real end of the film.
@@ -163,6 +166,10 @@ public struct PlaybackRecovery {
     /// The drips of this source (`starvedBound`): the first one reconnects, the next one asks the viewer, then the source
     /// plays on as it is, until `restart` or a seek outside what the player holds.
     private var drips = 0
+    /// The viewer answered Keep trying about the slow source: it is left alone, even once it plays well again.
+    private var kept = false
+    /// The picture stands still at the last sample, meant to play.
+    private var waiting = false
     /// The wait for the network ran out (`goOnWithoutNetwork`): tries are spent until the network is said back.
     private var withoutNetwork = false
 
@@ -178,6 +185,12 @@ public struct PlaybackRecovery {
         self.rules = rules
         self.jitter = jitter
     }
+
+    /// The source is too slow and the viewer has not answered yet: they are to be asked.
+    public var asksSlow: Bool { drips >= Self.dripsAsked && !kept }
+
+    /// The picture waits, on a source known to be slow: the app says so, whatever was answered, never a bare spinner.
+    public var waitsOnSlowSource: Bool { drips >= Self.dripsAsked && waiting && phase == .playing }
 
     /// The tries of the ladder for a fault that reconnects: the reconnections, then the new player.
     public var ladderLength: Int { rules.reconnects + 1 }
@@ -200,13 +213,15 @@ public struct PlaybackRecovery {
         playedWell = false
         if played == nil && position > 0 { played = position + rules.resumeBack }
         sampledAt = nil
+        waiting = false
         clearStops()
     }
 
     /// The viewer moved in the film: the wait that follows is not a stall, and the film resumes from there. Outside what
     /// the player holds (`withinBuffer` false) the source is watched for drips again.
     public mutating func seeked(now: Double, position: Double, withinBuffer: Bool = false) {
-        if !withinBuffer { drips = 0 }
+        if !withinBuffer { forgetDrips() }
+        waiting = false
         lastPosition = nil
         lastMovedAt = now
         lastBytesAt = now
@@ -224,6 +239,7 @@ public struct PlaybackRecovery {
         sampledAt = now
         guard wantsToPlay else {
             // Paused: no watchdog runs, and the pause is not good playback.
+            waiting = false
             lastMovedAt = now
             lastBytesAt = now
             if !started { openedAt = now }
@@ -239,11 +255,14 @@ public struct PlaybackRecovery {
         lastPosition = position
         if let previous, position > previous + Self.moved {
             started = true
+            waiting = false
             lastMovedAt = now
             played = position
             if goodSince == nil { goodSince = now }
             if now - (goodSince ?? now) >= rules.freshAfter {
                 playedWell = true
+                // Watched for drips again, unless the viewer chose to keep the source as it is.
+                if !kept { drips = 0 }
                 // The question, too, lasts only as long as the faults behind it.
                 if attempts > 0 || offersAlternate {
                     attempts = 0
@@ -253,6 +272,7 @@ public struct PlaybackRecovery {
             return .none
         }
         if previous == nil { return .none }
+        waiting = true
         goodSince = nil
         if !started {
             let bound = resuming ? rules.resumeStartBound : rules.startBound
@@ -333,7 +353,24 @@ public struct PlaybackRecovery {
         gaveUpFor = nil
         actionTimes.removeAll()
         faultTimes.removeAll()
+        forgetDrips()
+    }
+
+    /// The viewer answered Keep trying: a slow source is left alone until `restart` or a seek outside the buffer.
+    public mutating func keepTrying() {
+        if drips >= Self.dripsAsked { kept = true }
+    }
+
+    /// The question went without an answer (nobody is there): it may come again with the next evidence, not before.
+    public mutating func questionWithdrawn() {
+        offersAlternate = false
+        if asksSlow { drips = Self.dripsAsked - 1 }
+        clearStops()
+    }
+
+    private mutating func forgetDrips() {
         drips = 0
+        kept = false
     }
 
     /// The picture stood still too long in short stops: once, the same address again; then the viewer is asked, and the
@@ -344,7 +381,7 @@ public struct PlaybackRecovery {
         if drips == 1, attempts < rules.reconnects, recentActions(now) < rules.maxActions { return fault(now, .stalled, nil) }
         drips = Self.dripsAsked
         offersAlternate = true
-        return .none
+        return RecoveryAction(.ask, fault: .stalled)
     }
 
     private mutating func clearStops() {

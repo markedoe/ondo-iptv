@@ -416,6 +416,132 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         XCTAssertEqual(controller.state, .loading)
     }
 
+    // MARK: Slow sources, and never only the spinner
+
+    /// A film whose title has `others` as other sources, already looked up: nothing here waits for a task. The device's
+    /// own network says nothing.
+    private func playing(others: [PlaySource]) -> PlayerController {
+        let controller = player()
+        controller.monitorsNetwork = false
+        controller.load(film())
+        controller.recoveryTask?.cancel()
+        controller.sources.known(original: fullHD, others: others)
+        controller.sourcesKnown = true
+        controller.state = .playing
+        return controller
+    }
+
+    private var received = 0
+
+    /// Half a second of the film, as the player samples it. A film recovery opens again is open at the next one.
+    private func half(_ controller: PlayerController, moving: Bool, receiving: Bool = true) {
+        if controller.recovery?.phase == .recovering {
+            controller.recoveryTask?.cancel()
+            controller.recoveryOpened()
+            controller.state = .playing
+        }
+        controller.playbackStart = controller.playbackStart.addingTimeInterval(-0.5)
+        if moving { controller.currentTime += 0.5 }
+        if moving || receiving { received += 1_000 }
+        controller.sampleRecovery(receivedBytes: received)
+    }
+
+    /// Plays ten seconds, then one second in 21, until `done`; false when it never was.
+    private func drip(_ controller: PlayerController, until done: () -> Bool) -> Bool {
+        for step in 0..<600 {
+            half(controller, moving: step < 20 || step % 42 < 2)
+            if done() { return true }
+        }
+        return false
+    }
+
+    /// Before the fix nothing was asked after a drip on Apple: the answer of recovery held no try, and was dropped.
+    func testASourceThatDripsIsAskedAbout() {
+        let controller = playing(others: [hd])
+        XCTAssertTrue(drip(controller) { controller.sources.asks })
+        XCTAssertEqual(controller.sources.prompt, hd)
+        XCTAssertEqual(controller.item?.streamURL, address("fhd.mp4"), "asked about, not taken")
+        // The sleep timer pauses the film and closes the question, which comes back once the film is played again.
+        controller.sleepTimeUp()
+        XCTAssertFalse(controller.sources.asks)
+        XCTAssertFalse(controller.playsWhenReady)
+        controller.playsWhenReady = true
+        controller.state = .playing
+        XCTAssertTrue(drip(controller) { controller.sources.asks })
+        // It plays well again: the question closes.
+        for _ in 0..<130 { half(controller, moving: true) }
+        XCTAssertFalse(controller.sources.asks)
+    }
+
+    /// Before the fix a slow source with nothing else to offer left only the spinner: it is asked about too.
+    func testASlowSourceWithNoOtherOneIsAskedAboutThenLeftAlone() {
+        let controller = playing(others: [])
+        XCTAssertTrue(drip(controller) { controller.sources.asks })
+        XCTAssertTrue(controller.sources.tooSlow)
+        XCTAssertNil(controller.sources.prompt)
+        controller.sources.keepTrying()
+        XCTAssertFalse(controller.sources.asks)
+        XCTAssertFalse(drip(controller) { controller.sources.asks }, "left alone")
+        half(controller, moving: false)
+        XCTAssertEqual(controller.recoveryNotice, .slowSource, "its waits are said")
+        for _ in 0..<3 { half(controller, moving: true) }
+        XCTAssertNil(controller.recoveryNotice)
+
+        // Try Again opens the same source again, where the film is.
+        let other = playing(others: [])
+        XCTAssertTrue(drip(other) { other.sources.asks })
+        other.sources.tryAgain()
+        XCTAssertFalse(other.sources.asks)
+        XCTAssertEqual(other.recovery?.phase, .recovering)
+        XCTAssertEqual(other.recovery?.attempts, 0)
+        XCTAssertEqual(other.item?.streamURL, address("fhd.mp4"))
+    }
+
+    /// Whatever the source does, with no other version to offer: the picture never stands still for more than 30 s with
+    /// only the spinner. A question, a line of recovery's or the error is on screen by then. As on Android's
+    /// `RecoveryDriverTest`.
+    func testNeverOnlyTheSpinnerForMoreThanThirtySeconds() {
+        let sources: [(name: String, moves: (Int) -> Bool)] = [
+            ("never starts", { _ in false }),
+            ("stops for good", { $0 < 20 }),
+            ("plays 1 s, waits 20 s", { $0 < 20 || $0 % 42 < 2 }),
+            ("plays 5 s, waits 4 s", { $0 < 20 || $0 % 18 < 10 }),
+            ("plays 5 s, waits 25 s", { $0 < 20 || $0 % 60 < 10 }),
+        ]
+        for source in sources {
+            for event in ["none", "errors", "no network"] {
+                for keeps in [true, false] {
+                    let place = "\(source.name), \(event), keeps \(keeps)"
+                    let controller = playing(others: [])
+                    var bare = 0.0
+                    for step in 0..<1_000 where !controller.isFailed {
+                        if event == "no network", step == 40 { controller.networkChanged(false) }
+                        if event == "errors", step % 90 == 89 {
+                            _ = controller.recover(from: .connection, saying: ("Network problem", .network))
+                        }
+                        let moving = source.moves(step) && controller.recovery?.phase == .playing
+                        half(controller, moving: moving)
+                        let said = controller.recoveryNotice != nil || controller.sources.asks || controller.isFailed
+                        bare = moving || said ? 0 : bare + 0.5
+                        if bare > 30 { return XCTFail("only the spinner for \(bare) s: \(place)") }
+                        if keeps, controller.sources.asks { controller.sources.keepTrying() }
+                    }
+                    controller.stop()
+                }
+            }
+        }
+    }
+
+    /// A seek within what the player holds leaves a slow source as the viewer kept it; one outside opens it anew.
+    func testASeekWithinWhatIsLoadedIsKnown() {
+        let loaded = [(0.0, 20.0), (100.0, 160.0)]
+        XCTAssertTrue(PlayerController.holds(from: 110, to: 150, in: loaded))
+        XCTAssertFalse(PlayerController.holds(from: 110, to: 170, in: loaded))
+        XCTAssertFalse(PlayerController.holds(from: 10, to: 110, in: loaded), "a hole on the way")
+        XCTAssertFalse(PlayerController.holds(from: 110, to: 105, in: loaded), "back: what played may be gone")
+        XCTAssertFalse(PlayerController.holds(from: 0, to: 10, in: []))
+    }
+
     /// Automatic reconnection off (Settings): the film is not tried again, but its other sources are still listed
     /// under Retry, and the one chosen plays where the film was. Before, the error had nothing but Retry.
     func testWithAutomaticReconnectionOffTheOtherSourcesAreStillOffered() async throws {

@@ -43,6 +43,8 @@ final class PlaybackRecoveryTests: XCTestCase {
         }
         struct State: Decodable {
             var offers: Bool?
+            var asksSlow: Bool?
+            var waitsOnSlowSource: Bool?
             var phase: String?
             var attempts: Int?
             var resume: Double?
@@ -123,6 +125,10 @@ final class PlaybackRecoveryTests: XCTestCase {
                     action = recovery.goOnWithoutNetwork(now: try XCTUnwrap(step.t, place))
                 case "restart":
                     recovery.restart()
+                case "keepTrying":
+                    recovery.keepTrying()
+                case "questionWithdrawn":
+                    recovery.questionWithdrawn()
                 case "play":
                     let from = try XCTUnwrap(step.from, place)
                     let samples = Int(((try XCTUnwrap(step.to, place) - from) / 0.5).rounded())
@@ -165,6 +171,8 @@ final class PlaybackRecoveryTests: XCTestCase {
                     if let at = expected.at { XCTAssertEqual(firedAt, at, place) }
                 }
                 if let state = step.state {
+                    if let asks = state.asksSlow { XCTAssertEqual(recovery.asksSlow, asks, place) }
+                    if let waits = state.waitsOnSlowSource { XCTAssertEqual(recovery.waitsOnSlowSource, waits, place) }
                     if let offers = state.offers { XCTAssertEqual(recovery.offersAlternate, offers, place) }
                     if let phase = state.phase { XCTAssertEqual(recovery.phase, try XCTUnwrap(PlaybackRecovery.Phase(rawValue: phase), place), place) }
                     if let attempts = state.attempts { XCTAssertEqual(recovery.attempts, attempts, place) }

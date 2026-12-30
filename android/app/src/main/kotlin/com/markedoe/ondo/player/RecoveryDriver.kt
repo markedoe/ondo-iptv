@@ -20,6 +20,9 @@ sealed interface RecoveryNotice {
 
     /** The provider asked to wait: [seconds] are left. */
     data class Busy(val seconds: Int) : RecoveryNotice
+
+    /** The picture waits on a source known to be slow: nothing is being done, the data comes when it comes. */
+    data object SlowSource : RecoveryNotice
 }
 
 /**
@@ -57,6 +60,9 @@ class RecoveryDriver(
 
         /** There is evidence against the source: the viewer may be asked about another one. */
         fun sourceSuspect()
+
+        /** What the question was about is over (the source plays well again): one still on screen closes. */
+        fun questionExpired() = Unit
 
         /** The device has a network that reaches the internet (validated), whatever the network callbacks said. */
         fun hasNetwork(): Boolean = false
@@ -101,6 +107,18 @@ class RecoveryDriver(
     /** The film plays, or tries to by itself: where it is, is the player's to say. */
     val isPlaying: Boolean get() = recovery.phase == PlaybackRecovery.Phase.PLAYING
 
+    /** The source is too slow and the viewer has not answered: asked even when there is no other source to offer. */
+    val asksSlow: Boolean get() = recovery.asksSlow
+
+    /** The viewer answered Keep trying. */
+    fun keepTrying() = recovery.keepTrying()
+
+    /** The question left the screen without an answer: it may come again. */
+    fun questionWithdrawn() {
+        recovery.questionWithdrawn()
+        suspected = false
+    }
+
     val gaveUp: Boolean get() = recovery.phase == PlaybackRecovery.Phase.GAVE_UP
 
     /** The address was opened at [positionMs] by the app itself (the title starts, a subtitle was loaded). */
@@ -134,10 +152,19 @@ class RecoveryDriver(
             firstSampleMs = null
         } else if (first == null) {
             firstSampleMs = positionMs
-        } else if (notice != null && positionMs > first + MOVING_MS) {
+        } else if (notice != null && notice != RecoveryNotice.SlowSource && positionMs > first + MOVING_MS) {
             notice = null
         }
-        if (!recovery.offersAlternate) suspected = false
+        // Never a bare spinner on a source known to be slow, whatever was answered.
+        if (recovery.waitsOnSlowSource) {
+            if (notice == null) notice = RecoveryNotice.SlowSource
+        } else if (notice == RecoveryNotice.SlowSource) {
+            notice = null
+        }
+        if (!recovery.offersAlternate && suspected) {
+            suspected = false
+            host.questionExpired()
+        }
     }
 
     fun error(fault: RecoveryFault, retryAfter: Double? = null) {
@@ -240,6 +267,11 @@ class RecoveryDriver(
     private fun perform(action: RecoveryAction) {
         when (action.kind) {
             RecoveryAction.Kind.NONE -> Unit
+            RecoveryAction.Kind.ASK -> {
+                host.note("recovery: slow source, asking")
+                // Asked now, even if an earlier fault already put the source in question.
+                suspected = false
+            }
             RecoveryAction.Kind.FINISHED -> host.finished()
             RecoveryAction.Kind.GIVE_UP -> {
                 job?.cancel()

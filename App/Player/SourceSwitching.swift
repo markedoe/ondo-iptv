@@ -51,12 +51,15 @@ enum RecoveryNotice: Equatable {
     case waitingForNetwork
     /// The provider asked to wait: the seconds left.
     case busy(seconds: Int)
+    /// The picture waits on a source known to be slow: nothing is being done, the data comes when it comes.
+    case slowSource
 
     var text: String {
         switch self {
         case .reconnecting(let attempt, let of): String(localized: "Reconnecting… \(attempt)/\(of)")
         case .waitingForNetwork: String(localized: "Waiting for the network…")
         case .busy(let seconds): String(localized: "The provider is busy. Trying again in \(seconds) s")
+        case .slowSource: String(localized: "Slow source: waiting for the video…")
         }
     }
 }
@@ -65,7 +68,7 @@ enum RecoveryNotice: Equatable {
 /// (docs/PLAYBACK-RECOVERY.md):
 ///
 /// - **Asked**: nothing here changes the source by itself. `offer` only shows the question; `accept`, `choose` and
-///   `back` are the viewer's.
+///   `back` are the viewer's. A slow source with no other one to offer is asked about too (`tooSlow`).
 /// - **Visible**: `notice` says what was left and what plays ("Full HD → HD"), `current` stays shown with the title,
 ///   and `history` lists every change.
 /// - **Reversible**: `back` returns to the source before the last change, where the film is now.
@@ -81,6 +84,8 @@ final class SourceSwitching {
     private(set) var alternates: [PlaySource] = []
     /// The question on screen: switch to this source?
     private(set) var prompt: PlaySource?
+    /// The other question on screen: the source is too slow and there is no other one to offer. Keep trying, or again?
+    private(set) var tooSlow = false
     /// The change just made, shown a few seconds with Back to the previous version.
     private(set) var notice: SourceSwitch?
     /// Every change of this playback, the first first.
@@ -94,6 +99,10 @@ final class SourceSwitching {
     @ObservationIgnored var position: () -> Double = { 0 }
     /// The source plays from the position: the connection of the one playing closes first.
     @ObservationIgnored var play: (PlaySource, Double) -> Void = { _, _ in }
+    /// The viewer answered Keep trying.
+    @ObservationIgnored var onKeepTrying: () -> Void = {}
+    /// The viewer asked for the source playing to open again where the film is.
+    @ObservationIgnored var onTryAgain: () -> Void = {}
     /// A line for the problem report.
     @ObservationIgnored var note: (String) -> Void = { _ in }
     /// The time of day, for the list of changes.
@@ -105,6 +114,9 @@ final class SourceSwitching {
     /// Whether another source than the one started plays.
     var switched: Bool { current?.kind != nil }
 
+    /// A question waits for the viewer's answer.
+    var asks: Bool { prompt != nil || tooSlow }
+
     /// Another title: nothing of the previous one's stays.
     func reset() {
         noticeTask?.cancel()
@@ -112,6 +124,7 @@ final class SourceSwitching {
         previous = nil
         alternates = []
         prompt = nil
+        tooSlow = false
         notice = nil
         history = []
         declined = []
@@ -128,10 +141,13 @@ final class SourceSwitching {
         alternates = all.filter { $0.kind != nil } + all.filter { $0.kind == nil }
     }
 
-    /// The source playing is not responding: the first source not refused yet is asked about. Nothing changes.
-    func offer() {
-        guard prompt == nil, notice == nil else { return }
+    /// The source playing is not responding: the first source not refused yet is asked about. Nothing changes. `slow`: it
+    /// is too slow, which is asked about even with no other source to offer, and over the notice of a change.
+    func offer(slow: Bool = false) {
+        guard !asks, notice == nil || slow else { return }
         prompt = alternates.first { !declined.contains($0.id) && $0.kind != nil }
+        tooSlow = slow && prompt == nil
+        if asks { dismissNotice() }
     }
 
     /// The viewer's yes to the question.
@@ -143,7 +159,20 @@ final class SourceSwitching {
     /// The viewer's no: the source playing keeps being tried, and this one is not asked about again.
     func keepTrying() {
         if let prompt { declined.insert(prompt.id) }
+        withdraw()
+        onKeepTrying()
+    }
+
+    /// The viewer's other answer about a slow source: it opens again where the film is.
+    func tryAgain() {
+        withdraw()
+        onTryAgain()
+    }
+
+    /// The question goes without an answer (the sleep timer, the source plays well again): nothing is refused.
+    func withdraw() {
         prompt = nil
+        tooSlow = false
     }
 
     /// A source the viewer picked on the error screen.
@@ -172,7 +201,7 @@ final class SourceSwitching {
         alternates = (alternates.filter { $0.id != target.id } + [from]).filter { seen.insert($0.id).inserted }
         // The source left for not responding is not asked about again.
         if reason == .notResponding { declined.insert(from.id) }
-        prompt = nil
+        withdraw()
         history.append(change)
         notice = change
         noticeTask?.cancel()
