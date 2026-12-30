@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /**
  * Settings → Diagnostics → Live diagnostics (docs/DIAGNOSTICS.md): turned on with a six-digit code, which Ondo's relay
@@ -70,6 +71,7 @@ class LiveDiagnosticsTest {
         LiveDiagnostics(address, relay::claim, relay::send, clock = clock, dispatcher = dispatcher)
 
     @Test
+    @Config(application = OndoApplication::class)
     fun theRelaysAddressComesFromTheBuild() {
         val app = ApplicationProvider.getApplicationContext<OndoApplication>()
         // Not said on a failure: a build may have the real one.
@@ -142,6 +144,7 @@ class LiveDiagnosticsTest {
     }
 
     @Test
+    @Config(application = OndoApplication::class)
     fun nothingIsWrittenAndNothingIsLeftOnceOndoLeaves() = runTest {
         val app = ApplicationProvider.getApplicationContext<OndoApplication>()
         val relay = Relay()
