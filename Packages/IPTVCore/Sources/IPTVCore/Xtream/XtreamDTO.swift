@@ -477,44 +477,44 @@ struct XtreamSeriesInfoResponse: Decodable {
         info = try? c.decodeIfPresent(XtreamInfoDTO.self, forKey: .info)
 
         var result: [Int: [XtreamEpisodeDTO]] = [:]
+        var seen: [Int: Set<String>] = [:]
+        // An episode listed twice in a season is kept once, the first time, as on Android.
+        func add(_ season: Int, _ episode: XtreamEpisodeDTO) {
+            if seen[season, default: []].insert(episode.id).inserted { result[season, default: []].append(episode) }
+        }
         if let keyed = try? c.nestedContainer(keyedBy: AnyCodingKey.self, forKey: .episodes) {
             // {"1": [...], "2": [...]}
             for key in keyed.allKeys {
                 let list = (try? keyed.decode(LossyArray<XtreamEpisodeDTO>.self, forKey: key))?.elements ?? []
                 let season = Int(key.stringValue) ?? list.first?.season ?? 1
-                result[season, default: []].append(contentsOf: list)
+                for episode in list { add(season, episode) }
             }
         } else if let elements = (try? c.decodeIfPresent(LossyArray<EpisodesElement>.self, forKey: .episodes))?.elements {
             if elements.contains(where: \.isList) {
-                // [[...], [...]] — one array per season (an element that is no list holds no season).
+                // [[...], [...]] — one array per season (an element that is no array holds no season).
                 for element in elements {
-                    for episode in element.list {
-                        result[episode.season ?? 1, default: []].append(episode)
-                    }
+                    for episode in element.list { add(episode.season ?? 1, episode) }
                 }
             } else {
                 // [{...}, {...}] — a flat array of episodes, each with its season. Every object would also decode as an
                 // empty list of a season: which shape it is depends on whether an element is an array, as on Android.
-                for episode in elements.compactMap(\.episode) {
-                    result[episode.season ?? 1, default: []].append(episode)
-                }
+                for episode in elements.compactMap(\.episode) { add(episode.season ?? 1, episode) }
             }
         }
         episodes = result
     }
 
-    /// One element of an `episodes` array, read both ways: a season's list (an array, or an object keyed by index) or one
-    /// episode. Never fails, so a stray element (a number, text) reads as neither.
+    /// One element of an `episodes` array: a season's array, or one episode. Never fails, so a stray element (a number,
+    /// text) reads as neither.
     private struct EpisodesElement: Decodable {
         var isList: Bool
-        var list: [XtreamEpisodeDTO]
+        var list: [XtreamEpisodeDTO] = []
         var episode: XtreamEpisodeDTO?
 
         init(from decoder: Decoder) throws {
             isList = (try? decoder.unkeyedContainer()) != nil
-            list = (try? LossyArray<XtreamEpisodeDTO>(from: decoder))?.elements ?? []
             if isList {
-                episode = nil
+                list = (try? LossyArray<XtreamEpisodeDTO>(from: decoder))?.elements ?? []
             } else {
                 episode = try? XtreamEpisodeDTO(from: decoder)
             }

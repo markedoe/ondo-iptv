@@ -944,7 +944,7 @@
     },
     {
      "id": "f9",
-     "name": "UK - Dune",
+     "name": "GR - Dune",
      "category": "c",
      "year": 2021
     },
@@ -992,7 +992,7 @@
    ]
   },
   {
-   "name": "Words of titles that look like tags stay words (a last 3D, a code before a colon, a mixed-case Cam, a language word, two countries' codes)",
+   "name": "Words of titles that look like tags stay words (a last 3D, a code before a colon, a mixed-case Cam, a language word, two countries' codes after or before the name, \"IT - \" and \"DC - \" without an id, a title all in capitals)",
    "rows": [
     {
      "id": "g1",
@@ -1041,6 +1041,54 @@
      "name": "The Office (UK)",
      "category": "c",
      "year": 2005
+    },
+    {
+     "id": "g9",
+     "name": "US - The Office",
+     "category": "c",
+     "year": 2005
+    },
+    {
+     "id": "g10",
+     "name": "UK - The Office",
+     "category": "c",
+     "year": 2005
+    },
+    {
+     "id": "g11",
+     "name": "IT - Chapter Two",
+     "category": "c",
+     "year": 2019
+    },
+    {
+     "id": "g12",
+     "name": "Chapter Two",
+     "category": "c",
+     "year": 2019
+    },
+    {
+     "id": "g13",
+     "name": "DC - Titans",
+     "category": "c",
+     "year": 2018
+    },
+    {
+     "id": "g14",
+     "name": "Titans",
+     "category": "c",
+     "year": 2018
+    },
+    {
+     "id": "g15",
+     "name": "FRENCH KISS",
+     "category": "c",
+     "year": 1995
+    },
+    {
+     "id": "g16",
+     "name": "KISS",
+     "category": "c",
+     "year": 1995
     }
    ],
    "groups": [
@@ -1067,6 +1115,30 @@
     ],
     [
      7
+    ],
+    [
+     8
+    ],
+    [
+     9
+    ],
+    [
+     10
+    ],
+    [
+     11
+    ],
+    [
+     12
+    ],
+    [
+     13
+    ],
+    [
+     14
+    ],
+    [
+     15
     ]
    ]
   }

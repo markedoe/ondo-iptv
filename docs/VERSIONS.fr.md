@@ -23,8 +23,11 @@ chaînes ne sont jamais regroupées).
   `Atmos`, `DTS`, `5.1`…), sans tenir compte de la casse ni des accents : « |FR| Le Transport 4K » et « Le
   Transport VOSTFR » sont tous deux « le transport ». Chaque mot que lit une pastille de version est l'une de ces
   étiquettes (les langues comme `Italiano` ou `Deutsch`, `480p`, `HDR10`, `DOVI`, `3D`, `VOSTEN`, le `CAM` ou le `TS`
-  d'une copie), de même que les mots de codec et de source (`x264`, `WEB-DL`, `BluRay`…) et le code de deux lettres de
-  n'importe quel pays avant un tiret ou une barre (`IT -`, `RU |`, `UK -`). `fixtures/film-versions/title-tags.json`
+  d'une copie), de même que les mots de codec et de source (`x264`, `WEB-DL`, `BluRay`…) et le code de langue ou de
+  pays d'un fournisseur avant un tiret ou une barre (`RU -`, `GR |`, `EX-YU -`). `US`, `UK`, `AU`, `CA`, `NZ` et `IE`
+  restent dans le titre (« US - The Office » et « UK - The Office » sont deux séries), comme les lettres d'un titre
+  (« DC - Titans »). `IT -` reste aussi (« IT - Chapter Two ») ; seuls deux flux d'un même identifiant TMDb sont
+  comparés sans lui (« IT - Dune » et « FR - Dune »). `fixtures/film-versions/title-tags.json`
   les liste, avec des mots de titres qui ressemblent seulement à des étiquettes.
 - **Règle A, l'identifiant TMDb du fournisseur.** Le champ `tmdb` (ou `tmdb_id`) de la liste Xtream ne compte que s'il
   est un nombre entier supérieur à zéro (`0`, vide, `true`, `12.5` ou du texte ne sont pas un identifiant). L'identifiant
@@ -45,8 +48,10 @@ chaînes ne sont jamais regroupées).
   dans le même groupe**, quels que soient les titres.
 - **Les noms qui ne disent rien du film** ne sont jamais regroupés : un nom fait seulement des étiquettes des fournisseurs
   (« 4K », « [FR] MULTI »), ou, sans identifiant, un simple nombre (« FR - 2021 »). Les mots qui sont aussi des étiquettes
-  (« French Kiss », « Johnny English », « The Good German ») ne sont des étiquettes qu'en capitales (« FRENCH ») ou
-  après un délimiteur (« Dune - Italiano », « Dune (Italian) ») ; `3D`, `IT` et `RU` en bout de nom seulement après un
+  (« French Kiss », « Johnny English », « The Good German ») ne sont des étiquettes qu'après un délimiteur (« Dune -
+  Italiano », « Dune (Italian) ») ou en capitales à la fin d'un titre qui n'est pas tout en capitales (« Dune
+  ITALIANO ») : jamais le premier mot d'un titre (« FRENCH KISS », « HINDI MEDIUM ») ni dans un titre tout en capitales
+  (« THE GOOD GERMAN ») ; `3D`, `IT` et `RU` en bout de nom seulement après un
   délimiteur (« Dune - 3D », « Dune (IT) »), car « Piranha 3D » et « IT » sont des titres ; un code avant deux-points
   reste (« IT: Chapter Two ») ; `CAM` et `TS` seulement en capitales.
 - **Règle B, pas d'identifiant d'un côté ou des deux.** Exactement le même titre et la même année, présente des deux

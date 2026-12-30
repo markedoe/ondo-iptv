@@ -463,9 +463,21 @@ object CatalogueMatcher {
 
     /**
      * Tags that are as often a title's own end ("Piranha 3D", "IT"): tags only in capitals and set apart by a
-     * provider's delimiter ("Dune - 3D", "Dune (IT)", "IT - Dune"), never a title's last or first word alone.
+     * provider's delimiter ("Dune - 3D", "Dune (IT)"), never a title's last or first word alone.
      */
     private val delimitedOnly = setOf("3d", "it", "ru")
+
+    /**
+     * The language and country codes providers put before a name and a dash or a bar ("RU - Dune", "GR | Dune",
+     * "EX-YU - Dune"). Not the codes of countries whose shows are remade under one name ("US - The Office", "UK - The
+     * Office": two series), nor letters of titles ("DC - Titans"); "IT" is a title too ("IT - Welcome to Derry"): it stays
+     * in the title, and only rule A, with one TMDb id, reads past it ([FilmVersions.of]).
+     */
+    private val prefixCodes = setOf(
+        "fr", "en", "de", "es", "pt", "br", "nl", "pl", "ru", "tr", "ar", "gr", "in", "se", "no", "dk", "fi", "ro", "al",
+        "hu", "cz", "sk", "bg", "hr", "rs", "si", "ba", "mk", "ua", "il", "ir", "pk", "af", "kr", "jp", "cn", "th", "vn",
+        "ph", "ku", "be", "ch", "at", "lt", "lv", "ee", "ma", "dz", "tn", "eg", "sa", "ae", "iq", "lb", "bd", "mx", "ex", "yu",
+    )
 
     /**
      * The sound's words a provider adds ("DTS 5.1", "DD+ 5.1", "Atmos 7.1", "(TrueHD Atmos)", "- Atmos"). Never tags
@@ -500,20 +512,22 @@ object CatalogueMatcher {
      * "De Gaulle" and "French" in "French Kiss" are words, "Dune - Italiano" is "Dune". [capitalsOnly] and
      * [delimitedOnly] words as they say.
      */
-    private fun isTag(word: String, delimited: Boolean = false): Boolean {
+    private fun isTag(word: String, delimited: Boolean = false, first: Boolean = false, allCapitals: Boolean = false): Boolean {
         val lower = word.lowercase()
         val capitals = word == word.uppercase()
         if (lower in delimitedOnly) return delimited && capitals
         if (lower !in tagWords) return false
         return when {
             lower in capitalsOnly || word.length <= 3 -> capitals
-            lower in wordLikeTags -> capitals || delimited
+            // A title's first word ("French Kiss", "HINDI MEDIUM"), or a title all in capitals ("THE GOOD GERMAN"): a
+            // word, unless a delimiter sets it apart.
+            lower in wordLikeTags -> delimited || capitals && !first && !allCapitals
             else -> true
         }
     }
 
-    /** A country's or language's code of two capitals ("IT", "RU", "UK"): before a name and a delimiter, the provider's. */
-    private fun isCountryCode(word: String): Boolean = word.length == 2 && word.all { it in 'A'..'Z' }
+    /** One of [prefixCodes] in capitals ("RU", "EX"): before a name and a delimiter, the provider's. */
+    private fun isPrefixCode(word: String): Boolean = word.length in 2..3 && word.all { it in 'A'..'Z' } && word.lowercase() in prefixCodes
 
     /**
      * Whether a word (lowercase) is one of the providers' tag words, a language, a version, a quality, a codec or a
@@ -555,14 +569,17 @@ object CatalogueMatcher {
                 if (words.isNotEmpty() && tags) " " else group.value
             }
         }
-        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. Any
-        // country's code before a dash or a bar ("IT - ", "RU | "), not before a colon: "IT: Chapter Two" is a title.
+        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. A
+        // provider's language or country code before a dash or a bar ("RU - ", "GR | "), not before a colon; "IT - "
+        // stays ("IT - Welcome to Derry", "IT: Chapter Two" are titles).
         if (name.any { it in "-:|·" }) leadingTag.find(name)?.let { match ->
             val words = match.groupValues[1].split(' ', '-', '+').filter { it.isNotBlank() }
             val delimited = match.value.trimEnd().last() != ':'
-            val tags = words.all { isTag(it, delimited) || delimited && isCountryCode(it) }
+            val tags = words.all { it != "IT" && (isTag(it, delimited) || delimited && isPrefixCode(it)) }
             if (tags || isTag(words.joinToString(""))) name = name.substring(match.range.last + 1)
         }
+        // A title all in capitals ("THE GOOD GERMAN"): its words that are also tags need a delimiter.
+        val allCapitals = name.any { it.isLetter() } && name == name.uppercase()
         val raw = name.split(' ')
         val words = ArrayList<String>(raw.size)
         // Whether a separator stands before each word kept ("Sand Harbor - Atmos", "Sand Harbor |Atmos").
@@ -581,7 +598,7 @@ object CatalogueMatcher {
         while (words.size > 1) {
             val last = words.size - 1
             when {
-                isTag(words[last], afterSeparator[last]) -> removeLast(words, afterSeparator, 1)
+                isTag(words[last], afterSeparator[last], allCapitals = allCapitals) -> removeLast(words, afterSeparator, 1)
                 words.size > 2 && isSoundPair(words[last - 1], words[last]) -> removeLast(words, afterSeparator, 2)
                 words.size > 2 && isVisionPair(words[last - 1], words[last]) -> removeLast(words, afterSeparator, 2)
                 isSoundWord(words[last]) && afterSeparator[last] -> removeLast(words, afterSeparator, 1)
@@ -590,7 +607,8 @@ object CatalogueMatcher {
         }
         while (words.size > 1) {
             when {
-                isTag(words.first()) -> { words.removeAt(0); afterSeparator.removeAt(0) }
+                // A delimiter after it sets it apart ("PORTUGUESE - Dune"); "IT - " stays, as above.
+                words[0] != "IT" && isTag(words[0], afterSeparator[1], first = true) -> { words.removeAt(0); afterSeparator.removeAt(0) }
                 words.size > 2 && (isSoundPair(words[0], words[1]) || isVisionPair(words[0], words[1])) -> repeat(2) { words.removeAt(0); afterSeparator.removeAt(0) }
                 else -> break
             }

@@ -1435,7 +1435,7 @@
   },
   {
    "name": "IT - Dark",
-   "key": "dark"
+   "key": "it dark"
   },
   {
    "name": "|IT| Dark",
@@ -2550,15 +2550,7 @@
    "key": "dark"
   },
   {
-   "name": "IT - Dark",
-   "key": "dark"
-  },
-  {
    "name": "RU - Dark",
-   "key": "dark"
-  },
-  {
-   "name": "UK - Dark",
    "key": "dark"
   },
   {
@@ -2578,10 +2570,6 @@
    "key": "dark"
   },
   {
-   "name": "US - Dark",
-   "key": "dark"
-  },
-  {
    "name": "NL - Dark",
    "key": "dark"
   },
@@ -2591,6 +2579,26 @@
   },
   {
    "name": "TR - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "NO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "DK - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "RO - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "EX-YU - Dark",
+   "key": "dark"
+  },
+  {
+   "name": "GR-4K - Dark",
    "key": "dark"
   },
   {
@@ -2708,6 +2716,94 @@
   {
    "name": "Dark 1999",
    "key": "dark 1999"
+  },
+  {
+   "name": "US - Dark",
+   "key": "us dark"
+  },
+  {
+   "name": "UK - Dark",
+   "key": "uk dark"
+  },
+  {
+   "name": "AU - Dark",
+   "key": "au dark"
+  },
+  {
+   "name": "CA - Dark",
+   "key": "ca dark"
+  },
+  {
+   "name": "NZ - Dark",
+   "key": "nz dark"
+  },
+  {
+   "name": "IE - Dark",
+   "key": "ie dark"
+  },
+  {
+   "name": "DC - Titans",
+   "key": "dc titans"
+  },
+  {
+   "name": "NY - Harbor",
+   "key": "ny harbor"
+  },
+  {
+   "name": "IT - Welcome to Derry",
+   "key": "it welcome to derry"
+  },
+  {
+   "name": "IT - Chapter Two",
+   "key": "it chapter two"
+  },
+  {
+   "name": "IT-4K - Dark",
+   "key": "it 4k dark"
+  },
+  {
+   "name": "HINDI MEDIUM",
+   "key": "hindi medium"
+  },
+  {
+   "name": "ITALIANO MEDIO",
+   "key": "italiano medio"
+  },
+  {
+   "name": "THE GOOD GERMAN",
+   "key": "the good german"
+  },
+  {
+   "name": "FRENCH KISS",
+   "key": "french kiss"
+  },
+  {
+   "name": "JOHNNY ENGLISH",
+   "key": "johnny english"
+  },
+  {
+   "name": "French Kiss",
+   "key": "french kiss"
+  },
+  {
+   "name": "Johnny English",
+   "key": "johnny english"
+  },
+  {
+   "name": "THE GOOD GERMAN - ITALIANO",
+   "key": "the good german"
+  },
+  {
+   "name": "DARK (GERMAN)",
+   "key": "dark"
+  },
+  {
+   "name": "DARK 4K",
+   "key": "dark"
+  },
+  {
+   "name": "PORTUGUESE - Dark",
+   "key": "dark"
   }
  ]
 }

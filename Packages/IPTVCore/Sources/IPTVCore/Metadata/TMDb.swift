@@ -578,8 +578,18 @@ public enum CatalogueMatcher {
     private static let capitalsOnly = Set(FilmVersions.sourceCaps.keys)
 
     /// Tags that are as often a title's own end ("Piranha 3D", "IT"): tags only in capitals and set apart by a provider's
-    /// delimiter ("Dune - 3D", "Dune (IT)", "IT - Dune"), never a title's last or first word alone.
+    /// delimiter ("Dune - 3D", "Dune (IT)"), never a title's last or first word alone.
     private static let delimitedOnly: Set<String> = ["3d", "it", "ru"]
+
+    /// The language and country codes providers put before a name and a dash or a bar ("RU - Dune", "GR | Dune",
+    /// "EX-YU - Dune"). Not the codes of countries whose shows are remade under one name ("US - The Office", "UK - The
+    /// Office": two series), nor letters of titles ("DC - Titans"); "IT" is a title too ("IT - Welcome to Derry"): it
+    /// stays in the title, and only rule A, with one TMDb id, reads past it (`FilmVersions.of`). As on Android.
+    private static let prefixCodes: Set<String> = [
+        "fr", "en", "de", "es", "pt", "br", "nl", "pl", "ru", "tr", "ar", "gr", "in", "se", "no", "dk", "fi", "ro", "al",
+        "hu", "cz", "sk", "bg", "hr", "rs", "si", "ba", "mk", "ua", "il", "ir", "pk", "af", "kr", "jp", "cn", "th", "vn",
+        "ph", "ku", "be", "ch", "at", "lt", "lv", "ee", "ma", "dz", "tn", "eg", "sa", "ae", "iq", "lb", "bd", "mx", "ex", "yu",
+    ]
 
     /// The sound's words a provider adds ("DTS 5.1", "DD+ 5.1", "Atmos 7.1", "(TrueHD Atmos)", "- Atmos"). Never tags
     /// alone: "Into the Atmos" and "Atmos" are titles. Taken out only two together (`isSoundPair`), in brackets or after
@@ -607,19 +617,21 @@ public enum CatalogueMatcher {
     /// capitals or `delimited` (after a provider's delimiter, in brackets): "FR", "VF" and "FRENCH" are tags, "De" in
     /// "De Gaulle" and "French" in "French Kiss" are words, "Dune - Italiano" is "Dune". `capitalsOnly` and
     /// `delimitedOnly` words as they say. As on Android.
-    private static func isTag(_ word: String, delimited: Bool = false) -> Bool {
+    private static func isTag(_ word: String, delimited: Bool = false, first: Bool = false, allCapitals: Bool = false) -> Bool {
         let lower = word.lowercased()
         let capitals = word == word.uppercased()
         if delimitedOnly.contains(lower) { return delimited && capitals }
         guard tagWords.contains(lower) else { return false }
         if capitalsOnly.contains(lower) || word.utf16.count <= 3 { return capitals }
-        if wordLikeTags.contains(lower) { return capitals || delimited }
+        // A title's first word ("French Kiss", "HINDI MEDIUM"), or a title all in capitals ("THE GOOD GERMAN"): a word,
+        // unless a delimiter sets it apart.
+        if wordLikeTags.contains(lower) { return delimited || (capitals && !first && !allCapitals) }
         return true
     }
 
-    /// A country's or language's code of two capitals ("IT", "RU", "UK"): before a name and a delimiter, the provider's.
-    private static func isCountryCode(_ word: String) -> Bool {
-        word.utf8.count == 2 && word.utf8.allSatisfy { (0x41...0x5A).contains($0) }
+    /// One of `prefixCodes` in capitals ("RU", "EX"): before a name and a delimiter, the provider's.
+    private static func isPrefixCode(_ word: String) -> Bool {
+        (2...3).contains(word.utf8.count) && word.utf8.allSatisfy { (0x41...0x5A).contains($0) } && prefixCodes.contains(word.lowercased())
     }
 
     /// Tags that are also words of titles ("French Kiss", "Johnny English", "Dual", "The Good German"): tags only in
@@ -669,16 +681,19 @@ public enum CatalogueMatcher {
                 && words.contains { isTag($0, delimited: true) || isSoundWord($0) }
             return !words.isEmpty && tags ? " " : group
         } }
-        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. Any
-        // country's code before a dash or a bar ("IT - ", "RU | "), not before a colon: "IT: Chapter Two" is a title.
+        // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. A
+        // provider's language or country code before a dash or a bar ("RU - ", "GR | "), not before a colon; "IT - "
+        // stays ("IT - Welcome to Derry", "IT: Chapter Two" are titles).
         if ascii ? name.utf8.contains(where: { $0 == 0x2D || $0 == 0x3A || $0 == 0x7C }) : name.contains(where: { "-:|·".contains($0) }),
            let match = leadingTag.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)),
            let tagRange = Range(match.range(at: 1), in: name), let whole = Range(match.range, in: name) {
             let words = name[tagRange].split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "+" }).map(String.init)
             let delimited = name[whole].last(where: { !$0.isWhitespace }) != ":"
-            let tags = words.allSatisfy { isTag($0, delimited: delimited) || (delimited && isCountryCode($0)) }
+            let tags = words.allSatisfy { $0 != "IT" && (isTag($0, delimited: delimited) || (delimited && isPrefixCode($0))) }
             if tags || isTag(words.joined()) { name = String(name[whole.upperBound...]) }
         }
+        // A title all in capitals ("THE GOOD GERMAN"): its words that are also tags need a delimiter.
+        let allCapitals = name.contains(where: \.isLetter) && name == name.uppercased()
         var words: [String] = []
         // Whether a separator stands before each word kept ("Sand Harbor - Atmos", "Sand Harbor |Atmos").
         var afterSeparator: [Bool] = []
@@ -695,7 +710,7 @@ public enum CatalogueMatcher {
         }
         while words.count > 1 {
             let last = words.count - 1
-            if isTag(words[last], delimited: afterSeparator[last]) {
+            if isTag(words[last], delimited: afterSeparator[last], allCapitals: allCapitals) {
                 words.removeLast(); afterSeparator.removeLast()
             } else if words.count > 2, isSoundPair(words[last - 1], words[last]) {
                 words.removeLast(2); afterSeparator.removeLast(2)
@@ -708,7 +723,8 @@ public enum CatalogueMatcher {
             }
         }
         while words.count > 1 {
-            if isTag(words[0]) {
+            // A delimiter after it sets it apart ("PORTUGUESE - Dune"); "IT - " stays, as above.
+            if words[0] != "IT", isTag(words[0], delimited: afterSeparator[1], first: true) {
                 words.removeFirst(); afterSeparator.removeFirst()
             } else if words.count > 2, isSoundPair(words[0], words[1]) || isVisionPair(words[0], words[1]) {
                 words.removeFirst(2); afterSeparator.removeFirst(2)

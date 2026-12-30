@@ -387,6 +387,20 @@ class FilmVersions private constructor(
             return Agreement.DIFFERENT
         }
 
+        /**
+         * [agreement] of two titles of one TMDb id, an Italian provider's "IT - " read past when only one has it: "IT -
+         * Dune" and "FR - Dune" of one id are one film. Not between titles without an id, as "IT - Welcome to Derry" and
+         * "IT - Chapter Two" are titles ([CatalogueMatcher.displayTitle] keeps it).
+         */
+        private fun idAgreement(a: String, aYear: Int?, b: String, bYear: Int?): Agreement {
+            val agreement = agreement(a, aYear, b, bYear)
+            if (agreement != Agreement.DIFFERENT || a.startsWith(ITALIAN_PREFIX) == b.startsWith(ITALIAN_PREFIX)) return agreement
+            return agreement(a.removePrefix(ITALIAN_PREFIX), aYear, b.removePrefix(ITALIAN_PREFIX), bYear)
+        }
+
+        /** The title key's start of "IT - Dune" ([idAgreement]). */
+        private const val ITALIAN_PREFIX = "it "
+
         /** [agreement] is [Agreement.SAME]. */
         fun titlesAgree(a: String, aYear: Int?, b: String, bYear: Int?): Boolean = agreement(a, aYear, b, bYear) == Agreement.SAME
 
@@ -517,7 +531,7 @@ class FilmVersions private constructor(
                 var joined = false
                 var needsYears = false
                 while (anchor >= 0 && compared < MAX_CLUSTERS_PER_ID) {
-                    when (agreement(key(i), year(i), key(anchor), clusterYear[anchor].takeIf { it != 0 })) {
+                    when (idAgreement(key(i), year(i), key(anchor), clusterYear[anchor].takeIf { it != 0 })) {
                         Agreement.SAME -> {
                             cluster[i] = anchor
                             joined = true

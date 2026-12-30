@@ -22,7 +22,10 @@ grouped).
   `5.1`…), case and accents ignored: "|FR| Le Transport 4K" and "Le Transport VOSTFR" are both
   "le transport". Every word a version's chip reads is one of these tags (languages such as `Italiano` or `Deutsch`,
   `480p`, `HDR10`, `DOVI`, `3D`, `VOSTEN`, a copy's `CAM` or `TS`), and so are codec and source words (`x264`,
-  `WEB-DL`, `BluRay`…) and any country's two-letter code before a dash or a bar (`IT -`, `RU |`, `UK -`).
+  `WEB-DL`, `BluRay`…) and a provider's language or country code before a dash or a bar (`RU -`, `GR |`, `EX-YU -`).
+  `US`, `UK`, `AU`, `CA`, `NZ` and `IE` stay in the title ("US - The Office" and "UK - The Office" are two series), and
+  so do letters of titles ("DC - Titans"). `IT -` stays too ("IT - Chapter Two"); only two streams of one TMDb id are
+  compared without it ("IT - Dune" and "FR - Dune").
   `fixtures/film-versions/title-tags.json` lists them, with words of titles that only look like tags.
 - **Rule A, the provider's TMDb id.** The Xtream list's `tmdb` (or `tmdb_id`) field counts only when it is a whole
   number above zero (`0`, empty, `true`, `12.5` or text are no id). A provider's id can be wrong (a sequel matched to
@@ -41,7 +44,9 @@ grouped).
   titles.
 - **Names that say nothing of the film** never group: a name made of the providers' tags only ("4K", "[FR] MULTI"), or,
   without an id, a bare number ("FR - 2021"). Words that are also tags ("French Kiss", "Johnny English", "The Good
-  German") are tags only in capitals ("FRENCH") or after a delimiter ("Dune - Italiano", "Dune (Italian)"); `3D`, `IT`
+  German") are tags only after a delimiter ("Dune - Italiano", "Dune (Italian)") or in capitals at the end of a title
+  that is not all in capitals ("Dune ITALIANO"): never a title's first word ("FRENCH KISS", "HINDI MEDIUM") nor in a
+  title all in capitals ("THE GOOD GERMAN"); `3D`, `IT`
   and `RU` at an end only after a delimiter ("Dune - 3D", "Dune (IT)"), as "Piranha 3D" and "IT" are titles; a code
   before a colon stays ("IT: Chapter Two"); `CAM` and `TS` only in capitals.
 - **Rule B, no id on one side or both.** The same title exactly and the same year, present on both: no year, no group;

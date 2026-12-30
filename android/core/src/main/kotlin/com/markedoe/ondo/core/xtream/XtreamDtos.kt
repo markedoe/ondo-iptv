@@ -331,7 +331,9 @@ internal data class XtreamSeriesInfoResponse(
                 }
                 // [[...], [...]]: one array per season.
                 is JsonArray -> if (episodes.any { it is JsonArray }) {
+                    // An element that is no array (a stray episode) holds no season.
                     for (element in episodes) {
+                        if (element !is JsonArray) continue
                         for (episode in element.lossyList(XtreamEpisodeDto::from)) add(episode.season ?: 1, episode)
                     }
                 } else {

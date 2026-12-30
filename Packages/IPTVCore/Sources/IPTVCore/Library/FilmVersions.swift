@@ -348,6 +348,17 @@ public struct FilmVersions: Sendable {
         return .different
     }
 
+    /// `agreement` of two titles of one TMDb id, an Italian provider's "IT - " read past when only one has it: "IT - Dune"
+    /// and "FR - Dune" of one id are one film. Not between titles without an id, as "IT - Welcome to Derry" and "IT -
+    /// Chapter Two" are titles (`CatalogueMatcher.displayTitle` keeps it). As on Android.
+    static func idAgreement(_ a: String, _ aYear: Int?, _ b: String, _ bYear: Int?) -> Agreement {
+        let result = agreement(a, aYear, b, bYear)
+        let prefix = "it "
+        guard result == .different, a.hasPrefix(prefix) != b.hasPrefix(prefix) else { return result }
+        func stripped(_ key: String) -> String { key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : key }
+        return agreement(stripped(a), aYear, stripped(b), bYear)
+    }
+
     /// `agreement` is `.same`.
     public static func titlesAgree(_ a: String, _ aYear: Int?, _ b: String, _ bYear: Int?) -> Bool {
         agreement(a, aYear, b, bYear) == .same
@@ -485,7 +496,7 @@ public struct FilmVersions: Sendable {
             var joined = false
             var needsYears = false
             while anchor >= 0 && compared < maxClustersPerID {
-                switch agreement(key(i), year(i), key(anchor), clusterYear[anchor]) {
+                switch idAgreement(key(i), year(i), key(anchor), clusterYear[anchor]) {
                 case .same:
                     cluster[i] = anchor
                     joined = true

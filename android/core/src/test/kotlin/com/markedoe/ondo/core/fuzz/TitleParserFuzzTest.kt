@@ -49,7 +49,7 @@ class TitleParserFuzzTest {
     @Test(timeout = 60_000)
     fun titleParserMatchesItsFormerPatterns() {
         fun compile(tail: String) = listOf(
-            """^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})(?:[\s._\-]*E\d{1,4}){0,3}\b$tail""",
+            """^(.*?)[\s._\-|:]*\bS(\d{1,2})[\s._\-]*E(\d{1,4})(?:[-_.]?E\d{1,4}){0,3}\b$tail""",
             """^(.*?)[\s._\-|:]*\b(\d{1,2})x(\d{1,3})\b$tail""",
             """^(.*?)[\s._\-|:]*\b(?:Saison|Season|Temporada|Staffel)\s*(\d{1,2})[\s._\-,]*""" +
                 """(?:[EÉ]pisode|Epis[oó]dio|Folge|Cap[ií]tulo|Ep\.?|Cap\.?)\s*(\d{1,4})\b$tail""",

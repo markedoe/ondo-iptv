@@ -115,7 +115,43 @@
     "series": "Show",
     "season": 1,
     "episode": 1,
+    "episodeTitle": "E02 E03"
+   }
+  },
+  {
+   "title": "Show S02E03 E1 Grand Prix",
+   "episode": {
+    "series": "Show",
+    "season": 2,
+    "episode": 3,
+    "episodeTitle": "E1 Grand Prix"
+   }
+  },
+  {
+   "title": "Show S01E01_E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
     "episodeTitle": "Episode 1"
+   }
+  },
+  {
+   "title": "Show S01E01.E02.Pilot",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "Pilot"
+   }
+  },
+  {
+   "title": "Show S01E01 - E02",
+   "episode": {
+    "series": "Show",
+    "season": 1,
+    "episode": 1,
+    "episodeTitle": "E02"
    }
   },
   {

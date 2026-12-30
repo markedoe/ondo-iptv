@@ -257,6 +257,97 @@
    ]
   },
   {
+   "name": "Arrays per season with an episode keyed by index next to them: only arrays hold seasons",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "1",
+       "season": 1,
+       "episode_num": 1
+      }
+     ],
+     {
+      "0": {
+       "id": "2",
+       "season": 1,
+       "episode_num": 2
+      }
+     }
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "1#1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "An episode in two arrays of one season is kept once, the first time",
+   "response": {
+    "episodes": [
+     [
+      {
+       "id": "5",
+       "season": 1,
+       "episode_num": 1
+      }
+     ],
+     [
+      {
+       "id": "5",
+       "season": 1,
+       "episode_num": 1
+      },
+      {
+       "id": "6",
+       "season": 1,
+       "episode_num": 2
+      }
+     ]
+    ]
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "5#1",
+      "6#2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A season keyed twice (\"1\" and \"01\") with the same episode keeps it once",
+   "response": {
+    "episodes": {
+     "1": [
+      {
+       "id": "5",
+       "episode_num": 1
+      }
+     ],
+     "01": [
+      {
+       "id": "5",
+       "episode_num": 1
+      }
+     ]
+    }
+   },
+   "seasons": [
+    {
+     "number": 1,
+     "episodes": [
+      "5#1"
+     ]
+    }
+   ]
+  },
+  {
    "name": "A season keyed by index instead of an array",
    "response": {
     "episodes": {
