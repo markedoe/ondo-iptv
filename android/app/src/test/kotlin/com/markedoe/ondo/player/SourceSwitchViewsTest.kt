@@ -105,12 +105,36 @@ class SourceSwitchViewsTest {
     fun onlyTheFocusedButtonIsWhite() {
         show { SwitchPromptCard(hd, television = true, onSwitch = {}, onKeepTrying = {}) }
         compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
-        assertTrue("Keep trying is white", brightness("switchKeepTrying") > 0.9f)
-        assertTrue("Switch is not", brightness("switchAccept") < 0.6f)
+        assertWhite("switchKeepTrying", other = "switchAccept")
         press(Key.DirectionLeft)
         compose.onNodeWithTag("switchAccept").assertIsFocused()
-        assertTrue("Switch is white", brightness("switchAccept") > 0.9f)
-        assertTrue("Keep trying is not", brightness("switchKeepTrying") < 0.6f)
+        assertWhite("switchAccept", other = "switchKeepTrying")
+    }
+
+    private fun assertWhite(focused: String, other: String) {
+        val brightness = brightness(focused) to brightness(other)
+        assertTrue("$focused is white and $other is not: $brightness", brightness.first > 0.9f && brightness.second < 0.6f)
+    }
+
+    /** One answer under the other on a TV too, with a long name: the remote still reaches both. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theRemoteReachesBothAnswersOneUnderTheOther() {
+        var switched = 0
+        var kept = 0
+        val long = hd.copy(label = "Ultra HD · French · extended version with commentary")
+        show { SwitchPromptCard(long, television = true, onSwitch = { switched++ }, onKeepTrying = { kept++ }) }
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        assertStacked(Triple(bounds("switchPrompt"), bounds("switchAccept"), bounds("switchKeepTrying")))
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag("switchAccept").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, switched)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, kept)
     }
 
     /** How bright the button [tag] is beside its text, 0 to 1, drawn as the screen is. */

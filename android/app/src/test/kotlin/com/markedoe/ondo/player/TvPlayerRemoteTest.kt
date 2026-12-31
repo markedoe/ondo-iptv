@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.core.view.children
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
@@ -250,9 +249,31 @@ class TvPlayerRemoteTest {
         assertFalse("Back keeps trying", promptShown())
         scenario.onActivity { assertFalse("and the player stays", it.isFinishing) }
         ask()
-        compose.onNodeWithTag("slowTryAgain").performClick()
-        settle(100)
+        answerWith("slowTryAgain")
         assertFalse("Try Again answers it", promptShown())
+        scenario.onActivity { assertFalse(it.isFinishing) }
+    }
+
+    /** The answer beside Keep trying, given as a TV's viewer does: the buttons there take the remote's keys, not a touch. */
+    private fun answerWith(tag: String) {
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithTag(tag).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        settle(100)
+    }
+
+    /** From the remote's key to the change of source, through the player: Left goes to Switch, Right back, OK switches. */
+    @Test
+    fun theRemoteSwitchesToTheOtherSource() {
+        askAboutAnotherSource()
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithTag("switchAccept").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        answerWith("switchAccept")
+        assertFalse("the question is answered", promptShown())
+        compose.onNodeWithTag("switchNoticeText").assertTextContains("HD · French", substring = true)
         scenario.onActivity { assertFalse(it.isFinishing) }
     }
 
@@ -309,8 +330,7 @@ class TvPlayerRemoteTest {
         assertFalse("paused, it stays paused", player().playWhenReady)
         scenario.onActivity { it.askAboutAnotherSource(PlaySource("fhd", "Full HD", listOf("http://127.0.0.1:${server.port}/1.mp4")), emptyList(), slow = true) }
         settle(100)
-        compose.onNodeWithTag("slowTryAgain").performClick()
-        settle(100)
+        answerWith("slowTryAgain")
         assertTrue("Try Again plays", player().playWhenReady)
     }
 

@@ -137,7 +137,6 @@ private fun QuestionCard(
     modifier: Modifier,
 ) {
     val keepFocus = remember { FocusRequester() }
-    if (television) LaunchedEffect(text) { takeFocus(keepFocus) }
     val width = if (television) 480.dp else 480.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Column(
         modifier
@@ -176,6 +175,9 @@ private fun QuestionCard(
             }
         }
     }
+    // After the buttons: effects start in this order, and a button that gets the focus before it listens for it is not
+    // drawn white.
+    if (television) LaunchedEffect(text) { takeFocus(keepFocus) }
 }
 
 /**
