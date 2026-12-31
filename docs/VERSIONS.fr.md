@@ -229,8 +229,9 @@ sources, la meilleure d'abord, champ par champ :
    HLS ne liste pas ses pistes, son image est donc laissée au fournisseur ou au nom). Le son est la piste par défaut du
    flux, sinon celle qui a le plus de canaux, jamais le choix du moment de l'utilisateur ; un flux déjà lu n'est relu
    que si son image a grandi. Gardé sur l'appareil pour les 2 000 derniers films lus, par la playlist d'où le film est
-   lu et par flux (`MeasuredSpecs`, `measured-specs.json`), lu la première fois que la page d'un film ou le lecteur en
-   a besoin, jamais au lancement. Une image mesurée SDR n'est pas une image HDR, quoi que dise son nom ; une mesure
+   lu et par flux (`MeasuredSpecs`, `measured-specs.json`), lu hors du fil principal : sur Apple derrière
+   l'ouverture d'une playlist, pour qu'une carte de « Continuer à regarder » dise la même image que la page du film ; sur
+   Android la première fois que la page d'un film ou le lecteur en a besoin. Une image mesurée SDR n'est pas une image HDR, quoi que dise son nom ; une mesure
    n'enlève jamais l'Atmos du fournisseur (AVFoundation n'en nomme aucun, Media3 aucun en TrueHD ni dans l'E-AC-3
    d'un MKV). L'E-AC-3 JOC de Media3, ou le `ec+3` d'une playlist HLS, est de l'Atmos ; son DTS Express est du DTS-HD
    et son DTS UHD (profil 2) du DTS:X, comme les profils « DTS:X » de ffprobe.

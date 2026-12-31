@@ -228,8 +228,8 @@ final class AppModel {
     @ObservationIgnored var movieDetailsInFlight: [String: Task<MediaDetails?, Never>] = [:]
     /// The provider's details asked for movies since the app started (a page, Home's prefetch, a film's versions): for tests.
     @ObservationIgnored var movieDetailRequests = 0
-    /// What the player measured of the films it played (AppModel+StreamSpecs), read from the device the first time a film's
-    /// page or the player needs it; observed: a page shows it once read.
+    /// What the player measured of the films it played (AppModel+StreamSpecs), read from the device behind a
+    /// playlist's opening; observed: a card and a page show it once read.
     var measuredSpecs = MeasuredSpecs()
     /// Counts the changes of `measuredSpecs` (a reading of a stream measured before included): the player's title data
     /// follows it.

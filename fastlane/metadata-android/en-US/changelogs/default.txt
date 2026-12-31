@@ -1,4 +1,7 @@
-• You can hide Home's carousel (Settings, Row order)
-• Slow film or episode source? The player says so and asks: keep waiting, or switch to another version if there is one. Nothing switches without you
-• Playback that cannot resume ends with a clear message and Try Again, not endless tries. Live channels that drop or fail reconnect by themselves
-• Series with several versions remember what you watched in each, and versions of a title are grouped better
+• Subtitle sync: shift subtitles that come early or late, in the player
+• With TMDb, overviews in your language
+• A frozen film or channel starts again by itself. On a slow source, you choose: wait or change version
+• Nothing refreshes while you watch
+• On TV, Home, Movies and Series scroll more smoothly
+• Home's carousel changes every day, without repeating the same titles
+• Home's carousel can be hidden (Settings, Row order)
