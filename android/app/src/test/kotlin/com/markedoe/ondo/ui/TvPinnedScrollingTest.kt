@@ -36,7 +36,7 @@ class TvPinnedScrollingTest {
     @Test
     fun aRowWholeWithTheListAtItsTopKeepsItThere() {
         var down: Float? = 0f
-        val home = TvPinnedScrolling(lead = 100f, edge = 54f) { down }
+        val home = TvPinnedScrolling(lead = 100f, edge = 54f, firstEnd = { 480f }) { down }
         assertEquals(0f, home.calculateScrollDistance(offset = 132f, size = 270f, containerSize = 620f), 0f)
         down = 90f
         assertEquals(-90f, home.calculateScrollDistance(offset = 42f, size = 270f, containerSize = 620f), 0f)
@@ -45,6 +45,20 @@ class TvPinnedScrollingTest {
             down = scrolled
             assertEquals(670f - scrolled - 100f, home.calculateScrollDistance(offset = 670f - scrolled, size = 270f, containerSize = 620f), 0.01f)
         }
+    }
+
+    /** On a tall window a short second row shows whole with the list at its top too: it has its one place all the same. */
+    @Test
+    fun aSecondRowWholeWithTheListAtItsTopStillGoesToTheLead() {
+        var down: Float? = 0f
+        val home = TvPinnedScrolling(lead = 100f, edge = 54f, firstEnd = { 420f }) { down }
+        // Down from the first row, the list at its top; then Up from the third, how far down the list is not known.
+        assertEquals(560f - 100f, home.calculateScrollDistance(offset = 560f, size = 270f, containerSize = 980f), 0f)
+        down = null
+        assertEquals(-200f - 100f, home.calculateScrollDistance(offset = -200f, size = 270f, containerSize = 980f), 0f)
+        // The first row still keeps the list at its top.
+        down = 460f
+        assertEquals(-460f, home.calculateScrollDistance(offset = 132f - 460f, size = 270f, containerSize = 980f), 0f)
     }
 
     @Test
