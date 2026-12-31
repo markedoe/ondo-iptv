@@ -463,6 +463,7 @@ class OndoRepository(
                 // A catalogue taken off the screen meanwhile (another playlist opened, one deleted) is not brought back.
                 if (current && state.content === before) state.copy(content = renamed, seriesDetails = details) else state.copy(seriesDetails = details)
             }
+            if (current) UiMappers.keepOnly(_state.value.content)
         }
     }
 
@@ -1145,6 +1146,15 @@ class OndoRepository(
      * False once its session failed, or has played nothing for [IDLE_PLAYER_MS] in a row ([letGo]), until it plays again.
      */
     private var playerOpen = false
+        set(value) {
+            field = value
+            _playerOpenNow.value = value
+        }
+
+    private val _playerOpenNow = MutableStateFlow(false)
+
+    /** Whether the player is open and playing, or was a while ago (see [playerOpened]): the screens behind it rest. */
+    val playerOpenNow: StateFlow<Boolean> = _playerOpenNow.asStateFlow()
 
     /** Counts [IDLE_PLAYER_MS] while the open player plays nothing. */
     private var idleJob: Job? = null
@@ -1219,6 +1229,7 @@ class OndoRepository(
         heldJob = null
         if (playerOpen) return
         playerOpen = true
+        UiMappers.playerOpens()
         countIdle()
         _quiet.value = false
         runningLoad?.let { running ->
@@ -1911,6 +1922,7 @@ class OndoRepository(
         } else {
             val shown = shown(content)
             _state.update { it.copy(content = shown, checked = null, isLoading = false) }
+            UiMappers.keepOnly(shown)
         }
         running.shown = true
         record?.step("names")
