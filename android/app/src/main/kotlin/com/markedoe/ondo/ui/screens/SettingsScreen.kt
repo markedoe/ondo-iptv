@@ -106,6 +106,9 @@ data class SettingsUiState(
     /** Buffer settings in seconds, 0 for automatic. */
     val liveBuffer: Int = 0,
     val vodBuffer: Int = 0,
+    val matchFrameRate: Boolean = false,
+    /** The app chooses the screen's mode itself: a TV before Android 12, above which Android has its own setting. */
+    val canMatchFrameRate: Boolean = false,
     /** The open profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md). */
     val trackDefaults: TrackDefaults = TrackDefaults(),
     /** Hours after which the playlist in use is downloaded again; 0: only when asked. */
@@ -144,6 +147,7 @@ class SettingsActions(
     val onLiveBuffer: (Int) -> Unit = {},
     val onAutoRefresh: (Int) -> Unit = {},
     val onVodBuffer: (Int) -> Unit = {},
+    val onMatchFrameRate: (Boolean) -> Unit = {},
     /** The open profile's sound language (null: automatic), and its subtitle language (null: off). */
     val onAudioLanguage: (String?) -> Unit = {},
     val onSubtitleLanguage: (String?) -> Unit = {},

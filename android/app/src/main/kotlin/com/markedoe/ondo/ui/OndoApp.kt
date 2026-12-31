@@ -1210,7 +1210,8 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
     // Rate Ondo: on a phone Google Play's page opens in a browser at worst; on a TV only where an app opens it.
     val television = isTelevision()
     val canRate = remember(context, television) { !television || context.canOpenStoreListing() }
-    val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }.copy(tips = tips, canRate = canRate)
+    val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }
+        .copy(tips = tips, canRate = canRate, canMatchFrameRate = com.markedoe.ondo.player.FrameRateMatching.choosesMode(television))
     val actions = SettingsActions(
             onBack = { navController.leavePage() },
             onAddPlaylist = { navController.navigate(Routes.AddPlaylist) },
@@ -1226,6 +1227,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
             onLiveBuffer = viewModel::setLiveBuffer,
             onAutoRefresh = viewModel::setAutoRefreshHours,
             onVodBuffer = viewModel::setVodBuffer,
+            onMatchFrameRate = viewModel::setMatchFrameRate,
             onAudioLanguage = viewModel::setAudioLanguage,
             onSubtitleLanguage = viewModel::setSubtitleLanguage,
             onCategories = { navController.navigate(Routes.Categories()) },

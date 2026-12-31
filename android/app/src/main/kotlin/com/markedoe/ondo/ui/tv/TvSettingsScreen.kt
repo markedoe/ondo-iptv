@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Star
@@ -507,6 +508,11 @@ private fun LazyListScope.player(
     item(key = "vodBuffer") {
         val title = stringResource(R.string.buffer_vod)
         SettingRow(title, Icons.Rounded.Speed, subtitle = bufferLabel(state.vodBuffer), modifier = Modifier.focusRequester(returnTo("vodBuffer")).focusMemory("settings-vodBuffer").testTag("vodBufferRow"), onClick = { onChoose(BufferChoice("vodBuffer", title, state.vodBuffer, actions.onVodBuffer)) })
+    }
+    if (state.canMatchFrameRate) {
+        item(key = "matchFrameRate") {
+            SwitchRow(stringResource(R.string.match_frame_rate), stringResource(R.string.match_frame_rate_hint), Icons.Rounded.Movie, state.matchFrameRate, actions.onMatchFrameRate, Modifier.focusMemory("settings-matchFrameRate").testTag("matchFrameRateSwitch"))
+        }
     }
     // This profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md).
     item(key = "audioLanguage") {

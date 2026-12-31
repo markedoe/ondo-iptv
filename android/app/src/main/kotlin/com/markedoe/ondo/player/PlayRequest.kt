@@ -34,6 +34,8 @@ data class PlayRequest(
      */
     val liveBuffer: Int = 0,
     val vodBuffer: Int = 0,
+    /** The setting "Match the film's frame rate" (a TV before Android 12), carried for the same reason. */
+    val matchFrameRate: Boolean = false,
     /** The live channel played: the remote's channel keys change from it (zapping). */
     val channelId: String? = null,
     /**
