@@ -59,6 +59,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.model.MediaCategory
@@ -117,6 +120,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     Box(Modifier.fillMaxSize()) {
     // On a TV the list takes the left of the screen, the channel the remote is on the right; the chips above both.
     val listWidth = if (television) 0.56f else 1f
+    val numberWidth = rememberNumberWidth(state.channels)
     LazyColumn(
         // Back brings the list to its top: the channel shown is then the first one, unless the other still shows there.
         state = rememberTabListState { list -> if (list.layoutInfo.visibleItemsInfo.none { it.key == focusedId }) focusedId = null },
@@ -253,7 +257,9 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                     row.channel.number?.toString() ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(32.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(numberWidth).testTag("channelNumber"),
                 )
                 Box(
                     Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
@@ -292,6 +298,29 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     }
     }
 }
+
+/** The numbers' column: as wide as the list's longest one needs, on one line; never narrower than three figures' room. */
+@Composable
+private fun rememberNumberWidth(channels: List<ChannelRow>): Dp {
+    val figures = remember(channels) { (channels.maxOfOrNull { it.channel.number ?: 0 } ?: 0).toString().length }
+    if (figures <= SHORT_NUMBER) return NUMBER_WIDTH
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val style = MaterialTheme.typography.bodySmall
+    val density = LocalDensity.current
+    return remember(figures, style, density) {
+        // The figures are not all as wide.
+        val widest = ('0'..'9').maxOf { measurer.measure(it.toString().repeat(figures), style, maxLines = 1, softWrap = false).size.width }
+        (with(density) { widest.toDp() } + NUMBER_GAP).coerceAtLeast(NUMBER_WIDTH)
+    }
+}
+
+/** The figures [NUMBER_WIDTH] always has room for. */
+private const val SHORT_NUMBER = 3
+
+private val NUMBER_WIDTH = 32.dp
+
+/** What parts a long number from the logo beside it. */
+private val NUMBER_GAP = 8.dp
 
 /**
  * The way a choice takes the focus: the choice shown through [selectedChoice] (where Up from the channels goes), the
