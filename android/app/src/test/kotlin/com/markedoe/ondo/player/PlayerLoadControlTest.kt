@@ -232,6 +232,12 @@ class PlayerLoadControlTest {
         film.playedDownTo(20 * MB)
         film.room.sample()
         assertEquals("the film's own, used again", 12 * MB, film.room.allocator.unusedBytesAllocated.toLong())
+
+        // A segment of 9 MB over the limit, as a film in pieces loads them: its blocks serve the next one.
+        while (film.room.allocator.totalBytesAllocated < 41 * MB) film.blocks += film.room.allocator.allocate()
+        film.playedDownTo(20 * MB)
+        film.room.sample()
+        assertEquals("over once: not dropped all along", 21 * MB, film.room.allocator.unusedBytesAllocated.toLong())
     }
 
     /** More was tried and the collection says no: what was tried goes back. */

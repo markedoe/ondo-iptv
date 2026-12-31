@@ -94,6 +94,17 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
         // The film's address answers nothing: recovery says so at the top.
         waitFor("recoveryPill")
         clear("the controls", listOf("recoveryPill"))
+        player { it.controls.hide() }
+        settle()
+        clear("the film alone", listOf("recoveryPill"), least = 1)
+        // The top corner, on the end side.
+        val sign = compose.onNodeWithTag("liveDiagIndicator", useUnmergedTree = true).fetchSemanticsNode()
+        val screen = sign.layoutInfo.coordinates.findRootCoordinates().size
+        val fromTheEdge = if (surface.contains("rtl")) sign.boundsInWindow.left else screen.width - sign.boundsInWindow.right
+        val density = app.resources.displayMetrics.density
+        assertTrue("$surface: in the corner, ${sign.boundsInWindow}", fromTheEdge <= 60 * density && sign.boundsInWindow.top <= 90 * density)
+        player { it.controls.show() }
+        waitFor(if (television) "tvPlayerControls" else "phonePlayerControls")
         if (!television) return
         player { it.toggleStatistics() }
         waitFor("streamStatistics")
@@ -112,7 +123,7 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
         compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun clear(open: String, among: List<String> = emptyList()) {
+    private fun clear(open: String, among: List<String> = emptyList(), least: Int = 3) {
         val sign = compose.onNodeWithTag("liveDiagIndicator", useUnmergedTree = true).fetchSemanticsNode()
         val bounds = sign.boundsInWindow
         val screen = sign.layoutInfo.coordinates.findRootCoordinates().size
@@ -127,7 +138,7 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
             .fetchSemanticsNodes().filter { node -> generateSequence(node) { it.parent }.none { it.config.getOrNull(SemanticsProperties.TestTag) == "liveDiagIndicator" } }
             // What takes the whole screen (the touches of the picture, the sheet's veil) draws nothing under it.
             .filter { it.size.width < screen.width || it.size.height < screen.height / 2 }
-        assertTrue("$surface, $open: something is drawn", drawn.size > 2)
+        assertTrue("$surface, $open: something is drawn", drawn.size >= least)
         for (tag in among) assertTrue("$surface, $open: $tag is there", drawn.any { it.config.getOrNull(SemanticsProperties.TestTag) == tag })
         val over = drawn.filter { it.boundsInWindow.overlaps(bounds) }.map { "${it.config.getOrNull(SemanticsProperties.Text)} ${it.config.getOrNull(SemanticsProperties.TestTag)} ${it.boundsInWindow}" }
         assertEquals("$surface, $open: $bounds over", emptyList<String>(), over)

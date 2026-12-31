@@ -84,7 +84,7 @@ class AdaptiveLoadControl(
         )
     }
 
-    private val isFull: Boolean get() = room != null && room.allocator.totalBytesAllocated >= room.limitBytes
+    private val isFull: Boolean get() = room?.isFull == true
 
     private companion object {
         const val MEDIA3_WAIT_US = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS * 1_000L
