@@ -839,6 +839,7 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     BackWhenGone(gone, navController)
     val ui = detail ?: return Loading()
     val movie = ui.item.movie
+    LocalPageWatch.current?.title = movie.name
     val version = ui.version ?: movie
     val actions = DetailActions(
             onBack = { navController.leavePage() },
@@ -892,6 +893,7 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val computed = detail ?: return Loading()
     // The version shown: its seasons, episodes, progress and marks (each version is a series of the provider's own).
     val shown = computed.item.series.id
+    LocalPageWatch.current?.title = computed.item.series.name
     // The season chosen, for the version shown: another version starts from its own next episode.
     var season by rememberSaveable(shown) { mutableStateOf<Int?>(null) }
     LaunchedEffect(shown) { if (shown != id) viewModel.loadSeries(shown) }

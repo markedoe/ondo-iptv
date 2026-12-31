@@ -140,7 +140,7 @@ class SpeedDiagnosticsTest {
         Diag.built("home", System.nanoTime() - 1_000_000_000L, atLaunch = true)
         Diag.built("home", System.nanoTime() - 1_000_000_000L, atLaunch = false)
         Diag.stored("titles", System.nanoTime() - 1_000_000_000L, "read")
-        PageWatch("Home") { now }.apply { opened(); closed() }
+        PageWatch("Home") { now }.apply { opened(); checkStuck(); closed() }
         Diag.metadataAsked(System.nanoTime(), failed = false)
         RefreshRecord.start("playlist", "viewer", playing = false)!!.end("ok")
         val session = session()

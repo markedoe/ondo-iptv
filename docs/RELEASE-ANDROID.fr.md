@@ -174,10 +174,12 @@ pour le développeur (un prestataire), donc rien n'est *partagé*. Ce qu'il envo
 - la vitesse de l'app : images dessinées, temps d'une touche, blocages du fil principal (noms de classes et de méthodes),
   type de page ouverte, durées du lancement et des actualisations avec le nombre de titres reçus, requêtes lentes au
   stockage par nom de fonction, affiches et sessions de synchronisation comptées ;
+- les titres, les catégories et les noms des playlists, la façon dont l'app les classe et les regroupe, ce qui est regardé
+  et recherché, les pistes d'un titre ;
 - un flux sous forme de hachage salé par session avec son protocole et son extension, l'élément sous forme d'un tel
   hachage, s'il s'agit d'une chaîne, d'un replay, d'un épisode ou d'un film.
 
-Jamais d'adresse de flux ou de playlist, d'hôte, d'identifiant, de mot de passe, de paramètres ni de titre.
+Jamais d'adresse de flux ou de playlist, d'hôte, d'identifiant, de mot de passe ni de paramètres.
 L'identifiant de session est aléatoire à chaque session et le sel ne vit qu'en mémoire pour cette session : aucun des
 deux n'identifie l'appareil ni l'utilisateur d'une session à l'autre, donc *Identifiants de l'appareil ou autres* n'est
 pas déclaré. (Si Google Play demandait un jour le contraire, ajoutez *Identifiants de l'appareil ou autres* avec les
@@ -193,10 +195,12 @@ Le formulaire, dans Play Console, Contenu de l'application → Sécurité des do
 4. *Proposez-vous aux utilisateurs un moyen de demander la suppression de leurs données ?* **Non** : il n'y a pas de
    compte ; les données sont effacées automatiquement 24 heures après le début de la session, comme le disent les
    règles de confidentialité.
-5. Types de données : cochez seulement **Infos et performances de l'appli → Diagnostics**. Rien sous Infos
-   personnelles, Infos financières, Position, Navigation Web, Activité dans l'appli, Identifiants de l'appareil ou
+5. Types de données : cochez **Infos et performances de l'appli → Diagnostics** et, sous **Activité dans
+   l'appli**, *Interactions avec l'appli*, *Historique des recherches dans l'appli* et *Autre contenu généré par
+   l'utilisateur* (titres, ce qui est regardé, noms des playlists). Rien sous Infos personnelles, Infos financières,
+   Position, Navigation Web, Identifiants de l'appareil ou
    autres ni les autres ; pas *Journaux de plantage* (aucun rapport de plantage).
-6. *Diagnostics* :
+6. *Diagnostics*, et de même pour chaque ligne d'*Activité dans l'appli* :
    - *Ces données sont-elles collectées, partagées ou les deux ?* **Collectées** (non partagées).
    - *Ces données sont-elles traitées de manière éphémère ?* **Non** (gardées 24 heures).
    - *Ces données sont-elles obligatoires pour votre application, ou les utilisateurs peuvent-ils choisir si elles

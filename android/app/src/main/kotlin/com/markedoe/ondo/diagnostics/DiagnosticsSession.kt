@@ -70,11 +70,11 @@ class DiagnosticsSession(
     }
 
     /**
-     * What plays now is made of [urls], and is called [names] (its title, its subtitle): their hosts, logins, path
-     * parts and the names are masked in what follows, wherever they would show.
+     * What plays now is made of [urls]: their hosts, logins and path parts are masked in what follows, wherever they
+     * would show, as are the playlists' ([Diag.secrets]).
      */
-    fun playing(urls: Collection<String>, names: Collection<String?> = emptyList()) {
-        val found = DiagnosticsSecrets.of(urls) + names.filterNotNull().map { it.trim() }.filter { it.length >= 3 }
+    fun playing(urls: Collection<String>) {
+        val found = DiagnosticsSecrets.of(urls)
         if (found.isEmpty()) return
         secrets = (found + secrets).distinct().take(MAX_SECRETS)
     }
@@ -137,9 +137,11 @@ class DiagnosticsSession(
     /** The serialized batch of the first events of [batch] that fit in [MAX_BATCH_BYTES], and how many they are. */
     private fun fitting(batch: List<DiagnosticsEvent>): Pair<String, Int> {
         var count = batch.size
+        val masked = secrets + Diag.secrets()
         while (true) {
-            val json = DiagnosticsJson.batch(batch.subList(0, count), secrets)
-            if (json.length <= MAX_BATCH_BYTES || count == 1) return json to count
+            val json = DiagnosticsJson.batch(batch.subList(0, count), masked)
+            // In bytes, as the relay counts: a letter outside English's takes two or three.
+            if (json.toByteArray().size <= MAX_BATCH_BYTES || count == 1) return json to count
             count = maxOf(1, count / 2)
         }
     }

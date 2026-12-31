@@ -71,6 +71,18 @@ enum class DiagEvent(val wire: String) {
     PAGE_OPEN("page.open"),
     PAGE_STATE("page.state"),
     PAGE_CLOSE("page.close"),
+    PAGE_STUCK("page.stuck"),
+    ROWS("rows"),
+    FOCUS("focus"),
+    SEARCH("search"),
+    CONTENT_SUMMARY("content.summary"),
+    CONTENT_LABELS("content.labels"),
+    CONTENT_CATEGORIES("content.categories"),
+    CONTENT_GROUPS("content.groups"),
+    CONTENT_SUSPECTS("content.suspects"),
+    CONTENT_APART("content.apart"),
+    CONTENT_TITLES("content.titles"),
+    PLAYBACK_MATCH("playback.match"),
     MEMORY_TRIM("memory.trim"),
     THERMAL("thermal"),
 }
@@ -81,6 +93,13 @@ enum class DiagEvent(val wire: String) {
  */
 @JvmInline
 value class Word(val text: String)
+
+/**
+ * A name of the provider's or the viewer's (a title, a category, a playlist, a search): sent, but for what could be a
+ * login or an address in it ([DiagnosticsJson.title]). At most [max] characters of it, cut once masked: a login is never
+ * cut in two and missed.
+ */
+data class Title(val text: String, val max: Int = 160)
 
 /** One thing that happened, [t] milliseconds after the session started. */
 class DiagnosticsEvent(val t: Long, val type: DiagEvent, val fields: Array<out Pair<String, Any?>>)
@@ -146,9 +165,16 @@ object DiagnosticsJson {
 
     private const val MAX_STRING = 160
 
+    /** The relay takes 4 KiB an event. */
+    private const val MAX_EVENT = 4_000
+
     fun batch(events: List<DiagnosticsEvent>, secrets: Collection<String> = emptyList()): String {
         val masked = secrets.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
-        return JsonObject(mapOf("v" to JsonPrimitive(VERSION), "events" to JsonArray(events.map { event(it, masked) }))).toString()
+        return events.joinToString(",", "{\"v\":$VERSION,\"events\":[", "]}") { event ->
+            // The relay refuses a whole batch for one event past its limit: such an event only says that it was.
+            event(event, masked).toString().takeIf { it.length <= MAX_EVENT }
+                ?: event(DiagnosticsEvent(event.t, event.type, arrayOf("tooLong" to true))).toString()
+        }
     }
 
     fun event(event: DiagnosticsEvent, secrets: List<String> = emptyList()): JsonObject {
@@ -173,6 +199,7 @@ object DiagnosticsJson {
         // The app's own words: never masked (a title "Ready" leaves READY as it is).
         value is Enum<*> -> JsonPrimitive(clean(value.name))
         value is Word -> JsonPrimitive(clean(value.text))
+        value is Title -> JsonPrimitive(title(value.text, secrets, value.max))
         value is Map<*, *> -> JsonObject(
             value.entries.mapNotNull { (k, v) -> encode(v, secrets, depth + 1)?.let { clean(k.toString(), secrets) to it } }.toMap(),
         )
@@ -195,10 +222,28 @@ object DiagnosticsJson {
         return if (result.length > MAX_STRING) result.take(MAX_STRING) + "…" else result
     }
 
+    /**
+     * A title with its own signs ("Copper Valley: Night / Day?"), the [secrets] and whatever could be an address, a login
+     * or an e-mail in it masked.
+     */
+    fun title(text: String, secrets: List<String> = emptyList(), max: Int = MAX_STRING): String {
+        var result = Redaction.clean(text, secrets)
+        for (pattern in PRIVATE) result = pattern.replace(result, MASK)
+        return if (result.length > max) result.take(max) + "…" else result
+    }
+
     /** What a masked secret becomes. */
     const val MASK = "•••"
 
     private val MIME = Regex("""(?:video|audio|application|text|image)/[A-Za-z0-9.+\-]{1,40}""")
+
+    /** An e-mail address; a site's name with "www." or a path; a login or a key given by name. */
+    private val PRIVATE = listOf(
+        Regex("""[^\s@]+@[^\s@]+\.[^\s@]+"""),
+        Regex("""www\.\S+""", RegexOption.IGNORE_CASE),
+        Regex("""[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/\S*"""),
+        Regex("""\b(?:user(?:name)?|pass(?:word)?|login|token|api[ _]?key|pwd|mdp)\s*[:=]\s*\S+""", RegexOption.IGNORE_CASE),
+    )
     private val UNSAFE = Regex("""[/\\@?=&%#]|:[^\s]|www\.""", RegexOption.IGNORE_CASE)
 }
 

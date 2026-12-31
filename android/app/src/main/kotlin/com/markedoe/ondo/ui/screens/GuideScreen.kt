@@ -83,6 +83,8 @@ import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.EpgProgram
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.data.ReminderNotifications
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.rememberShelfMetrics
 import com.markedoe.ondo.ui.tv.focusFrame
@@ -170,6 +172,7 @@ fun GuideScreen(state: GuideUiState, actions: GuideActions) {
         )
         if (!state.hasGuide && !state.isLoading) {
             Column(Modifier.padding(horizontal = metrics.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PageMark(PageState.EMPTY)
                 Text(stringResource(R.string.no_tv_guide), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.no_tv_guide_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

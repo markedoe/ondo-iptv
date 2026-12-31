@@ -61,6 +61,8 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.SearchFilters
@@ -165,6 +167,7 @@ fun TvSearchScreen(
         }
         message?.let { text ->
             item(key = "message") {
+                if (text == R.string.no_results || text == R.string.no_filtered_results) PageMark(PageState.EMPTY)
                 Text(
                     if (text == R.string.no_results || text == R.string.searching) stringResource(text, state.query) else stringResource(text),
                     style = MaterialTheme.typography.bodyLarge,

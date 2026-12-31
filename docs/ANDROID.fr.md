@@ -31,8 +31,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes) ; tant qu'Ondo est à l'écran, les états du lecteur, la
-  mise en mémoire tampon, les erreurs, les étapes de reprise et la vitesse de l'app partent vers le relais de diagnostic d'Ondo chez
-  Cloudflare (`tools/diagnostics-relay`), gardés 24 heures, jamais une adresse, un identifiant ni un titre.
+  mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
+  Cloudflare (`tools/diagnostics-relay`), gardés 24 heures, jamais une adresse ni un identifiant de connexion.
   Seulement dans un build fait exprès pour le test interne, jamais dans celui d'un push ou d'un tag.
 - **Note** ([RATING.fr.md](RATING.fr.md)) : la carte de Google Play, rarement, sur téléphones et tablettes ; Noter
   Ondo dans les Réglages.

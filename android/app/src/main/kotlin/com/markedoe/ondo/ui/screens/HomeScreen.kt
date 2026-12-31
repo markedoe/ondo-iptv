@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.model.Profile
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.GridSource
 import com.markedoe.ondo.ui.TagSuggestion
 import com.markedoe.ondo.ui.components.CardShape
@@ -139,18 +141,19 @@ data class HomeUiState(
 
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
     val shownRows: List<String>
-        get() = (order ?: RowOrder.homeBuiltIns(hasVod, collections = false)).distinct().filter { key ->
-            when (key) {
-                RowOrder.HOME_CONTINUE_MOVIES -> continueWatching.any { !it.isSeries }
-                RowOrder.HOME_CONTINUE_SERIES -> continueWatching.any { it.isSeries }
-                RowOrder.MY_LIST -> myList.isNotEmpty()
-                RowOrder.HOME_NEW_MOVIES -> newMovies.isNotEmpty()
-                RowOrder.HOME_NEW_SERIES -> newSeries.isNotEmpty()
-                RowOrder.TRENDING -> trending.isNotEmpty()
-                RowOrder.HOME_CHANNELS -> channels.isNotEmpty()
-                else -> selections[key]?.items?.isNotEmpty() == true
-            }
-        }
+        get() = (order ?: RowOrder.homeBuiltIns(hasVod, collections = false)).distinct().filter { itemsIn(it) > 0 }
+
+    /** How many items the row [key] has. */
+    fun itemsIn(key: String): Int = when (key) {
+        RowOrder.HOME_CONTINUE_MOVIES -> continueWatching.count { !it.isSeries }
+        RowOrder.HOME_CONTINUE_SERIES -> continueWatching.count { it.isSeries }
+        RowOrder.MY_LIST -> myList.size
+        RowOrder.HOME_NEW_MOVIES -> newMovies.size
+        RowOrder.HOME_NEW_SERIES -> newSeries.size
+        RowOrder.TRENDING -> trending.size
+        RowOrder.HOME_CHANNELS -> channels.size
+        else -> selections[key]?.items?.size ?: 0
+    }
 }
 
 class HomeActions(
@@ -253,6 +256,7 @@ fun HomeScreen(
         // Nothing is said while the saved catalogue is read or a download runs: it may well have content.
         if (!hasVod && state.channels.isEmpty() && !state.isLoading && !state.isRestoring) {
             item {
+                PageMark(PageState.EMPTY)
                 Text(
                     text = stringResource(R.string.home_empty),
                     style = MaterialTheme.typography.bodyMedium,

@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.tv
 
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.myListIcon
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -234,6 +236,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
         }
         state.error?.let { error ->
             item(key = "error") {
+                PageMark(PageState.ERROR)
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = PageStart))
             }
         }

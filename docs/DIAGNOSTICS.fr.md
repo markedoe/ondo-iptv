@@ -4,7 +4,7 @@
 
 Quand la lecture échoue sur un seul téléviseur (le lecteur met en mémoire tampon ou se reconnecte en boucle), le
 rapport de problème ne suffit pas : il montre la fin, pas la boucle. Le diagnostic en direct envoie ce que fait le
-lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct. **Seules deux
+lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct, avec la vitesse de l'app, ses pages et ce qu'elle a fait du catalogue. **Seules deux
 sortes de build l'ont** : un build Android fait exprès pour le test interne, et l'édition TestFlight interne d'Apple.
 Tous les autres builds sont faits sans lui : ni réglage, ni écran de code, ni adresse. Le reste de cette page décrit
 l'app Android.
@@ -65,7 +65,7 @@ et une session commence par eux, avec un `t` négatif.
 | `memory.trim`, `thermal` | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
 | `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
 | `player.created` | un nouveau lecteur (chaque titre, chaque reconstruction) |
-| `stream.open` | `content` (live, replay, episode, vod), `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
+| `stream.open` | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
 | `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED) : chaque changement |
 | `buffering.start`, `buffering.end` | `positionMs` ; `durationMs`, `to` |
 | `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
@@ -95,7 +95,18 @@ et une session commence par eux, avec un `t` négatif.
 | `frames`, `keys` (toutes les 5 s quand quelque chose bouge, pour un écran) | `screen` (le type de page, Player) ; `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (plus de deux rafraîchissements de l'écran), `frozen` (plus de 700 ms), `uiP95Ms`, `uiMaxMs` (la part du fil principal), `lost` ; touches `vertical`, `horizontal`, `other`, le temps de la touche à l'image qui la montre (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
 | `key.slow` (plus de 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other : jamais quelle lettre), `ms`, `handledMs` |
 | `main.stall` (plus de 250 ms) | `screen`, `ms`, `scrolling`, `stacks` : où était le fil principal, une ou deux fois (noms de classes et de méthodes, numéros de ligne) |
-| `page.open`, `page.state`, `page.close` | `page` (son type) ; `from`, `to` (OPENING, LOADING, CONTENT), `afterMs`, `sinceOpenMs` ; `state`, `openMs` |
+| `page.open`, `page.state`, `page.close`, `page.stuck` | `page` (son type), `title` (la page d'un film ou d'une série) ; `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs` ; `state`, `openMs` ; `page.stuck` : rien à montrer 5 s après son ouverture |
+| `rows` | les rangées de l'accueil quand elles changent : `carousel` (son nombre), `pending` (ce qui est encore en calcul), `rows` : le nom de chacune, si elle est affichée, vide ou masquée (shown, empty, hidden), et son nombre |
+| `focus` | le focus de la télécommande : `what` (lost : son élément a quitté la page ; placed : mis sur le premier élément de la page ; nowhere : la page n'en a pris aucun pendant 5 s), `screen` |
+| `search` | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (combien de trouvés), `first` (trois titres) |
+| `content.summary` | par `kind` (movies, series, channels) : `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (aucun du fournisseur), `tmdbKept` (trouvés sur TMDb par l'app) |
+| `content.labels` | ce que disent les noms : `found` (combien de titres ont chaque étiquette : UHD, HDR, MULTI, VOSTFR…), `without` (combien n'en ont aucune pour la qualité, la plage dynamique, la langue, les sous-titres), `soundInName` (les noms qui disent leur son, que l'app ne lit pas) |
+| `content.categories` | `from`, `items` : le nom de chaque catégorie, l'étiquette lue dedans, son nombre, si elle est masquée |
+| `content.groups` | les versions regroupées : `titles`, `groups`, `sizes` (combien de groupes de chaque taille), `suspects`, `apart` |
+| `content.suspects` | les groupes qui semblent faux : pourquoi (many : plus de 12 versions ; years : plus d'un an d'écart ; ids : des films différents sur TMDb ; episode : un épisode parmi les films), la taille, puis pour 8 versions au plus le nom, l'année, l'id TMDb et la place de la catégorie dans `content.categories` |
+| `content.apart` | deux groupes d'un même titre qui n'en font peut-être qu'un : pourquoi (undated, sameYear), puis la première version de chacun, comme ci-dessus |
+| `content.titles` | autant de titres qu'il en tient, ceux à plusieurs versions d'abord : le nom affiché par l'app (vide quand c'est celui du fournisseur), puis pour chaque version son nom, ses étiquettes et la place de sa catégorie ; à la fin, `several`, `sent`, `of` |
+| `playback.match` (10 s après le début de chaque flux) | ce que l'app disait : `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` et `firstWhy` (si c'est la version proposée d'abord, et pourquoi), `shown` (les badges) et `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched` ; ce que le flux contient : `found` (taille, plage dynamique, codec, son), `audio` et `text` (12 pistes au plus : langue, codec, canaux, selected / unsupported / default / forced, nom), `tracksWhy` (stream, remembered, setting, viewer) ; `mismatch` : quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
 | `queue.dropped` | `events` perdus parce que la file était pleine |
 | `batch.rejected` | `events` abandonnés parce que le relais a refusé leur requête, `reason` (tooLarge, bad) |
 
@@ -106,17 +117,18 @@ session, jamais d'une session à l'autre ; sans le sel, personne ne peut tester 
 
 ### Jamais envoyé
 
-L'adresse de la playlist, l'hôte, l'identifiant, le mot de passe, les paramètres, aucun chemin, les titres et les
-sous-titres. C'est vrai par construction et vérifié deux fois avant le départ d'un lot (`DiagnosticsJson`) : les
-hôtes, parties utilisateur, valeurs de paramètres, parties de chemin, titre et sous-titre de ce qui a été lu sont
-masqués partout où ils apparaîtraient dans du texte libre (les mots de l'app, ses états, types et noms de classe, ne
-sont jamais masqués : un titre « Ready » laisse `READY` tel quel), et une chaîne qui pourrait encore contenir une
-adresse (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, `hôte:port`, `www.`) est remplacée par `[removed]`. Les chaînes du
-flux lui-même ne sont envoyées que si elles ont la forme attendue (`StreamWords`) : une étiquette de langue BCP-47, une
-chaîne de codecs RFC 6381, un type MIME, un nom de décodeur. Les messages d'erreur ne sont jamais lus : seulement les
-noms de code et de classe. Chaque type d'événement est une entrée de `DiagEvent` ; `DiagnosticsPrivacyTest` fait
-produire chacun par la partie de l'app qui le produit, avec l'adresse, l'hôte, l'identifiant, le mot de passe, les
-paramètres et le titre d'un faux flux Xtream, et vérifie qu'aucun n'est dans les lots.
+Les adresses des flux et des playlists, l'hôte, l'identifiant, le mot de passe, les paramètres, aucun chemin, les
+adresses e-mail, les clés d'API. Les titres, les catégories, les noms des playlists, les recherches et ce qui est regardé
+**sont** envoyés, et l'écran le dit. C'est vérifié en dernier, avant le départ d'un lot (`DiagnosticsJson`) : les hôtes,
+identifiants, valeurs de paramètres et parties de chemin de ce qui a été lu, de toutes les playlists et des clés
+enregistrées dans l'app sont masqués partout où ils apparaîtraient. Dans un titre (`Title`), ce qui ressemble à une
+adresse, un identifiant, un e-mail ou une clé est masqué aussi, et ses propres signes restent (« Copper Valley: Night /
+Day? »). Toute autre chaîne qui pourrait encore contenir une adresse (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`,
+`hôte:port`, `www.`) est remplacée par `[removed]`. Les chaînes du flux lui-même ne sont envoyées que si elles ont la
+forme attendue (`StreamWords`) : une étiquette de langue BCP-47, une chaîne de codecs RFC 6381, un type MIME, un nom de
+décodeur. Les messages d'erreur ne sont jamais lus : seulement les noms de code et de classe. Chaque type d'événement
+est une entrée de `DiagEvent` ; `DiagnosticsPrivacyTest` met l'adresse, l'hôte, l'identifiant, le mot de passe et les
+paramètres d'un faux flux Xtream dans chacun, titres compris, et vérifie qu'aucun n'est dans les lots.
 
 ## Coût
 
@@ -131,8 +143,17 @@ Les images viennent de la mesure d'Android, `FrameMetrics`, sur un fil de l'enre
 comptées (`FrameStats`) ; un second fil demande une réponse au fil principal dix fois par seconde (`MainThreadWatch`) ;
 les affiches et les titres demandés à TMDb sont seulement comptés. Les deux fils s'arrêtent avec la session.
 
+Le catalogue est examiné 10 secondes après le début de la session et après chaque actualisation (`ContentReport`), sur un
+fil de la plus basse priorité qui attend tant que la télécommande bouge et pendant 15 secondes après une lecture lancée :
+environ trois événements par seconde, de 40 titres chacun. Il ne regroupe jamais les versions lui-même. Un événement
+au-delà des 4 Kio du relais dit seulement qu'il était trop long.
+
 Un film prend environ 1 Mo par heure (3 600 lignes `stats` de 250 octets, la mémoire et le reste), une navigation sans
-pause environ 0,6 Mo : une session de 8 Mio dure plus de sept heures.
+pause environ 0,6 Mo. Le rapport du catalogue prend 2,5 Mio au plus, toutes actualisations comprises : environ 45 000
+titres en cinq minutes, donc toute une playlist ordinaire et un peu moins de la moitié d'une playlist de 100 000 titres (ses
+nombres, ses catégories et ses groupes douteux passent d'abord). Une session de 8 Mio dure alors encore plus de cinq
+heures. Envoyer 100 000 titres prendrait environ 6 Mo : un relais qui garde 16 Mio par session (`MAX_SESSION_BYTES`) et
+un `ContentReport.BUDGET` plus grand.
 
 ## Le relais
 
@@ -176,8 +197,9 @@ bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien 
   sessions), `DiagnosticsSession` (file, lots), `DiagnosticsData` (`Anonymizer`,
   `DiagnosticsJson`, `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink` ;
   `Diag` (ce que le reste de l'app appelle, `EarlyEvents`, `Durations`), `UiRecorder` (images, touches, blocages),
-  `PageWatch`, `RefreshRecord`, `ImageStats`.
+  `PageWatch`, `RefreshRecord`, `ImageStats`, `ContentReport` (le catalogue).
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt` : l'`AnalyticsListener` et la ligne de
-  statistiques, créés par `PlayerActivity` seulement pendant une session.
+  statistiques, créés par `PlayerActivity` seulement pendant une session ; à côté, `PlaybackMatch.kt` : ce qui était dit
+  d'un titre face à son flux.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt` : les réglages et
   l'indicateur.

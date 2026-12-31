@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.screens
 
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.tv.tvTopBarSpace
 import com.markedoe.ondo.ui.tv.rememberTabListState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -259,7 +261,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
             }
         }
         if (state.channels.isEmpty()) {
-            item { Text(stringResource(if (state.showingFavorites) R.string.no_favorite_channels else R.string.nothing_here), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(listWidth).padding(16.dp)) }
+            item { PageMark(PageState.EMPTY); Text(stringResource(if (state.showingFavorites) R.string.no_favorite_channels else R.string.nothing_here), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(listWidth).padding(16.dp)) }
         }
     }
     if (television) {

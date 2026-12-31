@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.data.Reminder
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import java.util.Date
 
 /** The programmes the viewer will be reminded of, soonest first. */
@@ -65,6 +67,7 @@ fun RemindersScreen(reminders: List<Reminder>, onRemove: (Reminder) -> Unit, onB
         if (reminders.isEmpty()) {
             item {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PageMark(PageState.EMPTY)
                     Text(stringResource(R.string.no_reminders), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.no_reminders_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

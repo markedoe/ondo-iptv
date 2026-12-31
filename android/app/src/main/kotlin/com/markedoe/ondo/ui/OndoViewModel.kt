@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.tracing.trace
 import com.markedoe.ondo.core.TextNormalizer
 import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.SeriesVersions
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.RatingFill
@@ -31,6 +32,9 @@ import com.markedoe.ondo.data.Reminder
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.Title
+import com.markedoe.ondo.diagnostics.Word
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ChannelRow
@@ -305,6 +309,7 @@ class OndoViewModel(
         val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         Diag.built("home", start, atLaunch = first)
+        if (Diag.isOn) sayRows(home)
         homeComputations.incrementAndGet()
         withoutCatalogue = if (state.content.isEmpty) input to home else null
         if (!state.content.isEmpty) {
@@ -325,6 +330,22 @@ class OndoViewModel(
             homeWorkedOut.value = TabsFor(state.content, state.activeProfile.id)
         }
         return home
+    }
+
+    /** Home's rows as Live diagnostics last heard them, and in which session. */
+    private var rowsSaid: Pair<Int, List<Any?>>? = null
+
+    /** Home's rows, when they changed: each one's name, whether it shows, is empty or hidden, and how many items it has. */
+    private fun sayRows(home: HomeUiState) {
+        val order = home.order ?: RowOrder.homeBuiltIns(home.hasVod, collections = false)
+        val rows = (order + RowOrder.homeBuiltIns(home.hasVod, collections = false)).distinct().map { key ->
+            val items = home.itemsIn(key)
+            listOf(Title(home.selections[key]?.name ?: key), Word(if (key !in order) "hidden" else if (items == 0) "empty" else "shown"), items)
+        }
+        val said = Diag.sessions to rows
+        if (said == rowsSaid) return
+        rowsSaid = said
+        Diag.event(DiagEvent.ROWS, "page" to Word("Home"), "carousel" to home.hero.size, "pending" to home.pending, "rows" to rows)
     }
 
     /** The catalogue whose carousel's release dates were all asked ([fillCarouselReleases]): no more will come. */
@@ -625,7 +646,14 @@ class OndoViewModel(
     }
         .transformLatest { input ->
             val job = currentCoroutineContext().job
+            val started = System.nanoTime()
             val titles = UiMappers.search(input.index, input.query, input.state, clock(), input.filters, checkCancelled = { job.ensureActive() }, withPeople = false)
+            if (Diag.isOn && input.query.isNotBlank()) {
+                Diag.event(
+                    DiagEvent.SEARCH, "query" to Title(input.query), "filtered" to input.filters.isActive, "ms" to (System.nanoTime() - started) / 1_000_000L,
+                    "movies" to titles.movies.size, "series" to titles.series.size, "channels" to titles.channels.size, "first" to titles.movies.take(3).map { Title(it.title) },
+                )
+            }
             if (input.filters.isActive || input.query.isBlank()) {
                 emit(titles)
             } else {

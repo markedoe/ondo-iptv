@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.tv
 
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import android.icu.text.ListFormatter
@@ -430,6 +432,7 @@ fun TvHomeScreen(
                     if (state.everythingHidden) item(key = "everythingHidden") { TvEverythingHidden(actions) }
                     if (!state.hasVod && state.channels.isEmpty() && !state.isLoading && !state.isRestoring) {
                         item(key = "empty") {
+                            PageMark(PageState.EMPTY)
                             Text(
                                 stringResource(R.string.home_empty),
                                 style = MaterialTheme.typography.bodyLarge,

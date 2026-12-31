@@ -29,6 +29,19 @@ object Diag {
     /** The remote moved within the last second: a scroll, as far as a TV can tell. */
     val scrolling: Boolean get() = lastKeyNanos != 0L && System.nanoTime() - lastKeyNanos < 1_000_000_000L
 
+    /** When the player was last asked for something to play ([System.nanoTime]). */
+    @Volatile var playAskedNanos: Long = 0
+
+    /** The viewer scrolls, or a video starts: what can wait does ([ContentReport]). */
+    val busy: Boolean get() = scrolling || (playAskedNanos != 0L && System.nanoTime() - playAskedNanos < 15_000_000_000L)
+
+    /** What is masked in everything sent: the playlists' logins and addresses ([secretsOf]); read for each batch. */
+    @Volatile var secrets: () -> List<String> = { emptyList() }
+
+    /** How many sessions began: what is said once is said once in each. */
+    @Volatile var sessions: Int = 0
+        private set
+
     val images = ImageStats()
     private val metadataMs = Durations()
     private val metadataFailures = AtomicInteger()
@@ -45,6 +58,8 @@ object Diag {
         page = ""
         inPlayer = false
         lastKeyNanos = 0
+        playAskedNanos = 0
+        secrets = { emptyList() }
     }
 
     /** [started] runs from now on, and first gets what was kept before it. */
@@ -53,6 +68,7 @@ object Diag {
         metadataMs.take()
         metadataFailures.set(0)
         lastKeyNanos = 0
+        sessions++
         session = started
         early?.take()?.let(started::replay)
     }

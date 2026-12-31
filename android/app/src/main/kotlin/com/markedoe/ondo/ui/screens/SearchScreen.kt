@@ -64,6 +64,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.TextNormalizer
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.PersonPhoto
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.PosterCard
@@ -226,11 +228,13 @@ fun SearchScreen(
             }
             filters.isActive && nothing -> fullWidth {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PageMark(PageState.EMPTY)
                     Text(stringResource(R.string.no_filtered_results_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.no_filtered_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             state.query.isNotBlank() && nothing -> fullWidth {
+                PageMark(PageState.EMPTY)
                 Text(stringResource(R.string.no_results, state.query), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = metrics.gutter))
             }
             state.query.isBlank() && !filters.isActive -> fullWidth {
