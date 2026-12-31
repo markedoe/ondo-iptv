@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.screens
 
+import com.markedoe.ondo.ui.tv.focusFrame
+import androidx.compose.foundation.shape.CircleShape
 import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import androidx.compose.foundation.layout.Arrangement
@@ -112,7 +114,7 @@ fun PersonScreen(state: PersonUiState, onOpen: (ShowcaseItem) -> Unit, onBack: (
             TopAppBar(
                 title = { Text(state.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                    IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 windowInsets = WindowInsets(0),
@@ -173,12 +175,12 @@ private fun PersonHeader(state: PersonUiState, television: Boolean, actions: Per
         } else {
             // Beside the photo; on a narrow phone, Collection goes under My List rather than being squeezed.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = actions.onToggleMyList, modifier = Modifier.semantics { stateDescription = myListState }.testTag("personMyList")) {
+                FilledTonalButton(onClick = actions.onToggleMyList, modifier = Modifier.semantics { stateDescription = myListState }.testTag("personMyList").focusFrame(CircleShape)) {
                     Icon(listIcon, contentDescription = null, modifier = Modifier.drawnIcon(listIcon))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.my_list), maxLines = 1)
                 }
-                FilledTonalButton(onClick = onCollections, modifier = Modifier.testTag("personCollection")) {
+                FilledTonalButton(onClick = onCollections, modifier = Modifier.testTag("personCollection").focusFrame(CircleShape)) {
                     Icon(collectionIcon, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.collection), maxLines = 1)

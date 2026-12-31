@@ -551,11 +551,11 @@ private fun ProfileEditPage(
             title = { Text(stringResource(R.string.delete_profile)) },
             text = { Text(stringResource(R.string.delete_profile_confirm)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete() }, modifier = Modifier.testTag("confirmOk")) {
+                TextButton(onClick = { confirmDelete = false; onDelete() }, modifier = Modifier.testTag("confirmOk").focusFrame(CircleShape)) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("confirmCancel")) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("confirmCancel").focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

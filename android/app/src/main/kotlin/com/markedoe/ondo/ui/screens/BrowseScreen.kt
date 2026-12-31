@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -116,7 +117,7 @@ fun BrowseScreen(
                     TopAppBar(
                         title = { Text(title, maxLines = 1) },
                         navigationIcon = {
-                            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                            IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                         },
                         actions = { SortButton(sort, onSort) },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),

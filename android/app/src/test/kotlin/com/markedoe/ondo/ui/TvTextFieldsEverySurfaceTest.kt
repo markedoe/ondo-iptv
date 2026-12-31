@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -31,7 +32,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
@@ -233,7 +234,7 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
                     Field("epgField", "http://example.com/guide.xml", After.To("savePlaylist")),
                 ),
                 prepare = {
-                    compose.onNodeWithText(ApplicationProvider.getApplicationContext<Context>().getString(R.string.m3u_link)).performClick()
+                    compose.onNodeWithText(ApplicationProvider.getApplicationContext<Context>().getString(R.string.m3u_link)).performSemanticsAction(SemanticsActions.OnClick)
                     settle()
                 },
             ) { AddPlaylistScreen(onSave = {}, onBack = {}, isLoading = false, error = null) },

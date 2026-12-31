@@ -17,10 +17,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
@@ -77,7 +77,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
             item(key = "tabs") {
                 ChipGroup(stringResource(R.string.selection_shown_in)) {
                     for (tab in RowOrderUiState.TABS) {
-                        TvChip(tabName(tab), tab in draft.tabs, "selectionTab-${RowOrderUiState.tag(tab)}") { draft.toggleTab(tab) }
+                        ChoiceChip(tabName(tab), tab in draft.tabs, "selectionTab-${RowOrderUiState.tag(tab)}") { draft.toggleTab(tab) }
                     }
                 }
             }
@@ -94,7 +94,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                 item(key = "group-$group") {
                     ChipGroup(stringResource(group)) {
                         for ((tag, name) in namedTags(group, tags, state)) {
-                            TvChip(name, tag in draft.tags, "tag-$tag") { draft.toggle(tag) }
+                            ChoiceChip(name, tag in draft.tags, "tag-$tag") { draft.toggle(tag) }
                         }
                     }
                 }
@@ -133,9 +133,8 @@ private fun ChipGroup(title: String, chips: @Composable () -> Unit) {
     }
 }
 
-/** A chip the remote reaches: OK chooses it or leaves it. */
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** A chip the remote reaches, as every other ([TvChip]): OK chooses it or leaves it. */
 @Composable
-private fun TvChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, modifier = Modifier.testTag(tag)) { Text(label, maxLines = 1) }
+private fun ChoiceChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+    TvChip(label, onClick = onClick, modifier = Modifier.testTag(tag).semantics { selected = chosen }, selected = chosen)
 }

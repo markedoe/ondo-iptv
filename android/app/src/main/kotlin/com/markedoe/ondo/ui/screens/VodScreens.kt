@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.markedoe.ondo.ui.tv.TvChip
+import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.isTelevision
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChipDefaults
@@ -59,6 +61,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -270,7 +273,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                         CategoryPill(
                             category.name,
                             onClick = { actions.onCategory(category) },
-                            leadingIcon = if (locked) ({ Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                            icon = Icons.Rounded.Lock.takeIf { locked },
                         )
                     }
                 }
@@ -426,7 +429,7 @@ fun PosterGridScreen(
                             TopAppBar(
                                 title = { Text(title, maxLines = 1) },
                                 navigationIcon = {
-                                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                                    IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                                 },
                                 actions = { SortButton(sort, onSort, hideWatched, onHideWatched) },
                                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -488,7 +491,7 @@ private val GRID_GAP = 12.dp
 @Composable
 internal fun SortButton(sort: PosterSort, onSort: (PosterSort) -> Unit, hideWatched: Boolean? = null, onHideWatched: (Boolean) -> Unit = {}) {
     var sorting by remember { mutableStateOf(false) }
-    IconButton(onClick = { sorting = true }, modifier = Modifier.testTag("sort")) {
+    IconButton(onClick = { sorting = true }, modifier = Modifier.testTag("sort").focusFrame(CircleShape)) {
         Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.sort))
     }
     DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
@@ -535,13 +538,17 @@ internal val PosterSort.label: Int
         PosterSort.RATING -> R.string.sort_rating
     }
 
-/** A category as a grey pill: no outline, white words; a TV's focus turns it white. */
+/** A category as a grey pill: no outline, white words; on a TV, a chip as the others ([TvChip]), ringed with the focus. */
 @Composable
-internal fun CategoryPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null) {
+internal fun CategoryPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    if (isTelevision()) {
+        TvChip(text, onClick = onClick, modifier = modifier, icon = icon)
+        return
+    }
     AssistChip(
         onClick = onClick,
         label = { Text(text, maxLines = 1) },
-        leadingIcon = leadingIcon,
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
         modifier = modifier,
         shape = CircleShape,
         border = null,

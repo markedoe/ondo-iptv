@@ -395,7 +395,7 @@ class TelevisionCatalogueTest {
         settle()
         compose.onNodeWithTag("liveChips").performScrollToIndex(0)
         settle()
-        compose.onNodeWithTag("openGuide").performClick()
+        compose.onNodeWithTag("openGuide").performSemanticsAction(SemanticsActions.OnClick)
         waitFor { exists("guide") }
         settle(1_000)
         scrollEverything("guide")

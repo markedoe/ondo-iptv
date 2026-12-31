@@ -1,6 +1,7 @@
 package com.markedoe.ondo.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
+import com.markedoe.ondo.ui.components.Segments
 import com.markedoe.ondo.diagnostics.PageMark
 import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.LocalShowsMyList
@@ -31,9 +32,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -125,13 +123,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
                 MyListKind.PEOPLE to R.string.people,
                 MyListKind.COLLECTIONS to R.string.collections,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().keepsToItsLine()) {
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(selected = kind == value, onClick = { actions.onKind(value) }, shape = SegmentedButtonDefaults.itemShape(index, options.size)) {
-                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            Segments(options.map { (value, label) -> value to stringResource(label) }, kind, actions.onKind)
         }
         when (kind) {
             MyListKind.MOVIES, MyListKind.SERIES -> {

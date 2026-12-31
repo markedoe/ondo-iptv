@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -160,11 +161,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                    IconButton(onClick = actions.onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 actions = {
                     if (state.canEdit) Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("collectionMenu")) {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("collectionMenu").focusFrame(CircleShape)) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -235,11 +236,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
             title = { Text(stringResource(if (state.shared) R.string.delete_shared_collection_confirm else R.string.delete_collection_confirm)) },
             text = { Text(state.name) },
             confirmButton = {
-                TextButton(onClick = { deleting = false; actions.onDelete() }) {
+                TextButton(onClick = { deleting = false; actions.onDelete() }, modifier = Modifier.focusFrame(CircleShape)) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { deleting = false }, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (unsharing) {
@@ -248,11 +249,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
             title = { Text(stringResource(R.string.unshare_collection_confirm)) },
             text = { Text(stringResource(R.string.unshare_collection_explanation, state.name)) },
             confirmButton = {
-                TextButton(onClick = { unsharing = false; actions.onShare(false) }, modifier = Modifier.testTag("confirmUnshare")) {
+                TextButton(onClick = { unsharing = false; actions.onShare(false) }, modifier = Modifier.testTag("confirmUnshare").focusFrame(CircleShape)) {
                     Text(stringResource(R.string.stop_sharing))
                 }
             },
-            dismissButton = { TextButton(onClick = { unsharing = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { unsharing = false }, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -344,8 +345,8 @@ fun CollectionNameDialog(title: String, initial: String, confirm: String, onConf
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { CollectionNameField(name, { name = it }, onConfirm) },
-        confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank(), modifier = Modifier.focusFrame(CircleShape)) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

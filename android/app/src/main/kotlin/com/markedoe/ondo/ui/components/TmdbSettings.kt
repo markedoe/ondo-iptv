@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.components
 
+import com.markedoe.ondo.ui.tv.focusFrame
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,7 +98,7 @@ fun TmdbTokenSettings(
             modifier = Modifier.fillMaxWidth().testTag("tmdbTokenField"),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = ::submit, enabled = token.isNotBlank() && !checking, modifier = Modifier.testTag("tmdbCheck")) {
+            Button(onClick = ::submit, enabled = token.isNotBlank() && !checking, modifier = Modifier.testTag("tmdbCheck").focusFrame(CircleShape)) {
                 Text(stringResource(R.string.tmdb_check_and_save))
             }
             if (checking) CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), strokeWidth = 2.dp)
@@ -108,14 +110,14 @@ fun TmdbTokenSettings(
                         check = null
                         onRemove()
                     },
-                    modifier = Modifier.testTag("tmdbRemove"),
+                    modifier = Modifier.testTag("tmdbRemove").focusFrame(CircleShape),
                 ) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
             }
         }
         tmdbStatus(check, hasToken, refusedLater)?.let { (text, good) ->
             Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = tmdbStatusColor(good), modifier = Modifier.testTag("tmdbStatus"))
         }
-        TextButton(onClick = onOpenApiPage) { Text(stringResource(R.string.tmdb_open_api_page)) }
+        TextButton(onClick = onOpenApiPage, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.tmdb_open_api_page)) }
         Text(stringResource(R.string.tmdb_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

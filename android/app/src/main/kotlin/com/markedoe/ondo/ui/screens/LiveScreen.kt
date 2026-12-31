@@ -171,7 +171,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                             CategoryPill(
                                 stringResource(R.string.tv_guide),
                                 onClick = actions.onGuide,
-                                leadingIcon = { Icon(Icons.Rounded.CalendarViewDay, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                icon = Icons.Rounded.CalendarViewDay,
                                 modifier = Modifier.testTag("openGuide"),
                             )
                         }
@@ -179,7 +179,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                             CategoryPill(
                                 stringResource(R.string.categories),
                                 onClick = actions.onCategories,
-                                leadingIcon = { Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                icon = Icons.Rounded.FilterList,
                                 modifier = Modifier.testTag("categoryFilter"),
                             )
                         }
