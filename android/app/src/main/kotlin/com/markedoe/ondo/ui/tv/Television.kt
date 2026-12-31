@@ -122,7 +122,7 @@ val TvRowScrolling: BringIntoViewSpec = object : BringIntoViewSpec {
 @Composable
 fun TvRow(content: @Composable () -> Unit) {
     val spec = LocalBringIntoViewSpec.current
-    if (spec === TvScrolling || spec is TvPinnedScrolling) {
+    if (spec === TvScrolling || spec is TvPinnedScrolling || spec is TvPageTopScrolling) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvRowScrolling, content = content)
     } else {
         content()
@@ -156,6 +156,35 @@ class TvPinnedScrolling(private val lead: Float, private val edge: Float = 0f) :
 @ExperimentalFoundationApi
 class TvRowPivotScrolling(private val lead: Float) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - lead
+}
+
+/**
+ * How a page scrolls that starts with words the remote does not stop on (a Home without a carousel: the playlist's name,
+ * then the rows): an item that shows whole with the page at its very top, [edge] pixels clear of the screen's bottom,
+ * brings the page there, so its first row never leaves those words cut under the top bar, as it is opened or on the way
+ * back up; the others as [TvScrolling] says. [scrolled]: how far down the page is, in pixels; null when not known.
+ */
+@ExperimentalFoundationApi
+class TvPageTopScrolling(private val edge: Float, private val scrolled: () -> Float?) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val down = scrolled()
+        if (down != null && offset + down + size * (1 + CARD_FOCUS_SPILL) <= containerSize - edge) return if (down == 0f) 0f else -down
+        return TvScrolling.calculateScrollDistance(offset, size, containerSize)
+    }
+}
+
+/** [content]'s list scrolls as [TvPageTopScrolling] says on a TV; elsewhere, as it is. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TvPageTopList(edge: Dp, scrolled: () -> Float?, content: @Composable () -> Unit) {
+    if (LocalBringIntoViewSpec.current !== TvScrolling) {
+        content()
+        return
+    }
+    val edgePixels = with(LocalDensity.current) { edge.toPx() }
+    val down by rememberUpdatedState(scrolled)
+    val spec = remember(edgePixels) { TvPageTopScrolling(edgePixels) { down() } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
 /**

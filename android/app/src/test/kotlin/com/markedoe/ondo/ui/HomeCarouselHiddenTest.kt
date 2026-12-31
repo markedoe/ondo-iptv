@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -367,6 +368,62 @@ class HomeCarouselHiddenTest {
         assertFalse("nothing of Home has the focus", focusedIn("home"))
         press(Key.DirectionDown)
         assertTrue("Down: back on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+    }
+
+    /** Home's header, the playlist's name and when it was updated, whole on screen below the top bar's band, [first] under it. */
+    private fun assertHeaderWhole(step: String, first: String) {
+        val bar = compose.onNodeWithTag("topBarBand", useUnmergedTree = true).getUnclippedBoundsInRoot().bottom
+        val inHome = hasAnyAncestor(hasTestTag("home"))
+        val name = compose.onNode(hasText("Example Playlist") and inHome, useUnmergedTree = true)
+        val updated = compose.onNode(hasTestTag("lastUpdate") and inHome, useUnmergedTree = true)
+        for ((what, node) in listOf("the playlist's name" to name, "when it was updated" to updated)) {
+            val whole = node.getUnclippedBoundsInRoot()
+            val seen = node.getBoundsInRoot()
+            assertTrue("$step: $what at ${whole.top}, under the top bar's band ($bar)", whole.top >= bar - 0.5.dp)
+            assertTrue("$step: $what cut, ${seen.top} to ${seen.bottom} of ${whole.top} to ${whole.bottom}", (seen.bottom - seen.top) >= (whole.bottom - whole.top) - 0.5.dp)
+        }
+        val under = updated.getUnclippedBoundsInRoot().bottom
+        assertTrue("$step: $first at ${top(first)}, under the header ($under)", top(first) >= under)
+    }
+
+    /**
+     * The carousel hidden, Home is at its very top as it opens and each time the remote is back on its first row (Down
+     * then Up, from one row further too): the focus on a card never scrolls the header under the top bar.
+     */
+    @Test
+    fun aTvShowsTheHeaderWholeAtTheStartAndBackOnTheFirstRow() {
+        show(rows.copy(carouselHidden = true, newSeries = movies))
+        assertTrue("on the first card, not ${focusedTag()}", firstCardFocused("shelfResumeMovies"))
+        assertHeaderWhole("at the start", "shelfResumeMovies")
+        press(Key.DirectionRight)
+        assertHeaderWhole("along the first row", "shelfResumeMovies")
+        for (rowsDown in 1..2) {
+            repeat(rowsDown) { press(Key.DirectionDown) }
+            advance(1_000)
+            val reached = if (rowsDown == 1) "shelfNewMovies" else "shelfNewSeries"
+            assertTrue("Down $rowsDown: on $reached, not ${focusedTag()}", focusedIn(reached))
+            assertTrue("Down $rowsDown: $reached whole below the top bar, at ${top(reached)}", top(reached) >= 84.dp)
+            repeat(rowsDown) { press(Key.DirectionUp) }
+            advance(1_000)
+            assertTrue("Up $rowsDown: back on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+            assertHeaderWhole("Down then Up, $rowsDown", "shelfResumeMovies")
+        }
+    }
+
+    /** Everything hidden: the same, the focus on the message's button; Down has nowhere to go, Up is the top bar. */
+    @Test
+    fun aTvShowsTheHeaderWholeWithEverythingHidden() {
+        show(nothing)
+        assertEquals("on the button", "openRowOrder", focusedTag())
+        assertHeaderWhole("at the start", "everythingHidden")
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        assertHeaderWhole("Down then Up", "everythingHidden")
+        if (!focusedIn("topBar")) press(Key.DirectionUp)
+        assertTrue("on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        press(Key.DirectionDown)
+        assertEquals("back on the button", "openRowOrder", focusedTag())
+        assertHeaderWhole("back from the top bar", "everythingHidden")
     }
 
     /** Shown again while Home is on screen, the carousel is there at once, Play focused as Home opens at its top. */
