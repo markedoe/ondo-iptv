@@ -141,6 +141,9 @@ class PlayerDiagnostics(
         statsLine(state, exoPlayer.playWhenReady, exoPlayer.currentPosition, exoPlayer.bufferedPosition, exoPlayer.isLoading)
     }
 
+    /** What is read ahead of the player's own buffer ([ReadAhead]); null for what has none. */
+    internal var reserve: ReadAhead.State? = null
+
     /** One stats line: where the player is, how much it holds ahead, what it received since the last one. */
     @VisibleForTesting
     internal fun statsLine(state: Int, playWhenReady: Boolean, position: Long, buffered: Long, loading: Boolean) {
@@ -162,6 +165,8 @@ class PlayerDiagnostics(
             "loading" to loading,
             "loadingMs" to loadingMs,
             "loads" to loads,
+            "reserveMs" to reserve?.aheadMs,
+            "reserveDisk" to reserve?.diskBytes?.takeIf { it > 0 },
         )
         receivedBefore = bytes
         statsAt = now

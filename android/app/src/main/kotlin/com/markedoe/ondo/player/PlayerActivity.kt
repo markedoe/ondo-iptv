@@ -6,6 +6,7 @@ import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -279,7 +280,12 @@ class PlayerActivity : ComponentActivity() {
 
     /** The device's network comes and goes: a film waiting for it goes on, an error on screen is tried again. */
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = runOnUiThread { if (!isDestroyed) recovery?.network(true) }
+        override fun onAvailable(network: Network) = runOnUiThread {
+            if (!isDestroyed) {
+                readAhead.retryNow()
+                recovery?.network(true)
+            }
+        }
 
         override fun onLost(network: Network) = runOnUiThread { if (!isDestroyed) recovery?.network(false) }
     }
@@ -287,6 +293,7 @@ class PlayerActivity : ComponentActivity() {
     private val recoveryHost = object : RecoveryDriver.Host {
         override fun close() {
             player?.stop()
+            readAhead.forget()
         }
 
         override fun open(positionMs: Long) {
@@ -297,6 +304,7 @@ class PlayerActivity : ComponentActivity() {
         override fun prepareAgain() {
             errorMessage = null
             health.restart()
+            readAhead.forget()
             player?.prepare()
         }
 
@@ -1243,12 +1251,16 @@ class PlayerActivity : ComponentActivity() {
             .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(request.headers)
             .setTransferListener(ByteCounter(AtomicLong().also { receivedBytes = it }))
-        request.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.let { http.setUserAgent(it.value) }
+        val ownAgent = request.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+        ownAgent?.let(http::setUserAgent)
+        filmIdentity = FilmIdentity(ownAgent ?: DEFAULT_IPTV_USER_AGENT, request.headers)
+        val received = receivedBytes
+        readAhead.received = { received.addAndGet(it.toLong()) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
         val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http, diagnosticsSink)).apply {
+                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http, diagnosticsSink, readAhead)).apply {
                     // A film or an episode: a refusal or "busy" is not asked again within the second; recovery decides
                     // when (docs/PLAYBACK-RECOVERY.md). A channel keeps Media3's own retries.
                     if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy(diagnosticsSink))
@@ -1398,6 +1410,28 @@ class PlayerActivity : ComponentActivity() {
     /** The memory of the buffer, the same blocks for each player of this screen once the one before gave them back. */
     internal var bufferRoom = BufferRoom()
         private set
+
+    /** How the title playing is asked for, for the reserve's own connection. */
+    @Volatile private var filmIdentity = FilmIdentity(DEFAULT_IPTV_USER_AGENT, emptyMap())
+
+    /** What is read of a film ahead of the player, so that a cut of its provider does not stop it (docs/READ-AHEAD.md). */
+    private val readAhead by lazy { ReadAhead(DeviceReserve(applicationContext)) { FilmConnection(it, filmIdentity) } }
+    private val readAheadWatch by lazy { ReadAheadWatch(diagnosticsSink) { reporter.note(it) } }
+
+    private fun watchReserve(exoPlayer: ExoPlayer) {
+        val state = readAhead.playing(exoPlayer.duration.takeIf { it != C.TIME_UNSET }, exoPlayer.totalBufferedDuration)
+        diagnostics?.reserve = state
+        if (state != null && exoPlayer.playWhenReady) readAheadWatch.sample(SystemClock.elapsedRealtime(), state, exoPlayer.totalBufferedDuration)
+    }
+
+    /** Android asks for memory: the reserve is the first to give. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> readAhead.shrink(atOnce = true)
+            level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> readAhead.shrink(atOnce = false)
+        }
+    }
 
     /** Twice a second: the buffer keeps to the room the app's memory has; a collection that stopped the app is said. */
     private fun watchMemory(exoPlayer: ExoPlayer) {
@@ -1549,6 +1583,9 @@ class PlayerActivity : ComponentActivity() {
         // Chosen again after the video is opened again (a retry, another address) only while the viewer keeps it: a
         // later Off or another track stays.
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
+        // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
+        val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
+        readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive })
         player?.apply {
             if (request.isLive || startMs <= 0) setMediaItem(item) else setMediaItem(item, startMs)
             prepare()
@@ -1629,6 +1666,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        readAhead.suspend(false)
         if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // What recovery was waiting to open when the app left the screen.
         recovery?.resume()
@@ -2174,6 +2212,7 @@ class PlayerActivity : ComponentActivity() {
     private fun sampleHealth() {
         val exoPlayer = player ?: return
         watchMemory(exoPlayer)
+        watchReserve(exoPlayer)
         val playing = exoPlayer.playWhenReady && exoPlayer.playerError == null &&
             exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
@@ -2511,8 +2550,9 @@ class PlayerActivity : ComponentActivity() {
         liveReconnection?.cancel()
         player?.pause()
         player?.stop()
-        // Another film may open before this screen is destroyed: not two buffers at once.
+        // Another film may open before this screen is destroyed: not two buffers at once, nor two connections.
         bufferRoom.close()
+        readAhead.close()
     }
 
     override fun onStop() {
@@ -2526,6 +2566,7 @@ class PlayerActivity : ComponentActivity() {
             behindApp = true
             liveReconnection?.cancel()
             player?.pause()
+            readAhead.suspend(true)
             (application as OndoApplication).repository.playbackEnded(holder)
         }
         if (television) {
@@ -2553,6 +2594,7 @@ class PlayerActivity : ComponentActivity() {
         session?.release()
         player?.release()
         bufferRoom.close()
+        readAhead.close()
         session = null
         player = null
         clearPlayingNow()
@@ -2619,13 +2661,17 @@ class PlayerActivity : ComponentActivity() {
          * Where the player reads from: the stream over HTTP with [http] (the player's identity, the provider's
          * headers, the byte count), a subtitle downloaded from a service from its file in [subtitles], nothing else
          * of the device ([PlayerDataSource]). A redirected live playlist refused later is asked at its own address
-         * again ([RedirectedPlaylists]).
+         * again ([RedirectedPlaylists]). The film playing goes through [readAhead].
          */
-        fun dataSources(
+        internal fun dataSources(
             subtitles: java.io.File,
             http: androidx.media3.datasource.DataSource.Factory,
             diagnostics: DiagnosticsSink = DiagnosticsSink.None,
-        ): androidx.media3.datasource.DataSource.Factory = PlayerDataSource.Factory(subtitles, RedirectedPlaylists(http, diagnostics))
+            readAhead: ReadAhead? = null,
+        ): androidx.media3.datasource.DataSource.Factory {
+            val direct = RedirectedPlaylists(http, diagnostics)
+            return PlayerDataSource.Factory(subtitles, readAhead?.factory(direct) ?: direct)
+        }
 
         private const val EXTRA_REQUEST = "request"
 
