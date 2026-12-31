@@ -15,6 +15,9 @@ import com.markedoe.ondo.core.sync.SentSnapshot
 import com.markedoe.ondo.core.sync.SyncNetwork
 import com.markedoe.ondo.core.sync.SyncSession
 import com.markedoe.ondo.core.sync.SyncSnapshot
+import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.Word
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -162,7 +165,13 @@ class LocalSync(
             ) { incoming, _ ->
                 withContext(Dispatchers.Main) {
                     if (incoming.device == me || incoming.device.isBlank()) return@withContext null
-                    answer(incoming, name)?.also { events.trySend(Event.Heard(incoming.device, incoming.deviceName)) }
+                    val startedAt = ticks()
+                    answer(incoming, name).also { answered ->
+                        Diag.event(
+                            DiagEvent.SYNC, "role" to Word("server"), "probe" to incoming.isProbe, "worked" to (answered != null), "totalMs" to ticks() - startedAt,
+                            "playing" to repository.isPlaying,
+                        )
+                    }?.also { events.trySend(Event.Heard(incoming.device, incoming.deviceName)) }
                 }
             }
         }
@@ -207,6 +216,7 @@ class LocalSync(
             peers.values.filter { !it.busy && it.address != null && it.dueAt <= time }.forEach { peer ->
                 peer.busy = true
                 launch {
+                    val startedAt = ticks()
                     // During playback, no full snapshot is built only to be put off: a probe goes (docs/SYNC.md).
                     val full = time - peer.fullAt >= FULL_EVERY_MS && !repository.isPlaying
                     val prepared = repository.syncOffer(name, peer.sent, peer.answerDigest, full)
@@ -224,6 +234,7 @@ class LocalSync(
                         port = found?.second ?: 0
                     }
                     val answer = if (address == null || offer == null) null else SyncSession.exchange(address, port, offer, isAllowed = ::isPeerAddress)
+                    val exchangedMs = ticks() - startedAt
                     val worked = answer != null && answer.device != me && (answer.isUnchanged || merge(answer, name) != null)
                     if (worked && answer != null && !answer.isUnchanged) {
                         // The server has what was sent (a probe sent nothing new); its digest says what it has now.
@@ -240,6 +251,10 @@ class LocalSync(
                         peer.address = address
                         peer.port = port
                     }
+                    Diag.event(
+                        DiagEvent.SYNC, "role" to Word("client"), "regular" to regular, "probe" to (offer?.isProbe == true), "bytes" to size, "worked" to worked,
+                        "exchangedMs" to exchangedMs, "totalMs" to ticks() - startedAt, "playing" to repository.isPlaying,
+                    )
                     events.send(Event.Done(peer.id, worked))
                 }
             }

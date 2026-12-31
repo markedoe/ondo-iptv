@@ -162,7 +162,10 @@ else:
   channels, sample rate, language tag), the decoders' names, dropped frames and audio underruns;
 - errors as their code names, cause class names and HTTP statuses; the load error policy's, recovery's and the
   source switching's decisions, by kind;
-- Java and native memory use every 10 seconds;
+- Java and native memory use every 10 seconds, garbage collections, the device's heat;
+- the app's speed: frames drawn, the time a key takes, stalls of the main thread (class and method names), the kind of
+  page opened, the launch's and the refreshes' times with how many titles came, slow storage requests by function name,
+  pictures and sync sessions counted;
 - a stream as a hash salted per session with its scheme and extension, the item as such a hash, whether it is live, a
   replay, an episode or a film.
 

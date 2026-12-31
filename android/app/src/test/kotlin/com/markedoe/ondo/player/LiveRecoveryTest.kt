@@ -1,6 +1,9 @@
 package com.markedoe.ondo.player
 
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.Word
 import com.markedoe.ondo.player.LiveRecovery.Step
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +22,28 @@ class LiveRecoveryTest {
     private fun reconnects() = LiveReconnects { 1.0 }
 
     private fun recovery() = LiveRecovery(reconnects())
+
+    /** Live diagnostics hears each decision; the decisions are the same without it. */
+    @Test
+    fun eachDecisionIsSaid() {
+        val told = ArrayList<Map<String, String>>()
+        val recovery = recovery()
+        recovery.diagnostics = object : DiagnosticsSink {
+            override val isOn: Boolean get() = true
+
+            override fun event(type: DiagEvent, vararg fields: Pair<String, Any?>) {
+                assertEquals(DiagEvent.LIVE_DECISION, type)
+                told += fields.associate { (name, value) -> name to (if (value is Word) value.text else value.toString()) }
+            }
+        }
+        recovery.moved(0)
+        assertEquals(Step.Reconnect(0), recovery.ended(nextAddress = false))
+        assertEquals(Step.NextAddress, recovery.failed(nextAddress = true))
+        assertEquals(listOf("ended", "failed"), told.map { it["cause"] })
+        assertEquals(listOf("Reconnect", "NextAddress"), told.map { it["step"] })
+        assertEquals("0", told[0]["afterMs"])
+        assertEquals("1", told[0]["count"])
+    }
 
     /** It was three reconnections, all at once. The first still is: a short drop costs the viewer no wait. */
     @Test

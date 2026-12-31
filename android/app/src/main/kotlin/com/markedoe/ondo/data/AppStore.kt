@@ -3,6 +3,7 @@ package com.markedoe.ondo.data
 import com.markedoe.ondo.core.library.MeasuredSpecs
 import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.model.Profile
+import com.markedoe.ondo.diagnostics.Diag
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -187,7 +188,16 @@ class AppStore(
     @Synchronized
     private fun <T> read(name: String, serializer: KSerializer<T>, disposable: Boolean = false): T? = readFile(name, serializer, disposable)
 
-    private fun <T> readFile(name: String, serializer: KSerializer<T>, disposable: Boolean): T? {
+    private fun <T> readFile(name: String, serializer: KSerializer<T>, disposable: Boolean): T? =
+        timed(name, "readDocument") { readDocument(name, serializer, disposable) }
+
+    /** [block], said to Live diagnostics when it is slow: by the document's kind ("content", "library"), never its name. */
+    private inline fun <T> timed(name: String, action: String, block: () -> T): T {
+        val started = System.nanoTime()
+        return block().also { if (Diag.keeps) Diag.stored(name.substringBefore('.').substringBefore('-'), started, action, File(directory, name).length()) }
+    }
+
+    private fun <T> readDocument(name: String, serializer: KSerializer<T>, disposable: Boolean): T? {
         val document = File(directory, name)
         var tooLarge = false
         for (file in listOf(document, File(directory, "$name.bak"))) {
@@ -213,7 +223,10 @@ class AppStore(
     @Synchronized
     private fun <T> write(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) = writeFile(name, serializer, value, keepPrevious)
 
-    private fun <T> writeFile(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) {
+    private fun <T> writeFile(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) =
+        timed(name, "writeDocument") { writeDocument(name, serializer, value, keepPrevious) }
+
+    private fun <T> writeDocument(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) {
         directory.mkdirs() // the folder can be removed while the app runs (storage cleared)
         val target = File(directory, name)
         val temporary = File(directory, "$name.tmp")

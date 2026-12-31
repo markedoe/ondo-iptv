@@ -77,6 +77,10 @@ import com.markedoe.ondo.data.RatePrompter
 import com.markedoe.ondo.data.canOpenStoreListing
 import com.markedoe.ondo.data.openStoreListing
 import com.markedoe.ondo.R
+import com.markedoe.ondo.diagnostics.LocalPageWatch
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
+import com.markedoe.ondo.diagnostics.rememberPageWatch
 import com.markedoe.ondo.specWords
 import com.markedoe.ondo.versionWords
 import com.markedoe.ondo.core.library.Genres
@@ -570,7 +574,9 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
         // Before the page's content: a Back of the page's own (a row being moved put back, a menu closed) comes first.
         PageBack(backStackEntry)
         val modifier = if (margins == TvMargins.NONE || margins == TvMargins.HEADER) Modifier else Modifier.tvSafeArea(tab = margins == TvMargins.TAB)
-        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
+        // The page's kind only (`MovieDetail`), for Live diagnostics; null in an ordinary build.
+        val watch = rememberPageWatch(T::class.java.name.substringAfterLast('$'))
+        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory(), LocalPageWatch provides watch) {
             if (entry) FocusEntry(modifier) { content(backStackEntry) } else Box(modifier) { content(backStackEntry) }
         }
     }
@@ -673,6 +679,7 @@ private fun NavHostController.leavePage(): Boolean {
 @Composable
 private fun Loading() {
     val label = stringResource(R.string.loading)
+    PageMark(PageState.LOADING)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = label })
     }

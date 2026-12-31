@@ -76,10 +76,20 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         com.markedoe.ondo.ui.UiMappers.filmGroups = FilmGroupsFile(filesDir.resolve("ondo").resolve(FilmGroupsFile.FILE_NAME), BuildConfig.VERSION_CODE)
         // The launch's moments in the system log, counted from the process's start (durations only).
         LaunchMarks.sink = { android.util.Log.i(LaunchMarks.TAG, it) }
+        // A build with Live diagnostics keeps its launch and its latest refreshes for the session to come (docs/DIAGNOSTICS.md).
+        if (BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty()) {
+            com.markedoe.ondo.diagnostics.Diag.keepEarly(SystemClock::elapsedRealtime)
+            LaunchMarks.kept = com.markedoe.ondo.diagnostics.Diag::launchMark
+        }
         LaunchMarks.begin(agoMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
         // Ondo in the background: a title finished before is no longer a moment for the rating prompt (docs/RATING.md).
         // Nothing is made for it here: only a prompter that exists is told.
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event -> processEvent(event) })
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.markedoe.ondo.diagnostics.DeviceFacts.trimMemory(level)
     }
 
     /** Ondo's process came on screen or left it (every activity stopped: Home, another app, the TV asleep). */
@@ -176,9 +186,19 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
             send = { address, token, session, batch -> relay.send(address, token, session, batch) },
             about = { com.markedoe.ondo.diagnostics.DeviceFacts.about(this) },
             memory = com.markedoe.ondo.diagnostics.DeviceFacts::memory,
-            watchNetwork = { sink -> com.markedoe.ondo.diagnostics.DeviceFacts.watchNetwork(this, sink) },
+            watchDevice = ::watchDevice,
             clock = SystemClock::elapsedRealtime,
         )
+    }
+
+    /** What Live diagnostics watches while a session runs: the network, the heat, the main thread; what it returns stops it. */
+    private fun watchDevice(sink: com.markedoe.ondo.diagnostics.DiagnosticsSink): () -> Unit {
+        val stops = listOf(
+            com.markedoe.ondo.diagnostics.DeviceFacts.watchNetwork(this, sink),
+            com.markedoe.ondo.diagnostics.DeviceFacts.watchHeat(this, sink),
+            com.markedoe.ondo.diagnostics.MainThreadWatch(sink).start(),
+        )
+        return { stops.forEach { stop -> stop() } }
     }
 
     /** Google Play's own rating card (In-App Review), made at its first ask. */
@@ -253,6 +273,8 @@ internal fun Context.artworkLoader(http: OkHttpClient): ImageLoader = ImageLoade
     }
     .diskCache { artworkCache() }
     .crossfade(true)
+    // Counted while Live diagnostics runs; an ordinary build has no listener.
+    .apply { if (com.markedoe.ondo.diagnostics.Diag.keeps) eventListenerFactory(com.markedoe.ondo.diagnostics.Diag.images.listeners) }
     .build()
 
 /**

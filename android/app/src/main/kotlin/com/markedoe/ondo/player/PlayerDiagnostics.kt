@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSession
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
@@ -37,13 +38,30 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class PlayerDiagnostics(
     private val session: DiagnosticsSession,
+    /** The bytes the player received so far, from the network ([PlayerActivity]'s count: from nothing with each player). */
+    private val received: () -> Long = { 0L },
     private val clock: () -> Long,
 ) : AnalyticsListener, DiagnosticsSink by session {
     private var player: ExoPlayer? = null
     private var ticker: Job? = null
     private var bufferingSince: Long? = null
     private var loadingSince: Long? = null
-    private var bandwidth: Long = 0
+
+    /** The time spent loading, and how many times it started, since the last stats line. */
+    private var loadedMs = 0L
+    private var loads = 0
+    private var receivedBefore = 0L
+    private var statsAt = 0L
+
+    /** Media3's estimate, once it comes from enough data ([onBandwidthEstimate]). */
+    private var bandwidth: Long? = null
+    private var estimatedMs = 0L
+    private var estimatedBytes = 0L
+
+    /** What the viewer asked for, until its first picture: when, and what ("open", "zap", "next"). */
+    private var asked: Pair<Long, String>? = null
+    private var openedAt: Long? = null
+    private var seek: Pair<Long, Player.PositionInfo>? = null
     private var lastState = -1
 
     init {
@@ -55,6 +73,11 @@ class PlayerDiagnostics(
         player = exoPlayer
         bufferingSince = null
         loadingSince = null
+        loadedMs = 0
+        loads = 0
+        receivedBefore = 0
+        statsAt = clock()
+        seek = null
         lastState = -1
         exoPlayer.addAnalyticsListener(this)
         event(DiagEvent.PLAYER_CREATED)
@@ -66,9 +89,16 @@ class PlayerDiagnostics(
         stop()
     }
 
+    /** The viewer asked for a title ([what]: "open", "zap" to another channel, "next" one): timed from their key, if there was one. */
+    fun asked(what: String) {
+        val sinceKeyMs = Diag.lastKeyNanos.takeIf { it != 0L }?.let { (System.nanoTime() - it) / 1_000_000L }?.takeIf { it in 0..KEY_BEFORE_MS } ?: 0L
+        asked = clock() - sinceKeyMs to what
+    }
+
     /** What [request] is, and which of its addresses ([index] of them) is opened at [positionMs]. */
     fun opened(request: PlayRequest, index: Int, url: String, positionMs: Long) {
         session.playing(request.urls + url, listOf(request.title, request.subtitle))
+        openedAt = clock()
         val names = session.names
         event(
             DiagEvent.STREAM_OPEN,
@@ -108,18 +138,33 @@ class PlayerDiagnostics(
         statsLine(state, exoPlayer.playWhenReady, exoPlayer.currentPosition, exoPlayer.bufferedPosition, exoPlayer.isLoading)
     }
 
-    /** One stats line: where the player is, how much it holds ahead, the bandwidth it estimates. */
+    /** One stats line: where the player is, how much it holds ahead, what it received since the last one. */
     @VisibleForTesting
-    internal fun statsLine(state: Int, playWhenReady: Boolean, position: Long, buffered: Long, loading: Boolean) = event(
-        DiagEvent.STATS,
-        "state" to Word(stateName(state)),
-        "playWhenReady" to playWhenReady,
-        "positionMs" to position,
-        "bufferedMs" to buffered,
-        "aheadMs" to (buffered - position).coerceAtLeast(0),
-        "bandwidthBps" to bandwidth,
-        "loading" to loading,
-    )
+    internal fun statsLine(state: Int, playWhenReady: Boolean, position: Long, buffered: Long, loading: Boolean) {
+        val now = clock()
+        val bytes = received()
+        val sinceMs = now - statsAt
+        // A new player counts from nothing.
+        val got = if (bytes >= receivedBefore) bytes - receivedBefore else bytes
+        val loadingMs = loadedMs + (loadingSince?.let { now - maxOf(it, statsAt) } ?: 0L)
+        event(
+            DiagEvent.STATS,
+            "state" to Word(stateName(state)),
+            "playWhenReady" to playWhenReady,
+            "positionMs" to position,
+            "bufferedMs" to buffered,
+            "aheadMs" to (buffered - position).coerceAtLeast(0),
+            "receivedBps" to if (sinceMs > 0) got * 8_000 / sinceMs else null,
+            "bandwidthBps" to bandwidth,
+            "loading" to loading,
+            "loadingMs" to loadingMs,
+            "loads" to loads,
+        )
+        receivedBefore = bytes
+        statsAt = now
+        loadedMs = 0
+        loads = 0
+    }
 
     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
         val now = clock()
@@ -133,17 +178,22 @@ class PlayerDiagnostics(
         }
         event(DiagEvent.PLAYER_STATE, "from" to lastState.takeIf { it >= 0 }?.let { Word(stateName(it)) }, "state" to Word(stateName(state)))
         lastState = state
+        val sought = seek ?: return
+        if (state != Player.STATE_READY) return
+        seek = null
+        event(DiagEvent.SEEK, "ms" to now - sought.first, "toMs" to sought.second.positionMs)
     }
 
     override fun onIsLoadingChanged(eventTime: AnalyticsListener.EventTime, isLoading: Boolean) {
         val now = clock()
         val since = loadingSince
         if (isLoading && since == null) {
+            // Said in the stats line: with the buffer full, it starts and stops more than once a second.
             loadingSince = now
-            event(DiagEvent.LOADING_START)
+            loads++
         } else if (!isLoading && since != null) {
             loadingSince = null
-            event(DiagEvent.LOADING_END, "durationMs" to now - since)
+            loadedMs += now - maxOf(since, statsAt)
         }
     }
 
@@ -161,10 +211,18 @@ class PlayerDiagnostics(
         oldPosition: Player.PositionInfo,
         newPosition: Player.PositionInfo,
         reason: Int,
-    ) = event(DiagEvent.DISCONTINUITY, "reason" to reason, "fromMs" to oldPosition.positionMs, "toMs" to newPosition.positionMs)
+    ) {
+        // Until the player is ready again ([onPlaybackStateChanged]); several in a row: from the last one.
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) seek = clock() to newPosition
+        event(DiagEvent.DISCONTINUITY, "reason" to reason, "fromMs" to oldPosition.positionMs, "toMs" to newPosition.positionMs)
+    }
 
-    override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) =
-        event(DiagEvent.FIRST_FRAME)
+    override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+        val now = clock()
+        event(DiagEvent.FIRST_FRAME, "after" to asked?.let { Word(it.second) }, "sinceAskedMs" to asked?.let { now - it.first }, "sinceOpenMs" to openedAt?.let { now - it })
+        asked = null
+        openedAt = null
+    }
 
     override fun onVideoSizeChanged(eventTime: AnalyticsListener.EventTime, videoSize: VideoSize) =
         event(DiagEvent.VIDEO_SIZE, "width" to videoSize.width, "height" to videoSize.height)
@@ -176,7 +234,11 @@ class PlayerDiagnostics(
         event(DiagEvent.AUDIO_UNDERRUN, "bufferMs" to bufferSizeMs, "sinceFeedMs" to elapsedSinceLastFeedMs)
 
     override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
-        bandwidth = bitrateEstimate
+        // Media3 measures when a transfer ends, and until enough came (as here: 2 s or 512 KiB) says its own first guess,
+        // by country and network: a film or a channel is one transfer that lasts as long as it plays.
+        estimatedMs += totalLoadTimeMs
+        estimatedBytes += totalBytesLoaded
+        if (estimatedMs >= 2_000 || estimatedBytes >= 512 * 1024) bandwidth = bitrateEstimate
     }
 
     override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) =
@@ -246,6 +308,9 @@ class PlayerDiagnostics(
 
     companion object {
         const val STATS_PERIOD_MS = 1_000L
+
+        /** A key this long before a title is asked for is what asked for it. */
+        private const val KEY_BEFORE_MS = 5_000L
 
         /** How many were made in this process (tests: none while Live diagnostics is off). */
         @VisibleForTesting

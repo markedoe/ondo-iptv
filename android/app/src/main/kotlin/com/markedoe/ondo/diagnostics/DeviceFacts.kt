@@ -6,6 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Debug
+import android.os.PowerManager
+import androidx.annotation.RequiresApi
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.ui.tv.isTelevision
 
@@ -29,8 +31,37 @@ object DeviceFacts {
             "javaMaxMb" to runtime.maxMemory() / MB,
             "nativeUsedMb" to Debug.getNativeHeapAllocatedSize() / MB,
             "nativeHeapMb" to Debug.getNativeHeapSize() / MB,
+            // Since the app started: the difference between two lines is what happened between them.
+            "gcCount" to collections("gc-count"),
+            "gcMs" to collections("gc-time"),
+            "gcBlockingCount" to collections("blocking-gc-count"),
+            "gcBlockingMs" to collections("blocking-gc-time"),
         )
     }
+
+    /** Android's own count of the garbage collections; null where it has none. */
+    private fun collections(name: String): Long? = runCatching { Debug.getRuntimeStat("art.gc.$name")?.toLongOrNull() }.getOrNull()
+
+    /** Android asks the app for memory (`ComponentCallbacks2`'s level; 80: low, the app may be stopped). */
+    fun trimMemory(level: Int) = Diag.event(DiagEvent.MEMORY_TRIM, "level" to level)
+
+    /** The device's heat (`PowerManager`'s status: 0 none to 6 shutdown), now and at each change; Android 10 and later. */
+    fun watchHeat(context: Context, sink: DiagnosticsSink): () -> Unit {
+        val power = context.getSystemService(PowerManager::class.java)
+        return if (power != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) watchHeat(power, sink) else ({})
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun watchHeat(power: PowerManager, sink: DiagnosticsSink): () -> Unit {
+        val listener = PowerManager.OnThermalStatusChangedListener { status -> heat(sink, status) }
+        return runCatching {
+            power.addThermalStatusListener({ it.run() }, listener)
+            val stop: () -> Unit = { runCatching { power.removeThermalStatusListener(listener) } }
+            stop
+        }.getOrDefault({})
+    }
+
+    internal fun heat(sink: DiagnosticsSink, status: Int) = sink.event(DiagEvent.THERMAL, "status" to status)
 
     /** "wifi", "ethernet", "cellular", "vpn", "other" or "none". */
     fun networkType(context: Context): String = runCatching {

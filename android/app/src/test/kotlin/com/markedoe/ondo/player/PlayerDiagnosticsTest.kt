@@ -71,6 +71,51 @@ class PlayerDiagnosticsTest {
         assertSame(DiagnosticsSink.None, live.sink)
     }
 
+    /**
+     * The stats line says the bytes really received: on a TV the estimate stayed at Media3's first guess (4300000) for a
+     * whole film, whose one transfer never ends.
+     */
+    @Test
+    fun theStatsLineSaysWhatWasReceivedAndNoGuess() {
+        var now = 0L
+        var bytes = 0L
+        val sent = ArrayList<String>()
+        val session = com.markedoe.ondo.diagnostics.DiagnosticsSession("ABCD2345", com.markedoe.ondo.diagnostics.Anonymizer("salt"), { now }, Dispatchers.Unconfined, { batch ->
+            sent += batch
+            RelayAnswer.SENT
+        })
+        val diagnostics = PlayerDiagnostics(session, received = { bytes }, clock = { now })
+        val time = androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime(0, androidx.media3.common.Timeline.EMPTY, 0, null, 0, androidx.media3.common.Timeline.EMPTY, 0, null, 0, 0)
+        fun line(): String {
+            sent.clear()
+            diagnostics.statsLine(androidx.media3.common.Player.STATE_READY, true, 0, 1_000, true)
+            runBlocking { session.flush() }
+            return sent.single()
+        }
+        // Media3's first guess, told before anything was measured.
+        diagnostics.onBandwidthEstimate(time, 0, 0, 4_300_000)
+        diagnostics.onIsLoadingChanged(time, true)
+        now = 1_000
+        bytes = 2_000_000
+        line().let {
+            assertTrue(it, it.contains("\"receivedBps\":16000000"))
+            assertFalse(it, it.contains("bandwidthBps"))
+            assertTrue(it, it.contains("\"loadingMs\":1000") && it.contains("\"loads\":1"))
+        }
+        // The buffer is full: it stops and starts again within the second, in one line.
+        diagnostics.onIsLoadingChanged(time, false)
+        now = 1_600
+        diagnostics.onIsLoadingChanged(time, true)
+        now = 1_800
+        diagnostics.onIsLoadingChanged(time, false)
+        now = 2_000
+        diagnostics.onBandwidthEstimate(time, 3_000, 9_000_000, 24_000_000)
+        line().let {
+            assertTrue(it, it.contains("\"receivedBps\":0") && it.contains("\"loadingMs\":200") && it.contains("\"loads\":1"))
+            assertTrue(it, it.contains("\"bandwidthBps\":24000000"))
+        }
+    }
+
     @Test
     fun aSessionThatEndsWhileThePlayerIsOpenLetsItGo() {
         val live = fakeRelay()

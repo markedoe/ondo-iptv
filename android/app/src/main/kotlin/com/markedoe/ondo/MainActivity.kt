@@ -1,9 +1,11 @@
 package com.markedoe.ondo
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,6 +21,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.data.LaunchMarks
+import com.markedoe.ondo.diagnostics.UiRecorder
 import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +54,16 @@ class MainActivity : ComponentActivity() {
      */
     private var launch by mutableLongStateOf(0L)
 
+    /** Times the frames and the remote's keys while Live diagnostics runs; null otherwise. */
+    private var uiRecorder: UiRecorder? = null
+
+    /** As [com.markedoe.ondo.player.PlayerActivity]'s: public Android API, marked internal by AndroidX's own override. */
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val recorder = uiRecorder ?: return super.dispatchKeyEvent(event)
+        return recorder.key(event) { super.dispatchKeyEvent(event) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -80,7 +94,9 @@ class MainActivity : ComponentActivity() {
         val start = SystemClock.uptimeMillis()
         // Home kept from the last start, drawn under the splash screen while the catalogue is read: shown at once.
         var model: OndoViewModel? = null
-        splash.setKeepOnScreenCondition { keepsSplash(repository.state.value, SystemClock.uptimeMillis() - start, model?.homeShown == true) }
+        splash.setKeepOnScreenCondition {
+            keepsSplash(repository.state.value, SystemClock.uptimeMillis() - start, model?.homeShown == true).also { kept -> if (!kept) LaunchMarks.keep("first screen") }
+        }
         enableEdgeToEdge()
         setContent {
             val viewModel: OndoViewModel = viewModel {
@@ -125,6 +141,14 @@ class MainActivity : ComponentActivity() {
                         // Live diagnostics is on (Settings → Diagnostics): said over Home and every page, never hidden.
                         val diagnostics = remember { (application as? OndoApplication)?.liveDiagnostics }
                         val diagnosing = diagnostics?.session?.collectAsState()?.value
+                        DisposableEffect(diagnosing) {
+                            val recorder = diagnosing?.let { UiRecorder(window, it) }
+                            uiRecorder = recorder
+                            onDispose {
+                                uiRecorder = null
+                                recorder?.stop()
+                            }
+                        }
                         if (diagnosing != null) {
                             LiveDiagnosticsIndicator(Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp))
                         }

@@ -15,6 +15,9 @@ object LaunchMarks {
     /** Where the marks go; null: nowhere. */
     @Volatile var sink: ((String) -> Unit)? = null
 
+    /** A build with Live diagnostics keeps them too: each mark, the milliseconds since the launch began, and those it took. */
+    @Volatile var kept: ((name: String, sinceMs: Long, tookMs: Long?) -> Unit)? = null
+
     @Volatile private var origin = System.nanoTime()
 
     private val seen = ConcurrentHashMap<String, Boolean>()
@@ -32,11 +35,20 @@ object LaunchMarks {
         val write = sink ?: return
         if (seen.putIfAbsent(name, true) != null) return
         runCatching { write("$name +${sinceBegin()} ms") }
+        kept?.invoke(name, sinceBegin(), null)
+    }
+
+    /** [name], the first time only, for Live diagnostics alone: nowhere in an ordinary build. */
+    fun keep(name: String) {
+        val listener = kept ?: return
+        if (seen.putIfAbsent(name, true) == null) listener(name, sinceBegin(), null)
     }
 
     /** [name], each time: how long after the launch began, and after [startNanos] ([System.nanoTime]). */
     fun timed(name: String, startNanos: Long) {
         val write = sink ?: return
-        runCatching { write("$name +${sinceBegin()} ms (${(System.nanoTime() - startNanos) / 1_000_000L} ms)") }
+        val took = (System.nanoTime() - startNanos) / 1_000_000L
+        runCatching { write("$name +${sinceBegin()} ms ($took ms)") }
+        kept?.invoke(name, sinceBegin(), took)
     }
 }

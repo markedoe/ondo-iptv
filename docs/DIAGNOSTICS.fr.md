@@ -53,26 +53,29 @@ trop gros (413) ou mal formé (400) est abandonné, compté, signalé dans un lo
 continue.
 
 Chaque événement est `{"t": <ms depuis le début de la session>, "type": …, …champs}` ; le relais ajoute `seq` et `rx`
-(l'heure de réception).
+(l'heure de réception). Le lancement et les
+actualisations ont lieu avant la saisie du code : un build de diagnostic garde en mémoire, jamais sur le disque, les 30
+premiers événements de son lancement et les 60 derniers autres (`startup`, `refresh.*`, `rows.built`, les lectures lentes),
+et une session commence par eux, avec un `t` négatif.
 
 | Événement | Champs |
 |---|---|
 | `session.start` | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
-| `memory` (toutes les 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` |
+| `memory` (toutes les 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
+| `memory.trim`, `thermal` | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
 | `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
 | `player.created` | un nouveau lecteur (chaque titre, chaque reconstruction) |
 | `stream.open` | `content` (live, replay, episode, vod), `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
 | `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED) : chaque changement |
 | `buffering.start`, `buffering.end` | `positionMs` ; `durationMs`, `to` |
-| `loading.start`, `loading.end` | `durationMs` (le `isLoading` de Media3) |
 | `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
 | `player.discontinuity` | `reason`, `fromMs`, `toMs` |
 | `format.video`, `format.audio` | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
 | `format.chosen` | les mêmes, avec `track` et `reason` : le débit et la résolution que le lecteur a choisi de charger |
 | `tracks` | `groups` : le `type`, le `count` et le format choisi de chaque groupe |
 | `decoder.video`, `decoder.audio` | `name`, `initMs` |
-| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `width`, `height` ; `count`, `elapsedMs` ; `bufferMs`, `sinceFeedMs` |
-| `stats` (chaque seconde en lecture ou en mise en mémoire tampon, pas en pause) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `bandwidthBps`, `loading` |
+| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `after` (open, zap, next) et `sinceAskedMs` (depuis la touche pressée), `sinceOpenMs` ; `width`, `height` ; `count`, `elapsedMs` ; `bufferMs`, `sinceFeedMs` |
+| `stats` (chaque seconde en lecture ou en mise en mémoire tampon, pas en pause) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (les octets vraiment reçus depuis la ligne précédente), `bandwidthBps` (l'estimation de Media3, seulement une fois fondée sur des données : elle est faite à la fin d'un transfert, et un film ou une chaîne est un seul transfert), `loading`, `loadingMs` et `loads` (le temps passé à charger depuis la ligne précédente, et le nombre de départs) |
 | `player.error` | `code` (nom du code de `PlaybackException`), `causes` (noms de classe de la chaîne des causes), `http`, `positionMs` |
 | `load.error` | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
 | `policy.retry` | la réponse de `StreamLoadErrorPolicy` : `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
@@ -81,6 +84,18 @@ Chaque événement est `{"t": <ms depuis le début de la session>, "type": …, 
 | `recovery.retry`, `recovery.step` | un nouvel essai et son `delayMs` ; l'étape faite une fois l'attente finie |
 | `watchdog` | les échantillons ont vu un blocage : `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | les questions et changements de source, par type (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
+| `live.decision` | ce que fait une chaîne qui s'est arrêtée (`LiveRecovery`) : `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
+| `player.seek` | `ms` jusqu'à ce que le lecteur soit prêt, `toMs` |
+| `startup` | un moment du lancement : `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (depuis le départ du processus), `tookMs` |
+| `refresh.start`, `refresh.end` | `refresh` (catalogue : celui enregistré est lu ; playlist ; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling` ; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, chaque étape (`readMs`, `loadMs` : téléchargement et lecture, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
+| `rows.built` (50 ms ou plus) | `rows` (home, movies, series ; filmGroups, filmGroupsKept, seriesGroups : les versions regroupées), `ms`, `scrolling` |
+| `metadata`, `images` (toutes les 10 s s'il y en a) | titres demandés à TMDb : `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed` ; images : `memory`, `disk`, `network`, `failed`, `canceled`, et les mêmes durées pour celles qui n'étaient pas en mémoire |
+| `sync` | une session avec un autre appareil : `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
+| `db.slow` (100 ms ou plus) | `query` (le nom de la fonction, ou le type du document), `action`, `ms`, `bytes`, `main` (sur le fil principal) |
+| `frames`, `keys` (toutes les 5 s quand quelque chose bouge, pour un écran) | `screen` (le type de page, Player) ; `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (plus de deux rafraîchissements de l'écran), `frozen` (plus de 700 ms), `uiP95Ms`, `uiMaxMs` (la part du fil principal), `lost` ; touches `vertical`, `horizontal`, `other`, le temps de la touche à l'image qui la montre (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
+| `key.slow` (plus de 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other : jamais quelle lettre), `ms`, `handledMs` |
+| `main.stall` (plus de 250 ms) | `screen`, `ms`, `scrolling`, `stacks` : où était le fil principal, une ou deux fois (noms de classes et de méthodes, numéros de ligne) |
+| `page.open`, `page.state`, `page.close` | `page` (son type) ; `from`, `to` (OPENING, LOADING, CONTENT), `afterMs`, `sinceOpenMs` ; `state`, `openMs` |
 | `queue.dropped` | `events` perdus parce que la file était pleine |
 | `batch.rejected` | `events` abandonnés parce que le relais a refusé leur requête, `reason` (tooLarge, bad) |
 
@@ -106,10 +121,18 @@ paramètres et le titre d'un faux flux Xtream, et vérifie qu'aucun n'est dans l
 ## Coût
 
 Désactivé (par défaut), rien n'est créé : aucune session, aucun écouteur sur le lecteur, aucun minuteur, rien de
-lu au lancement. `RecoveryDriver`, `StreamLoadErrorPolicy` et `SourceSwitching` gardent
+lu au lancement. Dans un build ordinaire, `Diag` ne garde rien non plus ; dans un build de diagnostic, seulement la courte
+liste de son lancement et de ses actualisations. `RecoveryDriver`, `StreamLoadErrorPolicy` et `SourceSwitching` gardent
 `DiagnosticsSink.None`, dont `isOn` est faux : ils ne construisent aucun événement. `PlayerDiagnosticsTest` vérifie
 qu'un lecteur ouvert sans lui ne crée aucun collecteur et n'est pas écouté. Activé, chaque événement est un petit
 objet dans une file synchronisée ; la sérialisation et le réseau tournent sur `Dispatchers.IO` toutes les 2 secondes.
+
+Les images viennent de la mesure d'Android, `FrameMetrics`, sur un fil de l'enregistreur, où elles sont seulement
+comptées (`FrameStats`) ; un second fil demande une réponse au fil principal dix fois par seconde (`MainThreadWatch`) ;
+les affiches et les titres demandés à TMDb sont seulement comptés. Les deux fils s'arrêtent avec la session.
+
+Un film prend environ 1 Mo par heure (3 600 lignes `stats` de 250 octets, la mémoire et le reste), une navigation sans
+pause environ 0,6 Mo : une session de 8 Mio dure plus de sept heures.
 
 ## Le relais
 
@@ -151,7 +174,9 @@ bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien 
 
 - `android/app/src/main/kotlin/com/markedoe/ondo/diagnostics/` : `LiveDiagnostics` (le code, l'interrupteur,
   sessions), `DiagnosticsSession` (file, lots), `DiagnosticsData` (`Anonymizer`,
-  `DiagnosticsJson`, `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink`.
+  `DiagnosticsJson`, `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink` ;
+  `Diag` (ce que le reste de l'app appelle, `EarlyEvents`, `Durations`), `UiRecorder` (images, touches, blocages),
+  `PageWatch`, `RefreshRecord`, `ImageStats`.
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt` : l'`AnalyticsListener` et la ligne de
   statistiques, créés par `PlayerActivity` seulement pendant une session.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt` : les réglages et

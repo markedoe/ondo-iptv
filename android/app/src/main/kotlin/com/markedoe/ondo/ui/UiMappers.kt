@@ -44,6 +44,7 @@ import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.data.shownDetails
 import com.markedoe.ondo.data.shownEpisode
+import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.PersonRow
@@ -200,6 +201,7 @@ object UiMappers {
         filmVersions?.let { (known, versions) -> if (known === content) return versions }
         synchronized(filmsLock) {
             filmVersions?.let { (known, versions) -> if (known === content) return versions }
+            val started = System.nanoTime()
             val kept = filmGroups
             val restored = kept?.read(content.movies)?.let { FilmVersions.restored(content.movies, it) }
             val versions = if (restored != null) {
@@ -210,6 +212,7 @@ object UiMappers {
                 FilmVersions.of(content.movies).also { kept?.write(content.movies, it.groups()) }
             }
             filmVersions = content to versions
+            Diag.built(if (restored != null) "filmGroupsKept" else "filmGroups", started, atLaunch = true)
             return versions
         }
     }
@@ -352,8 +355,10 @@ object UiMappers {
         synchronized(showsLock) {
             seriesVersions?.let { (known, versions) -> if (known === content) return versions }
             if (content.series.isNotEmpty()) seriesGroupings.incrementAndGet()
+            val started = System.nanoTime()
             val versions = SeriesVersions.of(content.series)
             seriesVersions = content to versions
+            Diag.built("seriesGroups", started, atLaunch = true)
             return versions
         }
     }

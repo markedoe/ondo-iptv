@@ -51,26 +51,28 @@ the queue and is sent again. A batch it refuses as too large (413) or malformed 
 later batch (`batch.rejected`), and the session goes on.
 
 Each event is `{"t": <ms since the session started>, "type": …, …fields}`; the relay adds `seq` and `rx` (the time it
-received it).
+received it). The launch and the refreshes happen before the code is typed: a build with diagnostics keeps the first 30
+events of its launch and the last 60 others (`startup`, `refresh.*`, `rows.built`, the slow reads) in memory, never on the
+disk, and a session begins with them, their `t` below zero.
 
 | Event | Fields |
 |---|---|
 | `session.start` | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
-| `memory` (every 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` |
+| `memory` (every 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
+| `memory.trim`, `thermal` | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
 | `player.created` | a new player (each title, each rebuild) |
 | `stream.open` | `content` (live, replay, episode, vod), `item` (hash of the item's internal key), `stream` (below), `address` / `addresses` (which of the title's addresses), `positionMs` |
 | `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED): every change |
 | `buffering.start`, `buffering.end` | `positionMs`; `durationMs`, `to` |
-| `loading.start`, `loading.end` | `durationMs` (Media3's `isLoading`) |
 | `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
 | `player.discontinuity` | `reason`, `fromMs`, `toMs` |
 | `format.video`, `format.audio` | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
 | `format.chosen` | the same, with `track` and `reason`: the bitrate and resolution the player chose to load |
 | `tracks` | `groups`: each group's `type`, `count` and selected format |
 | `decoder.video`, `decoder.audio` | `name`, `initMs` |
-| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `width`, `height`; `count`, `elapsedMs`; `bufferMs`, `sinceFeedMs` |
-| `stats` (each second while playing or buffering, not paused) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `bandwidthBps`, `loading` |
+| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `after` (open, zap, next) and `sinceAskedMs` (from the key pressed), `sinceOpenMs`; `width`, `height`; `count`, `elapsedMs`; `bufferMs`, `sinceFeedMs` |
+| `stats` (each second while playing or buffering, not paused) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
 | `player.error` | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
 | `load.error` | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
 | `policy.retry` | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
@@ -79,6 +81,18 @@ received it).
 | `recovery.retry`, `recovery.step` | a retry and its `delayMs`; the step taken once the wait is over |
 | `watchdog` | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
+| `live.decision` | what a channel that stopped does (`LiveRecovery`): `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
+| `player.seek` | `ms` until the player is ready again, `toMs` |
+| `startup` | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
+| `refresh.start`, `refresh.end` | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
+| `rows.built` (50 ms or more) | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups: the versions grouped), `ms`, `scrolling` |
+| `metadata`, `images` (every 10 s when any) | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
+| `sync` | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
+| `db.slow` (100 ms or more) | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |
+| `frames`, `keys` (every 5 s while something moves, for one screen) | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
+| `key.slow` (over 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs` |
+| `main.stall` (over 250 ms) | `screen`, `ms`, `scrolling`, `stacks`: where the main thread was, one or two times (class and method names, line numbers) |
+| `page.open`, `page.state`, `page.close` | `page` (its kind); `from`, `to` (OPENING, LOADING, CONTENT), `afterMs`, `sinceOpenMs`; `state`, `openMs` |
 | `queue.dropped` | `events` lost because the queue was full |
 | `batch.rejected` | `events` dropped because the relay refused their request, `reason` (tooLarge, bad) |
 
@@ -101,11 +115,17 @@ Xtream stream, and checks that none of them is in the batches.
 
 ## Cost
 
-Off (the default), nothing is made: no session, no listener on the player, no timer, nothing read at launch.
+Off (the default), nothing is made: no session, no listener on the player, no timer, nothing read at launch. In an
+ordinary build `Diag` keeps nothing either; in a build with diagnostics only the short list of its launch and refreshes is.
 `RecoveryDriver`, `StreamLoadErrorPolicy` and `SourceSwitching` hold `DiagnosticsSink.None`, whose `isOn` is false, so
 they build no event. `PlayerDiagnosticsTest` checks that a player opened with it off makes no collector and is not
 listened to. On, each event is one small object in a synchronized queue; serialization and the network run on
-`Dispatchers.IO` every 2 seconds.
+`Dispatchers.IO` every 2 seconds. Frames come from Android's own `FrameMetrics` on a thread of the recorder, and are only
+counted there (`FrameStats`); a second thread asks the main one for an answer ten times a second (`MainThreadWatch`);
+the pictures and the titles asked of TMDb are only counted. Both threads stop with the session.
+
+A film takes about 1 MB an hour (3,600 `stats` lines of 250 bytes, the memory and the rest), browsing without a pause
+about 0.6 MB: a session of 8 MiB lasts more than seven hours.
 
 ## The relay
 
@@ -145,7 +165,9 @@ bundle and in the app's traffic. Give the relay an address that says nothing pri
 
 - `android/app/src/main/kotlin/com/markedoe/ondo/diagnostics/`: `LiveDiagnostics` (the code, the switch, sessions),
   `DiagnosticsSession` (queue, batches), `DiagnosticsData` (`Anonymizer`, `DiagnosticsJson`,
-  `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink`.
+  `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink`; `Diag` (what
+  the rest of the app calls, `EarlyEvents`, `Durations`), `UiRecorder` (frames, keys, stalls), `PageWatch`,
+  `RefreshRecord`, `ImageStats`.
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt`: the `AnalyticsListener` and the stats
   line, made by `PlayerActivity` only while a session runs.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt`: the settings and the

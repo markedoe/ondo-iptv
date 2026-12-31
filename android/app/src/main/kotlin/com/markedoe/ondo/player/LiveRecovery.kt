@@ -1,5 +1,8 @@
 package com.markedoe.ondo.player
 
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.Word
 import kotlin.math.min
 
 /**
@@ -24,6 +27,9 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         data object NextAddress : Step
         data object Error : Step
     }
+
+    /** Where Live diagnostics hears each decision; nothing while it is off. */
+    var diagnostics: DiagnosticsSink = DiagnosticsSink.None
 
     private val catchingUp = LiveReopening()
 
@@ -65,10 +71,25 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         sampledAt = nowMs
         val total = if (wantsToPlay) still + gap else still
         stillMs = total.takeIf { it < STILL_MS }
+        if (total >= STILL_MS) decided("tooLong", Step.Error)
         return total >= STILL_MS
     }
 
-    fun ended(nextAddress: Boolean): Step {
+    fun ended(nextAddress: Boolean): Step = decided("ended", afterEnd(nextAddress))
+
+    fun failed(nextAddress: Boolean): Step = decided("failed", afterFailure(nextAddress))
+
+    fun behindWindow(nowMs: Long, nextAddress: Boolean): Step = decided("behindWindow", afterFallingBehind(nowMs, nextAddress))
+
+    private fun decided(cause: String, step: Step): Step {
+        diagnostics.event(
+            DiagEvent.LIVE_DECISION, "cause" to Word(cause), "step" to Word(step.javaClass.name.substringAfterLast('$')), "afterMs" to (step as? Step.Reconnect)?.afterMs,
+            "count" to count, "of" to LiveReconnects.LIMIT, "played" to played,
+        )
+        return step
+    }
+
+    private fun afterEnd(nextAddress: Boolean): Step {
         stopped()
         if (nextAddress && reconnects.count >= CLOSES - 1) {
             reconnects.nextAddress()
@@ -77,7 +98,7 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         return reconnect() ?: otherwise(nextAddress)
     }
 
-    fun failed(nextAddress: Boolean): Step {
+    private fun afterFailure(nextAddress: Boolean): Step {
         if (played) stopped()
         return when {
             nextAddress -> Step.NextAddress
@@ -86,7 +107,7 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         }
     }
 
-    fun behindWindow(nowMs: Long, nextAddress: Boolean): Step {
+    private fun afterFallingBehind(nowMs: Long, nextAddress: Boolean): Step {
         stopped()
         return if (catchingUp.reopens(nowMs)) Step.BackToLiveEdge else otherwise(nextAddress)
     }

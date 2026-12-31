@@ -64,6 +64,11 @@ class DiagnosticsSession(
         queue.offer(DiagnosticsEvent(clock() - startedAt, type, fields))
     }
 
+    /** What was kept before the session ([EarlyEvents], on the same clock): before its start, so [DiagnosticsEvent.t] is negative. */
+    internal fun replay(kept: List<DiagnosticsEvent>) {
+        for (event in kept) queue.offer(DiagnosticsEvent(event.t - startedAt, event.type, event.fields))
+    }
+
     /**
      * What plays now is made of [urls], and is called [names] (its title, its subtitle): their hosts, logins, path
      * parts and the names are masked in what follows, wherever they would show.
@@ -74,7 +79,7 @@ class DiagnosticsSession(
         secrets = (found + secrets).distinct().take(MAX_SECRETS)
     }
 
-    /** Starts the sending and the memory line. */
+    /** Starts the sending, the memory line and the summaries that go with it ([Diag.summaries]). */
     fun start(): DiagnosticsSession {
         scope.launch {
             while (isActive && running) {
@@ -85,6 +90,7 @@ class DiagnosticsSession(
         scope.launch {
             while (isActive && running) {
                 event(DiagEvent.MEMORY, *memory())
+                Diag.summaries(this@DiagnosticsSession)
                 delay(MEMORY_PERIOD_MS)
             }
         }

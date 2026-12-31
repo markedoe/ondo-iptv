@@ -1,6 +1,8 @@
 package com.markedoe.ondo.data
 
 import com.markedoe.ondo.core.TextNormalizer
+import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.RefreshRecord
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.core.catchup.CatchupUrlBuilder
 import com.markedoe.ondo.core.epg.EpgIndex
@@ -632,19 +634,22 @@ class OndoRepository(
         )
         _state.update { it.copy(isLoading = true, error = null) }
         val started = System.nanoTime()
+        val record = RefreshRecord.start("playlist", "add", inPlayback)
         return try {
-            add(saved, started, committed)
+            add(saved, started, record, committed)
         } catch (cancelled: CancellationException) {
             // Left before it loaded (Back on Welcome closes the screen and its scope): the buttons come back.
             _state.update { it.copy(isLoading = false) }
+            record?.end("canceled")
             throw cancelled
         }
     }
 
     /** [started]: when Add was pressed ([System.nanoTime]), for the measurements ([LaunchMarks]). */
-    private suspend fun add(saved: SavedPlaylist, started: Long, committed: () -> Unit = {}): Result<Unit> =
-        loadCatching { withContext(io) { loader().load(saved.toCorePlaylist()) } }
+    private suspend fun add(saved: SavedPlaylist, started: Long, record: RefreshRecord?, committed: () -> Unit = {}): Result<Unit> =
+        loadCatching { withContext(io) { loader(record = record).load(saved.toCorePlaylist()) } }
             .map { content ->
+                record?.loaded(content)
                 LaunchMarks.timed("add: downloaded and parsed", started)
                 startDetails(saved.id)
                 val shown = shown(content)
@@ -669,8 +674,10 @@ class OndoRepository(
                 loadGuide(saved, content)
                 saving.join()
                 LaunchMarks.timed("add: catalogue saved", started)
+                record?.step("save")
+                record?.end("ok")
             }
-            .onFailure { error -> _state.update { it.copy(isLoading = false, error = LoadError.of(error)) } }
+            .onFailure { error -> record?.end("failed", error); _state.update { it.copy(isLoading = false, error = LoadError.of(error)) } }
 
     fun activate(id: String) {
         val playlist = _state.value.playlists.firstOrNull { it.id == id } ?: return
@@ -687,7 +694,7 @@ class OndoRepository(
 
     /** The catalogue downloaded again, and its guide too (the viewer asked: what is kept is not enough). */
     fun refresh() {
-        _state.value.activePlaylist?.let { load(it, newGuide = true) }
+        _state.value.activePlaylist?.let { load(it, "viewer", newGuide = true) }
     }
 
     fun delete(id: String) {
@@ -1124,7 +1131,7 @@ class OndoRepository(
             val due = if (refreshHeld) staleRefresh() else null
             refreshHeld = false
             // A catalogue downloaded again loads its guide itself.
-            if (due != null) load(due) else guide?.invoke()
+            if (due != null) load(due, "afterPlayback") else guide?.invoke()
         }
     }
 
@@ -1327,7 +1334,7 @@ class OndoRepository(
             }
             before?.id != after.id -> activate(after.id)
             // Another address or login for the playlist in use: its catalogue comes again from there.
-            before.url != after.url || before.username != after.username || before.password != after.password -> load(after)
+            before.url != after.url || before.username != after.username || before.password != after.password -> load(after, "sync")
         }
     }
 
@@ -1476,7 +1483,7 @@ class OndoRepository(
     /** A refresh nobody asked for: now, or once playback is over ([refreshHeld]). */
     private fun refreshUnasked(playlist: SavedPlaylist) {
         if (mayRefreshUnasked()) {
-            load(playlist)
+            load(playlist, "stale")
         } else {
             refreshHeld = true
             scheduleHeld()
@@ -1579,6 +1586,7 @@ class OndoRepository(
         openJob?.cancel()
         _state.update { it.copy(isRestoring = true) }
         loadStoredDetails(playlist)
+        val record = RefreshRecord.start("catalogue", if (reading != null) "launch" else "playlistChanged", inPlayback)
         openJob = scope.launch {
             // At a start, the one being read since the playlists were ([readStored]), when it is this playlist's.
             val cached = if (reading != null && reading.first == playlist.id) {
@@ -1590,30 +1598,38 @@ class OndoRepository(
             // Another playlist was opened while this one was read: its catalogue must not replace that one (and that
             // one's opening ends the restoring).
             if (_state.value.activePlaylistId != playlist.id) return@launch
+            record?.step("read")
             if (cached != null) {
                 val shown = shown(cached)
                 _state.update { it.copy(content = shown, isRestoring = false) }
+                record?.step("names")
+                record?.titles(cached)
                 LaunchMarks.mark("catalogue read")
                 loadGuide(playlist, cached)
                 loadTrending()
             }
+            record?.end(if (cached == null) "none" else "ok")
             // Without a catalogue there is nothing to show: downloaded at once. An old one waits for the player.
-            if (cached == null) load(playlist) else if (isStale(cached.fetchedAt)) refreshUnasked(playlist)
-        }
+            if (cached == null) load(playlist, "missing") else if (isStale(cached.fetchedAt)) refreshUnasked(playlist)
+        }.also { job -> job.invokeOnCompletion { record?.end("canceled") } }
     }
 
-    private fun load(playlist: SavedPlaylist, newGuide: Boolean = false) {
+    /** [trigger]: what asked for it, for Live diagnostics. */
+    private fun load(playlist: SavedPlaylist, trigger: String, newGuide: Boolean = false) {
         // This download is the one that was waiting, if one was.
         refreshHeld = false
         heldGuide = null
         refreshJob?.cancel()
+        val record = RefreshRecord.start("playlist", trigger, inPlayback)
         refreshJob = scope.launch {
             _state.update { it.copy(isLoading = true, isRestoring = false, error = null) }
-            loadCatching { withContext(io) { loader().load(playlist.toCorePlaylist()) } }
+            loadCatching { withContext(io) { loader(record = record).load(playlist.toCorePlaylist()) } }
                 .onSuccess { content ->
+                    record?.loaded(content)
                     if (_state.value.activePlaylistId == playlist.id) {
                         val shown = shown(content)
                         _state.update { it.copy(content = shown, isLoading = false) }
+                        record?.step("names")
                         loadGuide(playlist, content, download = newGuide)
                         loadTrending()
                     } else {
@@ -1622,12 +1638,15 @@ class OndoRepository(
                     // Written once it is on screen, as a playlist added is ([add]); not for a playlist deleted meanwhile
                     // (its deletion took its files away).
                     persist { if (_state.value.playlists.any { it.id == playlist.id }) saveContent(playlist.id, content) }.join()
+                    record?.step("save")
+                    record?.end("ok")
                 }
                 .onFailure { error ->
+                    record?.end("failed", error)
                     // The error of a playlist that is no longer shown is not this one's.
                     _state.update { if (it.activePlaylistId == playlist.id) it.copy(isLoading = false, error = LoadError.of(error)) else it.copy(isLoading = false) }
                 }
-        }
+        }.also { job -> job.invokeOnCompletion { record?.end("canceled") } }
     }
 
     /**
@@ -1644,22 +1663,28 @@ class OndoRepository(
         guideJob?.cancel()
         val load = guideLoads.incrementAndGet()
         _guideLoading.value = true
-        guideJob = scope.launch { loadGuide(playlist, content, core, sources, download) }.also { job ->
+        val record = RefreshRecord.start("guide", if (download) "viewer" else "catalogue", inPlayback)
+        guideJob = scope.launch { loadGuide(playlist, content, core, sources, download, record) }.also { job ->
+            job.invokeOnCompletion { record?.end("canceled") }
             // However it ends (shown, failed, cancelled before it started); not when a newer load took over meanwhile.
             job.invokeOnCompletion { if (guideLoads.get() == load) _guideLoading.value = false }
         }
     }
 
-    private suspend fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, core: Playlist, sources: String, download: Boolean) {
+    private suspend fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, core: Playlist, sources: String, download: Boolean, record: RefreshRecord?) {
         suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) }?.takeIf { it.sources == sources }
         suspend fun show(data: EpgData) {
             val guide = withContext(guideWork) { EpgIndex(data) }
             if (_state.value.activePlaylistId == playlist.id) _state.update { it.copy(guide = guide) }
+            record?.step("index")
+            record?.put("programs" to data.programCount)
         }
         if (!download) {
             val stored = kept()
+            record?.step("read")
             if (stored != null && now() - stored.data.fetchedAt in 0 until GUIDE_FRESH_MS) {
                 show(stored.data)
+                record?.end("kept")
                 return
             }
         }
@@ -1667,6 +1692,7 @@ class OndoRepository(
         // and the download follows once playback is over.
         if (!download && !mayRefreshUnasked()) {
             kept()?.let { show(it.data) }
+            record?.end("heldForPlayback")
             if (_state.value.activePlaylistId == playlist.id) {
                 heldGuide = { if (_state.value.activePlaylistId == playlist.id) loadGuide(playlist, content) }
                 scheduleHeld()
@@ -1679,13 +1705,16 @@ class OndoRepository(
             _state.update { it.copy(guide = null) }
         }
         // Downloading, matching to the catalogue's channels, merging and indexing: all of it off the main thread.
-        val data = loadCatching { withContext(guideWork) { loader(files = guideFiles).loadEpg(core, content).data } }.getOrNull()
+        val data = loadCatching { withContext(guideWork) { loader(files = guideFiles, record = record).loadEpg(core, content).data } }.getOrNull()
+        record?.step("load")
         if (data != null && data.programs.isNotEmpty()) {
             show(data)
+            record?.end("ok")
             persist { saveGuide(playlist.id, StoredGuide(sources, data)) }
         } else {
             // Out of reach, or nothing came: the kept guide, however old, rather than none.
             (kept()?.data ?: data)?.let { show(it) }
+            record?.end("failed")
         }
     }
 
@@ -2525,8 +2554,9 @@ class OndoRepository(
         )
     }
 
-    private fun loader(files: CoroutineDispatcher = Dispatchers.IO) =
-        PlaylistLoader(http, parsingDispatcher = parsing, ioDispatcher = files, clock = now, downloadFolder = downloadFolder, guideBudgetBytes = guideBudgetBytes)
+    /** [record]: Live diagnostics counts its downloads. */
+    private fun loader(files: CoroutineDispatcher = Dispatchers.IO, record: RefreshRecord? = null) =
+        PlaylistLoader(record?.http(http) ?: http, parsingDispatcher = parsing, ioDispatcher = files, clock = now, downloadFolder = downloadFolder, guideBudgetBytes = guideBudgetBytes)
 
     private fun SavedPlaylist.credentials(): XtreamCredentials? =
         if (isXtream) XtreamCredentials(XtreamCredentials.normalizeServer(url) ?: url, username.orEmpty(), password.orEmpty()) else null
@@ -2786,10 +2816,10 @@ class OndoRepository(
                 if (ahead) {
                     titlesAskedAhead.incrementAndGet()
                     tmdbSlots.withPermit {
-                        withContext(io) { client.titleInfo(series, tmdbId, title, year) }.also { delay(PACE_MS) }
+                        withContext(io) { timed { client.titleInfo(series, tmdbId, title, year) } }.also { delay(PACE_MS) }
                     }
                 } else {
-                    withContext(io) { client.titleInfo(series, tmdbId, title, year) }
+                    withContext(io) { timed { client.titleInfo(series, tmdbId, title, year) } }
                 }
             } catch (e: CancellationException) {
                 metadataAsked.remove(key)
@@ -2815,6 +2845,17 @@ class OndoRepository(
             }
             metadataSaves.incrementAndGet()
             if (show) showMetadata(key, rows.first(), credits)
+        }
+    }
+
+    /** [ask], a title asked of TMDb, timed for Live diagnostics. */
+    private inline fun <T> timed(ask: () -> T): T {
+        val started = System.nanoTime()
+        var failed = true
+        try {
+            return ask().also { failed = false }
+        } finally {
+            Diag.metadataAsked(started, failed)
         }
     }
 

@@ -22,8 +22,12 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.model.Movie
+import com.markedoe.ondo.core.model.PlaylistContent
+import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.core.playback.RecoveryFault
+import com.markedoe.ondo.player.LiveRecovery
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.player.PlaySource
 import com.markedoe.ondo.player.PlayerDiagnostics
@@ -110,6 +114,7 @@ class DiagnosticsPrivacyTest {
             },
             memory = DeviceFacts::memory,
         ).start()
+        Diag.begin(session)
         session.event(DiagEvent.SESSION_START, *DeviceFacts.about(ApplicationProvider.getApplicationContext()))
 
         // The network's changes.
@@ -118,6 +123,36 @@ class DiagnosticsPrivacyTest {
         network.onAvailable(anyNetwork)
         network.onCapabilitiesChanged(anyNetwork, ShadowNetworkCapabilities.newInstance())
         network.onLost(anyNetwork)
+
+        // The app's speed: each of its recorders, given the address, the login and the title where it is given anything.
+        Diag.launchMark("ready", 400, null)
+        val refresh = RefreshRecord.start("playlist", "viewer", playing = false)!!
+        val failing = refresh.http(object : HttpClient {
+            override suspend fun get(url: String, headers: Map<String, String>): ByteArray = throw ioError()
+        })
+        val refused = runCatching { failing.get(url) }.exceptionOrNull()
+        refresh.loaded(PlaylistContent(movies = listOf(Movie(id = "m1", name = title, categoryId = "1", streamUrl = url))))
+        refresh.end("failed", refused)
+        val longAgo = System.nanoTime() - 2_000_000_000L
+        Diag.built("home", longAgo, atLaunch = true)
+        Diag.stored("titles", longAgo, "read")
+        Diag.metadataAsked(longAgo, failed = true)
+        Diag.images.loaded(coil3.decode.DataSource.NETWORK, 80)
+        Diag.event(DiagEvent.SYNC, "role" to Word("client"), "worked" to true)
+        DeviceFacts.trimMemory(15)
+        DeviceFacts.heat(session, 2)
+        PageWatch("MovieDetail") { testScheduler.currentTime }.apply {
+            opened()
+            drawn()
+            closed()
+        }
+        FrameStats(session, { "Home" }, 60f).apply {
+            key(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 0, 1_000_000)
+            frame(2_000_000, 400_000_000, 398_000_000, 300_000_000, 0)
+            send()
+        }
+        MainThreadWatch(session).stalled(400, listOf(Thread.currentThread().stackTrace))
+        LiveRecovery().also { it.diagnostics = session }.failed(nextAddress = true)
 
         // The player's listener, through each of its events.
         val player = PlayerDiagnostics(session) { testScheduler.currentTime }
@@ -152,6 +187,7 @@ class DiagnosticsPrivacyTest {
             Player.PositionInfo(url, 0, null, title, 0, 5_000, 5_000, 0, 0),
             Player.DISCONTINUITY_REASON_SEEK,
         )
+        player.onPlaybackStateChanged(time, Player.STATE_READY)
 
         // The load error policy's answers.
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), 1))
@@ -203,6 +239,7 @@ class DiagnosticsPrivacyTest {
         advanceTimeBy(DiagnosticsSession.BATCH_PERIOD_MS * 3)
         runCurrent()
         session.stop()
+        Diag.forget()
         exoPlayer.release()
 
         // The queue's losses and the relay's refusals, from a session with a small queue and a relay that refuses once.

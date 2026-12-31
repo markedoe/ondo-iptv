@@ -30,6 +30,7 @@ import com.markedoe.ondo.data.PosterSort
 import com.markedoe.ondo.data.Reminder
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ChannelRow
@@ -303,6 +304,7 @@ class OndoViewModel(
         val first = !state.content.isEmpty && (rowsFor !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
         val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
+        Diag.built("home", start, atLaunch = first)
         homeComputations.incrementAndGet()
         withoutCatalogue = if (state.content.isEmpty) input to home else null
         if (!state.content.isEmpty) {
@@ -471,6 +473,7 @@ class OndoViewModel(
             }
             val header = vod.headerTitle?.let { UiMappers.titleHeader(state, it, input.kept.facts[it.key], input.locale) }
             nanos.addAndGet(System.nanoTime() - start)
+            Diag.built(if (series) "series" else "movies", start, atLaunch = false)
             computations.incrementAndGet()
             if (input.kept.content === state.content) {
                 val whole = TabsFor(state.content, state.activeProfile.id)

@@ -115,7 +115,9 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.UiRecorder
 import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
 import com.markedoe.ondo.R
 import com.markedoe.ondo.bootCount
@@ -207,6 +209,7 @@ class PlayerActivity : ComponentActivity() {
      * opens; null otherwise, and then nothing listens.
      */
     private var diagnostics: PlayerDiagnostics? = null
+    private var uiRecorder: UiRecorder? = null
     private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
 
     /** Whether Live diagnostics listens to this player (tests). */
@@ -519,9 +522,13 @@ class PlayerActivity : ComponentActivity() {
         runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
         val live = (application as OndoApplication).liveDiagnostics
         live.session.value?.let { session ->
-            val bound = PlayerDiagnostics(session, SystemClock::elapsedRealtime)
+            val bound = PlayerDiagnostics(session, received = { receivedBytes.get() }, clock = SystemClock::elapsedRealtime)
             diagnostics = bound
             switching.diagnostics = bound
+            liveRecovery.diagnostics = bound
+            bound.asked("open")
+            Diag.inPlayer = true
+            uiRecorder = UiRecorder(window, session)
             bound.start(lifecycleScope)
             // The session ends while the player is open (turned off, Ondo left, the relay): nothing listens any more.
             // A new one is taken by the next player opened.
@@ -1441,6 +1448,7 @@ class PlayerActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun switchTo(next: PlayRequest, ended: Boolean = false) {
         saveProgress(ended)
+        diagnostics?.asked(if (next.isLive) "zap" else "next")
         request = next
         // The channel zapped to is the one to open again from the recent apps.
         setIntent(PlayerActivity.intent(this, next))
@@ -1506,7 +1514,10 @@ class PlayerActivity : ComponentActivity() {
      * Android API; AndroidX's ComponentActivity only marks its own override as internal to its libraries.
      */
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = remoteKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val recorder = uiRecorder ?: return remoteKey(event) || super.dispatchKeyEvent(event)
+        return recorder.key(event) { remoteKey(event) || super.dispatchKeyEvent(event) }
+    }
 
     /** A key of the remote or a keyboard ([RemoteKeys]); false when it does what it does by default. */
     private fun remoteKey(event: KeyEvent): Boolean {
@@ -2248,11 +2259,20 @@ class PlayerActivity : ComponentActivity() {
         diagnostics?.detach()
         diagnostics = null
         switching.diagnostics = DiagnosticsSink.None
+        liveRecovery.diagnostics = DiagnosticsSink.None
+        stopUiRecorder()
+    }
+
+    private fun stopUiRecorder() {
+        uiRecorder?.stop() ?: return
+        uiRecorder = null
+        Diag.inPlayer = false
     }
 
     override fun onDestroy() {
         recovery?.cancel()
         diagnostics?.stop()
+        stopUiRecorder()
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
         (application as OndoApplication).repository.playbackEnded()

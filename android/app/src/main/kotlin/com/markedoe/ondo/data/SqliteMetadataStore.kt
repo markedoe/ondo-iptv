@@ -15,6 +15,7 @@ import com.markedoe.ondo.core.library.MetadataStore
 import com.markedoe.ondo.core.library.RelatedTitle
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.library.TmdbEpisode
+import com.markedoe.ondo.diagnostics.Diag
 
 /**
  * The [MetadataStore] of the app: a SQLite file (`metadata.sqlite`, as on Apple devices). It is a
@@ -103,13 +104,16 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
 
     private val db: SQLiteDatabase? by lazy { runCatching { helper.writableDatabase }.getOrNull() }
 
-    private inline fun <T> read(empty: T, block: (SQLiteDatabase) -> T): T {
+    /** [query]: the function's name, for Live diagnostics' slow requests ([Diag.stored]). */
+    private inline fun <T> read(query: String, empty: T, block: (SQLiteDatabase) -> T): T {
         val db = db ?: return empty
-        return runCatching { block(db) }.getOrDefault(empty)
+        val started = System.nanoTime()
+        return runCatching { block(db) }.getOrDefault(empty).also { Diag.stored(query, started, "read") }
     }
 
-    private inline fun write(block: (SQLiteDatabase) -> Unit) {
+    private inline fun write(query: String, block: (SQLiteDatabase) -> Unit) {
         val db = db ?: return
+        val started = System.nanoTime()
         runCatching {
             db.beginTransaction()
             try {
@@ -119,9 +123,10 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
                 db.endTransaction()
             }
         }
+        Diag.stored(query, started, "write")
     }
 
-    override fun titles(keys: List<String>): Map<String, TitleMetadata> = read(emptyMap()) { db ->
+    override fun titles(keys: List<String>): Map<String, TitleMetadata> = read("titles", emptyMap()) { db ->
         val result = HashMap<String, TitleMetadata>()
         for (chunk in keys.distinct().chunked(MAX_ARGUMENTS)) {
             val marks = chunk.joinToString(",") { "?" }
@@ -154,7 +159,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         releaseDate = c.getString(12),
     )
 
-    override fun titlesOfGenre(genre: String, series: Boolean): List<TitleMetadata> = read(emptyList()) { db ->
+    override fun titlesOfGenre(genre: String, series: Boolean): List<TitleMetadata> = read("titlesOfGenre", emptyList()) { db ->
         if (genre.isBlank()) return@read emptyList()
         // Checked here (names keep their accents and case in the file): a few thousand titles at most.
         db.rawQuery(
@@ -170,7 +175,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun namedTitles(): List<TitleMetadata> = read(emptyList()) { db ->
+    override fun namedTitles(): List<TitleMetadata> = read("namedTitles", emptyList()) { db ->
         // A name's key has three parts ("movie:quiet water:2021"); a TMDb id's two ("movie:603").
         db.rawQuery(
             "SELECT key, kind, vote_average, vote_count, fetched_at, genres, release_date, backdrop FROM title WHERE found = 1 AND key LIKE '%:%:%'",
@@ -195,13 +200,13 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun personWorks(personKey: String): Pair<Long, List<RelatedTitle>>? = read(null) { db ->
+    override fun personWorks(personKey: String): Pair<Long, List<RelatedTitle>>? = read("personWorks", null) { db ->
         db.rawQuery("SELECT fetched_at, titles FROM person_works WHERE person_key = ?", arrayOf(personKey)).use { c ->
             if (c.moveToFirst()) c.getLong(0) to RelatedTitle.decode(c.getString(1)).orEmpty() else null
         }
     }
 
-    override fun savePersonWorks(personKey: String, fetchedAt: Long, works: List<RelatedTitle>) = write { db ->
+    override fun savePersonWorks(personKey: String, fetchedAt: Long, works: List<RelatedTitle>) = write("savePersonWorks") { db ->
         db.insertWithOnConflict("person_works", null, ContentValues().apply {
             put("person_key", personKey)
             put("fetched_at", fetchedAt)
@@ -209,13 +214,13 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    override fun season(key: String): Pair<Long, List<TmdbEpisode>>? = read(null) { db ->
+    override fun season(key: String): Pair<Long, List<TmdbEpisode>>? = read("season", null) { db ->
         db.rawQuery("SELECT fetched_at, episodes FROM season WHERE key = ?", arrayOf(key)).use { c ->
             if (c.moveToFirst()) c.getLong(0) to EpisodeText.decode(c.getString(1)) else null
         }
     }
 
-    override fun saveSeason(key: String, fetchedAt: Long, episodes: List<TmdbEpisode>) = write { db ->
+    override fun saveSeason(key: String, fetchedAt: Long, episodes: List<TmdbEpisode>) = write("saveSeason") { db ->
         db.insertWithOnConflict("season", null, ContentValues().apply {
             put("key", key)
             put("fetched_at", fetchedAt)
@@ -223,7 +228,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    override fun save(titles: List<TitleMetadata>) = write { db ->
+    override fun save(titles: List<TitleMetadata>) = write("save") { db ->
         for (title in titles) {
             val values = ContentValues().apply {
                 put("key", title.key)
@@ -244,7 +249,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun credits(titleKey: String): List<CreditRecord> = read(emptyList()) { db ->
+    override fun credits(titleKey: String): List<CreditRecord> = read("credits", emptyList()) { db ->
         db.rawQuery(
             "SELECT person_key, name, role, position, photo FROM credit WHERE title_key = ? ORDER BY role = 'cast', position",
             arrayOf(titleKey),
@@ -258,7 +263,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun saveCredits(credits: List<CreditRecord>, titleKeys: List<String>) = write { db ->
+    override fun saveCredits(credits: List<CreditRecord>, titleKeys: List<String>) = write("saveCredits") { db ->
         for (key in titleKeys.distinct()) {
             db.delete("credit", "title_key = ?", arrayOf(key))
             for (credit in credits) {
@@ -275,13 +280,13 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun titleKeys(personKey: String): List<String> = read(emptyList()) { db ->
+    override fun titleKeys(personKey: String): List<String> = read("titleKeys", emptyList()) { db ->
         db.rawQuery("SELECT DISTINCT title_key FROM credit WHERE person_key = ? ORDER BY title_key", arrayOf(personKey)).use { c ->
             buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
     }
 
-    override fun people(query: String, limit: Int): List<IndexedPerson> = read(emptyList()) { db ->
+    override fun people(query: String, limit: Int): List<IndexedPerson> = read("people", emptyList()) { db ->
         val tokens = MetadataStore.tokens(query) ?: return@read emptyList()
         // The longest word narrows the search in SQLite; every word is then checked here.
         val longest = tokens.maxBy { it.length }.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -298,20 +303,20 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
-    override fun deadImages(since: Long): Set<String> = read(emptySet()) { db ->
+    override fun deadImages(since: Long): Set<String> = read("deadImages", emptySet()) { db ->
         db.rawQuery("SELECT url FROM dead_image WHERE at >= ?", arrayOf(since.toString())).use { c ->
             buildSet { while (c.moveToNext()) add(c.getString(0)) }
         }
     }
 
-    override fun markDeadImage(url: String, at: Long) = write { db ->
+    override fun markDeadImage(url: String, at: Long) = write("markDeadImage") { db ->
         db.insertWithOnConflict("dead_image", null, ContentValues().apply {
             put("url", url)
             put("at", at)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    override fun removeAll() = write { db ->
+    override fun removeAll() = write("removeAll") { db ->
         for (table in listOf("title", "credit", "dead_image", "season")) db.delete(table, null, null)
     }
 

@@ -1,0 +1,88 @@
+package com.markedoe.ondo.diagnostics
+
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+
+/** What a page shows. */
+enum class PageState { OPENING, LOADING, CONTENT }
+
+/**
+ * A page of the app while it is open, by its kind (`MovieDetail`), never by what it shows: opened, each state it leaves
+ * and how long that lasted, closed. A page shows its content unless something in it says otherwise ([PageMark]).
+ * Main thread.
+ */
+class PageWatch(private val page: String, private val clock: () -> Long = SystemClock::elapsedRealtime) {
+    private var openedAt = 0L
+    private var since = 0L
+    private var state = PageState.OPENING
+    private var drawn = false
+    private val marks = ArrayList<PageState>()
+
+    fun opened() {
+        Diag.page = page
+        openedAt = clock()
+        since = openedAt
+        Diag.event(DiagEvent.PAGE_OPEN, "page" to Word(page))
+    }
+
+    fun enter(mark: PageState) {
+        marks += mark
+        update()
+    }
+
+    fun leave(mark: PageState) {
+        marks -= mark
+        update()
+    }
+
+    /** Its first frame was drawn: with no mark on it, it shows its content. */
+    fun drawn() {
+        drawn = true
+        update()
+    }
+
+    fun closed() = Diag.event(DiagEvent.PAGE_CLOSE, "page" to Word(page), "state" to state, "openMs" to clock() - openedAt)
+
+    private fun update() {
+        val next = marks.lastOrNull() ?: if (drawn) PageState.CONTENT else return
+        if (next == state) return
+        val now = clock()
+        Diag.event(DiagEvent.PAGE_STATE, "page" to Word(page), "from" to state, "to" to next, "afterMs" to now - since, "sinceOpenMs" to now - openedAt)
+        state = next
+        since = now
+    }
+}
+
+/** The page around, for the parts of it that say what it shows; null in an ordinary build. */
+val LocalPageWatch = staticCompositionLocalOf<PageWatch?> { null }
+
+/** The watch of a page of kind [page], for as long as it is on screen; null in an ordinary build. */
+@Composable
+fun rememberPageWatch(page: String): PageWatch? {
+    if (!Diag.keeps) return null
+    val watch = remember { PageWatch(page) }
+    DisposableEffect(watch) {
+        watch.opened()
+        onDispose { watch.closed() }
+    }
+    LaunchedEffect(watch) {
+        withFrameNanos { }
+        watch.drawn()
+    }
+    return watch
+}
+
+/** The page around shows [state] for as long as this is in it. */
+@Composable
+fun PageMark(state: PageState) {
+    val watch = LocalPageWatch.current ?: return
+    DisposableEffect(watch, state) {
+        watch.enter(state)
+        onDispose { watch.leave(state) }
+    }
+}

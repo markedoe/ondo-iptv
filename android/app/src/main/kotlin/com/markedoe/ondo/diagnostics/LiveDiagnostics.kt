@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * every activation needs a new code. It ends when the viewer turns it off, when Ondo leaves the screen ([appLeft]), or
  * when the relay ends it.
  *
- * Nothing here runs while it is off: no session, no listener, no timer ([sink] is [DiagnosticsSink.None]).
+ * Nothing here runs while it is off: no session, no listener, no timer ([sink] is [DiagnosticsSink.None]); a build with
+ * diagnostics only keeps its launch and latest refreshes in memory, for the session to come ([Diag.keepEarly]).
  */
 class LiveDiagnostics(
     /** Ondo's diagnostics relay (BuildConfig.DIAGNOSTICS_RELAY); empty in a build made without it. */
@@ -24,8 +25,8 @@ class LiveDiagnostics(
     private val about: () -> Array<Pair<String, Any?>> = { emptyArray() },
     /** The memory line's fields. */
     private val memory: () -> Array<Pair<String, Any?>> = { emptyArray() },
-    /** Listens to the network for a session; what it returns stops listening. */
-    private val watchNetwork: (DiagnosticsSink) -> (() -> Unit) = { {} },
+    /** Watches the device for a session (the network, the main thread, the heat); what it returns stops it. */
+    private val watchDevice: (DiagnosticsSink) -> (() -> Unit) = { {} },
     private val clock: () -> Long,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -44,7 +45,7 @@ class LiveDiagnostics(
     /** Where the player's parts tell what they decide: [DiagnosticsSink.None] while it is off. */
     val sink: DiagnosticsSink get() = sessionState.value ?: DiagnosticsSink.None
 
-    private var stopNetwork: (() -> Unit)? = null
+    private var stopWatching: (() -> Unit)? = null
 
     /** Counts the times it was turned off or Ondo left: a code answered after either starts nothing. */
     @Volatile private var stops = 0
@@ -83,7 +84,9 @@ class LiveDiagnostics(
         stopState.value = null
         sessionState.value = started
         started.event(DiagEvent.SESSION_START, *about())
-        stopNetwork = watchNetwork(started)
+        // The launch and the refreshes before it, then what the rest of the app says.
+        Diag.begin(started)
+        stopWatching = watchDevice(started)
         started.start()
     }
 
@@ -104,8 +107,9 @@ class LiveDiagnostics(
     private fun ended(session: DiagnosticsSession, reason: StopReason) {
         if (sessionState.compareAndSet(session, null)) {
             stopState.value = reason
-            stopNetwork?.invoke()
-            stopNetwork = null
+            Diag.end(session)
+            stopWatching?.invoke()
+            stopWatching = null
         }
     }
 

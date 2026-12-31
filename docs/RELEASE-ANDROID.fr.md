@@ -170,7 +170,10 @@ pour le développeur (un prestataire), donc rien n'est *partagé*. Ce qu'il envo
   les images perdues et les sous-alimentations audio ;
 - les erreurs par leurs noms de code, noms de classe des causes et statuts HTTP ; les décisions de la politique
   d'erreurs de chargement, de la reprise et du changement de source, par type ;
-- l'utilisation de la mémoire Java et native toutes les 10 secondes ;
+- l'utilisation de la mémoire Java et native toutes les 10 secondes, les ramasse-miettes, la chaleur de l'appareil ;
+- la vitesse de l'app : images dessinées, temps d'une touche, blocages du fil principal (noms de classes et de méthodes),
+  type de page ouverte, durées du lancement et des actualisations avec le nombre de titres reçus, requêtes lentes au
+  stockage par nom de fonction, affiches et sessions de synchronisation comptées ;
 - un flux sous forme de hachage salé par session avec son protocole et son extension, l'élément sous forme d'un tel
   hachage, s'il s'agit d'une chaîne, d'un replay, d'un épisode ou d'un film.
 
