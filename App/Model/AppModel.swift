@@ -284,6 +284,9 @@ final class AppModel {
     /// Episodes are being fetched before a series starts ("Resume" on a series): shown, so the tap visibly
     /// did something while the provider answers.
     var isPreparingPlayback = false
+    /// When each playlist (by ID) was last downloaded and found unchanged (AppModel+Playlists): apart from `playlists`,
+    /// which every screen reads and whose document holds everything else.
+    var checkedUnchangedAt: [String: Date] = [:]
     /// Bumped when details arrive. The caches are not observed (one change per entry would redraw every
     /// list); screens that show cached details (hero, continue watching) read this instead, so a backdrop
     /// or a plot that arrives after them appears.
@@ -370,6 +373,7 @@ final class AppModel {
         }
         needsProfileSelection = profiles.count > 1 && launchProfile == nil
         playlists = (userStore.load([Playlist].self, name: "playlists") ?? []).map(withStoredPassword)
+        checkedUnchangedAt = userStore.load([String: Date].self, name: Self.checksDocumentName) ?? [:]
         loadedAtLaunch = LaunchCounts(hiddenCategoryTags: library.hiddenCategoryTags.count,
                                       dismissedTagSuggestions: settings.dismissedTagSuggestions.count, playlists: playlists.count)
         hasParentalPIN = secrets.get(Keychain.parentalPINKey) != nil
@@ -717,6 +721,7 @@ final class AppModel {
         cacheStore.remove(name: "epg-\(playlist.id.uuidString)")
         cacheStore.remove(name: Self.failingSourcesName(playlist.id))
         sourceMemories[playlist.id] = nil
+        forgetChecks(of: playlist.id)
         await storedDetailsWrite?.value
         cacheStore.remove(name: DetailsArchive.documentName(for: playlist.id))
         if case .local(let fileName) = playlist.source {
@@ -829,7 +834,7 @@ final class AppModel {
             hasCache = !content.isEmpty
         }
 
-        if hasCache && !forceRefresh && playlist.needsRefresh() {
+        if hasCache && !forceRefresh && needsRefresh(playlist) {
             // The cached catalogue is on screen: its guide and the last channel do not wait for the daily
             // refresh, which goes on behind; it waits while something plays, and for the moment after.
             loadEPG(for: playlist, force: false)
@@ -840,7 +845,7 @@ final class AppModel {
             }
             return
         }
-        if forceRefresh || !hasCache || playlist.needsRefresh() {
+        if forceRefresh || !hasCache || needsRefresh(playlist) {
             await refreshContent(of: playlist, silent: hasCache)
         }
         guard activePlaylist?.id == playlist.id else { return }
@@ -915,26 +920,37 @@ final class AppModel {
         do {
             let loader = self.loader
             let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
-            // Unchanged since the last load (most daily refreshes): nothing to save, and nothing to redraw.
-            var unchanged = false
+            // Unchanged since the last load (most daily refreshes): nothing to save, to build or to redraw.
+            var change = PlaylistContent.Change.catalogue
             if activePlaylist?.id == playlist.id {
                 let current = rawContent
-                unchanged = try await untilPlayback(.catalogue, priority: .utility) { fresh == current }
+                change = try await untilPlayback(.catalogue, priority: .utility) { fresh.change(since: current) }
             }
             // Deleted meanwhile: nothing to keep (Clear Cache only knows the playlists there are).
             guard playlists.contains(where: { $0.id == playlist.id }) else { return }
-            if !unchanged { try await saveContentCache(fresh, for: playlist.id) }
+            if change != .nothing { try await saveContentCache(fresh, for: playlist.id) }
             if settings.lockAdultCategoriesAutomatically {
                 lockAdultCategories(playlistID: playlist.id, content: fresh)
             }
-            if !unchanged, activePlaylist?.id == playlist.id { try await apply(fresh, for: playlist, stopsForPlayback: true) }
+            if activePlaylist?.id == playlist.id {
+                switch change {
+                case .nothing: break
+                case .account:
+                    rawContent.account = fresh.account
+                    content.account = fresh.account
+                case .catalogue: try await apply(fresh, for: playlist, stopsForPlayback: true)
+                }
+            }
             // Refreshed once it is on screen: one stopped before stays due.
-            if let position = playlists.firstIndex(where: { $0.id == playlist.id }) {
+            if change == .nothing {
+                noteCheckedUnchanged(playlist.id)
+            } else if let position = playlists.firstIndex(where: { $0.id == playlist.id }) {
                 playlists[position].lastRefreshedAt = Date()
                 savePlaylists()
             }
             guard activePlaylist?.id == playlist.id else { return }
-            phase = .loaded
+            // Set only when it changes: every screen reads it.
+            if phase != .loaded { phase = .loaded }
         } catch is RefreshHold.Stopped {
             // `playbackOpened` has put it with what waits.
             if isPlayingAnything { holdCatalogue(of: playlist.id) }

@@ -1,5 +1,6 @@
 import XCTest
 import IPTVCore
+import Observation
 @testable import Ondo
 
 /// Nothing is refreshed while something plays, whoever asks and whatever plays; a refresh under way stops when
@@ -356,6 +357,63 @@ final class RefreshHoldTests: XCTestCase {
         XCTAssertEqual(asked("get_series_info"), 2)
     }
 
+    // MARK: Nothing new
+
+    /// A refresh that brings the same playlist costs its download and one comparison: nothing is built, saved, sorted
+    /// again or redrawn. Only the date of the last update moves, and it is still known at the next launch.
+    func testAnUnchangedPlaylistCostsNothing() async throws {
+        let (model, playlist, _) = try await opened()
+        let hold = model.refreshHold
+        func document(_ store: FileStore, _ name: String) throws -> Date {
+            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: store.url(for: name).path)[.modificationDate] as? Date)
+        }
+        // As the launch leaves it: read from the disk.
+        let relaunched = AppModel(storageRoot: model.userStore.directory.deletingLastPathComponent(), secrets: model.secrets,
+                                  reminderScheduler: InMemoryReminderScheduler())
+        models.append(relaunched)
+        await relaunched.bootstrap()
+        try await settle { !relaunched.epg.isEmpty && relaunched.epgPhase == .loaded }
+
+        for (name, model) in [("just added", model), ("read from the disk", relaunched)] {
+            // What follows the opening of a playlist has settled.
+            await model.awardsTask?.value
+            await model.peopleTask?.value
+            try await Task.sleep(for: .milliseconds(100))
+            let hold = model.refreshHold
+            let category = try XCTUnwrap(model.content.movieCategories.first)
+            XCTAssertEqual(model.movies(in: category, sort: .name).count, 1)
+            let (built, sorts, started) = (model.content.fetchedAt, model.listSorts, hold.starts[.catalogue] ?? 0)
+            let catalogue = try document(model.cacheStore, "content-\(playlist.id.uuidString)")
+            let documents = try document(model.userStore, "playlists")
+            let shown = try XCTUnwrap(model.lastRefresh(of: playlist))
+            let redrawn = Flag()
+            withObservationTracking {
+                _ = (model.content, model.index, model.playlists, model.activePlaylist, model.phase, model.movieAwards, model.posterScores)
+            } onChange: { redrawn.set() }
+            try await Task.sleep(for: .milliseconds(30))
+
+            await model.refreshContent(of: playlist, silent: true)
+
+            XCTAssertFalse(redrawn.value, "\(name): nothing to redraw")
+            XCTAssertEqual(hold.starts[.catalogue], started + 2, "\(name): the download and the comparison only")
+            XCTAssertEqual(try document(model.cacheStore, "content-\(playlist.id.uuidString)"), catalogue, "\(name): not saved again")
+            XCTAssertEqual(try document(model.userStore, "playlists"), documents, "\(name): nor the playlists")
+            XCTAssertEqual(model.content.fetchedAt, built, name)
+            XCTAssertEqual(model.movies(in: category, sort: .name).count, 1)
+            XCTAssertEqual(model.listSorts, sorts, "\(name): not sorted again")
+            XCTAssertGreaterThan(try XCTUnwrap(model.lastRefresh(of: playlist)), shown, "\(name): the date moves")
+        }
+
+        // The date outlives the app; a changed playlist is still seen, saved and shown.
+        let date = try XCTUnwrap(relaunched.lastRefresh(of: playlist))
+        XCTAssertEqual(model.userStore.load([String: Date].self, name: AppModel.checksDocumentName)?[playlist.id.uuidString], date)
+        provider.hasSecondFilm = true
+        await model.refreshContent(of: playlist, silent: true)
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertEqual(kept(model, playlist.id)?.movies.count, 2)
+        XCTAssertTrue(hold.catalogues.isEmpty)
+    }
+
     // MARK: In the middle of a refresh
 
     /// Playback starts at each step of a refresh: the download and reading, the comparison, the saving, the build of the
@@ -431,6 +489,14 @@ final class RefreshHoldTests: XCTestCase {
         try await settle { model.content.movies.count == 2 }
         XCTAssertEqual(model.content.movies.count, 2)
     }
+}
+
+/// Set from an observation callback, which may run on any thread.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isSet = false
+    var value: Bool { lock.withLock { isSet } }
+    func set() { lock.withLock { isSet = true } }
 }
 
 /// A provider on 127.0.0.1: M3U playlists of any name, a guide, and an Xtream panel.

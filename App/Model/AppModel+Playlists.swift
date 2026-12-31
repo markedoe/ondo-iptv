@@ -16,6 +16,32 @@ extension AppModel {
         await updatePlaylist(playlist, checked: fresh)
     }
 
+    // MARK: - When a playlist was last downloaded
+
+    static let checksDocumentName = "playlist-checks"
+
+    /// When the playlist was last downloaded, whether it had changed or not.
+    func lastRefresh(of playlist: Playlist) -> Date? {
+        [playlist.lastRefreshedAt, checkedUnchangedAt[playlist.id.uuidString]].compactMap { $0 }.max()
+    }
+
+    func needsRefresh(_ playlist: Playlist) -> Bool {
+        var checked = playlist
+        checked.lastRefreshedAt = lastRefresh(of: playlist)
+        return checked.needsRefresh()
+    }
+
+    /// Downloaded and unchanged: the date moves, in a small document of its own, and nothing else does.
+    func noteCheckedUnchanged(_ playlistID: UUID) {
+        checkedUnchangedAt[playlistID.uuidString] = Date()
+        try? userStore.save(checkedUnchangedAt, name: Self.checksDocumentName)
+    }
+
+    func forgetChecks(of playlistID: UUID) {
+        guard checkedUnchangedAt.removeValue(forKey: playlistID.uuidString) != nil else { return }
+        try? userStore.save(checkedUnchangedAt, name: Self.checksDocumentName, keepingPrevious: false)
+    }
+
     /// Copies a user selected file into the container and returns its stored name.
     func importPlaylistFile(at url: URL) throws -> String {
         let accessing = url.startAccessingSecurityScopedResource()

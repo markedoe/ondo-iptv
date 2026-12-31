@@ -626,7 +626,7 @@ struct PlaylistsSettingsView: View {
                         .foregroundStyle(playlist.id == model.activePlaylist?.id ? OndoColor.selected : .secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(playlist.name).font(.body.weight(.medium))
-                        Text(playlist.source.kindLabel + (playlist.lastRefreshedAt.map { " · " + Formatting.relative($0) } ?? ""))
+                        Text(playlist.source.kindLabel + (model.lastRefresh(of: playlist).map { " · " + Formatting.relative($0) } ?? ""))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

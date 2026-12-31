@@ -343,16 +343,16 @@ struct HomeView: View {
     private var toolbar: some ToolbarContent {
         #if os(iOS)
         if compact {
-            ToolbarItem(placement: .principal) { playlistMenu(compactLabel: true) }
+            ToolbarItem(placement: .principal) { HomePlaylistMenu(compactLabel: true, showingAddPlaylist: $showingAddPlaylist) }
             // iPhone has no sidebar: the mark and the name lead Home's bar.
             if !Platform.isPad {
                 ToolbarItem(placement: .topBarLeading) { OndoWordmark(size: 22) }
             }
         } else {
-            ToolbarItem(placement: .primaryAction) { playlistMenu(compactLabel: false) }
+            ToolbarItem(placement: .primaryAction) { HomePlaylistMenu(compactLabel: false, showingAddPlaylist: $showingAddPlaylist) }
         }
         #else
-        ToolbarItem(placement: .primaryAction) { playlistMenu(compactLabel: false) }
+        ToolbarItem(placement: .primaryAction) { HomePlaylistMenu(compactLabel: false, showingAddPlaylist: $showingAddPlaylist) }
         #endif
         ToolbarItem(placement: .primaryAction) { ProfileMenu() }
         #if os(iOS)
@@ -363,8 +363,16 @@ struct HomeView: View {
         }
         #endif
     }
+}
 
-    private func playlistMenu(compactLabel: Bool) -> some View {
+/// The playlists and the date of the last update, in Home's bar. A view of its own: a refresh turns its indicator and
+/// moves its date without drawing Home again.
+private struct HomePlaylistMenu: View {
+    @Environment(AppModel.self) private var model
+    let compactLabel: Bool
+    @Binding var showingAddPlaylist: Bool
+
+    var body: some View {
         Menu {
             ForEach(model.playlists) { playlist in
                 Button {
@@ -438,8 +446,8 @@ struct HomeView: View {
 
     /// When the catalogue of the playlist was last downloaded.
     private var lastUpdate: Date? {
-        guard model.activePlaylist != nil, !model.content.isEmpty else { return nil }
-        return min(model.content.fetchedAt, Date())
+        guard let playlist = model.activePlaylist, !model.content.isEmpty else { return nil }
+        return min(model.lastRefresh(of: playlist) ?? model.content.fetchedAt, Date())
     }
 }
 
