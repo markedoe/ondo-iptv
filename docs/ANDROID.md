@@ -144,11 +144,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the check's place while it is fetched again and a warning sign when that failed, in one slot that the remote passes
   over and that keeps its width (TalkBack reads the playlist's name and the whole sentence; `TvPlaylistStatusTest`).
   While Ondo works in the background, the spinner turns and a few words before it say what it does
-  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading the playlist…" (the saved catalogue, Home kept on
-  screen meanwhile), "Downloading the playlist…", "Updating the playlist…", "Sorting movies and series…" (the
-  catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
+  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading playlist…" (the saved catalogue, Home kept on
+  screen meanwhile), "Downloading playlist…", "Updating playlist…", "Sorting titles…" (the
+  catalogue grouped and Home worked out for it), "Loading TV guide…", "Details 12/300"
   (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
-  words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
+  words take only the room the tabs leave (whole in the seven languages, `TvTextsFitTest`), so nothing in the
+  bar moves when they come, change
   or go, and the remote never stops on them. Work over within 300 ms is not said (no words flashing by), and the
   words are read only where they are drawn: the bar and the pages are not drawn again as the count goes up.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again
@@ -276,7 +277,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   reach of the remote (`TvSettingsScreen.kt`; Delete asks first, starting on Cancel), cards that rise with a soft shadow and a sheen on focus and
   rows peeking past the right edge; the other pages are the Compose screens within the TV's safe area
   (48 × 27 dp). A focus that comes back to the card left (`FocusMemory`) and enters each page by itself
-  (`FocusEntry`), rows scrolled to a third of the way. Player: its own controls for the remote over Media3's video
+  (`FocusEntry`), rows scrolled to a third of the way. Left and Right move along a line and stop at its ends, on every page (`keepsToItsLine`). Player: its own controls for the remote over Media3's video
   view (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`): large round buttons, a progress bar whose target moves
   in growing steps and is reached once the remote stops (one seek per move), Subtitles, Audio, Speed and More panels
   with the tracks named by language (`player/TrackChoices.kt`), hidden 5 s after the last key while playing; OK

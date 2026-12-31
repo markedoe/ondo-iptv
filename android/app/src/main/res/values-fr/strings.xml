@@ -58,9 +58,13 @@
     <string name="activity_downloading_playlist">Téléchargement de la playlist…</string>
     <string name="activity_reading_playlist">Lecture de la playlist…</string>
     <string name="activity_sorting_titles">Tri des films et des séries…</string>
-    <string name="activity_loading_guide">Chargement du guide TV…</string>
-    <string name="activity_fetching_details">Récupération des détails et des images…</string>
-    <string name="activity_fetching_details_count">Récupération des détails et des images… %1$d/%2$d</string>
+    <string name="bar_downloading_playlist">Téléchargement…</string>
+    <string name="bar_updating_playlist">Mise à jour…</string>
+    <string name="bar_reading_playlist">Lecture playlist…</string>
+    <string name="bar_sorting_titles">Tri des titres…</string>
+    <string name="activity_loading_guide">Guide TV : lecture…</string>
+    <string name="activity_fetching_details">Ajout des détails…</string>
+    <string name="activity_fetching_details_count">Détails %1$d/%2$d</string>
     <string name="home_preparing">Préparation de l’accueil</string>
     <string name="home_step_finishing">Choix des titres à la une…</string>
     <string name="home_step_count">Étape %1$d sur %2$d</string>

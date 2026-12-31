@@ -33,6 +33,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.LayoutDirection
@@ -564,6 +565,11 @@ class PosterScoreAppTest {
         assertEquals("the header says TMDb's", listOf("7.3"), header("headerRating"))
         assertEquals("the poster's badge, the same", 1, focusedBadges())
         assertEquals("said after the title", "TMDb rating 7.3", focusedState())
+        // Its page says the same, with the votes, though TMDb was not asked this time.
+        press(Key.DirectionCenter)
+        waitFor("the page of Northern Lights") { compose.onAllNodesWithText("TMDb 7.3 (950)", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("the Movies tab again, on the poster") { exists("vod") && focused() == "Northern Lights" }
         // Unknown to TMDb: no badge, the header the provider's.
         reach("Glass City")
         waitFor("the header of Glass City") { header("headerTitle") == listOf("Glass City") }

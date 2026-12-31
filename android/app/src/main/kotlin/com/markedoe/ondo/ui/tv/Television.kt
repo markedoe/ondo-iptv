@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -39,12 +40,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -133,19 +136,31 @@ fun TvRow(content: @Composable () -> Unit) {
 }
 
 /**
- * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): the focused card [lead] pixels below the
- * list's top (room for its row's name above it), rather than a third of the way. A card already wholly in view, at
- * least [lead] below the top and its grown frame ([CARD_FOCUS_SCALE]) at least [edge] pixels above the list's bottom,
- * stays where it is: moving along a row on screen moves only the focus, the rows never jump under it (the first row,
- * right below the header, as any other). A list that runs to the screen's bottom keeps the 5 % a TV may crop as its
- * [edge]: a focused card never touches the screen's bottom.
+ * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): each row has one place, its focused card
+ * [lead] pixels below the list's top (room for its row's name above it), wherever the remote comes from. The first one
+ * keeps the list at its very top when it shows whole there, right below the header: [scrolled], how far down the list is
+ * in pixels, null when not known, and [firstEnd], where the list's first item ends with the list at its top. Only the
+ * first: on a tall window a short second row shows whole there too, and [scrolled] is known on the way down to it but
+ * not on the way back up.
+ *
+ * The answer never depends on how much of the card shows now: a scroll asks again at every frame and stops at the first
+ * 0, so "already whole in view: stay" left the row wherever it first showed whole, lower or higher with the frames'
+ * pace, the row above it still half on screen. Its grown frame ([CARD_FOCUS_SCALE]) stays at least [edge] pixels above
+ * the list's bottom. A list that runs to the screen's bottom keeps the 5 % a TV may crop as its [edge]: a focused card
+ * never touches the screen's bottom.
  */
 @ExperimentalFoundationApi
-class TvPinnedScrolling(private val lead: Float, private val edge: Float = 0f) : BringIntoViewSpec {
+class TvPinnedScrolling(
+    private val lead: Float,
+    private val edge: Float = 0f,
+    private val firstEnd: () -> Float = { 0f },
+    private val scrolled: () -> Float? = { null },
+) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         // Where the card's own end may come at most: its frame drawn grown around its middle stays above the edge.
         val end = containerSize - edge - size * CARD_FOCUS_SPILL
-        if (offset >= lead && offset + size <= end) return 0f
+        val down = scrolled()
+        if (down != null && offset + down < firstEnd() && offset + down + size <= end) return if (down == 0f) 0f else -down
         return offset - lead.coerceAtMost((end - size).coerceAtLeast(0f))
     }
 }
@@ -192,12 +207,19 @@ fun TvPageTopList(edge: Dp, scrolled: () -> Float?, content: @Composable () -> U
 
 /**
  * [content]'s list scrolls as [TvPinnedScrolling] says on a TV, the focused card [lead] below its top and clear of
- * [edge] at its bottom, or with [byRows] as [TvRowPivotScrolling] says, the focused row's start at [lead]; elsewhere,
- * as it is.
+ * [edge] at its bottom ([scrolled]: how far down the list is, when known; [firstEnd]: where its first item ends), or with [byRows] as [TvRowPivotScrolling]
+ * says, the focused row's start at [lead]; elsewhere, as it is.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, content: @Composable () -> Unit) {
+fun TvPinnedHeaderList(
+    lead: Dp,
+    byRows: Boolean = false,
+    edge: Dp = 0.dp,
+    firstEnd: () -> Float = { 0f },
+    scrolled: () -> Float? = { null },
+    content: @Composable () -> Unit,
+) {
     if (LocalBringIntoViewSpec.current !== TvScrolling) {
         content()
         return
@@ -205,7 +227,9 @@ fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, conte
     val density = LocalDensity.current
     val pixels = with(density) { lead.toPx() }
     val edgePixels = with(density) { edge.toPx() }
-    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels) }
+    val down by rememberUpdatedState(scrolled)
+    val end by rememberUpdatedState(firstEnd)
+    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels, firstEnd = { end() }) { down() } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
@@ -358,6 +382,44 @@ private fun Modifier.grownFrame(focused: Boolean, shape: Shape, grow: Float, fra
             scaleY = scale
         }
         .border(3.dp, color, shape)
+}
+
+/**
+ * A line of items beside each other on a TV (a row of cards, a line of buttons or chips): Left and Right move along it
+ * and stop at its ends. Without it, Compose takes them past an end to whatever reaches further that way anywhere on the
+ * page, a line above or below or the top bar. [left] or [right] false: that way out leads somewhere (Settings' sections,
+ * left of its rows). Elsewhere, nothing.
+ */
+fun Modifier.keepsToItsLine(left: Boolean = true, right: Boolean = true): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    val kept = listOfNotNull(FocusDirection.Left.takeIf { left }, FocusDirection.Right.takeIf { right })
+    focusProperties { onExit = { if (requestedFocusDirection in kept) cancelFocusChange() } }.focusGroup()
+}
+
+/** An item alone on its line on a TV (a channel of a list, with nothing to focus beside it): Left and Right do nothing. */
+fun Modifier.aloneOnItsLine(): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        left = FocusRequester.Cancel
+        right = FocusRequester.Cancel
+    }
+}
+
+/**
+ * The item [key] of [grid] on a TV: Left and Right stop at the two ends of its line, a last line that is not full
+ * included ([keepsToItsLine], for a grid, whose lines have no container of their own). Its place is read when the remote
+ * moves, never as the grid scrolls.
+ */
+fun Modifier.keepsToItsLine(grid: LazyGridState, key: Any): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        Snapshot.withoutReadObservation {
+            val shown = grid.layoutInfo.visibleItemsInfo
+            val own = shown.firstOrNull { it.key == key } ?: return@withoutReadObservation
+            if (shown.none { it.row == own.row && it.column < own.column }) start = FocusRequester.Cancel
+            if (shown.none { it.row == own.row && it.column > own.column }) end = FocusRequester.Cancel
+        }
+    }
 }
 
 /**
@@ -560,6 +622,8 @@ class FocusMemory(key: String? = null) {
         if (leaving) return
         last = key
         chosen = true
+        // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
+        if (restore == key) restore = null
     }
 
     /**
@@ -582,6 +646,16 @@ class FocusMemory(key: String? = null) {
      */
     fun given() {
         chosen = false
+    }
+
+    /**
+     * The focus enters a page that came back with the remote still on the top bar: to the item the viewer left, which the
+     * page has kept on screen, when it still waits for it. It is waited for no longer, on screen or not.
+     */
+    fun comeBack(): Boolean {
+        val key = restore ?: return false
+        restore = null
+        return focusNow(key)
     }
 
     /** How many times the item with the focus left the page with it ([dropped]). */

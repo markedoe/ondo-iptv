@@ -164,12 +164,13 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   d'avertissement quand cela a échoué, dans un emplacement que la télécommande saute et qui garde sa largeur (TalkBack
   lit le nom de la playlist et la phrase entière ; `TvPlaylistStatusTest`). Pendant qu'Ondo travaille en arrière-plan,
   l'indicateur tourne et quelques mots avant lui disent ce qu'il fait (`ui/BackgroundActivity.kt`,
-  `OndoViewModel.activity`) : « Lecture de la playlist… » (le catalogue enregistré, l'Accueil gardé à l'écran pendant
-  ce temps), « Téléchargement de la playlist… », « Mise à jour de la playlist… », « Tri des films et des séries… » (le
-  catalogue regroupé et l'Accueil calculé pour lui), « Chargement du guide TV… », « Récupération des détails et des
-  images… 12/300 » (les titres vraiment demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
-  celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (coupés quand elle est
-  étroite) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la télécommande ne s'y arrête
+  `OndoViewModel.activity`) : « Lecture playlist… » (le catalogue enregistré, l'Accueil gardé à l'écran pendant
+  ce temps), « Téléchargement… », « Mise à jour… », « Tri des titres… » (le
+  catalogue regroupé et l'Accueil calculé pour lui), « Guide TV : lecture… », « Détails 12/300 » (les titres vraiment
+  demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
+  celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (entiers dans les
+  sept langues, `TvTextsFitTest`) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la
+  télécommande ne s'y arrête
   jamais. Un travail fini en moins de 300 ms n'est pas annoncé (pas de mots qui clignotent), et les mots ne sont lus
   que là où ils sont dessinés : la barre et les pages ne sont pas redessinées quand le compteur avance. L'Accueil s'ouvre en haut, Lire
   sélectionné, même quand ses titres à la une arrivent après ses rangées, et Ondo rouvert depuis l'écran d'accueil de
@@ -318,7 +319,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Supprimer demande d'abord, en commençant sur Annuler), des cartes qui se soulèvent avec une ombre douce et un reflet à la sélection et des rangées qui dépassent du bord droit ;
   les autres pages sont les écrans Compose dans la zone sûre de la TV (48 × 27 dp). Une sélection qui revient sur
   la carte quittée (`FocusMemory`) et entre d'elle-même dans chaque page (`FocusEntry`), des rangées qui défilent
-  jusqu'au tiers. Lecteur : ses propres commandes pour la télécommande, par-dessus la vue vidéo de Media3
+  jusqu'au tiers. Gauche et Droite suivent une ligne et s'arrêtent à ses bouts, sur chaque page (`keepsToItsLine`). Lecteur : ses propres commandes pour la télécommande, par-dessus la vue vidéo de Media3
   (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`) : de grands boutons ronds, une barre de progression dont la
   cible avance par pas de plus en plus grands, la vidéo s'y rendant quand la télécommande s'arrête (un saut par
   déplacement), des panneaux Sous-titres, Audio, Vitesse et Plus avec les pistes nommées par langue

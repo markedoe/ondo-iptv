@@ -24,9 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.markedoe.ondo.ui.components.Segments
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.library.CategoryStyles
 import com.markedoe.ondo.core.model.ContentType
@@ -186,13 +184,7 @@ fun CategoriesScreen(state: CategoriesUiState, type: ContentType, filter: String
             item { CategoriesSectionTitle(stringResource(R.string.categories)) }
             item {
                 val options = listOf(ContentType.MOVIE to R.string.movies, ContentType.SERIES to R.string.series, ContentType.LIVE to R.string.live_tv)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    options.forEachIndexed { index, (value, label) ->
-                        SegmentedButton(selected = type == value, onClick = { actions.onType(value) }, shape = SegmentedButtonDefaults.itemShape(index, options.size)) {
-                            Text(stringResource(label))
-                        }
-                    }
-                }
+                Segments(options.map { (value, label) -> value to stringResource(label) }, type, actions.onType, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             if (state.categories.isNotEmpty()) {
                 item {

@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
 import android.Manifest
 import android.os.Build
 import android.text.format.DateFormat
@@ -89,6 +90,7 @@ import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.rememberShelfMetrics
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.focusMemory
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -159,16 +161,17 @@ fun GuideScreen(state: GuideUiState, actions: GuideActions) {
         TopAppBar(
             title = { Text(stringResource(R.string.tv_guide), maxLines = 1) },
             navigationIcon = {
-                IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                IconButton(onClick = actions.onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
             },
             actions = {
                 CategoryMenu(state, actions)
-                IconButton(onClick = actions.onReminders, modifier = Modifier.testTag("reminders")) {
+                IconButton(onClick = actions.onReminders, modifier = Modifier.testTag("reminders").focusFrame(CircleShape)) {
                     Icon(Icons.Rounded.Notifications, contentDescription = stringResource(R.string.reminders))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             windowInsets = WindowInsets(0),
+            modifier = Modifier.keepsToItsLine(),
         )
         if (!state.hasGuide && !state.isLoading) {
             Column(Modifier.padding(horizontal = metrics.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -186,7 +189,7 @@ fun GuideScreen(state: GuideUiState, actions: GuideActions) {
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(state.rows, key = { _, it -> it.channel.id }) { index, row ->
-                Row(Modifier.height(64.dp)) {
+                Row(Modifier.height(64.dp).keepsToItsLine()) {
                     ChannelCell(row.channel, channelWidth) { actions.onPlay(row.channel) }
                     Programmes(row, state, now, hourWidth, scroll, timeFormat, first = index == 0) { selected = row.channel to it }
                 }
@@ -229,7 +232,7 @@ private class ShownStart {
 private fun CategoryMenu(state: GuideUiState, actions: GuideActions) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("guideCategory")) {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("guideCategory").focusFrame(CircleShape)) {
             Icon(Icons.Rounded.FilterList, contentDescription = stringResource(R.string.categories))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -279,7 +282,7 @@ private fun ChannelCell(channel: Channel, width: androidx.compose.ui.unit.Dp, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(width = 40.dp, height = 28.dp), contentAlignment = Alignment.Center) { ChannelLogo(url = channel.logoUrl, name = channel.name) }
+        Box(Modifier.size(width = 40.dp, height = 28.dp), contentAlignment = Alignment.Center) { ChannelLogo(url = channel.logoUrl, name = channel.name, ground = 2.dp, corner = 4.dp) }
         if (width > 120.dp) Text(channel.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -390,18 +393,18 @@ private fun ProgramSheet(
                 // What the provider's archive keeps: a past programme, or the one on now from its start.
                 val replay = CatchupUrlBuilder.isAvailable(channel, program, now)
                 if (program.start <= now && now < program.end) {
-                    Button(onClick = onPlay) {
+                    Button(onClick = onPlay, modifier = Modifier.focusFrame(CircleShape)) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Text(stringResource(R.string.watch_live), modifier = Modifier.padding(start = 6.dp))
                     }
                     if (replay) {
-                        FilledTonalButton(onClick = onReplay, modifier = Modifier.testTag("restartButton")) {
+                        FilledTonalButton(onClick = onReplay, modifier = Modifier.testTag("restartButton").focusFrame(CircleShape)) {
                             Icon(Icons.Rounded.SkipPrevious, contentDescription = null)
                             Text(stringResource(R.string.restart_programme), modifier = Modifier.padding(start = 6.dp))
                         }
                     }
                 } else if (program.end <= now && replay) {
-                    Button(onClick = onReplay, modifier = Modifier.testTag("replayButton")) {
+                    Button(onClick = onReplay, modifier = Modifier.testTag("replayButton").focusFrame(CircleShape)) {
                         Icon(Icons.Rounded.History, contentDescription = null)
                         Text(stringResource(R.string.play_replay), modifier = Modifier.padding(start = 6.dp))
                     }
@@ -412,7 +415,7 @@ private fun ProgramSheet(
                             val needsPermission = !hasReminder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderNotifications.allowed(context)
                             if (needsPermission) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else onToggleReminder()
                         },
-                        modifier = Modifier.testTag("reminderButton"),
+                        modifier = Modifier.testTag("reminderButton").focusFrame(CircleShape),
                     ) {
                         Icon(if (hasReminder) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone, contentDescription = null)
                         Text(stringResource(if (hasReminder) R.string.reminder_set else R.string.remind_me), modifier = Modifier.padding(start = 6.dp))

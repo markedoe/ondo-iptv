@@ -530,12 +530,12 @@ object UiMappers {
     /**
      * The ratings side by side: the provider's ("★ 7.1") and TMDb's with its number of votes ("TMDb 7.3 (12,345)"), as
      * "★ 7.1 · TMDb 7.3 (12,345)". The provider's alone without TMDb's votes; TMDb's alone when the provider gives none
-     * or the same.
+     * or the same. Not [counted]: without the number of votes, where the line has no room for it (the featured title's).
      */
-    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale): String? {
+    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale, counted: Boolean = true): String? {
         fun one(value: Double) = String.format(locale, "%.1f", value)
         val own = provider?.takeIf { it > 0 }?.let { "★ " + one(it) }
-        val tmdb = votes?.let { "TMDb " + one(it.average) + " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" }
+        val tmdb = votes?.let { "TMDb " + one(it.average) + if (counted) " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" else "" }
         return when {
             tmdb == null -> own
             own == null || one(provider) == one(votes.average) -> tmdb
@@ -608,6 +608,13 @@ object UiMappers {
     fun tmdbScore(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): Double? =
         (tmdbRating(state, item) ?: kept?.rating)?.average?.takeIf { it > 0 }
 
+    /**
+     * TMDb's rating of [item] with its votes, as the featured title's facts and a title's page say it: the score of its
+     * badge ([tmdbScore]), what the device [kept] when TMDb did not answer this time.
+     */
+    private fun shownRating(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): TmdbRating? =
+        (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }
+
     /** A score out of 10 as the header and the posters show it: "7.8", "7,8" in French. */
     fun formatScore(value: Double, locale: Locale): String = String.format(locale, "%.1f", value.coerceIn(0.0, 10.0))
 
@@ -643,7 +650,11 @@ object UiMappers {
     fun progress(entry: WatchEntry?): WatchProgress? =
         entry?.takeIf { it.duration > 0 }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
 
-    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels): String {
+    /**
+     * The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device
+     * [kept] too. Without its number of votes, which its page says: the line is short, and the score must be whole.
+     */
+    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels, kept: TitleMetadata? = null): String {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
@@ -653,23 +664,24 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
+            ratingFact(details?.rating ?: item.rating, shownRating(state, item, kept), labels.locale, counted = false),
+            // Last: a line too short for it all cuts the genre, never the rating.
             genre,
-            ratingFact(details?.rating ?: item.rating, tmdbRating(state, item), labels.locale),
         ).joinToString(" · ")
     }
 
     /**
      * The facts of a title in the carousel ([meta]), with the day it came out in place of its year, since the carousel
-     * goes by it: "Movie · 3 Nov · Drama · ★ 7.8"; a series says why it is there, "Series · New episode · 3 Nov · …"
+     * goes by it: "Movie · 3 Nov · ★ 7.8 · Drama"; a series says why it is there, "Series · New episode · 3 Nov · …"
      * (its latest episode or season, not the year it started). Without a known day, [meta].
      */
-    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?): String {
-        val day = releaseDay ?: return meta(item, state, labels)
+    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?, kept: TitleMetadata? = null): String {
+        val day = releaseDay ?: return meta(item, state, labels, kept)
         val date = runCatching { java.time.format.DateTimeFormatter.ofPattern(labels.dayMonth, labels.locale) }
             .getOrElse { java.time.format.DateTimeFormatter.ofPattern("d MMM", labels.locale) }
             .format(java.time.LocalDate.ofEpochDay(day))
         val year = item.year?.toString()
-        val facts = meta(item, state, labels).split(" · ").toMutableList()
+        val facts = meta(item, state, labels, kept).split(" · ").toMutableList()
         val released = if (item is ShowcaseItem.SeriesItem) listOf(labels.newEpisode, date) else listOf(date)
         // The year, right after the kind, gives way to the day.
         if (year != null && facts.getOrNull(1) == year) facts.removeAt(1)
@@ -702,7 +714,7 @@ object UiMappers {
                 is ShowcaseItem.MovieItem -> item.movie.plot
                 is ShowcaseItem.SeriesItem -> item.series.plot
             }
-            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item)), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
+            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
         }
         val channelsById = visibleChannels(state, hidden).associateBy { it.id }
         val favoriteChannels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }
@@ -1354,7 +1366,7 @@ object UiMappers {
     /**
      * A movie's page: its details, and its film's versions as badges ([MovieDetailUiState.versions]) with [selected] (one
      * the viewer picked on the page), else the default version ([defaultVersion]), the one Play plays and whose progress
-     * shows.
+     * shows. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun movieDetail(
         state: OndoState,
@@ -1363,6 +1375,7 @@ object UiMappers {
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
         specWords: StreamSpecs.Words = StreamSpecs.Words(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
     ): MovieDetailUiState {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
@@ -1378,7 +1391,7 @@ object UiMappers {
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(state.movieDetails[movie.id]?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             progress = progress(showcase.progress(version)),
             // A film is watched once one of its versions is.
             watched = films(state).versions(movie).any { showcase.progress(it)?.isFinished == true },
@@ -1395,7 +1408,7 @@ object UiMappers {
     /**
      * A series' page: its versions as badges ([SeriesDetailUiState.versions]) with [selected] (one the viewer picked on the
      * page), else the default version ([defaultSeriesVersion]); the page shows that version's seasons, episodes and
-     * progress, and its Play, My List and marks act on it.
+     * progress, and its Play, My List and marks act on it. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun seriesDetail(
         state: OndoState,
@@ -1405,6 +1418,7 @@ object UiMappers {
         locale: Locale = Locale.getDefault(),
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
     ): SeriesDetailUiState {
         val showcase = showcase(state)
         val versions = visibleSeriesVersions(state, listed)
@@ -1426,7 +1440,7 @@ object UiMappers {
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(details?.info?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             seasons = seasons,
             selectedSeason = selectedSeason ?: next?.second?.number,
             next = next?.first,

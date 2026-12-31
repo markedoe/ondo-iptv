@@ -109,7 +109,7 @@ fun TvSearchScreen(
     ) {
         item(key = "field") {
             Row(
-                Modifier.fillMaxWidth().padding(start = SearchStart, end = TvTokens.EdgeEnd),
+                Modifier.fillMaxWidth().padding(start = SearchStart, end = TvTokens.EdgeEnd).keepsToItsLine(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -287,6 +287,7 @@ private fun <T> LazyListScope.resultRow(
                     contentPadding = PaddingValues(start = SearchStart, end = TvTokens.EdgeEnd, top = 8.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
                     modifier = Modifier
+                        .keepsToItsLine()
                         .onFocusChanged { focus.hasFocus = it.hasFocus }
                         .focusProperties {
                             onEnter = { if (requestedFocusDirection == FocusDirection.Down || requestedFocusDirection == FocusDirection.Up) focus.enter(state) }
@@ -304,7 +305,7 @@ private fun <T> LazyListScope.resultRow(
 @Composable
 private fun ActiveFilters(filters: SearchFilters, onClear: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = SearchStart, end = TvTokens.EdgeEnd).testTag("activeFilters"),
+        Modifier.fillMaxWidth().padding(start = SearchStart, end = TvTokens.EdgeEnd).keepsToItsLine().testTag("activeFilters"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
@@ -426,6 +427,7 @@ private fun <T> ChoiceRow(label: String, options: List<Pair<T?, String>>, select
             androidx.compose.foundation.lazy.LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.keepsToItsLine(),
             ) {
                 itemsIndexed(options, key = { _, it -> it.first?.toString() ?: "any" }) { index, (option, text) ->
                     TvChip(

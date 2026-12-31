@@ -248,7 +248,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                     LazyRow(
                         contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.testTag("seasons"),
+                        modifier = Modifier.testTag("seasons").keepsToItsLine(),
                     ) {
                         items(state.seasons, key = { it.number }) { item ->
                             TvChip(
@@ -374,7 +374,7 @@ private fun TvDetailHeader(
             }
             // Four buttons in a long language go on two lines rather than squeezing the last one.
             FlowRow(
-                Modifier.padding(top = 10.dp),
+                Modifier.padding(top = 10.dp).keepsToItsLine(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 itemVerticalAlignment = Alignment.Top,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -699,6 +699,7 @@ private fun LazyListScope.peopleShelf(director: String?, cast: String?, faces: M
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(directors, key = { "director:$it" }) { name ->
                         TvPersonCard(name, onClick = { actions.onPerson(name) }, role = directorLabel, photoUrl = faces[TextNormalizer.normalize(name)], modifier = Modifier.focusMemory("person:$name"))
@@ -728,6 +729,7 @@ private fun LazyListScope.awardsShelf(awards: List<AwardRow>, actions: DetailAct
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(awards, key = { "${it.awardId}:${it.year}:${it.name}" }) { award ->
                         val status = when {
@@ -762,7 +764,7 @@ private fun LazyListScope.versionsShelf(versions: List<VersionChip>, selected: S
             LazyRow(
                 contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.testTag("versions"),
+                modifier = Modifier.testTag("versions").keepsToItsLine(),
             ) {
                 // Keyed by each chip's first stream: a chip that splits as specs arrive moves none of the others.
                 val keys = versionKeys(versions)
@@ -792,7 +794,7 @@ private fun LazyListScope.exploreShelf(genre: String?, year: Int?, actions: Deta
             LazyRow(
                 contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.testTag("explore"),
+                modifier = Modifier.testTag("explore").keepsToItsLine(),
             ) {
                 items(genres, key = { "genre:$it" }) { value ->
                     TvChip(
@@ -831,6 +833,7 @@ private fun LazyListScope.similarShelf(similar: List<ShowcaseItem>, actions: Det
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 8.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(similar, key = { it.key }) { item ->
                         TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("similar:${item.key}"))

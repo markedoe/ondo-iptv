@@ -825,6 +825,12 @@ class OndoViewModel(
     /** With the viewer's TMDb token, the person's titles on TMDb that the playlist has; null without one, or if TMDb fails. */
     suspend fun tmdbWorks(name: String): List<TrendingMatch>? = repository.tmdbWorks(name)
 
+    /**
+     * The same as last read for [state]'s catalogue, at once and without reading anything: what the scores on the posters
+     * ([posterScores]) come from, for a title's page to say the same. Empty until it was read.
+     */
+    fun keptFactsNow(state: OndoState): Map<String, TitleMetadata> = latestKept?.takeIf { it.content === state.content }?.facts.orEmpty()
+
     /** What the device kept of TMDb's ratings and genres, by poster key, for the posters of a category's page. */
     suspend fun keptPosterFacts(): Map<String, TitleMetadata> = repository.keptPosterFacts()
 

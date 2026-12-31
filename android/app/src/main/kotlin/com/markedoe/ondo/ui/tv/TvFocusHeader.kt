@@ -1,11 +1,11 @@
 package com.markedoe.ondo.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -40,10 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -213,8 +213,14 @@ fun rememberTitleHeader(item: ShowcaseItem?, headers: TitleHeaders?, initial: Ti
     return header
 }
 
-/** The picture behind the header: it fades from one to the next only when the title or its picture changes. */
-private data class HeaderArt(val item: ShowcaseItem, val backdropUrl: String?)
+/**
+ * The picture behind the header: it fades from one to the next only when the title or its picture changes, not when more
+ * is known of the title shown (its details, its rating): each fade draws two full screens at every frame.
+ */
+private data class HeaderArt(val key: String, val title: String, val posterUrl: String?, val backdropUrl: String?)
+
+/** How long that fade lasts. */
+private const val BACKDROP_CROSSFADE_MS = 200
 
 /**
  * What the header of a page of posters shows: the poster with the focus once the remote rests on it, else [fallback]
@@ -241,21 +247,45 @@ private fun rememberFocusHeader(fallback: ShowcaseItem?, ready: TitleHeader?): T
  * ([backdropUrl], else its poster, blurred), keeping its upper part ([TvArtworkAlignment]: faces stay whole), fading
  * from one title to the next. Soft shades only, no edge anywhere: dark at the start side behind the words, clear at the
  * end, and darker gradually towards the bottom behind the rows, the picture still showing between the cards.
+ *
+ * The picture and its shades are kept as one texture ([CompositingStrategy.Offscreen]): while the rows scroll over them,
+ * a frame draws that texture, not the picture and two full-screen gradients again.
  */
 @Composable
 fun TvPageBackdrop(item: ShowcaseItem?, backdropUrl: String?, modifier: Modifier = Modifier, onFailed: (ShowcaseItem, String) -> Unit = { _, _ -> }) {
     val ground = MaterialTheme.colorScheme.background
-    Box(modifier.clipToBounds().testTag("pageBackdrop")) {
+    val shown by rememberUpdatedState(item)
+    val failed by rememberUpdatedState(onFailed)
+    // The backdrops that failed as their title faded out, by title: said once the title is shown again. Back before the
+    // fade ends, the picture still composed is not asked for again, and would fail unheard.
+    val failedUnseen = remember { HashMap<String, String>() }
+    LaunchedEffect(item?.key, backdropUrl) {
+        val back = shown ?: return@LaunchedEffect
+        if (backdropUrl != null && failedUnseen.remove(back.key) == backdropUrl) failed(back, backdropUrl)
+    }
+    Box(
+        modifier
+            .graphicsLayer {
+                clip = true
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .testTag("pageBackdrop"),
+    ) {
         if (item != null) {
-            Crossfade(HeaderArt(item, backdropUrl), label = "pageBackdrop", modifier = Modifier.fillMaxSize()) { art ->
+            val target = HeaderArt(item.key, item.title, item.posterUrl, backdropUrl)
+            Crossfade(target, label = "pageBackdrop", animationSpec = tween(BACKDROP_CROSSFADE_MS), modifier = Modifier.fillMaxSize()) { art ->
                 if (art.backdropUrl.isNullOrBlank()) {
                     // No backdrop known (yet): the poster blurred, edge to edge, never a framed poster card over the
                     // header (that is a title's page's layout, [TvArtwork]).
                     Box(Modifier.fillMaxSize().semantics { this[ArtworkAlignment] = TvArtworkAlignment }.testTag("tvArtwork")) {
-                        BlurredPoster(art.item.posterUrl, art.item.title, Modifier.fillMaxSize().alpha(0.55f))
+                        BlurredPoster(art.posterUrl, art.title, Modifier.fillMaxSize().alpha(0.55f))
                     }
                 } else {
-                    TvArtwork(art.backdropUrl, art.item.posterUrl, art.item.title, Modifier.fillMaxSize()) { url -> onFailed(art.item, url) }
+                    TvArtwork(art.backdropUrl, art.posterUrl, art.title, Modifier.fillMaxSize()) { url ->
+                        // Nothing is looked for in the place of a picture on its way out, until its title is back.
+                        val now = shown?.takeIf { it.key == art.key }
+                        if (now != null) failed(now, url) else failedUnseen[art.key] = url
+                    }
                 }
             }
         }
@@ -372,7 +402,7 @@ fun TvHeaderAbove(
                                         chipsFocused = it.hasFocus
                                         if (!it.hasFocus) sortChip.fromFirstRow = false
                                     }
-                                    .focusGroup(),
+                                    .keepsToItsLine(),
                                 sortModifier = Modifier.onGloballyPositioned { chip = it },
                             )
                         }

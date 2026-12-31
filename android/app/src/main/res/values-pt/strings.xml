@@ -58,9 +58,13 @@
     <string name="activity_downloading_playlist">Baixando a playlist…</string>
     <string name="activity_reading_playlist">Lendo a playlist…</string>
     <string name="activity_sorting_titles">Organizando filmes e séries…</string>
-    <string name="activity_loading_guide">Carregando o guia de TV…</string>
-    <string name="activity_fetching_details">Buscando detalhes e imagens…</string>
-    <string name="activity_fetching_details_count">Buscando detalhes e imagens… %1$d/%2$d</string>
+    <string name="bar_downloading_playlist">Baixando playlist…</string>
+    <string name="bar_updating_playlist">Atualizando…</string>
+    <string name="bar_reading_playlist">Lendo playlist…</string>
+    <string name="bar_sorting_titles">Ordenando títulos…</string>
+    <string name="activity_loading_guide">Carregando guia…</string>
+    <string name="activity_fetching_details">Buscando dados…</string>
+    <string name="activity_fetching_details_count">Dados %1$d/%2$d</string>
     <string name="home_preparing">Preparando o Início</string>
     <string name="home_step_finishing">Escolhendo os títulos em destaque…</string>
     <string name="home_step_count">Etapa %1$d de %2$d</string>

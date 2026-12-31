@@ -71,7 +71,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.tv.material3.Card
@@ -117,6 +119,9 @@ private val HOME_ROW_LEAD = 50.dp
 
 /** The space between Home's rows. */
 private val HOME_ROW_GAP = 22.dp
+
+/** The shortest row of Home, its name included (the channels', with nothing written under their names). */
+private val SHORTEST_ROW = 190.dp
 private val HeroShape = RoundedCornerShape(16.dp)
 private const val HERO_ADVANCE_MS = 8_000L
 
@@ -378,14 +383,17 @@ fun TvHomeScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .onFocusChanged { rowsHaveFocus = it.hasFocus }
-                .tallerBy { if (heroRoom) heroHeight() - compactHeight else 0.dp }
+                .tallerBy { if (heroRoom) heroHeight().roundToPx() - compactHeight.roundToPx() else 0 }
                 .testTag("homeRows")
             val headerHeight = remember { HeaderHeight() }
+            // Under the frame, room enough after the last row for it too to come up to its place, however short it is: never
+            // lower, with the row above it still showing.
+            val endRoom = (windowHeight - tvTopBarSpace() - compactHeight - SHORTEST_ROW).coerceAtLeast(40.dp)
             val rows: @Composable () -> Unit = {
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
-                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = if (heroRoom) endRoom else 40.dp),
                     verticalArrangement = Arrangement.spacedBy(HOME_ROW_GAP),
                 ) {
                     if (!heroRoom) item(key = "hero") { TvHomeHeader(state, Modifier.onSizeChanged { headerHeight.pixels = it.height }) }
@@ -448,22 +456,30 @@ fun TvHomeScreen(
                     }
                 }
             }
-            // Without the frame, how far down the rows are: known while the header or what follows it is the first in view.
+            // How far down the rows are: known while the first item (the first row; without the frame, the header) is the
+            // first in view, or what follows the header.
             val rowGap = with(LocalDensity.current) { HOME_ROW_GAP.roundToPx() }
             val scrolled: () -> Float? = {
                 Snapshot.withoutReadObservation {
                     val offset = listState.firstVisibleItemScrollOffset
                     when (listState.firstVisibleItemIndex) {
                         0 -> offset.toFloat()
-                        1 -> headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
+                        1 -> if (heroRoom) null else headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
                         else -> null
                     }
+                }
+            }
+            // Where the first item ends with the rows at their top: known while it shows, as [scrolled] is.
+            val firstEnd: () -> Float = {
+                Snapshot.withoutReadObservation {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { (info.beforeContentPadding + it.size).toFloat() } ?: 0f
                 }
             }
             CompositionLocalProvider(LocalFocusedTitle provides focus) {
                 // Under the frame, the focused card lands at the same place at every press, never down to the screen's
                 // bottom: the rows run to it, the 5 % a TV may crop kept below the focused card.
-                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, content = rows)
+                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, firstEnd = firstEnd, scrolled = scrolled, content = rows)
                 // Without it, the first row (or the message's button) keeps Home at its very top, its header whole.
                 else TvPageTopList(edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
             }
@@ -557,7 +573,7 @@ private fun TvHero(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(heroHeight())
+                .laidOutHeight(heroHeight)
                 .clip(HeroShape)
                 .testTag("heroFrame"),
         ) {
@@ -589,12 +605,12 @@ private fun TvHero(
                         color = Color.White.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 8.dp).testTag("heroMeta"),
                     )
                     page.plot?.takeIf { it.isNotBlank() }?.let { HeroPlot(it, Modifier.weight(1f, fill = false)) }
                 }
                 Row(
-                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp),
+                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp).keepsToItsLine(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -710,11 +726,11 @@ private fun TvHeroPlaceholder(height: Dp, step: HomeStep, onFocus: (Boolean) -> 
 }
 
 /**
- * Measures the content [extra] taller than the room it is given, its top where it is: the part beyond hangs below
+ * Measures the content [extra] pixels taller than the room it is given, its top where it is: the part beyond hangs below
  * (off the screen at the page's bottom). The room it takes in its parent stays what it was given.
  */
-private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, constraints ->
-    val more = extra().roundToPx().coerceAtLeast(0)
+private fun Modifier.tallerBy(extra: Density.() -> Int): Modifier = layout { measurable, constraints ->
+    val more = extra().coerceAtLeast(0)
     if (!constraints.hasBoundedHeight || more == 0) {
         val placeable = measurable.measure(constraints)
         return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -722,6 +738,13 @@ private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, 
     val height = constraints.maxHeight + more
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+}
+
+/** As tall as [height] says, read as it is laid out: what is inside is not composed again at each frame it changes. */
+private fun Modifier.laidOutHeight(height: () -> Dp): Modifier = layout { measurable, constraints ->
+    val pixels = constraints.constrainHeight(height().roundToPx())
+    val placeable = measurable.measure(constraints.copy(minHeight = pixels, maxHeight = pixels))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** How long the frame takes to grow or shrink as the remote goes from its buttons to the rows and back. */
@@ -830,7 +853,7 @@ private fun TvTagSuggestion(suggestion: TagSuggestion, actions: HomeActions) {
     ) {
         Text(stringResource(R.string.tag_suggestion_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(pluralStringResource(R.plurals.tag_suggestion_message, count, count, kept), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Answered, the suggestion goes with the button that has the focus: Home takes the focus back (focusMemory).
             TvActionButton(onClick = { actions.onAcceptSuggestion(suggestion) }, modifier = Modifier.focusMemory("suggestion-keep").testTag("keepMyLanguages")) { Text(stringResource(R.string.keep_only_these)) }
             TvActionButton(onClick = actions.onChooseCategories, modifier = Modifier.focusMemory("suggestion-choose")) { Text(stringResource(R.string.choose)) }

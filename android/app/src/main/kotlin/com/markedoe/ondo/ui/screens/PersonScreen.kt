@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.screens
 
+import com.markedoe.ondo.ui.tv.focusFrame
+import androidx.compose.foundation.shape.CircleShape
 import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material3.FilledTonalButton
@@ -60,6 +64,7 @@ import com.markedoe.ondo.R
 import com.markedoe.ondo.ui.components.PosterCard
 import com.markedoe.ondo.ui.components.rememberShelfMetrics
 import com.markedoe.ondo.ui.model.ShowcaseItem
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** The movies and series of the playlist an actor or a director took part in. */
 data class PersonUiState(
@@ -96,7 +101,9 @@ fun PersonScreen(state: PersonUiState, onOpen: (ShowcaseItem) -> Unit, onBack: (
     val metrics = rememberShelfMetrics()
     val television = isTelevision()
     var picking by rememberSaveable { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
     LazyVerticalGrid(
+        state = grid,
         columns = GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
         contentPadding = PaddingValues(start = metrics.gutter, end = metrics.gutter, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -107,10 +114,11 @@ fun PersonScreen(state: PersonUiState, onOpen: (ShowcaseItem) -> Unit, onBack: (
             TopAppBar(
                 title = { Text(state.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                    IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 windowInsets = WindowInsets(0),
+                modifier = Modifier.keepsToItsLine(),
             )
         }
         // The person's photo, and My List and Collection: actors and directors are kept as titles are.
@@ -119,8 +127,8 @@ fun PersonScreen(state: PersonUiState, onOpen: (ShowcaseItem) -> Unit, onBack: (
         if (state.searching && (state.movies.isNotEmpty() || state.series.isNotEmpty())) {
             fullWidth { LinearProgressIndicator(Modifier.fillMaxWidth().testTag("personSearching")) }
         }
-        works(R.string.movies, "personMovies", state.movies, onOpen, first = true)
-        works(R.string.series, "personSeries", state.series, onOpen, first = state.movies.isEmpty())
+        works(R.string.movies, "personMovies", state.movies, onOpen, grid, first = true)
+        works(R.string.series, "personSeries", state.series, onOpen, grid, first = state.movies.isEmpty())
         if (state.searching && state.movies.isEmpty() && state.series.isEmpty()) {
             fullWidth { Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.testTag("personSearching")) } }
         } else if (state.movies.isEmpty() && state.series.isEmpty()) {
@@ -159,7 +167,7 @@ private fun PersonHeader(state: PersonUiState, television: Boolean, actions: Per
     val listIcon = myListIcon(state.inMyList)
     val collectionIcon = if (held) Icons.Rounded.LibraryAddCheck else Icons.Rounded.LibraryAdd
     val myListState = myListState(state.inMyList)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(bottom = 8.dp).keepsToItsLine()) {
         PersonPhoto(state.name, state.photoUrl, if (television) 96.dp else 72.dp, Modifier.testTag("personHeaderPhoto"))
         if (television) {
             TvCircleAction(listIcon, stringResource(R.string.my_list), onClick = actions.onToggleMyList, modifier = Modifier.focusMemory("person-myList").semantics { stateDescription = myListState }.testTag("personMyList"))
@@ -167,12 +175,12 @@ private fun PersonHeader(state: PersonUiState, television: Boolean, actions: Per
         } else {
             // Beside the photo; on a narrow phone, Collection goes under My List rather than being squeezed.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = actions.onToggleMyList, modifier = Modifier.semantics { stateDescription = myListState }.testTag("personMyList")) {
+                FilledTonalButton(onClick = actions.onToggleMyList, modifier = Modifier.semantics { stateDescription = myListState }.testTag("personMyList").focusFrame(CircleShape)) {
                     Icon(listIcon, contentDescription = null, modifier = Modifier.drawnIcon(listIcon))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.my_list), maxLines = 1)
                 }
-                FilledTonalButton(onClick = onCollections, modifier = Modifier.testTag("personCollection")) {
+                FilledTonalButton(onClick = onCollections, modifier = Modifier.testTag("personCollection").focusFrame(CircleShape)) {
                     Icon(collectionIcon, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.collection), maxLines = 1)
@@ -189,7 +197,7 @@ private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) = item(span
  * first block, a line and some room above it, so the two read as two parts. Neither takes the focus: the remote goes
  * from the last movies straight down to the first series.
  */
-private fun LazyGridScope.works(title: Int, tag: String, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, first: Boolean) {
+private fun LazyGridScope.works(title: Int, tag: String, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, grid: LazyGridState, first: Boolean) {
     if (posters.isEmpty()) return
     fullWidth {
         Column(Modifier.fillMaxWidth().padding(top = if (first) 4.dp else 20.dp).testTag(tag)) {
@@ -205,5 +213,5 @@ private fun LazyGridScope.works(title: Int, tag: String, posters: List<ShowcaseI
             }
         }
     }
-    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, showsTitle = true) }
+    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, modifier = Modifier.keepsToItsLine(grid, item.key), showsTitle = true) }
 }

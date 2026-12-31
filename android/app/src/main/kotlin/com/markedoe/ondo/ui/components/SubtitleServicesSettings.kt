@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.components
 
+import com.markedoe.ondo.ui.tv.focusFrame
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,7 +149,7 @@ fun SubtitleServicesSettings(services: SubtitleServices, modifier: Modifier = Mo
                     if (television) {
                         TvActionButton(onClick = { check(service) }, enabled = enabled, modifier = checkTag) { androidx.tv.material3.Text(stringResource(R.string.tmdb_check_and_save)) }
                     } else {
-                        Button(onClick = { check(service) }, enabled = enabled, modifier = checkTag) { Text(stringResource(R.string.tmdb_check_and_save)) }
+                        Button(onClick = { check(service) }, enabled = enabled, modifier = checkTag.focusFrame(CircleShape)) { Text(stringResource(R.string.tmdb_check_and_save)) }
                     }
                     if (saved) {
                         val remove = {
@@ -159,7 +161,7 @@ fun SubtitleServicesSettings(services: SubtitleServices, modifier: Modifier = Mo
                         if (television) {
                             TvActionButton(onClick = remove, modifier = removeTag) { androidx.tv.material3.Text(stringResource(R.string.remove)) }
                         } else {
-                            TextButton(onClick = remove, modifier = removeTag) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = remove, modifier = removeTag.focusFrame(CircleShape)) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
@@ -183,7 +185,7 @@ fun SubtitleServicesSettings(services: SubtitleServices, modifier: Modifier = Mo
                     Text(addic7ed, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text(addic7edHelp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = state.addic7ed, onCheckedChange = services::setAddic7ed, modifier = Modifier.padding(start = 12.dp).testTag("addic7edSwitch"))
+                Switch(checked = state.addic7ed, onCheckedChange = services::setAddic7ed, modifier = Modifier.padding(start = 12.dp).testTag("addic7edSwitch").focusFrame(CircleShape))
             }
         }
         Text(stringResource(R.string.subtitle_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

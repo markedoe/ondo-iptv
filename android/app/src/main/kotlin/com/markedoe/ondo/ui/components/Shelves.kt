@@ -95,6 +95,7 @@ import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.reportsFocus
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** Sizes of posters, cards and margins for phones and wide screens. */
 data class ShelfMetrics(val compact: Boolean) {
@@ -142,7 +143,7 @@ fun Shelf(
         }
         TvRow {
             LazyRow(
-                modifier = Modifier.testTag("shelfRow"),
+                modifier = Modifier.testTag("shelfRow").keepsToItsLine(),
                 contentPadding = PaddingValues(horizontal = metrics.gutter),
                 horizontalArrangement = Arrangement.spacedBy(if (metrics.compact) 10.dp else 14.dp),
                 content = content,
