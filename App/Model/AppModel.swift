@@ -639,11 +639,11 @@ final class AppModel {
 
     // MARK: - Playlists
 
-    /// Downloads the playlist once to validate it, then saves and activates it. Refused while something plays
-    /// (`RefreshHold.Stopped`): the form says so and keeps what was typed.
+    /// Downloads the playlist once to validate it, then saves and activates it. Not a refresh: the viewer waits for the
+    /// answer, so it goes on while something plays; only its guide waits for playback to end.
     func addPlaylist(_ playlist: Playlist) async throws {
         let loader = self.loader
-        let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
+        let fresh = try await Task.detached { try await loader.load(playlist) }.value
         var stored = playlist
         stored.lastRefreshedAt = Date()
         playlists.append(stored)
@@ -655,6 +655,10 @@ final class AppModel {
         }
         startDetails(for: stored.id)
         updateSettings { $0.activePlaylistID = stored.id; $0.hasCompletedOnboarding = true }
+        // The guide on screen is the previous playlist's: it would stay as long as the new one waits.
+        epgTask?.cancel()
+        epg = .empty
+        epgPhase = .idle
         await apply(fresh, for: stored)
         phase = .loaded
         loadEPG(for: stored, force: true)
@@ -1014,13 +1018,13 @@ final class AppModel {
         }
     }
 
-    /// Keeps the catalogue of a playlist just added or edited; one that playback stops is downloaded again after it.
+    /// Keeps the catalogue of a playlist just added or edited, whatever plays; a refresh of it that waited is done.
     private func keepContentCache(_ content: PlaylistContent, for id: UUID) async {
-        do {
-            try await saveContentCache(content, for: id)
-        } catch {
-            refreshHold.addCatalogue(id)
-        }
+        refreshHold.catalogues.removeAll { $0 == id }
+        let store = cacheStore
+        let name = "content-\(id.uuidString)"
+        // A full disk: the catalogue is still shown, and downloaded again at the next launch.
+        await Task.detached(priority: .utility) { try? store.save(content, name: name) }.value
     }
 
     // MARK: - Guide

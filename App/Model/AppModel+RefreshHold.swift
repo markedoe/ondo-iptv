@@ -3,18 +3,15 @@ import IPTVCore
 
 /// Nothing is refreshed while something plays (docs/PLAYBACK-RECOVERY.md, "Refreshes wait for playback"): a refresh
 /// shares the provider's connection, the network, the processor and the memory with the stream. What was asked for
-/// meanwhile, or stopped by the player, is written here and runs once, `delay` after playback has ended.
+/// meanwhile, or stopped by the player, is written here and runs once, `delay` after playback has ended. Adding a
+/// playlist or changing its address in its form is not a refresh: the viewer waits for it, and it goes on.
 @MainActor
 final class RefreshHold {
     /// What a refresh works on.
     enum Work: CaseIterable, Sendable { case catalogue, guide, metadata }
 
     /// Work that did not start, or was stopped, because something plays.
-    struct Stopped: LocalizedError {
-        var errorDescription: String? {
-            String(localized: "A playlist cannot be loaded while something plays. Close the player, then try again.")
-        }
-    }
+    struct Stopped: Error {}
 
     /// A catalogue being refreshed; `isShown` when the progress indicator turns for it.
     struct Download {

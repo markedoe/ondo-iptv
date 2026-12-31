@@ -112,20 +112,6 @@ final class RefreshHoldTests: XCTestCase {
                 await model.updatePlaylist(changed, recordsSyncChange: false)
             } waits: { hold.catalogues == [playlist.id] && hold.guide == playlist.id },
             Trigger(name: "a playlist from sync") { await model.addSyncedPlaylists([synced]) } waits: { hold.catalogues == [synced.id] },
-            Trigger(name: "a playlist added in its form") {
-                do {
-                    try await model.addPlaylist(Playlist(name: "New", source: .remote(base.appending(path: "new.m3u")), autoRefreshHours: 0))
-                    XCTFail("nothing can be checked now")
-                } catch { XCTAssertTrue(error is RefreshHold.Stopped, "\(error)") }
-            } waits: { !model.playlists.contains { $0.name == "New" } },
-            Trigger(name: "a playlist edited in its form") {
-                var changed = current()
-                changed.source = .remote(base.appending(path: "edited.m3u"))
-                do {
-                    try await model.saveEditedPlaylist(changed)
-                    XCTFail("nothing can be checked now")
-                } catch { XCTAssertTrue(error is RefreshHold.Stopped, "\(error)") }
-            } waits: { current().source == .remote(base.appending(path: "moved.m3u")) },
             Trigger(name: "the awards") { await model.updateAwardsIfNeeded(from: base.appending(path: "awards.json")) }
                 waits: { hold.awards != nil && model.settings.awardsCheckedAt == nil },
             Trigger(name: "the trending titles") { await model.loadTrending() } waits: { hold.screensAsked },
@@ -249,6 +235,72 @@ final class RefreshHoldTests: XCTestCase {
             try await settle { self.provider.server.requests.count >= asked + 2 && !model.isRefreshing }
             XCTAssertEqual(provider.server.requests.dropFirst(asked).map(\.path).sorted(), ["/guide.xml", "/list.m3u"], playback.name)
         }
+    }
+
+    /// Adding a playlist, or changing its address, in its form is not a refresh: the viewer waits for the answer. It is
+    /// checked, loaded and kept while something plays; its guide alone waits, and nothing is downloaded twice.
+    func testAPlaylistIsAddedAndEditedWhileSomethingPlays() async throws {
+        let (model, playlist, base) = try await opened()
+        let hold = model.refreshHold
+        let session = play(item(.movie, playlist), in: model)
+        await model.refreshActivePlaylist()
+        XCTAssertEqual(hold.catalogues, [playlist.id])
+        let asked = provider.server.requests.count
+        func paths() -> [String] { provider.server.requests.dropFirst(asked).map(\.path) }
+
+        try await model.addPlaylist(Playlist(name: "New", source: .remote(base.appending(path: "new.m3u")), autoRefreshHours: 0))
+        var added = try XCTUnwrap(model.activePlaylist)
+        XCTAssertEqual(added.name, "New")
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.content.movies.count, 1)
+        XCTAssertNotNil(kept(model, added.id))
+        try await settle { hold.guide == added.id }
+        XCTAssertEqual(hold.guide, added.id, "its guide waits")
+        XCTAssertTrue(model.epg.isEmpty, "not the other playlist's guide")
+        XCTAssertFalse(model.epgPhase.isLoading)
+        XCTAssertEqual(paths(), ["/new.m3u"])
+
+        // Another address: checked first.
+        provider.hasSecondFilm = true
+        added.source = .remote(base.appending(path: "edited.m3u"))
+        try await model.saveEditedPlaylist(added)
+        XCTAssertEqual(model.activePlaylist?.source, added.source)
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertEqual(kept(model, added.id)?.movies.count, 2)
+        XCTAssertEqual(paths(), ["/new.m3u", "/edited.m3u"])
+
+        // One the provider refuses is not saved, and says why.
+        var wrong = added
+        wrong.source = .remote(base.appending(path: "missing"))
+        do {
+            try await model.saveEditedPlaylist(wrong)
+            XCTFail("the provider has none there")
+        } catch { XCTAssertFalse(error is RefreshHold.Stopped, "\(error)") }
+        XCTAssertEqual(model.activePlaylist?.source, added.source)
+
+        // After playback: the refresh asked for before, and the guide; neither the added nor the edited one again.
+        let before = provider.server.requests.count
+        model.endSession(session)
+        try await settle { self.provider.server.requests.count >= before + 2 && hold.running.isEmpty }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(provider.server.requests.dropFirst(before).map(\.path).sorted(), ["/guide.xml", "/list.m3u"])
+    }
+
+    /// Something that starts to play while a playlist is being added does not stop it.
+    func testPlaybackDoesNotStopAPlaylistBeingAdded() async throws {
+        let (model, playlist, base) = try await opened()
+        provider.gate.close()
+        let asked = provider.server.requests.count
+        let adding = Task {
+            try await model.addPlaylist(Playlist(name: "New", source: .remote(base.appending(path: "new.m3u")), autoRefreshHours: 0))
+        }
+        try await settle { self.provider.server.requests.count > asked }
+        play(item(.live, playlist, live: true), in: model)
+        provider.gate.open()
+        try await adding.value
+        XCTAssertEqual(model.activePlaylist?.name, "New")
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(provider.server.requests.count, asked + 1)
     }
 
     /// A playlist never downloaded, opened while something plays (picture in picture): the screen says what it waits for,

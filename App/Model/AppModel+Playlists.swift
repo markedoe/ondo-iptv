@@ -4,7 +4,7 @@ import IPTVCore
 extension AppModel {
     /// Saves a playlist edited in its form. A new address, login or format is checked with the provider first (the
     /// playlist is downloaded once, as when adding one): one the provider refuses is not saved, and the error is thrown.
-    /// While something plays nothing can be checked: refused the same way (`RefreshHold.Stopped`).
+    /// Not a refresh: it is checked and loaded while something plays too.
     func saveEditedPlaylist(_ playlist: Playlist) async throws {
         guard let previous = playlists.first(where: { $0.id == playlist.id }) else { return }
         guard Self.reachesProviderDifferently(previous, playlist) else {
@@ -12,7 +12,7 @@ extension AppModel {
             return
         }
         let loader = self.loader
-        let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
+        let fresh = try await Task.detached { try await loader.load(playlist) }.value
         await updatePlaylist(playlist, checked: fresh)
     }
 

@@ -1391,46 +1391,6 @@
         }
       }
     },
-    "A playlist cannot be loaded while something plays. Close the player, then try again.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une playlist ne peut pas être chargée pendant une lecture. Fermez le lecteur, puis réessayez."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se puede cargar una playlist mientras algo se reproduce. Cierra el reproductor y vuelve a intentarlo."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não é possível carregar uma playlist enquanto algo está em reprodução. Feche o player e tente de novo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "播放时无法载入播放列表。请关闭播放器后重试。"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا يمكن تحميل قائمة تشغيل أثناء التشغيل. أغلق المشغّل ثم حاول مرة أخرى."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "कुछ चलते समय प्लेलिस्ट लोड नहीं हो सकती। प्लेयर बंद करें, फिर दोबारा कोशिश करें।"
-          }
-        }
-      }
-    },
     "API Read Access Token": {
       "localizations": {
         "fr": {
