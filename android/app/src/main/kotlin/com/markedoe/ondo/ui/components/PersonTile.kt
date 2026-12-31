@@ -31,6 +31,7 @@ import coil3.compose.AsyncImage
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.theme.OndoColors
 import com.markedoe.ondo.ui.tv.focusFrame
+import com.markedoe.ondo.ui.tv.focusMemory
 
 /** An actor or a director kept: a round photo (TMDb's) over their initials, the name beneath; opens their page. */
 @Composable
@@ -40,6 +41,7 @@ fun PersonTile(person: PersonRow, onClick: () -> Unit, modifier: Modifier = Modi
         modifier
             .fillMaxWidth()
             .pressScale(interaction)
+            .focusMemory("keptPerson:${person.name}")
             .focusFrame(RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
