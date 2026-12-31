@@ -78,6 +78,20 @@ class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> H
     @Volatile
     private var resting = false
 
+    /**
+     * The limit was lowered and the film still holds more: over once it does not, and not looked at again. What each
+     * loading takes over the limit later (a whole segment of a film in pieces) would be dropped and made again all along.
+     */
+    @Volatile
+    private var lowering = false
+
+    /** Whether the buffer holds all it may. Asked by the player's thread, many times a second. */
+    val isFull: Boolean get() {
+        val within = allocator.totalBytesAllocated < limitBytes
+        if (within) lowering = false
+        return !within
+    }
+
     private val heldBytes: Long get() = allocator.totalBytesAllocated.toLong() + allocator.unusedBytesAllocated
 
     /** Before a player is built: the first time from the memory as it is, then as last measured. */
@@ -103,12 +117,13 @@ class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> H
                 tryMore(now)
             }
         }
-        // The film gives its blocks back one by one after a lower limit, and the allocator keeps them: Media3 sets its
-        // target to the largest buffer each time tracks are chosen. Not for the little each loading goes over the limit:
-        // those blocks would be dropped and made again all along the film.
-        when {
-            closed || resting -> keep(0)
-            heldBytes > limitBytes + OVERSHOOT_BYTES -> keep(limitBytes)
+        if (closed || resting) {
+            keep(0)
+        } else if (lowering) {
+            // The film gives its blocks back one by one, and the allocator keeps them: Media3 sets its target to the
+            // largest buffer each time tracks are chosen.
+            keep(limitBytes)
+            if (allocator.totalBytesAllocated <= limitBytes) lowering = false
         }
         val stoppedMs = (now.blockingMs ?: return null) - (before.blockingMs ?: return null)
         return if (now.blocking != before.blocking) BlockingCollection(stoppedMs, before.usedBytes, now.usedBytes) else null
@@ -159,7 +174,10 @@ class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> H
     }
 
     private fun set(bytes: Int) {
+        val lowers = bytes < limitBytes
         limitBytes = bytes
+        // After the limit: the player's thread ends it as soon as it is under it.
+        lowering = lowers
         // The blocks not in use beyond it go now, the others as the film plays them ([sample]).
         keep(bytes)
     }
@@ -211,9 +229,6 @@ class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> H
 
         /** Blocks still out after a release, too few to matter to the next player; a buffer this close to its limit is full. */
         const val FEW_BYTES = 1024 * 1024
-
-        /** Media3 asks whether to go on loading once per megabyte, for each of the streams it loads. */
-        const val OVERSHOOT_BYTES = 4 * 1024 * 1024
 
         /** Tried at most without a collection: more than Android lets a memory grow between two. */
         const val TRIED_BYTES = 32 * 1024 * 1024
