@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.ListItem
@@ -361,12 +362,13 @@ fun BoxScope.CardSheen(focused: Boolean) {
 
 /**
  * A titled row of cards, starting at [start] and peeking past the right edge. [order]: its cards' keys in the page's focus
- * memory ([focusMemory]), in their order ([KeepsFocusedCardWhole]).
+ * memory ([focusMemory]), in their order ([KeepsFocusedCardWhole]). [enterAt]: the card Down from above goes to; null, the
+ * nearest one.
  */
 @OptIn(ExperimentalFoundationApi::class)
-fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, order: () -> List<String>, content: LazyListScope.() -> Unit) {
+fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, order: () -> List<String>, enterAt: (() -> String?)? = null, content: LazyListScope.() -> Unit) {
     item(key = "shelf:$tag") {
-        Column(Modifier.testTag(tag)) {
+        Column((if (enterAt == null) Modifier else Modifier.entersAt(FocusDirection.Down, scrolls = true, enterAt)).testTag(tag)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,

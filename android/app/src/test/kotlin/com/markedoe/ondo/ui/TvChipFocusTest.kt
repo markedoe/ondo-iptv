@@ -1,5 +1,9 @@
 package com.markedoe.ondo.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -24,7 +28,10 @@ import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.DetailActions
 import com.markedoe.ondo.ui.screens.SeriesDetailUiState
 import com.markedoe.ondo.ui.theme.OndoTheme
+import com.markedoe.ondo.ui.tv.FocusEntry
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
 import com.markedoe.ondo.ui.tv.TelevisionFrame
+import com.markedoe.ondo.ui.tv.rememberFocusMemory
 import com.markedoe.ondo.ui.tv.TvFocusRing
 import com.markedoe.ondo.ui.tv.TvSeriesDetailScreen
 import org.junit.Assert.assertEquals
@@ -74,6 +81,57 @@ class TvChipFocusTest {
         assertEquals("the remote is on season $number", listOf(number), (1..4).filter(::focused))
         assertEquals("the ring is on season $number alone", listOf(number), (1..4).filter(::ring))
         assertEquals("season 3 stays selected", listOf(3), (1..4).filter(::selected))
+    }
+
+    private fun focusedTag() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
+    private fun press(key: Key) {
+        compose.onAllNodes(isFocused()).onLast().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    /**
+     * Between the seasons and the episodes, the remote goes where the viewer means, not to what is nearest on screen: Down
+     * from a late season to its first episode, or the one to go on with, even off screen; Up from the last episode to the
+     * season shown, not to Mark season as watched.
+     */
+    @Test
+    fun theRemoteGoesBetweenTheSeasonShownAndItsEpisodes() {
+        val seasons = (1..6).map { number ->
+            Season(number, "Season $number", (1..12).map { Episode("e$number-$it", "Part $it", number, it, "http://example.com/$number-$it.mp4") })
+        }
+        var shown by mutableStateOf(state.copy(seasons = seasons, selectedSeason = 1))
+        var inputModes: InputModeManager? = null
+        compose.setContent {
+            inputModes = LocalInputModeManager.current
+            OndoTheme {
+                TelevisionFrame {
+                    CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
+                        FocusEntry { TvSeriesDetailScreen(shown, DetailActions(onSeason = { shown = shown.copy(selectedSeason = it) })) }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
+        compose.onNodeWithTag("season-1").requestFocus()
+        compose.waitForIdle()
+        repeat(4) { press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        assertEquals("season-5", focusedTag())
+        press(Key.DirectionDown)
+        assertEquals("episodeCard-e5-1", focusedTag())
+        repeat(11) { press(Key.DirectionRight) }
+        assertEquals("episodeCard-e5-12", focusedTag())
+        press(Key.DirectionUp)
+        assertEquals("season-5", focusedTag())
+        // The one to go on with, wherever the row is: at its end, then at its start.
+        compose.runOnIdle { shown = shown.copy(next = seasons[4].episodes[1]) }
+        press(Key.DirectionDown)
+        assertEquals("episodeCard-e5-2", focusedTag())
+        press(Key.DirectionUp)
+        compose.runOnIdle { shown = shown.copy(next = seasons[4].episodes[9]) }
+        press(Key.DirectionDown)
+        assertEquals("episodeCard-e5-10", focusedTag())
     }
 
     @Test

@@ -322,6 +322,25 @@ class TelevisionProfilesTest {
         assertFalse("Home not opened again at its top", heroPlayFocused())
     }
 
+    /** The page of a new profile: Save is the first button Down reaches, Cancel beside it. */
+    @Test
+    fun aNewProfilesPageReachesSaveFirst() {
+        start(listOf(me), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
+        openSwitcher()
+        pressUntil(Key.DirectionRight) { focusedTag() == "addProfile" }
+        press(Key.DirectionCenter)
+        waitFor { focusedTag() == "profileName" }
+        press(Key.DirectionCenter)
+        focusedInteraction().performTextInput("Sam")
+        focusedInteraction().performImeAction()
+        settle()
+        // Whichever button comes first.
+        pressUntil(Key.DirectionDown) { focusedTag() in setOf("profileSave", "profileCancel") }
+        assertEquals("profileSave", focusedTag())
+        press(Key.DirectionLeft)
+        assertEquals("Cancel is beside it", "profileCancel", focusedTag())
+    }
+
     @Test
     fun whoIsWatchingAsksAProfilesPinAndCanAlwaysOpenIt() {
         start(listOf(me, sam), ready = "whoIsWatching")
