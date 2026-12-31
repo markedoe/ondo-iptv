@@ -23,6 +23,8 @@ class StuckPlayer {
         val aheadMs: Long,
         val loading: Boolean,
         val wantsToPlay: Boolean,
+        /** A channel: near its edge there is nothing more to load, and little ahead is an ordinary wait. */
+        val live: Boolean = false,
         val sound: Sound = Sound.PLAYS,
     )
 
@@ -30,10 +32,11 @@ class StuckPlayer {
         /** It comes out, or there is none to wait for, or no picture shows yet. */
         PLAYS,
 
-        /** A picture shows, and the stream brings no sound for it: nothing to decode, or only what is from before it. */
-        ABSENT,
-
-        /** A picture shows, sound goes to its decoder, and none ever came out. */
+        /**
+         * A picture shows and no sound ever came out. The counts do not say why: none in the stream, a decoder that gives
+         * none, or an output that is only slow to open (a TV or an amplifier agreeing on the sound sent as it is, a film
+         * resumed in the middle, whose first sound is skipped).
+         */
         SILENT,
     }
 
@@ -65,23 +68,18 @@ class StuckPlayer {
         } else {
             moves = 0
         }
-        // The player waits for 10 s ahead at most (Settings, Buffer); once it stopped loading, it waits for nothing more.
-        val enough = now.aheadMs >= ENOUGH_MS || (!now.loading && now.aheadMs >= ENOUGH_LOADED_MS)
+        // The player waits for 10 s ahead at most (Settings, Buffer); once it stopped loading a film, it waits for nothing more.
+        val enough = now.aheadMs >= ENOUGH_MS || (!now.live && !now.loading && now.aheadMs >= ENOUGH_LOADED_MS)
         if (moved || before == null || !now.wantsToPlay || !enough || now.pictures != before.pictures) {
             stillMs = 0
             return Verdict.FINE
         }
         val gap = now.nowMs - before.nowMs
         if (gap <= MAX_GAP_MS) stillMs += gap
-        val withoutSound = when (now.sound) {
-            Sound.PLAYS -> false
-            Sound.ABSENT -> stillMs >= ABSENT_MS
-            // Its decoder or the audio output may be at fault: a seek and a new player come first.
-            Sound.SILENT -> steps >= SILENT_AFTER && stillMs >= AGAIN_MS
-        }
-        if (!withoutSound && stillMs < if (steps == 0) STUCK_MS else AGAIN_MS) return Verdict.FINE
+        if (stillMs < if (steps == 0) STUCK_MS else AGAIN_MS) return Verdict.FINE
         stillMs = 0
-        if (withoutSound) return Verdict.WITHOUT_SOUND
+        // Its decoder or the audio output may be at fault: a seek and a new player come first.
+        if (now.sound == Sound.SILENT && steps >= SILENT_AFTER) return Verdict.WITHOUT_SOUND
         steps += 1
         return Verdict.STUCK
     }
@@ -93,14 +91,12 @@ class StuckPlayer {
         /** The same after a first step was tried: what is known to be stuck is waited for less. */
         const val AGAIN_MS = 5_000L
 
-        /** A picture whose sound does not come is played without it after this long. */
-        const val ABSENT_MS = 3_000L
-
         /** More than the longest wait the player may be set to before it plays (10 s). */
         const val ENOUGH_MS = 12_000L
 
         private const val ENOUGH_LOADED_MS = 2_000L
 
+        /** The steps before a picture whose sound does not come is played without it. */
         private const val SILENT_AFTER = 2
 
         /** The picture moved: more than this many seconds between two samples. */

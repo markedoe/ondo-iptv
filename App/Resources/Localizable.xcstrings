@@ -18037,6 +18037,46 @@
         }
       }
     },
+    "This channel is unavailable at the provider for now (HTTP %lld). Try again later, or choose another one.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette chaîne est indisponible chez le fournisseur pour le moment (HTTP %lld). Réessayez plus tard ou choisissez-en une autre."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal no está disponible en el proveedor por ahora (HTTP %lld). Inténtalo más tarde o elige otro."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal está indisponível no provedor no momento (HTTP %lld). Tente mais tarde ou escolha outro."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务商暂时无法提供此频道（HTTP %lld）。请稍后重试，或选择其他频道。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذه القناة غير متاحة لدى المزوّد حاليًا (HTTP %lld). أعد المحاولة لاحقًا أو اختر قناة أخرى."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह चैनल अभी प्रदाता के पास उपलब्ध नहीं है (HTTP %lld)। बाद में फिर कोशिश करें या कोई दूसरा चैनल चुनें।"
+          }
+        }
+      }
+    },
     "This playlist loads once playback ends.": {
       "localizations": {
         "fr": {
@@ -24003,46 +24043,6 @@
         }
       }
     },
-    "The provider's server returned an error (HTTP %lld).": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le serveur du fournisseur a renvoyé une erreur (HTTP %lld)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El servidor del proveedor devolvió un error (HTTP %lld)."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O servidor do provedor retornou um erro (HTTP %lld)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务商的服务器返回了错误（HTTP %lld）。"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أعاد خادم المزوّد خطأ (HTTP %lld)."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "प्रदाता के सर्वर ने त्रुटि लौटाई (HTTP %lld)।"
-          }
-        }
-      }
-    },
     "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider.": {
       "localizations": {
         "fr": {
@@ -24439,46 +24439,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "यह रिपोर्ट प्लेबैक समस्या का कारण खोजने में मदद करती है: इस प्लेबैक के शुरू होने और आगे-पीछे जाने का समय, रुकावटें और प्लेयर के आँकड़े, साथ में ऐप, सिस्टम और प्लेयर सेटिंग्स। इसमें कोई स्ट्रीम पता, लॉगिन या शीर्षक नहीं है। GitHub पर इश्यू सार्वजनिक होते हैं।"
-          }
-        }
-      }
-    },
-    "This stream does not exist on the provider's server (HTTP 404).": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce flux n'existe pas sur le serveur du fournisseur (HTTP 404)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta transmisión no existe en el servidor del proveedor (HTTP 404)."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este stream não existe no servidor do provedor (HTTP 404)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务商的服务器上不存在此流（HTTP 404）。"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "هذا البث غير موجود على خادم المزوّد (HTTP 404)."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "यह स्ट्रीम प्रदाता के सर्वर पर मौजूद नहीं है (HTTP 404)।"
           }
         }
       }
@@ -32839,6 +32799,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "यह चैनल रुक गया: हो सकता है प्रदाता ने इसे बंद कर दिया हो, या कनेक्शन की सीमा पूरी हो गई हो।"
+          }
+        }
+      }
+    },
+    "This video is unavailable at the provider for now (HTTP %lld). Try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette vidéo est indisponible chez le fournisseur pour le moment (HTTP %lld). Réessayez plus tard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vídeo no está disponible en el proveedor por ahora (HTTP %lld). Inténtalo más tarde."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vídeo está indisponível no provedor no momento (HTTP %lld). Tente mais tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务商暂时无法提供此视频（HTTP %lld）。请稍后重试。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الفيديو غير متاح لدى المزوّد حاليًا (HTTP %lld). أعد المحاولة لاحقًا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह वीडियो अभी प्रदाता के पास उपलब्ध नहीं है (HTTP %lld)। बाद में फिर कोशिश करें।"
           }
         }
       }

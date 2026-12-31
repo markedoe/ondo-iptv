@@ -100,6 +100,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 |---|---|---|
 | `session.start` | tous | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (toutes les 10 s) | tous | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
+| `memory.blocked` (lecteur ouvert) | Android | un nettoyage de la mémoire que toute l'app a attendu, la lecture aussi : `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (ce que tient la réserve du lecteur) et `limitMb` (ce qu'elle peut tenir) |
 | `memory.trim`, `thermal` | Android | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
 | `network.available`, `network.lost`, `network.capabilities` | tous | `network` (comme dans `session.start`), `validated`, `downKbps` |
 | `player.created` | tous | un nouveau lecteur (chaque titre, chaque reconstruction) |
