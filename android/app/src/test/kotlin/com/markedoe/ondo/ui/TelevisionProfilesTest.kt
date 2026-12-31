@@ -247,7 +247,7 @@ class TelevisionProfilesTest {
         waitFor { heroPlayFocused() }
         goTo()
         assertFalse("away from Home's top", heroPlayFocused())
-        val snapshot = SyncSnapshot(device = "phone", deleted = mapOf(SyncProfile.KEY_PREFIX + sam.id to System.currentTimeMillis()))
+        val snapshot = SyncSnapshot(device = "phone", deleted = mapOf(SyncProfile.KEY_PREFIX + sam.id to Fixtures.NOW))
         compose.runOnIdle { repository.mergeSync(snapshot, "Phone") }
         waitFor { active().isMain }
         assertEquals(mainKids, active().isKids)
