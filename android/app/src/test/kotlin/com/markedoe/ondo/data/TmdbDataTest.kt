@@ -10,6 +10,8 @@ import java.net.UnknownHostException
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -213,6 +215,37 @@ class TmdbDataTest {
         time += OndoRepository.PERSON_WORKS_FRESH_MS
         tv.tmdbWorks("Aster")
         assertEquals(2, http.requested.count { it == credits })
+    }
+
+    /**
+     * A person's page shows what the device knows without waiting for TMDb: its last answer, a week old or more, and the
+     * catalogue's index is built once for all that asks for it.
+     */
+    @Test
+    fun aPersonsLastCreditsShowWhileTmdbIsAskedAgain() = runTest {
+        val search = "https://api.themoviedb.org/3/search/person?query=Aster&language=en-US&api_key=GOOD"
+        val credits = "https://api.themoviedb.org/3/person/7/combined_credits?language=en-US&api_key=GOOD"
+        val http = Http(answers.apply {
+            put(search, """{"results":[{"id":7,"name":"Aster","popularity":3.0}]}""")
+            put(credits, """{"cast":[{"id":5,"media_type":"movie","title":"Quiet Water","release_date":"2021-04-01"}],"crew":[]}""")
+        })
+        val tv = OndoRepository(
+            AppStore(folder.newFolder("tv")), http, backgroundScope, now = { time }, io = StandardTestDispatcher(testScheduler),
+            matching = StandardTestDispatcher(testScheduler),
+        ).ready()
+        tv.addPlaylist("Home", list)
+        tv.state.first { it.content.movies.isNotEmpty() }
+        assertEquals(TmdbCheck.ACCEPTED, tv.checkAndSaveTmdbToken("GOOD"))
+        assertEquals("never asked", emptyList<TrendingMatch>(), tv.localWorks("Aster"))
+        val both = listOf(async { tv.tmdbWorks("Aster") }, async { tv.localWorks("Aster") }).awaitAll()
+        assertEquals(1, both.first()?.size)
+        assertEquals("the index was built once", 1, tv.titleIndexBuilds.get())
+
+        time += 2 * OndoRepository.PERSON_WORKS_FRESH_MS
+        val asked = http.requested.size
+        val kept = tv.localWorks("Aster")
+        assertEquals(listOf("Quiet Water" to 5), kept.map { (it as TrendingMatch.MovieMatch).movie.name to it.trending.id })
+        assertEquals("nothing asked for it", asked, http.requested.size)
     }
 
     /** A token that arrived by sync was checked elsewhere: when TMDb refuses it here, Settings says so. */

@@ -65,6 +65,9 @@ chaînes ne sont jamais regroupées).
 - **Les listes** (rangées, grilles, recherche, pages d'une personne, d'un genre, d'une année ou d'une récompense,
   Accueil, Ma liste, Titres similaires) : chaque film une fois. Dans une catégorie, la première de ses versions dans
   cette catégorie le représente : un film est donc dans chaque catégorie où se trouve l'une de ses versions.
+  La page d'une personne va plus loin : des copies dont les titres sont dans deux langues, que ces règles laissent
+  séparées, n'y apparaissent qu'une fois quand les crédits de TMDb disent que c'est la même œuvre (`CreditedTitles`),
+  dans la langue du spectateur si elle y est.
 - **La fiche d'un film** : ses versions en pastilles (qu'atteint la télécommande sur une TV). Chaque pastille dit en
   toutes lettres, dans la langue de l'app, ce qui distingue sa version des autres (`FilmVersions.choices`, les mêmes
   règles et la même table dans les deux apps : `fixtures/film-versions/labels.json`). Les tags sont lus dans le nom du
