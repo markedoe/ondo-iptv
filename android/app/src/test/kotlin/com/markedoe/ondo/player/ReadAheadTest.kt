@@ -9,21 +9,17 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.TransferListener
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.ReadAheadRules.Pressure
 import java.io.IOException
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -36,21 +32,33 @@ import org.robolectric.RobolectricTestRunner
 class ReadAheadTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
 
-    @get:Rule val folder = TemporaryFolder()
-
-    private val server = Server()
-    private val store = Store()
+    private val server = FilmServer()
+    private val store = TestStore()
     private val address: Uri = Uri.parse(server.address)
     private val connected = AtomicInteger()
     private val most = AtomicInteger()
 
+    /** In place of the next connections. */
+    @Volatile private var breaks: (() -> Throwable)? = null
+
+    @Volatile private var agent = "Example/1"
+
+    /** In place of what a connection gives. */
+    @Volatile private var breaksReading: (() -> Throwable)? = null
+
     /** Counted from the app's side: a server sees the end of a connection a moment later. */
     private val ahead = ReadAhead(store, SCALE) { spec ->
-        val stream = FilmConnection(spec, FilmIdentity("Example/1", mapOf("X-List" to "kept")))
+        breaks?.let { throw it() }
+        val stream = FilmConnection(spec, FilmIdentity(agent, mapOf("X-List" to "kept")))
         object : FilmStream by stream {
             override fun open(): FilmStream.Opened {
                 most.accumulateAndGet(connected.incrementAndGet(), ::maxOf)
                 return stream.open()
+            }
+
+            override fun read(buffer: ByteArray, most: Int): Int {
+                breaksReading?.let { throw it() }
+                return stream.read(buffer, most)
             }
 
             override fun close() {
@@ -65,142 +73,6 @@ class ReadAheadTest {
         ahead.close()
         server.close()
         eventually("the memory is given back") { store.out.get() == 0 }
-    }
-
-    /** A film whose bytes say where they are, sent at [bytesPerMs] by connections that live [lifeMs]. */
-    private class Server : AutoCloseable {
-        private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
-        val address = "http://127.0.0.1:${socket.localPort}/film.mkv"
-
-        @Volatile var length = 24L * MB
-
-        @Volatile var lifeMs = Long.MAX_VALUE
-
-        /** From a cut to the next answer; asked sooner, the server does not answer before. */
-        @Volatile var awayMs = 0L
-
-        @Volatile var bytesPerMs = 200 * 1024
-
-        /** Answers instead of the film: a status and its headers. */
-        @Volatile var refusal: String? = null
-
-        @Volatile var ranges = true
-
-        @Volatile var silent = false
-        val starts: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())
-        val heads: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
-
-        @Volatile private var backAt = 0L
-
-        init {
-            thread(isDaemon = true) {
-                while (!socket.isClosed) {
-                    val client = runCatching { socket.accept() }.getOrNull() ?: break
-                    thread(isDaemon = true) { runCatching { client.use(::serve) } }
-                }
-            }
-        }
-
-        private fun serve(client: Socket) {
-            val input = client.getInputStream().bufferedReader()
-            val head = generateSequence { input.readLine()?.takeIf(String::isNotEmpty) }.joinToString("\n")
-            if (head.isEmpty()) return
-            heads += head
-            val from = Regex("Range: bytes=(\\d+)-").find(head)?.groupValues?.get(1)?.toLong() ?: 0
-            starts += from
-            run {
-                Thread.sleep((backAt - System.currentTimeMillis()).coerceAtLeast(0))
-                val out = client.getOutputStream()
-                refusal?.let {
-                    out.write("HTTP/1.1 $it\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-                    return
-                }
-                val first = if (ranges) from else 0
-                val status = if (ranges && from > 0) "206 Partial Content\r\nContent-Range: bytes $first-${length - 1}/$length" else "200 OK"
-                out.write("HTTP/1.1 $status\r\nContent-Length: ${length - first}\r\nConnection: close\r\n\r\n".toByteArray())
-                val began = System.currentTimeMillis()
-                var at = first
-                var due = began.toDouble()
-                val block = ByteArray(32 * 1024)
-                while (at < length) {
-                    while (silent) Thread.sleep(5)
-                    val now = System.currentTimeMillis()
-                    if (now - began > lifeMs) {
-                        backAt = now + awayMs
-                        return
-                    }
-                    val count = minOf(block.size.toLong(), length - at).toInt()
-                    for (i in 0 until count) block[i] = byteAt(at + i)
-                    out.write(block, 0, count)
-                    at += count
-                    due = maxOf(due, now - 20.0) + count.toDouble() / bytesPerMs
-                    if (due > now + 1) Thread.sleep((due - now).toLong())
-                }
-            }
-        }
-
-        override fun close() = socket.close()
-    }
-
-    /** Memory of the test, and a real file; [diskFails] once that many bytes are written. */
-    private inner class Store : ReserveStore {
-        @Volatile var memory = 16L * MB
-        @Volatile var disk = 0L
-        @Volatile var diskFails = Long.MAX_VALUE
-        val out = AtomicInteger()
-        val diskWrites = AtomicInteger()
-
-        override fun memoryBytes() = memory
-
-        override fun mayGrow() = true
-
-        override fun memoryPiece(): ReservePiece {
-            out.incrementAndGet()
-            return object : ReservePiece() {
-                private var bytes: ByteArray? = ByteArray(SIZE)
-
-                override fun write(at: Int, bytes: ByteArray, count: Int) {
-                    bytes.copyInto(this.bytes ?: throw IOException(), at, 0, count)
-                }
-
-                override fun read(at: Int, into: ByteArray, offset: Int, count: Int) {
-                    (bytes ?: throw IOException()).copyInto(into, offset, at, at + count)
-                }
-
-                override fun release() {
-                    bytes = null
-                    out.decrementAndGet()
-                }
-            }
-        }
-
-        override fun diskBytes() = disk
-
-        override fun openDisk(): ReserveStore.Disk {
-            val file = ReserveFile(folder.root)
-            var written = 0L
-            return object : ReserveStore.Disk {
-                override fun piece(slot: Int): ReservePiece {
-                    val piece = file.piece(slot)
-                    return object : ReservePiece() {
-                        override val onDisk get() = true
-
-                        override fun write(at: Int, bytes: ByteArray, count: Int) {
-                            written += count
-                            if (written > diskFails) throw IOException("No space left on device")
-                            diskWrites.incrementAndGet()
-                            piece.write(at, bytes, count)
-                        }
-
-                        override fun read(at: Int, into: ByteArray, offset: Int, count: Int) = piece.read(at, into, offset, count)
-
-                        override fun release() = piece.release()
-                    }
-                }
-
-                override fun close() = file.close()
-            }
-        }
     }
 
     /** Never used by a film. */
@@ -230,7 +102,7 @@ class ReadAheadTest {
             val got = source.read(buffer, 0, minOf(buffer.size.toLong(), count - done).toInt())
             longest = maxOf(longest, (System.nanoTime() - asked) / 1_000_000)
             if (got == C.RESULT_END_OF_INPUT) fail("The film ends at ${at + done}")
-            for (i in 0 until got) if (buffer[i] != byteAt(at + done + i)) fail("Another byte at ${at + done + i}")
+            for (i in 0 until got) if (buffer[i] != FilmServer.byteAt(at + done + i)) fail("Another byte at ${at + done + i}")
             done += got
             if (bytesPerMs > 0) {
                 val due = done / bytesPerMs - (System.nanoTime() - began) / 1_000_000
@@ -332,59 +204,13 @@ class ReadAheadTest {
     }
 
     @Test
-    fun aFullDiskChangesNothingForTheFilm() {
-        server.lifeMs = 300
-        server.awayMs = 100
-        server.bytesPerMs = 40 * 1024
-        store.memory = 0
-        store.disk = 64L * MB
-        store.diskFails = 3L * MB + 1_000
-        ahead.film(address)
-        val source = opened()
-        plays(source, 0, server.length, bytesPerMs = 24 * 1024)
-        assertTrue("the disk was used", store.diskWrites.get() > 0)
-        assertTrue("then left alone", store.diskWrites.get() < 200)
-        source.close()
-    }
-
-    @Test
-    fun theDiskIsUsedOnlyOnceTheMemoryDidNotCoverACut() {
-        store.disk = 64L * MB
-        server.length = 40L * MB
-        ahead.film(address)
-        val source = opened()
-        eventually("the memory is full") { state().memoryBytes >= 16L * MB }
-        Thread.sleep(50)
-        assertEquals(0L, state().diskBytes)
-        assertEquals(0, store.diskWrites.get())
-        // Cut for longer than the memory lasts.
-        server.awayMs = 500
-        server.lifeMs = 0
-        var at = 0L
-        while (server.starts.size < 2) {
-            plays(source, at, MB / 4L)
-            at += MB / 4
-        }
-        server.lifeMs = Long.MAX_VALUE
-        val rest = state().aheadBytes - MB / 2
-        plays(source, at, rest)
-        at += rest
-        eventually("the disk takes the rest") { state().diskBytes >= 4L * MB }
-        assertEquals("its file has no name to be found by", 0, folder.root.listFiles()!!.size)
-        plays(source, at, server.length - at)
-        source.close()
-        ahead.film(null)
-        eventually("nothing left") { store.out.get() == 0 }
-    }
-
-    @Test
     fun aRefusalReachesThePlayerOnlyOnceTheReserveIsPlayed() {
         server.lifeMs = 100
         server.bytesPerMs = 40 * 1024
         ahead.film(address)
         val source = opened()
         server.refusal = "403 Forbidden"
-        eventually("refused twice more, then left alone") { server.starts.size >= 3 }
+        eventually("refused twice more, then rarely") { server.starts.size >= 3 }
         val held = state().aheadBytes
         plays(source, 0, held)
         val error = runCatching { source.read(ByteArray(10), 0, 10) }.exceptionOrNull()
@@ -466,9 +292,11 @@ class ReadAheadTest {
 
     @Test
     fun aSilentServerIsLeftForAnotherConnection() {
+        server.bytesPerMs = 40 * 1024
         ahead.film(address)
         val source = opened()
         plays(source, 0, MB.toLong())
+        eventually("some ahead") { state().aheadBytes > 2 * MB }
         server.silent = true
         thread(isDaemon = true) {
             Thread.sleep(400)
@@ -510,7 +338,7 @@ class ReadAheadTest {
         ahead.film(address)
         val behind = opened()
         plays(behind, 0, 100_000)
-        val front = ReadAhead(Store(), SCALE) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }
+        val front = ReadAhead(TestStore(), SCALE) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }
         front.film(address)
         val source = front.factory { Nothing }.createDataSource()
         opened(from = source)
@@ -598,7 +426,7 @@ class ReadAheadTest {
         val watch = ReadAheadWatch(com.markedoe.ondo.diagnostics.DiagnosticsSink.None, notes::add)
         fun moment(at: Long, received: Long, reading: Long, aheadMs: Long, hidden: Int = 0, connected: Boolean = true) = watch.sample(
             at,
-            ReadAhead.State(aheadMs * 2_000, aheadMs, 0, 0, 1, hidden, 0, 900, 0, received, reading, connected, false, 2_000_000),
+            ReadAhead.State(aheadMs * 2_000, aheadMs, 0, 1, hidden, 0, 900, received, reading, connected, false, 2_000_000),
             0,
         )
         // Half of what the film needs, for minutes: read without a pause.
@@ -630,31 +458,12 @@ class ReadAheadTest {
     }
 
     @Test
-    fun theFileOfTheReserveLeavesNothingBehind() {
-        folder.root.resolve("reserve").writeText("left by an end of the app")
-        val file = ReserveFile(folder.root)
-        assertEquals(0, folder.root.listFiles()!!.size)
-        val piece = file.piece(3)
-        piece.write(100, ByteArray(500) { it.toByte() }, 500)
-        val back = ByteArray(520)
-        // A jump interrupts the thread that reads: the file must still be there for the next one.
-        Thread.currentThread().interrupt()
-        piece.read(150, back, 20, 300)
-        assertTrue(Thread.interrupted())
-        assertEquals(50.toByte(), back[20])
-        piece.read(100, back, 0, 500)
-        assertEquals(1.toByte(), back[1])
-        file.close()
-        assertTrue(runCatching { piece.read(100, back, 0, 10) }.exceptionOrNull() is IOException)
-    }
-
-    @Test
     fun theDevicesMemoryIsReadWrittenAndGivenBack() {
         val device = DeviceReserve(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         // Robolectric's shared memory reaches into Java's own classes, which some versions refuse.
         val works = runCatching { android.os.SharedMemory.create(null, 4_096).close() }.isSuccess
         org.junit.Assume.assumeTrue(works)
-        val piece = checkNotNull(device.memoryPiece())
+        val piece = checkNotNull(device.piece())
         piece.write(ReservePiece.SIZE - 3, byteArrayOf(1, 2, 3), 3)
         val back = ByteArray(3)
         piece.read(ReservePiece.SIZE - 3, back, 0, 3)
@@ -662,14 +471,345 @@ class ReadAheadTest {
         piece.release()
         piece.release()
         assertTrue(runCatching { piece.read(0, back, 0, 1) }.exceptionOrNull() is IOException)
-        assertFalse(piece.onDisk)
         assertNull(ahead.playing(1_000, 0))
+    }
+
+    /** Anything thrown on the reserve's thread would close the app. */
+    @Test
+    fun whateverGoesWrongIsAnErrorOfTheFilm() {
+        ahead.film(address)
+        val source = ahead.factory { Nothing }.createDataSource()
+        val all = listOf({ IllegalArgumentException("a header") }, { ClassCastException("not http") }, { OutOfMemoryError("none") }, { StackOverflowError() })
+        for (one in all) {
+            breaks = one
+            assertTrue("${one()}", runCatching { opened(from = source) }.exceptionOrNull() is IOException)
+            source.close()
+            breaks = null
+            store.fails = one
+            // Its own thread's memory does for the first pieces, or the film fails; neither ends the thread.
+            runCatching { opened(from = source).also { plays(it, 0, 10L) } }.exceptionOrNull()?.let { assertTrue("$it", it is IOException) }
+            source.close()
+            store.fails = null
+            ahead.film(address)
+            opened(from = source)
+            plays(source, 0, 3L * MB)
+            breaksReading = one
+            assertTrue("${one()}, once the reserve is played", runCatching { plays(source, 3L * MB, 20L * MB) }.exceptionOrNull() is IOException)
+            breaksReading = null
+            source.close()
+            ahead.film(address)
+        }
+        opened(from = source)
+        plays(source, 0, MB.toLong())
+        source.close()
+    }
+
+    @Test
+    fun aHeaderOrAnAddressTheSystemRefusesIsAnErrorOfTheFilm() {
+        ahead.film(address)
+        val source = ahead.factory { Nothing }.createDataSource()
+        // Android refuses the first, Java the second.
+        for (name in listOf("T\u00e9l\u00e9/1", "Example\n1")) {
+            agent = name
+            runCatching { opened(from = source) }.exceptionOrNull()?.let { assertTrue("$it", it is IOException) }
+            source.close()
+        }
+        agent = "Example/1"
+        opened(from = source)
+        plays(source, 0, MB.toLong())
+        source.close()
+        for (odd in listOf("rtmp://example.com/film", "udp://239.0.0.1:1234", "ftp://example.com/film.mkv", "nothing")) {
+            val request = DataSpec(Uri.parse(odd))
+            val error = runCatching { FilmConnection(request, FilmIdentity("Example/1", emptyMap())).open() }.exceptionOrNull()
+            assertTrue("$odd: $error", error is IOException)
+            ahead.film(request.uri)
+            assertEquals("whoever opened it before still does", "direct", runCatching { source.open(request) }.exceptionOrNull()?.message)
+        }
+        server.refusal = "302 Found\r\nLocation: rtmp://example.com/film"
+        ahead.film(address)
+        assertTrue(runCatching { opened(from = source) }.exceptionOrNull() is IOException)
+    }
+
+    /** The connection was closed on purpose, and the server gives the film from its start only: told, never frozen. */
+    @Test
+    fun aReserveReadInTurnsThatCannotBeTakenUpIsAnError() {
+        for (change in listOf({ server.ranges = false }, { server.length -= MB })) {
+            server.ranges = true
+            server.length = 400L * MB
+            store.memory = 48L * MB
+            server.lifeMs = 60
+            ahead.film(null)
+            ahead.film(address)
+            val source = opened()
+            val rate = server.length * 1_000L / (2 * MB)
+            eventually("cut twice") { state().requests >= 3 }
+            server.lifeMs = Long.MAX_VALUE
+            eventually("full, and let go of") { checkNotNull(ahead.playing(rate, 0)).run { aheadBytes > 30 * MB && !connected } }
+            change()
+            assertTrue("told", runCatching { plays(source, 0, 100L * MB) }.exceptionOrNull() is IOException)
+            source.close()
+        }
+    }
+
+    @Test
+    fun aStopAServerWithoutRangesCannotEndIsAnError() {
+        for (stop in listOf({ ahead.suspend(true) }, { ahead.shrink(atOnce = true) })) {
+            server.ranges = false
+            server.bytesPerMs = 10 * 1024
+            ahead.film(address)
+            val source = opened()
+            plays(source, 0, 100_000)
+            stop()
+            eventually("the connection goes") { connected.get() == 0 || server.starts.size > 1 }
+            ahead.suspend(false)
+            assertTrue("told", runCatching { plays(source, 100_000, 20L * MB) }.exceptionOrNull() is IOException)
+            source.close()
+            opened(at = 100_000, from = source)
+            plays(source, 100_000, 100_000)
+            source.close()
+        }
+    }
+
+    @Test
+    fun behindTheAppTheConnectionAndTheMemoryGoAndThePlayerAsksNothing() {
+        server.bytesPerMs = 10 * 1024
+        ahead.film(address)
+        val source = opened()
+        plays(source, 0, 3L * MB)
+        ahead.suspend(true)
+        eventually("closed, seen from the server") { connected.get() == 0 && server.open.get() == 0 }
+        eventually("all of the memory") { store.out.get() == 0 }
+        val sent = server.sent
+        source.close()
+        var opened = false
+        val player = thread {
+            opened(at = 5L * MB, from = source)
+            opened = true
+        }
+        Thread.sleep(200)
+        assertEquals("the player's requests included", 1, server.starts.size)
+        assertEquals(sent, server.sent)
+        assertTrue(!opened)
+        ahead.suspend(false)
+        player.join(5_000)
+        assertTrue(opened)
+        plays(source, 5L * MB, MB.toLong())
+        assertEquals(listOf(0L, 5L * MB), server.starts.toList())
+        source.close()
+    }
+
+    /** Back in the app: the film goes on from the byte the player had read, without its being told. */
+    @Test
+    fun aFilmGoesOnAfterItsMemoryWent() {
+        ahead.film(address)
+        val source = opened()
+        plays(source, 0, 3L * MB)
+        ahead.shrink(atOnce = true)
+        plays(source, 3L * MB, MB.toLong())
+        ahead.suspend(true)
+        eventually("all of the memory") { store.out.get() == 0 }
+        ahead.suspend(false)
+        plays(source, 4L * MB, server.length - 4 * MB)
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        // At its end, nothing is asked again for what is over.
+        val asked = server.starts.size
+        ahead.suspend(true)
+        ahead.suspend(false)
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        assertEquals(asked, server.starts.size)
+        source.close()
+    }
+
+    /** Between two films nothing is held, and one shortage does not follow the viewer into the next episode. */
+    @Test
+    fun oneShortageIsNotTheNextFilms() {
+        ahead.film(address)
+        val source = opened()
+        eventually("full") { state().memoryBytes >= 14L * MB }
+        store.pressure = Pressure.SEVERE
+        eventually("Android closes apps: given back at once") { state().memoryBytes <= 6L * MB }
+        plays(source, 0, 10L * MB)
+        store.pressure = Pressure.NONE
+        source.close()
+        ahead.film(Uri.parse(server.address + "?next"))
+        source.open(DataSpec(Uri.parse(server.address + "?next")))
+        eventually("measured again") { state().memoryBytes >= 14L * MB }
+        source.close()
+        ahead.forget()
+        eventually("a film closed holds nothing") { store.out.get() == 0 }
+    }
+
+    @Test
+    fun aShortageThatLastsIsGivenHalf() {
+        ahead.film(address)
+        val source = opened()
+        eventually("full") { state().memoryBytes >= 14L * MB }
+        store.pressure = Pressure.SHORT
+        plays(source, 0, server.length, bytesPerMs = 24 * 1024)
+        assertTrue("${state()}", state().memoryBytes <= 8L * MB)
+        assertEquals(0, state().shownCuts)
+        source.close()
+    }
+
+    @Test
+    fun aNetworkThatCountsIsReadAMinuteAheadOnly() {
+        store.metered = true
+        store.memory = 48L * MB
+        server.length = 400L * MB
+        ahead.film(address)
+        val source = opened()
+        // 100 kB a second: a minute is 6 MB.
+        val durationMs = server.length * 1_000L / 100_000
+        ahead.playing(durationMs, 0)
+        Thread.sleep(300)
+        val held = checkNotNull(ahead.playing(durationMs, 0)).aheadBytes
+        assertTrue("$held", held in 5L * MB..17L * MB)
+        store.metered = false
+        eventually("another network: as before") { state().aheadBytes > 30 * MB }
+        source.close()
+    }
+
+    /** Refused for a while, then taken up again, unseen. */
+    @Test
+    fun aRefusalThatEndsIsNotSeen() {
+        server.lifeMs = 100
+        server.bytesPerMs = 40 * 1024
+        ahead.film(address)
+        val source = opened()
+        server.refusal = "403 Forbidden"
+        eventually("asked for longer than the first seconds") { server.starts.size >= 5 }
+        val asked = server.starts.size
+        Thread.sleep(150)
+        assertTrue("rarely", server.starts.size <= asked + 1)
+        server.refusal = null
+        server.lifeMs = Long.MAX_VALUE
+        val held = state().aheadBytes
+        plays(source, 0, held, bytesPerMs = (held / 1_000).toInt())
+        plays(source, held, server.length - held)
+        assertEquals(0, state().shownCuts)
+        source.close()
+    }
+
+    @Test
+    fun connectionsThatBringNextToNothingAreNotAskedForWithoutEnd() {
+        store.memory = 32L * MB
+        server.lifeBytes = 8L * MB
+        ahead.film(address)
+        val source = opened()
+        eventually("the first") { state().aheadBytes >= 8 * MB }
+        server.lifeBytes = 1_000
+        eventually("given up", within = 15_000) {
+            val asked = server.starts.size
+            Thread.sleep(400)
+            asked == server.starts.size
+        }
+        assertTrue("${server.starts.size}", server.starts.size in 5..10)
+        assertTrue("told once it is played", runCatching { plays(source, 0, 20L * MB) }.exceptionOrNull() is IOException)
+        source.close()
+    }
+
+    @Test
+    fun answersThatAreNotWhatWasAsked() {
+        // The answer gives a part of the film: the rest is asked for.
+        server.gives = 5L * MB
+        ahead.film(address)
+        val source = opened(at = MB.toLong())
+        plays(source, MB.toLong(), server.length - MB)
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        source.close()
+        // It starts earlier: what comes before is passed over for the player, and never taken for the film.
+        server.gives = Long.MAX_VALUE
+        server.startsEarlier = 1_000
+        ahead.film(address)
+        opened(at = 5L * MB, from = source)
+        plays(source, 5L * MB, MB.toLong())
+        source.close()
+        server.lifeBytes = 6L * MB
+        ahead.film(address)
+        opened(from = source)
+        assertTrue("another byte is never played", runCatching { plays(source, 0, 20L * MB) }.exceptionOrNull() is IOException)
+        source.close()
+    }
+
+    @Test
+    fun aPackedAnswerIsUnpacked() {
+        server.length = 300_000
+        server.packs = true
+        ahead.film(address)
+        val source = ahead.factory { Nothing }.createDataSource()
+        assertEquals(C.LENGTH_UNSET.toLong(), source.open(DataSpec(address)))
+        plays(source, 0, 300_000)
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        source.close()
+    }
+
+    /** The quiet watchdog counts what comes, a freeze is judged by what the player took. */
+    @Test
+    fun whatComesAndWhatThePlayerTakesAreCountedApart() {
+        val received = java.util.concurrent.atomic.AtomicLong()
+        val delivered = java.util.concurrent.atomic.AtomicLong()
+        ahead.received = { received.addAndGet(it.toLong()) }
+        ahead.delivered = { delivered.addAndGet(it.toLong()) }
+        ahead.film(address)
+        val source = opened()
+        plays(source, 0, 100_000)
+        eventually("full") { received.get() >= 14L * MB }
+        assertEquals(100_000, delivered.get())
+        source.close()
+        server.ranges = false
+        received.set(0)
+        ahead.film(address)
+        opened(at = 8L * MB, from = source)
+        assertTrue("what is passed over comes too", received.get() >= 8L * MB)
+        source.close()
+    }
+
+    /** A new player opens the film as the one before did (its start, its index at the end), then goes where it was. */
+    @Test
+    fun aNewPlayerOpensTheFilmFromTheReserve() {
+        server.length = 60L * MB
+        store.memory = 32L * MB
+        val index = server.length - 200_000
+        ahead.film(address)
+        val first = opened()
+        fun start(source: DataSource) {
+            plays(source, 0, 50_000)
+            source.close()
+            opened(at = index, from = source)
+            plays(source, index, 200_000)
+            assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+            source.close()
+            opened(at = 20L * MB, from = source)
+        }
+        start(first)
+        plays(first, 20L * MB, 4L * MB)
+        eventually("full") { state().aheadBytes >= 20 * MB }
+        val asked = server.starts.size
+        assertEquals("start, index, place", 3, asked)
+        first.close()
+        ahead.film(address, keep = true)
+        // Even while the provider is away.
+        server.refusal = "503 Busy"
+        val second = opened()
+        start(second)
+        plays(second, 20L * MB, 20L * MB)
+        assertEquals(asked, server.starts.size)
+        second.close()
+        // One that plays from the film's start after all.
+        server.refusal = null
+        ahead.film(address, keep = true)
+        val third = opened()
+        plays(third, 0, 6L * MB)
+        third.close()
+        // Its source in question: from nothing.
+        val before = server.starts.size
+        ahead.film(address)
+        start(opened())
+        assertEquals(before + 3, server.starts.size)
     }
 
     private companion object {
         const val MB = 1024 * 1024
         const val SCALE = 0.01
-
-        fun byteAt(position: Long): Byte = (position * 31 + position / 4_099).toByte()
     }
 }

@@ -250,7 +250,7 @@ class DiagnosticsPrivacyTest {
         // The reserve of a film: a cut not seen, then a provider too slow for it.
         com.markedoe.ondo.player.ReadAheadWatch(session) {}.run {
             fun moment(second: Long) = com.markedoe.ondo.player.ReadAhead.State(
-                aheadBytes = 0, aheadMs = 0, memoryBytes = 0, diskBytes = 0, requests = 2, hiddenCuts = 1, shownCuts = 0, lastWaitMs = 900, writtenBytes = 0,
+                aheadBytes = 0, aheadMs = 0, memoryBytes = 0, requests = 2, hiddenCuts = 1, shownCuts = 0, lastWaitMs = 900,
                 receivedBytes = second * 1_000, readingMs = second * 1_000, connected = true, complete = false, filmBytesPerSecond = 1_000_000,
             )
             for (second in 0L..40) sample(second * 1_000, moment(second), 0)

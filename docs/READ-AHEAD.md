@@ -11,7 +11,7 @@ For films, episodes and replays that are one file. Never for a channel (it stays
 segments are asked for one by one).
 
 The rules are in the core (`core/playback/ReadAheadRules.kt`), the work in the app: `player/ReadAhead.kt` (the reserve and
-its thread), `player/FilmConnection.kt` (the request), `player/ReserveStore.kt` (the memory and the file),
+its thread), `player/FilmConnection.kt` (the request), `player/ReserveStore.kt` (the memory),
 `player/ReadAheadWatch.kt` (what it tells).
 
 ## How it works
@@ -24,15 +24,26 @@ its thread), `player/FilmConnection.kt` (the request), `player/ReserveStore.kt` 
   that sends nothing for 10 s in the middle of a film is treated as a cut.
 - **A real failure is kept, not hidden.** Once the reserve is played, the player gets the server's very answer or the cut,
   with its own buffer still ahead of the picture, and [recovery](PLAYBACK-RECOVERY.md) goes on as without a reserve: from
-  then on only the player asks. Meanwhile "busy" (429, 503) waits for its `Retry-After`, a refusal is tried twice more,
-  a missing file (404, 410) is not asked again.
-- **A server without ranges, or another length** when asked again: the film cannot be taken up unseen. The player is told
+  then on only the player asks. Meanwhile "busy" (429, 503) waits for its `Retry-After`; a refusal (401, 403) is
+  tried twice more, then every 20 to 30 s, and once when little is left; a missing file (404, 410) is not asked again, nor a
+  server whose last 8 connections brought next to nothing. Whatever goes wrong in the thread (a header the system refuses,
+  no memory left) is such a failure too, never the end of the app.
+- **An answer is checked**: one that gives a part of the film is followed by a request for the next, one that starts
+  earlier than asked is passed over up to there, a packed one is unpacked.
+- **A server without ranges, or another length** when asked again, after a cut or a connection closed on purpose: the film
+  cannot be taken up unseen. The player is told
   once the reserve is played, and does what it did before.
 - **A jump** inside the reserve asks nothing, even during a cut. Outside, the request under way is ended and the new one
   leaves at once. What the film keeps behind the picture makes a step back of 10 s instant, when that fits in half of the
   reserve (it does not for the heaviest films, where the time ahead matters more).
-- **A film opened again** by recovery, by Try Again or by another source starts from nothing: what was read may be what failed.
-- **Behind the app** a cut is not answered until the viewer is back.
+- **A film opened again** by recovery, by Try Again or by another source starts from nothing: what was read may be what
+  failed. A new player for a stuck decoder keeps the reserve: the film's first bytes and its index are kept aside for it, so
+  that it opens the film without asking anything.
+- **Behind the app, and after 30 minutes of pause**, the connection is closed and all of the memory given back. Behind the
+  app nothing is asked, for the player either, until the viewer is back; the film then goes on from where it was.
+- **On a network that counts what it carries** (a phone's plan), no more than 60 s are read ahead.
+- **The player's rules see what they should**: a freeze is judged by the bytes the player took, a silent provider by those
+  that came.
 
 ### Filled in turns
 
@@ -44,28 +55,21 @@ connection for the whole film, read at most twice as fast as the film plays once
 
 ## Where it is kept
 
-| | Memory (`SharedMemory`) | Disk |
-|---|---|---|
-| Used | from the start | for 10 minutes after a cut that a full memory hardly covered |
-| Size | a quarter of what Android has available above the level where it closes apps, 384 MB at most, none under 32 MB | a tenth of the free space, 1 GB at most, none under 2 GB free |
-| Limit | grows only while the device keeps a margin; halved when Android asks for memory, let go of behind the app | 4 GB written per film |
+In memory outside the app's own (`SharedMemory`), which the garbage collector never sees: a quarter of what Android has
+available above the level where it closes apps, 384 MB at most, none under 32 MB. That is 50 s of a 65 Mbit/s film and more
+than 3 minutes of a 15 Mbit/s one. Without such memory (Android 8.0, or a device short of it), three pieces of 2 MB of the
+app's own carry the film as it comes.
 
-The memory is outside the app's own, so the garbage collector never sees it. 384 MB hold 50 s of a 65 Mbit/s film and more
-than 3 minutes of a 15 Mbit/s one. Android 8.0 has no such memory: only the disk serves there.
+Android 14 to 17 no longer tell an app on screen that memory is short, so the thread looks every second, whoever took
+it: under one and a half times that level nothing more is taken, and half goes back if it lasts 10 s; at that level half goes
+back at once. The next film measures the device again.
 
-The disk comes second because flash memory wears with each byte written: a two-hour film written whole is 13.5 GB at
-15 Mbit/s and 58 GB at 65. A disk that is full, fails, or takes more than 1.5 s for a write is left alone, and the film
-goes on from memory.
-
-The file has no name as soon as it is open: Android frees it when the film closes or the app ends in any way, nothing else
-can open it, and no backup takes the cache folder. It is a passage, not a copy of the film.
-
-Media3's `CacheDataSource` was not used: it stores what the player reads, at the player's pace; reading ahead of it
-(`CacheWriter`) is a second connection; and it keeps an index and files, which is a download.
+Nothing is written to disk. Media3's `CacheDataSource` was not used: it stores what the player reads, at the player's pace;
+reading ahead of it (`CacheWriter`) is a second connection; and it keeps an index and files, which is a download.
 
 ## What it tells
 
-[Live diagnostics](DIAGNOSTICS.md): `reserveMs` and `reserveDisk` in `stats`, `readAhead.cut` for each cut not seen, and
+[Live diagnostics](DIAGNOSTICS.md): `reserveMs` and `reserveMb` in `stats`, `readAhead.cut` for each cut not seen, and
 `readAhead.low` when less than 8 s are left, with the reason: `SLOW` (while it answers, the provider sends less than the
 film needs: no reserve lasts) or `CUTS` (it sends enough, but is away too long). The player's own report says the same.
 

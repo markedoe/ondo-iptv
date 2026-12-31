@@ -16,14 +16,15 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 /** One request of a film, from a byte to the end. Used by one thread, but for [abort]. */
 internal interface FilmStream {
     /** Asks the server; the failures are those of Media3's own HTTP source. */
     fun open(): Opened
 
-    /** Passes over what comes before the byte asked for, when the server sends the film from its start all the same. */
-    fun skip(scratch: ByteArray)
+    /** Passes over what comes before the byte asked for, when the server sends it all the same; [passed] is told of it. */
+    fun skip(scratch: ByteArray, passed: (Int) -> Unit)
 
     /** At most [most] bytes, as soon as some are there; -1 at the end of the film. */
     fun read(buffer: ByteArray, most: Int): Int
@@ -64,6 +65,10 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
     } catch (error: IOException) {
         close()
         throw HttpDataSourceException.createForIOException(error, spec, HttpDataSourceException.TYPE_OPEN)
+    } catch (error: Exception) {
+        // An address or a header the system refuses: an error of the film, as any other.
+        close()
+        throw HttpDataSourceException.createForIOException(IOException(error), spec, HttpDataSourceException.TYPE_OPEN)
     }
 
     private fun ask(): FilmStream.Opened {
@@ -84,16 +89,21 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
             val cause = if (status == 416) DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) else null
             throw InvalidResponseCodeException(status, answer.responseMessage, cause, headers, spec, body ?: ByteArray(0))
         }
-        input = answer.inputStream
-        val ranged = status != 200 || spec.position == 0L
-        if (!ranged) toSkip = spec.position
-        // Packed, its length is not the film's; none is asked for so.
+        // Packed although it was asked not to be: unpacked, as Media3 does, and its length is not the film's.
         val packed = "gzip".equals(answer.getHeaderField("Content-Encoding"), ignoreCase = true)
+        input = if (packed) GZIPInputStream(answer.inputStream) else answer.inputStream
+        // Where the answer starts: not always where it was asked to.
+        val first = when (status) {
+            200 -> 0
+            else -> contentRange?.let(RANGE_START::find)?.groupValues?.get(1)?.toLongOrNull() ?: spec.position
+        }
+        if (first > spec.position) throw IOException("Asked for ${spec.position}, given $first")
+        toSkip = spec.position - first
+        val ranged = toSkip == 0L
         left = if (packed) UNKNOWN else HttpUtil.getContentLength(answer.getHeaderField("Content-Length"), contentRange)
         val total = when {
             left == UNKNOWN -> UNKNOWN
-            ranged -> maxOf(spec.position + left, HttpUtil.getDocumentSize(contentRange))
-            else -> left
+            else -> maxOf(first + left, HttpUtil.getDocumentSize(contentRange))
         }
         return FilmStream.Opened(total, ranged, uri, headers)
     }
@@ -126,13 +136,14 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
         return asked
     }
 
-    override fun skip(scratch: ByteArray) {
+    override fun skip(scratch: ByteArray, passed: (Int) -> Unit) {
         while (toSkip > 0) {
             val count = receive(scratch, toSkip)
             if (count < 0) {
                 throw HttpDataSourceException(spec, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, HttpDataSourceException.TYPE_OPEN)
             }
             toSkip -= count
+            passed(count)
         }
     }
 
@@ -147,8 +158,9 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
             if (count < 0 && left > 0) throw EOFException("Cut with $left bytes to come")
             if (count > 0 && left > 0) left -= count
             return count
-        } catch (error: IOException) {
-            throw HttpDataSourceException.createForIOException(error, spec, HttpDataSourceException.TYPE_READ)
+        } catch (error: Exception) {
+            // A connection ended from another thread fails in ways of its own.
+            throw HttpDataSourceException.createForIOException(error as? IOException ?: IOException(error), spec, HttpDataSourceException.TYPE_READ)
         }
     }
 
@@ -173,6 +185,7 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
         const val READ_TIMEOUT_MS = 20_000
         const val MAX_REDIRECTS = 20
         const val ERROR_BYTES = 4_096
+        val RANGE_START = Regex("""bytes\s+(\d+)-""", RegexOption.IGNORE_CASE)
         val REDIRECTS = setOf(300, 301, 302, 303, 307, 308)
     }
 }

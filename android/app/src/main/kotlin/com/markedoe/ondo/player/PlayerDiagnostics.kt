@@ -166,7 +166,7 @@ class PlayerDiagnostics(
             "loadingMs" to loadingMs,
             "loads" to loads,
             "reserveMs" to reserve?.aheadMs,
-            "reserveDisk" to reserve?.diskBytes?.takeIf { it > 0 },
+            "reserveMb" to reserve?.let { it.memoryBytes shr 20 },
         )
         receivedBefore = bytes
         statsAt = now

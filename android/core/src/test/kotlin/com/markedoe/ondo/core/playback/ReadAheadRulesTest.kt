@@ -2,10 +2,9 @@ package com.markedoe.ondo.core.playback
 
 import com.markedoe.ondo.core.HangGuard
 import com.markedoe.ondo.core.playback.ReadAheadRules.NEVER
+import com.markedoe.ondo.core.playback.ReadAheadRules.Pressure
 import com.markedoe.ondo.core.playback.ReadAheadRules.Shortage
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -13,21 +12,16 @@ class ReadAheadRulesTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
 
     private val mb = 1024L * 1024
-    private val gb = 1024 * mb
 
     @Test fun `the memory follows what the device has available`() {
         assertEquals(384 * mb, ReadAheadRules.memoryBytes(1_900 * mb, 300 * mb))
         assertEquals(150 * mb, ReadAheadRules.memoryBytes(800 * mb, 200 * mb))
         assertEquals(0, ReadAheadRules.memoryBytes(300 * mb, 200 * mb))
         assertEquals(0, ReadAheadRules.memoryBytes(100 * mb, 200 * mb))
-        assertTrue(ReadAheadRules.mayGrow(400 * mb, 200 * mb))
-        assertFalse(ReadAheadRules.mayGrow(290 * mb, 200 * mb))
-    }
-
-    @Test fun `the disk is left alone when it is nearly full`() {
-        assertEquals(gb, ReadAheadRules.diskBytes(23 * gb))
-        assertEquals(3 * gb / 10, ReadAheadRules.diskBytes(3 * gb))
-        assertEquals(0, ReadAheadRules.diskBytes(2 * gb - 1))
+        assertEquals(Pressure.NONE, ReadAheadRules.pressure(400 * mb, 200 * mb, isLow = false))
+        assertEquals(Pressure.SHORT, ReadAheadRules.pressure(290 * mb, 200 * mb, isLow = false))
+        assertEquals(Pressure.SEVERE, ReadAheadRules.pressure(190 * mb, 200 * mb, isLow = false))
+        assertEquals(Pressure.SEVERE, ReadAheadRules.pressure(400 * mb, 200 * mb, isLow = true))
     }
 
     @Test fun `a step back is kept when it leaves half of the reserve ahead`() {
@@ -43,16 +37,16 @@ class ReadAheadRulesTest {
         assertEquals(20_000, ReadAheadRules.retryDelayMs(1, 503, 20.0))
         assertEquals(120_000, ReadAheadRules.retryDelayMs(1, 429, 9_000.0))
         assertEquals(8_000, ReadAheadRules.retryDelayMs(1, 503, null))
-        assertEquals(listOf(3_000L, 3_000L, NEVER), (1..3).map { ReadAheadRules.retryDelayMs(it, 403, null) })
+        assertEquals(listOf(3_000L, 3_000L, 20_000L, 20_000L), (1..4).map { ReadAheadRules.retryDelayMs(it, 403, null, random = 0.0) })
+        assertEquals(30_000, ReadAheadRules.retryDelayMs(9, 401, null, random = 1.0))
         assertEquals(NEVER, ReadAheadRules.retryDelayMs(1, 404, null))
     }
 
-    @Test fun `the disk is for cuts longer than the memory covers`() {
-        assertTrue(ReadAheadRules.memoryTooSmall(256 * mb, 200 * mb, 20 * mb))
-        assertFalse(ReadAheadRules.memoryTooSmall(256 * mb, 200 * mb, 150 * mb))
-        // The reserve was never full: more room would have changed nothing.
-        assertFalse(ReadAheadRules.memoryTooSmall(256 * mb, 30 * mb, 0))
-        assertTrue(ReadAheadRules.memoryTooSmall(0, 0, 0))
+    @Test fun `a connection is worth a few seconds of the film`() {
+        assertEquals(5 * 1_250_000L, ReadAheadRules.worthBytes(1_250_000))
+        assertEquals(8 * mb, ReadAheadRules.worthBytes(8_000_000))
+        assertEquals(256 * 1_024L, ReadAheadRules.worthBytes(1_000))
+        assertEquals(mb, ReadAheadRules.worthBytes(null))
     }
 
     @Test fun `a provider slower than the film is told from one that cuts`() {
