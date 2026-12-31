@@ -13,6 +13,7 @@ import com.markedoe.ondo.HangGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -79,14 +80,66 @@ class PlayerLoadControlTest {
         // 340 MB in use, 60 of them the buffer's own: 104 MB left without it.
         heap = HeapReading(usedBytes = 340 * MB, maxBytes = 384 * MB, collections = 11)
         room.sample()
-        assertEquals(40 * MB, room.limitBytes.toLong())
+        assertEquals("one collection may have left much behind", 72 * MB, room.limitBytes.toLong())
+        heap = HeapReading(usedBytes = 341 * MB, maxBytes = 384 * MB, collections = 12)
+        room.sample()
+        assertEquals("two agree", 40 * MB, room.limitBytes.toLong())
         assertFalse("no more is loaded", control.shouldContinueLoading(parameters(8_000)))
         assertTrue("what there is plays", control.shouldStartPlayback(parameters(500)))
 
-        heap = HeapReading(usedBytes = 240 * MB, maxBytes = 384 * MB, collections = 12)
+        heap = HeapReading(usedBytes = 240 * MB, maxBytes = 384 * MB, collections = 13)
         room.sample()
         assertEquals("the rest of the app shrank", 72 * MB, room.limitBytes.toLong())
         assertTrue(control.shouldContinueLoading(parameters(8_000)))
+
+        for (collection in 14L..17L) {
+            heap = HeapReading(usedBytes = if (collection % 2 == 0L) 383 * MB else 240 * MB, maxBytes = 384 * MB, collections = collection)
+            room.sample()
+            assertEquals("they do not agree", 72 * MB, room.limitBytes.toLong())
+        }
+        for (collection in 18L..19L) {
+            heap = HeapReading(usedBytes = 383 * MB + 60 * MB, maxBytes = 384 * MB, collections = collection)
+            room.sample()
+        }
+        assertEquals("4 s of a 65 Mb/s film whatever is left", 32 * MB, room.limitBytes.toLong())
+    }
+
+    /**
+     * A player whose decoder hangs is released without giving its blocks back: they do not count against the next one,
+     * which could load nothing. A few blocks late are no reason to leave the others.
+     */
+    @Test
+    fun theNextPlayerLoadsWhileTheOneBeforeStillHoldsItsBlocks() {
+        val room = room()
+        val stuck = playerLoadControl(bufferSeconds = 0, isLive = false, room = room) {}.filledWith(targetBytes)
+        assertFalse(stuck.shouldContinueLoading(parameters(3_000)))
+
+        val next = room.next().also { it.open() }
+        assertTrue("room to load, not only a buffer that is not full", next.limitBytes >= 10 * MB)
+        assertTrue(playerLoadControl(bufferSeconds = 0, isLive = false, room = next) {}.filledWith(0).shouldContinueLoading(parameters(3_000)))
+
+        val late = room()
+        playerLoadControl(bufferSeconds = 0, isLive = false, room = late) {}.filledWith(200_000)
+        assertSame(late, late.next())
+    }
+
+    /** The screen closes while another film opens: the blocks go at once, those its player still held as it gives them back. */
+    @Test
+    fun aScreenThatClosesKeepsNoBlock() {
+        val room = room()
+        val control = playerLoadControl(bufferSeconds = 0, isLive = false, room = room) {}
+        control.onPrepared(playerId)
+        val allocator = control.getAllocator(playerId)
+        val blocks = List(100) { allocator.allocate() }
+        blocks.take(40).forEach(allocator::release)
+        room.close()
+        assertEquals(0, room.allocator.unusedBytesAllocated)
+        blocks.subList(40, 70).forEach(allocator::release)
+        control.onStopped(playerId)
+        assertEquals("the player stopped", 0, room.allocator.unusedBytesAllocated)
+        blocks.drop(70).forEach(allocator::release)
+        room.sample()
+        assertEquals("the last ones, from its loading threads", 0, room.allocator.unusedBytesAllocated)
     }
 
     /**
