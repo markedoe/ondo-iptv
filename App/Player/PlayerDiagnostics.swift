@@ -257,7 +257,11 @@ extension PlayerController {
     func followDiagnostics() {
         guard let item, candidates.indices.contains(candidateIndex) else { return }
         attachDiagnostics()
+        #if os(iOS)
         let engine: DiagEvent.Engine = activeEngine == .vlc ? .vlc : remuxServer == nil ? .avPlayer : .remux
+        #else
+        let engine: DiagEvent.Engine = activeEngine == .vlc ? .vlc : .avPlayer
+        #endif
         diagnostics?.opened(item, url: candidates[candidateIndex], engine: engine, index: candidateIndex, of: candidates.count, at: currentTime)
     }
 
