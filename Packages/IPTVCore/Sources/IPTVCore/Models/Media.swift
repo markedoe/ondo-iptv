@@ -404,7 +404,36 @@ public struct PlaylistContent: Codable, Hashable, Sendable {
         self.fetchedAt = fetchedAt
     }
 
+    /// As the compiler writes it, but a save that is stopped does not go on to its last title (`FileStore.save`).
+    public func encode(to encoder: Encoder) throws {
+        let stoppable = encoder.stopsWhenCancelled
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(liveCategories, forKey: .liveCategories)
+        try container.encode(channels, forKey: .channels, stoppable: stoppable)
+        try container.encode(movieCategories, forKey: .movieCategories)
+        try container.encode(movies, forKey: .movies, stoppable: stoppable)
+        try container.encode(seriesCategories, forKey: .seriesCategories)
+        try container.encode(series, forKey: .series, stoppable: stoppable)
+        try container.encode(providerEPGURLs, forKey: .providerEPGURLs)
+        try container.encodeIfPresent(account, forKey: .account)
+        try container.encode(fetchedAt, forKey: .fetchedAt)
+    }
+
     public static let empty = PlaylistContent()
+
+    /// What a new download of the playlist changes.
+    public enum Change: Sendable { case nothing, account, catalogue }
+
+    /// What is new here since `old`. When each was downloaded is no change, nor how many streams the account has open.
+    public func change(since old: PlaylistContent) -> Change {
+        var same = self
+        same.fetchedAt = old.fetchedAt
+        same.account = old.account
+        guard same == old else { return .catalogue }
+        var info = account
+        info?.activeConnections = old.account?.activeConnections
+        return info == old.account ? .nothing : .account
+    }
 
     public var isEmpty: Bool { channels.isEmpty && movies.isEmpty && series.isEmpty }
 

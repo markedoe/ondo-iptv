@@ -37,6 +37,16 @@ object MetadataKey {
     /** The keys a title is read under (the first one found wins) and written under: its TMDb id's, then its title's. */
     fun all(series: Boolean, tmdbId: String?, name: String, year: Int?): List<String> = listOfNotNull(tmdb(series, tmdbId), title(series, name, year))
 
+    /**
+     * Whether what was kept under [foundKey], one of [keys] ([all]), is of the title they stand for now: kept under the
+     * TMDb id its provider gives, or matched to that same id ([tmdbId]). Found under the title's words, and matched to
+     * another one, it is of another title of that name.
+     */
+    fun isSameMatch(keys: List<String>, foundKey: String, tmdbId: Int?): Boolean {
+        val wanted = keys.firstOrNull { key -> key.count { it == ':' } == 1 } ?: return true
+        return foundKey == wanted || tmdbId == wanted.substringAfter(':').toIntOrNull()
+    }
+
     /** A person's key: the name without case or accents, as the cast fields are matched. */
     fun person(name: String): String = TextNormalizer.normalize(name)
 
@@ -114,6 +124,18 @@ data class TitleMetadata(
             logoUrl = info?.logoUrl,
             releaseDate = info?.let { it.releaseDate.orEmpty() },
         )
+    }
+}
+
+/** What was kept of a title's overview, for the TMDb title it was matched to; [overview] null: never asked. */
+data class KeptOverview(val tmdbId: Int?, val overview: TitleOverview?) {
+    companion object {
+        /** Of [kept] (by key), the overview of the title [keys] stand for ([MetadataKey.all]), asked for [language]; null: none kept. */
+        fun of(keys: List<String>, kept: Map<String, KeptOverview>, language: String): TitleOverview? {
+            val key = keys.firstOrNull { it in kept } ?: return null
+            val found = kept.getValue(key)
+            return found.overview?.takeIf { it.language == language && MetadataKey.isSameMatch(keys, key, found.tmdbId) }
+        }
     }
 }
 
@@ -196,6 +218,15 @@ interface MetadataStore {
     fun titles(keys: List<String>): Map<String, TitleMetadata>
 
     fun save(titles: List<TitleMetadata>)
+
+    /**
+     * The overviews of the titles kept under these keys, by key. Kept apart from the titles, once each (by TMDb id):
+     * what is read of every title ([namedTitles]) never goes through them.
+     */
+    fun overviews(keys: List<String>): Map<String, KeptOverview>
+
+    /** Keeps a title's overview, in place of the one kept before (in another language). */
+    fun saveOverview(series: Boolean, tmdbId: Int, overview: TitleOverview, fetchedAt: Long)
 
     /** A title's directors then its cast, in their order. */
     fun credits(titleKey: String): List<CreditRecord>
@@ -280,6 +311,16 @@ class InMemoryMetadataStore : MetadataStore {
         this.works[personKey] = fetchedAt to works
     }
 
+    private val overviews = HashMap<String, TitleOverview>()
+
+    @Synchronized override fun overviews(keys: List<String>): Map<String, KeptOverview> = keys.mapNotNull { titles[it] }.associate { title ->
+        title.key to KeptOverview(title.tmdbId, title.tmdbId?.let { overviews[title.kind + ":" + it] })
+    }
+
+    @Synchronized override fun saveOverview(series: Boolean, tmdbId: Int, overview: TitleOverview, fetchedAt: Long) {
+        overviews[MetadataKey.tmdb(series, tmdbId)] = overview
+    }
+
     private val seasons = HashMap<String, Pair<Long, List<TmdbEpisode>>>()
 
     @Synchronized override fun season(key: String): Pair<Long, List<TmdbEpisode>>? = seasons[key]
@@ -319,6 +360,7 @@ class InMemoryMetadataStore : MetadataStore {
         dead.clear()
         works.clear()
         seasons.clear()
+        overviews.clear()
     }
 }
 
@@ -326,9 +368,19 @@ class InMemoryMetadataStore : MetadataStore {
  * The catalogue's titles by the words of their names, to find those that title keys ([MetadataKey.title]) stand for:
  * the titles the store credits a person with. Built once per catalogue.
  */
-class MetadataTitles(movies: List<Movie>, series: List<Series>) {
-    private val movies: Map<String, List<Movie>> = movies.groupBy { CatalogueMatcher.key(it.name) }
-    private val series: Map<String, List<Series>> = series.groupBy { CatalogueMatcher.key(it.name) }
+class MetadataTitles(
+    private val movies: List<Movie>,
+    movieKeys: LongArray,
+    private val series: List<Series>,
+    seriesKeys: LongArray,
+) {
+    /** Every title of the catalogue read for it. [movieKeys] and [seriesKeys]: read once per catalogue ([TitleKeys.match]). */
+    constructor(movies: List<Movie>, series: List<Series>) :
+        this(movies, TitleKeys.matches(movies.size) { movies[it].name }, series, TitleKeys.matches(series.size) { series[it].name })
+
+    // Numbers, not a map of words: a map entry, a list and a string per title were a good part of a TV's memory.
+    private val movieRows = RowsByKey(movieKeys)
+    private val seriesRows = RowsByKey(seriesKeys)
 
     /** The movies and series these keys stand for, each once; a movie's year one apart at most when both are known. */
     fun match(keys: Collection<String>): List<TrendingMatch> {
@@ -336,18 +388,50 @@ class MetadataTitles(movies: List<Movie>, series: List<Series>) {
         for (key in keys) {
             val wanted = parse(key) ?: continue
             if (wanted.series) {
-                for (show in series[wanted.words].orEmpty()) {
+                seriesRows.forEach(wanted.words) { row ->
+                    val show = series[row]
                     result.getOrPut("s" + show.id) { TrendingMatch.SeriesMatch(show, TmdbItem(0, TmdbItem.MediaType.TV, show.name, year = show.year)) }
                 }
             } else {
-                for (movie in movies[wanted.words].orEmpty()) {
+                movieRows.forEach(wanted.words) { row ->
+                    val movie = movies[row]
                     val year = movie.year ?: TitleParser.splitYear(movie.name).year
-                    if (wanted.year != null && year != null && !CatalogueMatcher.closeYears(wanted.year, year)) continue
+                    if (wanted.year != null && year != null && !CatalogueMatcher.closeYears(wanted.year, year)) return@forEach
                     result.getOrPut("m" + movie.id) { TrendingMatch.MovieMatch(movie, TmdbItem(0, TmdbItem.MediaType.MOVIE, movie.name, year = year)) }
                 }
             }
         }
         return result.values.toList()
+    }
+
+    /** The rows of each key, in catalogue order: open addressing to a key's first row, then each row's next one. */
+    private class RowsByKey(private val keys: LongArray) {
+        private val first = IntArray(FilmVersions.capacity(keys.size)) { -1 }
+        private val next = IntArray(keys.size) { -1 }
+
+        init {
+            // From the last row to the first: each key's chain is then in catalogue order.
+            for (row in keys.indices.reversed()) {
+                val slot = slotOf(keys[row])
+                next[row] = first[slot]
+                first[slot] = row
+            }
+        }
+
+        private fun slotOf(key: Long): Int {
+            val mask = first.size - 1
+            var slot = FilmVersions.mix((key xor (key ushr 32)).toInt()) and mask
+            while (first[slot] >= 0 && keys[first[slot]] != key) slot = (slot + 1) and mask
+            return slot
+        }
+
+        inline fun forEach(words: String, action: (Int) -> Unit) {
+            var row = first[slotOf(TitleKeys.hash(words))]
+            while (row >= 0) {
+                action(row)
+                row = next[row]
+            }
+        }
     }
 
     private class Wanted(val series: Boolean, val words: String, val year: Int?)

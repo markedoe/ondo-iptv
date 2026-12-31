@@ -131,8 +131,9 @@ extension AppModel {
     static let versionsPerPage = 6
     static let versionGap: Duration = .milliseconds(400)
 
-    /// The player (or the multiview) is on top of the pages: nothing is asked for them meanwhile.
-    var isPlayerOnTop: Bool { playbackRequest != nil || isMultiviewPresented }
+    /// Something plays (on top of the pages, in picture in picture, in a window of its own) or did a moment ago: nothing
+    /// is asked for the pages meanwhile.
+    var isPlayerOnTop: Bool { isPlayingAnything || refreshHold.isResting }
 
     /// A film's page is open and idle: the details of its other `versions` not known yet, for what their streams are made
     /// of: at most `limit`, `gap` apart, in the caller's task (the page's), so cancelled when it closes. Never while
@@ -155,6 +156,8 @@ extension AppModel {
             guard movieDetailsCache[version.id]?.providerInfo == nil else { continue }
             _ = await details(for: version)
             asked += 1
+            // Playback started meanwhile and stopped the request: it says nothing of that version.
+            if movieDetailsCache[version.id]?.providerInfo == nil, isPlayerOnTop { continue }
             guard movieDetailsCache[version.id]?.providerInfo != nil else {
                 failedVersionIDs.insert(version.id)
                 break

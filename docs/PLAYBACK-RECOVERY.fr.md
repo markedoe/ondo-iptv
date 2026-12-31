@@ -22,6 +22,11 @@ et `SourceSwitching` sur Apple (`App/Player/`).
 - **Un film qui s'arrête sans erreur** : l'image n'a pas bougé depuis 12 secondes et rien n'est arrivé du réseau non
   plus, ou l'image n'a pas bougé depuis 30 secondes quoi qu'il arrive. Une pause, un déplacement et le temps où
   l'appareil dormait ne sont pas un blocage.
+- **Un lecteur bloqué avec sa réserve pleine** (Android, `StuckPlayer`) : il devrait lire, 12 secondes ou plus sont
+  chargées d'avance (ou 2 une fois le chargement arrêté), et depuis 8 secondes ni la position ni le décodeur n'ont bougé.
+  ExoPlayer attend ainsi pour toujours, sans erreur, quand l'une de ses parties n'est jamais prête. Un démarrage lent,
+  une pause, un déplacement et un décodeur encore en route vers l'image n'en sont pas. La même règle surveille les
+  chaînes et le replay.
 - **Un film qui arrive au compte-gouttes** : une fois lancé, l'image est restée immobile 40 secondes en tout sur les 90
   dernières, en courts arrêts (il joue un instant, puis attend de nouveau pendant que les données arrivent peu à peu).
   Chaque arrêt seul est plus court que les limites ci-dessus. La première fois la même source est rouverte ; la
@@ -46,6 +51,12 @@ ne prend pas le focus et ne bloque rien :
    30 s au plus), avec une part de hasard pour que beaucoup de lecteurs ne reviennent pas ensemble.
 2. La quatrième fois, le lecteur lui-même est reconstruit avant que la source rouvre.
 3. Ensuite l'erreur s'affiche, avec Réessayer, qui reprend l'échelle au début. La connexion est fermée derrière elle.
+
+Un lecteur bloqué avec sa réserve pleine a ses propres marches, comptées à part, chacune après 5 secondes de blocage de plus : un déplacement
+d'une demi-seconde dans ce qui est chargé, puis un lecteur neuf (décodeurs et sortie audio neufs aussi), puis l'erreur
+avec les autres sources. Quand une image s'affiche et que les compteurs des décodeurs disent qu'aucun son ne vient
+avec elle, l'image est lue sans le son et une ligne le dit : après 3 secondes si le flux n'en apporte pas, après les deux
+marches si son décodeur n'en donne pas. Le panneau Audio ou l'ouverture suivante essaie de nouveau le son.
 
 Rien n'est tenté quand l'app n'est pas à l'écran : une attente est coupée, le retour du réseau est seulement noté, et
 ce qui attendait est fait au retour de l'app.
@@ -99,13 +110,29 @@ n'est retenu contre une source quand l'appareil est hors ligne. Dès
 qu'elle relit une minute d'affilée (pas à sa première image : une source qui saccade et revient un instant reste
 retenue), elle est oubliée et proposée à sa place.
 
-## Les mises à jour attendent le film
+## Les actualisations attendent la fin de la lecture
 
-Un catalogue ou un guide dont la mise à jour automatique est due n'est pas téléchargé pendant qu'un film ou un épisode
-est lu : le téléchargement partagerait la connexion du fournisseur et le réseau de l'appareil avec le flux. Il part
-30 secondes après la fin de la lecture. Une mise à jour demandée par l'utilisateur part tout de suite, et une mise à
-jour déjà en cours n'est pas interrompue. Les chaînes ne retiennent rien. Rien n'attend non plus derrière l'app, ni
-plus de trois heures (Apple) : un film laissé en pause ne garde pas le catalogue ancien.
+Tant qu'un lecteur est ouvert (film, épisode, chaîne ou replay ; en pause, en image dans l'image, en arrière-plan ou
+en multivue compris), aucune actualisation de playlist, de catalogue, de guide ou de métadonnées ne tourne, quelle que
+soit son origine : elle partagerait la connexion du fournisseur, le réseau, le processeur et la mémoire avec le flux.
+Une actualisation déjà en cours quand la lecture commence est arrêtée ; le catalogue et le guide affichés et
+enregistrés restent entiers. Ce qui a été retenu ou arrêté s'exécute une fois, 30 secondes après la fin de la
+lecture ; passer à un autre titre, épisode ou chaîne ne le lance pas. La lecture retient tout aussi longtemps qu'elle
+dure : une chaîne laissée toute la journée garde son catalogue jusqu'à sa fermeture. Une lecture en échec (son erreur
+à l'écran), ou en pause depuis plus de 30 minutes sans interruption, ne compte plus comme une lecture : ce qui
+attendait s'exécute alors, et s'arrête de nouveau quand la lecture reprend. Ce qui est retenu ou arrêté depuis plus de
+24 heures s'exécute dès la fin de la lecture au lieu de 30 secondes après. La progression et l'historique restent
+enregistrés. Ce qui manque et sert tout de suite est toujours demandé : les épisodes d'une série, le programme en
+cours de la chaîne regardée. Une actualisation demandée entre-temps indique qu'elle attend. Ajouter une playlist, ou
+changer son adresse, n'est pas une actualisation : elle est vérifiée auprès du fournisseur et chargée tout de suite ;
+seul son guide attend la fin de la lecture. Une actualisation qui rapporte la même playlist n'enregistre, ne
+reconstruit et ne redessine rien : seule la date de dernière mise à jour change.
+
+Sur Android, le travail sur tout un catalogue (ses versions regroupées, les rangées de l'accueil et des onglets
+calculées) et l'index du guide attendent de la même façon, et le programme en cours d'une chaîne vient du guide gardé
+sur l'appareil, lu une fois un moment après son image quand Ondo s'est ouvert sur cette chaîne. La même playlist
+téléchargée de nouveau ne change rien : les titres qui n'ont pas changé restent tels quels, en mémoire comme sur le
+disque, et rien de ce qui en est tiré n'est refait.
 
 Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble.
 
@@ -119,7 +146,6 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   `AVURLAssetHTTPUserAgentKey`. Les autres en-têtes de la playlist, et tous les en-têtes d'une chaîne, passent encore
   par l'option `"AVURLAssetHTTPHeaderFieldsKey"`, qu'AVFoundation ne documente pas. Son usage n'a pas été étendu ; la
   remplacer (un chargeur de ressources) reste à décider.
-- Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
 - Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
   playlist ne sont pas traitées. Sur Apple, une chaîne que le fournisseur ferme, qui se bloque ou qui échoue après
   s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, aussitôt la première fois, puis après 1, 2, 4
@@ -134,4 +160,10 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
   chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.
+- Sur Android, une chaîne dont l'adresse redirige est rechargée là où elle a été menée, comme le fait Media3 ; quand cet
+  endroit refuse (HTTP 4xx), la même requête redemande l'adresse de la chaîne et continue de là (`RedirectedPlaylists`) :
+  pas de coupure, et aucune reconnexion comptée. Sur Apple, AVFoundation recharge la liste lui-même et ne dit pas depuis
+  quelle adresse : un refus finit dans les reconnexions ci-dessus.
+- Sur Android, une chaîne ou un replay bloqué avec sa réserve pleine suit les mêmes marches (un petit déplacement, un lecteur
+  neuf), puis l'adresse suivante de la chaîne, puis l'erreur ; elles repartent du début après une minute d'images.
 - Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.

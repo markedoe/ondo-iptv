@@ -94,7 +94,7 @@ class FilmVersionsAppTest {
     /** The screens asking at once when a catalogue arrives get one grouping, built once (a TV holds one in memory). */
     @Test
     fun everyScreenGetsTheSameGrouping() {
-        val fresh = content.copy(fetchedAt = 42)
+        val fresh = content.copy(movies = content.movies.toList(), fetchedAt = 42)
         val start = java.util.concurrent.CountDownLatch(1)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
         try {
@@ -113,7 +113,7 @@ class FilmVersionsAppTest {
      */
     @Test
     fun aSeriesPlaysWithoutWaitingForTheGrouping() {
-        val fresh = Fixtures.state(content = content.copy(fetchedAt = 7))
+        val fresh = Fixtures.state(content = content.copy(movies = content.movies.toList(), fetchedAt = 7))
         val series = Fixtures.harborLights
         val next = UiMappers.nextEpisode(fresh, series, fresh.seriesDetails.getValue(series.id))
         assertEquals(series.episodes.first().id, next?.first?.id)

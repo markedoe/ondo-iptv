@@ -214,6 +214,12 @@ class OndoViewModel(
         }
     }
 
+    /** What the carousel's titles are about, while Home is on screen. */
+    @Volatile private var heroPlots = keptPlots()
+
+    /** What titles are about for a screen that opens ([TitlePlots]), with what the device kept of TMDb's overviews. */
+    internal fun keptPlots() = TitlePlots { state, item -> repository.keptOverview(asked(state, item).keys) }
+
     private class HomeInput(val state: OndoState, val now: Long, val labels: Labels, val kept: Kept)
 
     /**
@@ -221,6 +227,8 @@ class OndoViewModel(
      * worked out with it and with what the device kept of it (its carousel); then Home worked out anew.
      */
     val home: StateFlow<HomeUiState?> = combine(state, minutes, this.labels, keptFacts) { state, now, labels, kept -> HomeInput(state, now, labels, kept) }
+        // Home shows again: its carousel says the best that is known of its titles, then keeps to it while it is read.
+        .onStart { heroPlots = keptPlots() }
         .transform<HomeInput, HomeUiState?> { input ->
             // Nothing before the saved playlists and settings are read: no screen shows Home then (OndoApp).
             val home = if (!input.state.isReady) null else savedHomeShown(input) ?: run {
@@ -306,7 +314,7 @@ class OndoViewModel(
         }
         // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
         val first = !state.content.isEmpty && (rowsFor !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
-        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content) }.copy(pending = pending)
+        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content, plots = heroPlots) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         Diag.built("home", start, atLaunch = first)
         if (Diag.isOn) sayRows(home)
@@ -363,6 +371,7 @@ class OndoViewModel(
      * ([workedOutHome]): it is worked out once more, and kept as it then is.
      */
     private fun settleCarousel(content: PlaylistContent) {
+        carouselAsked.done(content)
         if (carouselSettledFor === content) return
         carouselSettledFor = content
         if (state.value.content === content && lastHome?.hero.isNullOrEmpty()) carouselVersion.value += 1
@@ -371,7 +380,9 @@ class OndoViewModel(
     private fun keepHome(home: HomeUiState, state: OndoState, labels: Labels, kept: Map<String, TitleMetadata>) {
         // Its titles' scores too: their badges show at once at the next start.
         val scores = UiMappers.posterScores(state, kept, labels.locale, only = HomeSnapshots.keys(home))
-        val snapshot = HomeSnapshots.of(home, state, labels, scores) ?: return
+        // And what its carousel's titles are about, the best that is known: the next start has it at once.
+        val hero = home.hero.map { it.copy(plot = heroPlots.best(state, it.item, labels.locale)?.text) }
+        val snapshot = HomeSnapshots.of(home.copy(hero = hero), state, labels, scores) ?: return
         if (snapshot == keptHome) return
         keptHome = snapshot
         repository.keepHomeSnapshot(snapshot)
@@ -404,7 +415,7 @@ class OndoViewModel(
             state.activePlaylist?.let { playlist ->
                 com.markedoe.ondo.ui.tv.TvPlaylistStatus(
                     name = playlist.name,
-                    updatedAt = state.content.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
+                    updatedAt = state.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
                     now = 0L,
                     refreshing = state.isLoading,
                     failed = !state.isLoading && state.error != null,
@@ -492,7 +503,7 @@ class OndoViewModel(
             val vod = UiMappers.vod(state, series, title = "", now = clock(), kept = input.kept.facts, versionWords = input.versionWords) { entry ->
                 keptTitles[HomeSnapshots.resumeKey(entry)]
             }
-            val header = vod.headerTitle?.let { UiMappers.titleHeader(state, it, input.kept.facts[it.key], input.locale) }
+            val header = vod.headerTitle?.let { UiMappers.titleHeader(state, it, input.kept.facts[it.key], input.locale, keptPlots()) }
             nanos.addAndGet(System.nanoTime() - start)
             Diag.built(if (series) "series" else "movies", start, atLaunch = false)
             computations.incrementAndGet()
@@ -767,11 +778,8 @@ class OndoViewModel(
      * about to be seen (Home's carousel), asked at a pace behind the pages opened.
      */
     fun wantTmdb(item: ShowcaseItem, ahead: Boolean = false) {
-        val state = state.value
-        val details = details(state, item)
-        val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
-        val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-        repository.findTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, ahead)
+        val asked = asked(state.value, item)
+        repository.findTmdbMetadata(item.key, asked.series, asked.tmdbId, asked.title, asked.year, ahead)
     }
 
     /**
@@ -782,6 +790,22 @@ class OndoViewModel(
 
     /** A title Home shows: what TMDb says about it is read or asked ahead (its backdrop when the provider's fails). */
     fun wantBackdrop(item: ShowcaseItem) = wantTmdb(item, ahead = true)
+
+    /** What TMDb is asked about a title with: the TMDb id its provider gave, else its title and year. */
+    private class Asked(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?) {
+        /** What the device keeps of it is under these. */
+        val keys: List<String> get() = MetadataKey.all(series, tmdbId, title, year)
+    }
+
+    private fun asked(state: OndoState, item: ShowcaseItem): Asked {
+        val details = details(state, item)
+        return Asked(
+            series = item is ShowcaseItem.SeriesItem,
+            tmdbId = details?.tmdbId,
+            title = details?.title?.takeIf { it.isNotBlank() } ?: item.title,
+            year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull(),
+        )
+    }
 
     private fun details(state: OndoState, item: ShowcaseItem): MediaDetails? = when (item) {
         is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
@@ -798,7 +822,8 @@ class OndoViewModel(
             // What was last read for this catalogue first, if anything: the header never shows less than it did (a tab's
             // header worked out with it, VodUiState.header) while it is read again.
             .onStart { emit(latestKept?.takeIf { it.content === state.value.content }?.facts?.get(item.key)) }
-        return combine(state, kept) { state, stored -> UiMappers.titleHeader(state, item, stored, locale) }
+        val plots = keptPlots()
+        return combine(state, kept) { state, stored -> UiMappers.titleHeader(state, item, stored, locale, plots) }
             .distinctUntilChanged()
             .flowOn(computation)
     }
@@ -812,13 +837,12 @@ class OndoViewModel(
      */
     suspend fun loadHeader(item: ShowcaseItem, online: Boolean) {
         if (!online) return
-        val current = state.value
-        val details = details(current, item)
-        val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
-        val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-        repository.awaitTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+        val asked = asked(state.value, item)
+        repository.awaitTmdbMetadata(item.key, asked.series, asked.tmdbId, asked.title, asked.year)
         val movie = (item as? ShowcaseItem.MovieItem)?.movie ?: return
         if (movie.id in state.value.movieDetails || !movie.plot.isNullOrBlank() || movie.xtreamStreamId == null) return
+        // TMDb says what it is about in the viewer's language: the provider's text would not show.
+        if (state.value.tmdbOverviews[item.key]?.let { it.text.isNotBlank() && !it.english } == true) return
         repository.details(movie)
     }
 
@@ -1321,7 +1345,7 @@ class OndoViewModel(
             .map { PrepareInput(it.settings.prepareAhead && it.settings.tmdbToken != null && !it.tmdbRefused, it.content) }
             .distinctUntilChanged { old, new -> old.on == new.on && old.content === new.content }
             .collectLatest { input ->
-                if (!input.on) return@collectLatest
+                if (!input.on || preparedAhead.isRecent(input.content)) return@collectLatest
                 // Not while the app is still starting or the catalogue is being shown.
                 delay(PREPARE_START_DELAY_MS)
                 val now = clock()
@@ -1332,6 +1356,7 @@ class OndoViewModel(
                 }
                 try {
                     val askedBefore = repository.titlesAskedAhead.get()
+                    val unansweredBefore = repository.titlesAheadUnanswered.get()
                     titles.forEachIndexed { index, item ->
                         val details = details(state.value, item)
                         val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
@@ -1341,11 +1366,39 @@ class OndoViewModel(
                         if (repository.titlesAskedAhead.get() != askedBefore) fetchingAhead.value = index + 1 to titles.size
                         repository.prepareTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, changedAt = item.addedAt)
                     }
+                    if (repository.titlesAheadUnanswered.get() == unansweredBefore) preparedAhead.done(input.content)
                 } finally {
                     fetchingAhead.value = null
                 }
             }
     }
+
+    /**
+     * A round over the whole catalogue ([prepareAhead], [fillCarouselReleases]) that got all its answers: the caller stops
+     * and starts these each time Ondo leaves the screen and comes back (from the player, dozens of times an evening), and
+     * the same round again would sort every title and read the store for nothing.
+     */
+    private inner class Round {
+        @Volatile private var last: Triple<PlaylistContent, String?, Long>? = null
+
+        fun done(content: PlaylistContent) {
+            last = Triple(content, state.value.settings.tmdbToken, clock())
+        }
+
+        fun isRecent(content: PlaylistContent): Boolean =
+            last.let { it != null && it.first === content && it.second == state.value.settings.tmdbToken && clock() - it.third in 0 until ROUND_AGAIN_MS }
+
+        /** The catalogue left: not held in memory for a round that says nothing any more. */
+        fun forget() {
+            last = null
+        }
+    }
+
+    private val preparedAhead = Round()
+    private val carouselAsked = Round()
+
+    /** How many times the carousel's candidates were looked for in the catalogue (the tests). */
+    @VisibleForTesting internal val carouselRounds = AtomicInteger()
 
     private class PrepareInput(val on: Boolean, val content: PlaylistContent)
 
@@ -1363,9 +1416,10 @@ class OndoViewModel(
             .map { PrepareInput(it.settings.tmdbToken != null && !it.tmdbRefused && !UiMappers.carouselHidden(it), it.content) }
             .distinctUntilChanged { old, new -> old.on == new.on && old.content === new.content }
             .collectLatest { input ->
-                if (!input.on) return@collectLatest
+                if (!input.on || carouselAsked.isRecent(input.content)) return@collectLatest
                 // Home draws first.
                 delay(CAROUSEL_FILL_DELAY_MS)
+                carouselRounds.incrementAndGet()
                 val current = state.value
                 val now = clock()
                 val asked = withContext(computation) {
@@ -1373,10 +1427,10 @@ class OndoViewModel(
                         val details = details(current, item)
                         val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
                         val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-                        item to RatingAsk(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+                        item to releaseAsk(current.content, item, details?.tmdbId, title, year)
                     }
                 }
-                val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (MetadataKey.all(a.series, a.tmdbId, a.title, a.year) to item.addedAt) })
+                val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (a.keys to item.addedAt) })
                 val ask = RatingFill.toAsk(asked, isKnown = { it.first.key !in unknown })
                 if (ask.isEmpty()) {
                     settleCarousel(current.content)
@@ -1387,7 +1441,7 @@ class OndoViewModel(
                 try {
                     RatingFill.run(
                         ask,
-                        fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt) },
+                        fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt, a.keys) },
                         resort = { carouselVersion.value += 1 },
                     )
                 } finally {
@@ -1454,19 +1508,41 @@ class OndoViewModel(
                 val details = details(current, item)
                 val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
                 val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-                item.key to RatingAsk(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+                item.key to ask(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
             }
         }
-        val unanswered = repository.withoutTmdbAnswer(asked.mapValues { (_, a) -> MetadataKey.all(a.series, a.tmdbId, a.title, a.year) })
+        val unanswered = repository.withoutTmdbAnswer(asked.mapValues { (_, a) -> a.keys })
         val ask = RatingFill.toAsk(items, isKnown = { it.key !in unanswered })
         RatingFill.run(
             ask,
-            fetch = { item -> asked.getValue(item.key).let { repository.prepareTmdbRating(item.key, it.series, it.tmdbId, it.title, it.year) } },
+            fetch = { item -> asked.getValue(item.key).let { repository.prepareTmdbRating(item.key, it.series, it.tmdbId, it.title, it.year, it.keys) } },
             resort = { _ratingSortVersion.value += 1 },
         )
     }
 
-    private class RatingAsk(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?)
+    /** A title TMDb is asked about, with its [keys] in the store ([MetadataKey.all]). */
+    private class RatingAsk(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?, val keys: List<String>)
+
+    /** Told as a title's keys are read from its name (the tests: never on the main thread, once per title). */
+    @VisibleForTesting @Volatile internal var onKeysRead: (() -> Unit)? = null
+
+    /** Off the main thread: a title's keys are its name read with regular expressions. */
+    private fun ask(series: Boolean, tmdbId: String?, title: String, year: Int?): RatingAsk {
+        onKeysRead?.invoke()
+        return RatingAsk(series, tmdbId, title, year, MetadataKey.all(series, tmdbId, title, year))
+    }
+
+    /** The carousel's candidates as last asked about, by poster key, for the catalogue they are of ([releaseAsk]). */
+    @Volatile private var releaseAsks: Pair<PlaylistContent, java.util.concurrent.ConcurrentHashMap<String, RatingAsk>>? = null
+
+    /** [ask], kept for the catalogue: the fill starts over each time Ondo comes back on screen (from the player too). */
+    private fun releaseAsk(content: PlaylistContent, item: ShowcaseItem, tmdbId: String?, title: String, year: Int?): RatingAsk {
+        val asks = releaseAsks?.takeIf { it.first === content }?.second
+            ?: java.util.concurrent.ConcurrentHashMap<String, RatingAsk>().also { releaseAsks = content to it }
+        asks[item.key]?.let { if (it.tmdbId == tmdbId && it.title == title && it.year == year) return it }
+        return ask(item is ShowcaseItem.SeriesItem, tmdbId, title, year).also { asks[item.key] = it }
+    }
+
     suspend fun checkAndSaveTmdbToken(token: String) = repository.checkAndSaveTmdbToken(token)
     fun removeTmdbToken() = repository.removeTmdbToken()
     fun acceptSuggestion(suggestion: TagSuggestion) = repository.setTagsHidden(suggestion.hidden, hidden = true)
@@ -1489,6 +1565,9 @@ class OndoViewModel(
 
         /** The longest a tab is watched to be worked out ahead ([workOut]). */
         private const val WORK_OUT_LIMIT_MS = 60_000L
+
+        /** How long a round over the catalogue that got its answers is not done again ([Round]). */
+        const val ROUND_AGAIN_MS = 6 * 3_600_000L
 
         /** The carousel's candidates read at most, and the wait before asking about them (see [fillCarouselReleases]). */
         const val CAROUSEL_CANDIDATES = 2_000

@@ -217,6 +217,8 @@ extension PlayerController {
         current.startPosition = position > 5 ? position : nil
         item = current
         candidates = current.candidateURLs
+        // Another version may be another cut: its own offset, never this one's.
+        restoreSubtitleOffset()
         currentTime = max(position, 0)
         lastFailure = nil
         // Nothing is held against a source just chosen. Automatic reconnection off: it has no recovery either.

@@ -9,6 +9,7 @@ object TextNormalizer {
      * `"Télé-Loisirs  HD"` -> `"tele loisirs hd"`.
      */
     fun normalize(text: String): String {
+        asciiNormalized(text)?.let { return it }
         val folded = fold(text)
         val result = StringBuilder(folded.length)
         var lastWasSpace = true
@@ -25,6 +26,27 @@ object TextNormalizer {
             }
         }
         if (result.isNotEmpty() && result[result.length - 1] == ' ') result.setLength(result.length - 1)
+        return result.toString()
+    }
+
+    /**
+     * [normalize] of a text in ASCII only, in one pass and one buffer (a catalogue has tens of thousands of names, most of
+     * them in ASCII); null for any other text.
+     */
+    private fun asciiNormalized(text: String): String? {
+        for (c in text) if (c.code >= 0x80) return null
+        val result = StringBuilder(text.length)
+        var pendingSpace = false
+        for (c in text) {
+            val lower = if (c in 'A'..'Z') c + 32 else c
+            if (lower in 'a'..'z' || lower in '0'..'9') {
+                if (pendingSpace) result.append(' ')
+                pendingSpace = false
+                result.append(lower)
+            } else if (result.isNotEmpty()) {
+                pendingSpace = true
+            }
+        }
         return result.toString()
     }
 

@@ -14,6 +14,11 @@ final class TMDbMetadata {
 
     /// Titles by key (`MetadataKey`): read from the store, or fetched this session.
     var titles: [String: TitleMetadata] = [:]
+    /// What TMDb says the titles on screen are about, by title (`ShowcaseItem.id`): read from the store as a page or the
+    /// carousel shows them, never for the cards of a list.
+    var overviews: [String: TitleOverview] = [:]
+    /// The keys each of them was read under, found or not (`AppModel.isOverviewRead`).
+    var overviewKeys: [String: [String]] = [:]
     /// TMDb's episodes of a series' seasons (their stills and names), by the series' id, then by season number: the
     /// episodes the provider leaves without a picture or a title get TMDb's (`AppModel.shown(_:of:)`).
     var seasons: [String: [Int: [TMDbEpisode]]] = [:]
@@ -37,7 +42,7 @@ final class TMDbMetadata {
     @ObservationIgnored var toCheck: [ShowcaseItem] = []
     @ObservationIgnored var checking: Set<String> = []
     @ObservationIgnored var checkTask: Task<Void, Never>?
-    /// The app is in the background: nothing is fetched.
+    /// The app is in the background, or something plays: nothing is fetched.
     @ObservationIgnored var isPaused = false
     @ObservationIgnored let pacer = RequestPacer(interval: TMDbMetadata.requestInterval)
     /// Each title's keys, by its id and the TMDb id its details gave (computing a key reads the title's words).
@@ -50,6 +55,9 @@ final class TMDbMetadata {
     /// Changes when the carousel's fill read or brought release dates (`AppModel.fillCarouselReleases`): Home's carousel
     /// is picked again.
     var carouselRevision = 0
+    /// Changes when what a screen asks for in the background was held (playback, the app in the background) and may be
+    /// asked now: Home's and the grids' tasks run again.
+    var resumeRevision = 0
 }
 
 extension AppModel {
@@ -126,15 +134,58 @@ extension AppModel {
 
     /// What the store has for a title, at once (a page that opens shows it before anything is fetched).
     func showStoredMetadata(for item: ShowcaseItem) async {
+        await readStoredOverviews(of: [item])
         await readStoredMetadata(metadataKeys(for: item))
+    }
+
+    // MARK: - What a title is about
+
+    /// What `item` is about: TMDb's overview in the app's language, else the provider's text, else TMDb's English one.
+    /// Every screen that says it asks here, through `TitlePlot`.
+    func plot(of item: ShowcaseItem, details: MediaDetails?) -> ShownPlot? {
+        let listed: String?
+        switch item {
+        case .movie(let movie): listed = movie.plot
+        case .series(let series): listed = series.plot
+        }
+        let provider = [details?.plot, listed].compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return ShownPlot(provider: provider, tmdb: tmdbOverview(for: item))
+    }
+
+    /// TMDb's overview as far as this session knows, in the app's language.
+    func tmdbOverview(for item: ShowcaseItem) -> TitleOverview? {
+        guard isOverviewRead(for: item), let overview = tmdbMetadata.overviews[item.id], overview.language == tmdbLanguage else { return nil }
+        return overview
+    }
+
+    /// Whether the store was read for this title's overview: until then, a page does not show another text first. By its
+    /// name's key: another playlist's title can have the same id.
+    func isOverviewRead(for item: ShowcaseItem) -> Bool {
+        guard let keys = tmdbMetadata.overviewKeys[item.id] else { return false }
+        return keys.last == metadataKeys(for: item).last
+    }
+
+    /// Reads the overviews the store has of these titles, again once their keys change (their details give a TMDb id).
+    func readStoredOverviews(of items: [ShowcaseItem]) async {
+        let missing = items.map { (id: $0.id, keys: metadataKeys(for: $0)) }.filter { tmdbMetadata.overviewKeys[$0.id] != $0.keys }
+        guard !missing.isEmpty else { return }
+        let store = metadataStore
+        let language = tmdbLanguage
+        let wanted = missing.flatMap { $0.keys }
+        let kept = await Task.detached(priority: .userInitiated) { store.overviews(wanted) }.value
+        for (id, keys) in missing where tmdbMetadata.overviewKeys[id] != keys {
+            tmdbMetadata.overviews[id] = KeptOverview.overview(keys, in: kept, language: language)
+            tmdbMetadata.overviewKeys[id] = keys
+        }
     }
 
     private func isFresh(_ keys: [String]) -> Bool {
         keys.lazy.compactMap { self.tmdbMetadata.titles[$0] }.first.map { MetadataFreshness.isFresh($0) } ?? false
     }
 
-    private var tmdbLanguage: String {
-        Locale.preferredLanguages.first ?? "en-US"
+    /// The app's language as TMDb names it.
+    var tmdbLanguage: String {
+        TMDbLanguage.of(Locale.preferredLanguages.first ?? "en-US")
     }
 
     // MARK: - A page the viewer opens
@@ -146,8 +197,17 @@ extension AppModel {
         let keys = metadataKeys(for: item)
         guard !keys.isEmpty else { return }
         await readStoredMetadata(keys)
+        await readStoredOverviews(of: [item])
         let state = tmdbMetadata
-        guard hasTMDbKey, !state.isPaused, !isFresh(metadataKeys(for: item)) else { return }
+        // What it is about is not known in the app's language (kept in another one, for another title of that name, or
+        // before overviews were): asked again as it shows, never ahead for that alone.
+        let lacksOverview = tmdbTitle(for: item)?.status == .found && tmdbOverview(for: item) == nil
+        guard hasTMDbKey, lacksOverview || !isFresh(metadataKeys(for: item)) else { return }
+        guard !pageMetadataWaits else {
+            // First in line afterwards.
+            if !isTMDbKeyRefused, !state.attempted.contains(item.id), state.queue.add(item.id, urgent: true) { state.waiting[item.id] = item }
+            return
+        }
         if let running = state.opened[item.id] ?? state.prefetching[item.id] {
             await running.value
             return
@@ -219,17 +279,25 @@ extension AppModel {
         }
     }
 
-    /// The app goes to the background: the requests under way stop (their titles wait for the return).
+    /// The app goes to the background, or something plays: the requests under way stop (their titles wait).
     func pauseMetadataPrefetch() {
         tmdbMetadata.isPaused = true
         for task in tmdbMetadata.prefetching.values { task.cancel() }
         for task in tmdbMetadata.opened.values { task.cancel() }
     }
 
+    /// The app is back, and nothing plays (`RefreshHold.pausesMetadata`: nor did a moment ago).
     func resumeMetadataPrefetch() {
-        guard tmdbMetadata.isPaused else { return }
+        guard tmdbMetadata.isPaused, isInForeground, !refreshHold.pausesMetadata, !holdsRefreshes else { return }
         tmdbMetadata.isPaused = false
         pumpMetadataQueue()
+        if refreshHold.screensAsked {
+            refreshHold.screensAsked = false
+            tmdbMetadata.resumeRevision += 1
+        }
+        let seasons = refreshHold.seasons.values.map { $0 }
+        refreshHold.seasons = [:]
+        for season in seasons { Task { await loadTMDbSeason(of: season.series, season: season.number) } }
     }
 
     /// Another token (or none): titles are asked again with it; without one, nothing waits.
@@ -255,12 +323,16 @@ extension AppModel {
         // Busy a moment ago: asked again the next time the title shows after the pause.
         guard !tmdbMetadata.busy.isBusy() else { return }
         let info: TMDbTitleInfo?
+        let (kind, tmdbID) = (item.contentType, details?.tmdbID)
         do {
-            info = try await client.titleInfo(of: item.contentType, tmdbID: details?.tmdbID, title: title, year: year)
+            info = try await untilPlayback(.metadata, stopsWithCaller: true) {
+                try await client.titleInfo(of: kind, tmdbID: tmdbID, title: title, year: year)
+            }
         } catch {
-            if Task.isCancelled {
-                // The app went to the background: first in line when it comes back.
+            if Task.isCancelled || error is RefreshHold.Stopped {
+                // The app went to the background, or something plays: first in line afterwards.
                 if tmdbMetadata.queue.add(item.id, urgent: true) { tmdbMetadata.waiting[item.id] = item }
+                refreshHold.screensAsked = true
             } else {
                 // TMDb refused or failed: not asked again this session. Out of reach or busy for a moment (429, 5xx): the
                 // next page or card asks again (a series' seasons wait for its TMDb id).
@@ -280,14 +352,20 @@ extension AppModel {
         let rows = keys.map { TitleMetadata(key: $0, kind: MetadataKey.kind(item.contentType), info: info, fetchedAt: now) }
         for row in rows { tmdbMetadata.titles[row.key] = row }
         tmdbMetadata.read.formUnion(keys)
+        tmdbMetadata.overviews[item.id] = info?.overview
+        tmdbMetadata.overviewKeys[item.id] = metadataKeys(for: item)
         // The posters' scores (`AppModel.posterScores`).
         updatePosterScores()
         let credits = info.map(CreditRecord.credits(of:)) ?? []
         let store = metadataStore
         let savedKeys = keys
+        let type = item.contentType
         await Task.detached(priority: .utility) {
             store.save(rows)
-            if info != nil { store.saveCredits(credits, for: savedKeys) }
+            if let info {
+                store.saveCredits(credits, for: savedKeys)
+                if let overview = info.overview { store.saveOverview(overview, of: type, tmdbID: info.tmdbID, at: now) }
+            }
         }.value
     }
 
@@ -302,15 +380,21 @@ extension AppModel {
         let asked = "\(series.id)|\(season)"
         guard !tmdbMetadata.seasonsAsked.contains(asked) else { return }
         await loadTMDbMetadata(for: item)
-        guard let id = tmdbTitle(for: item)?.tmdbID, !tmdbMetadata.seasonsAsked.contains(asked) else { return }
+        guard let id = tmdbTitle(for: item)?.tmdbID else {
+            // The series itself is still to be asked about.
+            if pageMetadataWaits, hasTMDbKey { refreshHold.seasons[asked] = (series, season) }
+            return
+        }
+        guard !tmdbMetadata.seasonsAsked.contains(asked) else { return }
         tmdbMetadata.seasonsAsked.insert(asked)
         let key = MetadataKey.season(seriesTMDbID: id, season: season)
         let store = metadataStore
         let stored = await Task.detached(priority: .userInitiated) { store.season(key) }.value
         if let stored { showSeason(stored.episodes, season: season, of: series) }
         if let stored, stored.isFresh() { return }
-        guard hasTMDbKey, !isTMDbKeyRefused, !tmdbMetadata.isPaused, let credential = secrets.get(Keychain.tmdbKey) else {
+        guard hasTMDbKey, !isTMDbKeyRefused, !pageMetadataWaits, let credential = secrets.get(Keychain.tmdbKey) else {
             tmdbMetadata.seasonsAsked.remove(asked)
+            if pageMetadataWaits, hasTMDbKey { refreshHold.seasons[asked] = (series, season) }
             return
         }
         guard !tmdbMetadata.busy.isBusy() else {
@@ -319,10 +403,13 @@ extension AppModel {
         }
         let client = TMDbClient(credential: credential, http: http, language: tmdbLanguage, pacer: tmdbMetadata.pacer)
         do {
-            let episodes = try await client.seasonEpisodes(seriesID: id, season: season)
+            let episodes = try await untilPlayback(.metadata, stopsWithCaller: true) { try await client.seasonEpisodes(seriesID: id, season: season) }
             let row = SeasonEpisodes(key: key, episodes: episodes, fetchedAt: Date())
             await Task.detached(priority: .utility) { store.saveSeason(row) }.value
             showSeason(episodes, season: season, of: series)
+        } catch is RefreshHold.Stopped {
+            tmdbMetadata.seasonsAsked.remove(asked)
+            refreshHold.seasons[asked] = (series, season)
         } catch {
             // Out of reach, busy for a moment (429, 5xx) or cancelled: asked again the next time the season shows, else its
             // stills would stay missing all session. TMDb refused or has no such season: not this session.

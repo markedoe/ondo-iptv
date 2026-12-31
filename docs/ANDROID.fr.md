@@ -27,8 +27,9 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
 - **Versions** ([VERSIONS.fr.md](VERSIONS.fr.md)) : les versions d'un film ou d'une série font une seule carte, ses
   versions sur sa fiche.
 - **Reprise après une panne** ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)) : un film ou un épisode qui
-  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable ; une actualisation
-  non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
+  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable.
+  Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
+  soit son origine.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
@@ -63,7 +64,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   les 6 heures, Toutes les 12 heures, Chaque jour (par défaut), Chaque semaine), vérifiée à l'ouverture d'Ondo et
   quand il revient au premier plan (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). Un seul réglage pour
   toutes les playlists sur Android (Apple en a un par playlist). Actualiser dans les Réglages affiche un indicateur
-  et « Mise à jour de la playlist… ».
+  et « Mise à jour de la playlist… », ou indique qu'elle attend tant que le lecteur est ouvert.
 - **L'Accueil tout de suite au lancement** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`) : chaque fois que l'Accueil
   est calculé avec son catalogue et son carrousel, ses titres à la une et les premiers titres de chaque rangée sont
   gardés (`home-<playlist>.json`, à côté du catalogue). Au démarrage suivant, cet Accueil s'affiche aussitôt, l'écran de
@@ -115,10 +116,12 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   tout cela n'attend le thread principal. Une playlist ajoutée ou actualisée s'affiche d'abord et s'écrit sur
   l'appareil ensuite (des dizaines de mégaoctets sur un gros panel) ; l'ajout ne se termine toujours qu'une fois
   écrite. Sans rien gardé de TMDb (une première playlist, pas de jeton), l'index des titres du catalogue n'est pas
-  construit pour ne rien rapprocher. Le regroupement des films d'un catalogue en versions, qui lit chaque titre, est
-  fait une fois : ses groupes sont gardés à côté du catalogue enregistré (`data/FilmGroupsFile.kt`,
-  `film-groups.bin` : des nombres seulement) et repris au démarrage suivant pour exactement les mêmes films, les mêmes
-  règles et le même build de l'app ; sinon le catalogue est regroupé de nouveau. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
+  construit pour ne rien rapprocher. Les titres d'un catalogue sont lus une fois
+  (`ui/CatalogueTitles.kt`) : les versions de ses films et de ses séries, et les nombres par lesquels les récompenses et
+  les titres de TMDb les retrouvent. Ce qui est trouvé est gardé à côté du catalogue enregistré (`data/TitleFiles.kt`,
+  `titles-*.bin`) : exactement le même catalogue ne relit aucun titre au démarrage suivant ni dans la version suivante de
+  l'app, et un catalogue actualisé seulement les noms qui n'y étaient pas ; d'autres règles, ou une autre version
+  d'Android, les relisent tous. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
   seulement, dans le journal système sous `OndoLaunch`, depuis le démarrage du processus) : `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, et pour une playlist ajoutée
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved` ; le TV release check les affiche
@@ -134,7 +137,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   le bas), son titre (le logo du titre sur TMDb dans la langue de l'app, sinon en anglais, sinon sans texte, en fondu
   depuis le nom ; le nom sans les étiquettes du fournisseur comme « |FR| » ou « VFF » d'ici là ou sans logo), année et genres
   (sinon sa catégorie), la note de TMDb avec son badge (sinon celle du fournisseur), la date d'ajout (de dernière
-  modification pour une série) dans la langue de l'app et deux lignes de résumé. La page d'un titre sur TV a le même
+  modification pour une série) dans la langue de l'app et deux lignes de résumé (d'abord celui de TMDb dans la langue de l'app, voir plus bas). La page d'un titre sur TV a le même
   emplacement de titre (son logo, sinon son nom sans les étiquettes du fournisseur, rien ne bouge quand le logo
   arrive). Partout ailleurs où un titre s'affiche en texte (légendes des affiches, Reprendre, Recherche, page d'un
   titre sur téléphone, lecteur, À suivre), il se lit aussi sans les étiquettes du fournisseur ; le nom enregistré ne
@@ -212,7 +215,15 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   sa bande-annonce, sa note avec le nombre de votes et les photos de son casting et de ses réalisateurs
   (`TmdbClient.titleInfo`, un seul appel, par l'identifiant TMDb du fournisseur ou le titre ; pour une série, ses
   `aggregate_credits`, le casting de toutes ses saisons, et ses créateurs, `created_by`), les personnes de TMDb
-  dans la recherche, et les titres d'une personne d'après ses crédits TMDb. La saison qu'affiche la fiche d'une série
+  dans la recherche, et les titres d'une personne d'après ses crédits TMDb.
+  Le résumé d'un titre est celui de TMDb dans la langue de l'app (`TitleOverview`, `ui/TitlePlots.kt`) sur sa fiche, dans
+  l'en-tête sur TV et dans le carrousel de l'accueil ; sinon celui du fournisseur ; celui de TMDb en anglais seulement
+  quand le fournisseur n'en donne aucun. Il vient dans le même appel (`translations`), avec les noms de langues de TMDb
+  (`TmdbLanguage` : pt-BR, zh-CN…), et est gardé avec sa langue dans une table à part (`overview`), lue seulement pour les
+  titres à l'écran, jamais au démarrage ; une autre langue ou une autre correspondance le redemande quand le titre
+  s'affiche. Un texte à l'écran change une fois au plus, dans les deux secondes de son affichage (`SteadyPlot`), jamais
+  pendant sa lecture. Les mêmes règles valent sur Apple.
+  La saison qu'affiche la fiche d'une série
   reçoit de TMDb les images et les noms des épisodes que le fournisseur donne sans (`TmdbClient.seasonEpisodes`,
   `/tv/{id}/season/{n}`, un appel par saison, gardé sous `tv:<id>:<saison>`) ; chaque écran qui nomme un épisode
   montre son propre titre, sans le nom de la série, les étiquettes ni le code (`EpisodeTitles`, comme sur Apple). Les réponses de TMDb sont gardées sur
@@ -259,7 +270,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   (`player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
   chaîne prend du retard, Plus → Format d'image (Ajuster, Remplir (rogner), Étirer, gardé pour les vidéos
   suivantes), Plus → Taille des sous-titres (de 75 % à 160 % de la taille donnée par les réglages de sous-titres
-  d'Android, gardée aussi : `player/SubtitleSizing.kt`), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
+  d'Android, gardée aussi : `player/SubtitleSizing.kt`), Sous-titres → Synchronisation des sous-titres (par 0,1 s,
+  gardée par version de film et par épisode : `player/SubtitleShift.kt`, docs/TRACKS.fr.md), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
   quand elle arrive à son terme : `player/SleepTimer.kt`), Plus → Statistiques du flux (format, débits de la
   vidéo et reçu, fluidité, gels et images perdues, et s'ils viennent du réseau ou du lecteur : `core/playback/PlaybackHealth.kt`, les règles d'Apple), Plus → Signaler un
   problème… (un rapport de lecture sans adresse, identifiant ni titre). Les fiches des films et séries indiquent

@@ -62,13 +62,15 @@ struct GuideView: View {
             .overlay {
                 if list.isEmpty {
                     ContentUnavailableView("No channels", systemImage: "calendar")
+                } else if model.epg.isEmpty, case .waiting(let message) = model.epgPhase {
+                    ContentUnavailableView(message, systemImage: "hourglass")
                 } else if model.epg.isEmpty && !model.epgPhase.isLoading {
                     ContentUnavailableView {
                         Label("No TV guide", systemImage: "calendar.badge.exclamationmark")
                     } description: {
                         Text("Your provider does not publish a guide, or it could not be loaded. You can add an XMLTV address in the playlist settings.")
                     } actions: {
-                        Button("Reload Guide") { model.loadEPG(force: true) }
+                        Button("Reload Guide") { model.refreshGuide() }
                     }
                 }
             }

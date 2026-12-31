@@ -195,9 +195,7 @@ struct MovieDetailView: View {
                 if isLoading && details == nil && movie.xtreamStreamID != nil {
                     ProgressView()
                 }
-                if let plot = details?.plot ?? movie.plot, !plot.isEmpty {
-                    ExpandablePlot(text: plot)
-                }
+                TitlePlot(item: .movie(movie), details: details) { ExpandablePlot(text: $0) }
                 InfoLines(details: details, year: movie.year)
                 AwardsList(awards: model.awards(for: movie))
             }

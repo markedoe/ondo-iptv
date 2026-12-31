@@ -182,7 +182,7 @@ class VersionSpecsTest {
         repository.playbackStarted("${repository.state.value.activePlaylistId}|MOVIE|${movies[0].id}|")
         assertEquals(0, repository.versionDetails(movies.drop(1)))
         assertEquals(emptyList<String>(), panel.asked)
-        repository.playbackEnded()
+        repository.playerClosed()
         assertEquals(2, repository.versionDetails(movies.drop(1)))
         UiMappers.forgetCatalogue()
     }

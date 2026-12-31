@@ -52,10 +52,13 @@ public final class FileStore: Sendable {
 
     /// Saves [value] as the document [name]. `keepingPrevious: false` leaves nothing of the previous version behind,
     /// neither the `.bak` copy nor a damaged copy set aside: for a document something was deleted from (a playlist and
-    /// its login).
-    public func save<T: Codable>(_ value: T, name: String, keepingPrevious: Bool = true) throws {
+    /// its login). `stopsWhenCancelled`: a save whose task is cancelled stops (`CancellationError`) and leaves the
+    /// document as it was, whole: a catalogue or a guide that takes seconds to write.
+    public func save<T: Codable>(_ value: T, name: String, keepingPrevious: Bool = true, stopsWhenCancelled: Bool = false) throws {
         let encoder = JSONEncoder()
+        if stopsWhenCancelled { encoder.userInfo[.stopsWhenCancelled] = true }
         let data = try encoder.encode(Envelope(version: Self.currentVersion, savedAt: Date(), value: value))
+        if stopsWhenCancelled { try Task.checkCancellation() }
         lock.lock()
         defer { lock.unlock() }
         let target = url(for: name)
@@ -109,6 +112,31 @@ public final class FileStore: Sendable {
             total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
         return total
+    }
+}
+
+extension CodingUserInfoKey {
+    /// The large documents (`PlaylistContent`, `EPGData`) stop being written once their task is cancelled
+    /// (`FileStore.save`). Nowhere else: an encoder does not stop by itself.
+    static let stopsWhenCancelled = CodingUserInfoKey(rawValue: "stopsWhenCancelled")!
+}
+
+extension Encoder {
+    var stopsWhenCancelled: Bool { userInfo[.stopsWhenCancelled] as? Bool == true }
+}
+
+extension KeyedEncodingContainer {
+    /// `items` as an array, as `encode(_:forKey:)` writes it; with `stoppable`, the task is looked at every 256 of them.
+    mutating func encode<T: Encodable>(_ items: [T], forKey key: Key, stoppable: Bool) throws {
+        guard stoppable else {
+            try encode(items, forKey: key)
+            return
+        }
+        var list = nestedUnkeyedContainer(forKey: key)
+        for (position, item) in items.enumerated() {
+            if position & 0xFF == 0 { try Task.checkCancellation() }
+            try list.encode(item)
+        }
     }
 }
 

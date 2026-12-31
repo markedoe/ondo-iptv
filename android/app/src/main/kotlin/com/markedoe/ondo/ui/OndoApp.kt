@@ -844,8 +844,10 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     val specWords = remember(locale) { context.resources.specWords() }
     // Again once its poster's score is known: the page says the same.
     val score = posterScore("m-$id")
+    // What the film is about: TMDb's text kept on the device from the first drawing; changed once at most as the page opens.
+    val plots = remember(id, locale) { viewModel.keptPlots() }
     val detail by produceKept<MovieDetailUiState?>("movie", null, state, id, locale, picked, score) {
-        withContext(Dispatchers.Default) { UiMappers.movie(state, id)?.let { UiMappers.movieDetail(state, it, locale, picked, versionWords, specWords, viewModel.keptFactsNow(state)) } }
+        withContext(Dispatchers.Default) { UiMappers.movie(state, id)?.let { UiMappers.movieDetail(state, it, locale, picked, versionWords, specWords, viewModel.keptFactsNow(state), plots) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)
@@ -899,8 +901,10 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val versionWords = remember(locale) { context.resources.versionWords() }
     // Again once its poster's score is known: the page says the same.
     val score = posterScore("s-$id")
+    // What the series is about, as a film's page.
+    val plots = remember(id, locale) { viewModel.keptPlots() }
     val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked, score) {
-        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords, viewModel.keptFactsNow(state)) } }
+        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords, viewModel.keptFactsNow(state), plots) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)

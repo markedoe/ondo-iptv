@@ -82,7 +82,7 @@ chaque changement de l'interface.
   **pause du direct** (fenêtre DVR HLS, sinon reprise via l'archive).
 - **Lecteur** : deux moteurs — **AVPlayer** (PiP, AirPlay, HDR) et **VLC** (MKV, AVI, TS…) avec bascule
   automatique —, **films MKV remuxés pour AVPlayer** sur iPhone et iPad (VLC les lit sur Mac), sans transcodage (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, **recherche de
+  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, synchronisation des sous-titres, **recherche de
   sous-titres en ligne** (OpenSubtitles, SubDL et SubSource avec votre clé, vérifiée auprès du service à l'enregistrement, Addic7ed sans clé, désactivé par défaut), format d'image,
   vitesse, minuterie, verrouillage, gestes (iPhone), paysage forcé, reconnexion automatique, bascule vers
   une autre version d'une chaîne morte, erreurs expliquées, écran verrouillé / touches média, raccourcis
@@ -97,7 +97,7 @@ chaque changement de l'interface.
 - **Un film ou un épisode qui s'arrête** est rouvert là où il en était (image figée, connexion coupée, retour du
   réseau), avec une petite ligne « Reconnexion… » ; une autre version n'est lue que si vous dites oui, le changement
   est affiché et peut être annulé ; une source qui reste trop lente n'est pas rouverte sans fin : Ondo demande s'il faut
-  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide non demandées attendent la fin
+  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide attendent la fin
   ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
 - **Diffusion** : **AirPlay** (iPhone, iPad, Mac : la vidéo part vers la TV, pas seulement le son) et
   **Chromecast** (iPhone, iPad).
@@ -138,8 +138,9 @@ chaque changement de l'interface.
   synchronisation) : une rangée Tendances sur l'accueil ; les dates de sortie et les votes du carrousel de
   l'accueil ; pour les titres de l'accueil et les
   fiches que vous ouvrez, l'image de fond de TMDb quand celle du fournisseur manque ou ne se charge pas, la
-  bande-annonce de TMDb (d'abord dans la langue de l'app, puis en anglais) quand le fournisseur n'en donne pas, et le
-  nombre de votes à côté de la note ; les photos du casting en rangée sur la fiche d'un titre (pour une série, le
+  bande-annonce de TMDb (d'abord dans la langue de l'app, puis en anglais) quand le fournisseur n'en donne pas, le
+  résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais seulement quand le fournisseur
+  n'en donne aucun), et le nombre de votes à côté de la note ; les photos du casting en rangée sur la fiche d'un titre (pour une série, le
   casting de toutes ses saisons et ses créateurs) ; pour la saison d'une série que vous affichez, l'image et le nom
   donnés par TMDb aux épisodes que le fournisseur laisse sans image ni titre ; les personnes que TMDb connaît dans la recherche, avec leur photo, et tous les
   titres de la playlist sur la page d'un acteur ou d'un réalisateur, sous sa photo. Les réponses de TMDb sont gardées
@@ -238,7 +239,8 @@ chaque changement de l'interface.
   reprise, image dans l'image, commandes multimédia ; une chaîne qui prend du retard revient d'elle-même au
   direct ; les **langues de l'audio et des sous-titres** que vous choisissez servent pour les flux suivants (les
   sous-titres forcés restent affichés avec Désactivé) ; Plus → **Format d'image** (Ajuster, Remplir (rogner),
-  Étirer, gardé pour les vidéos suivantes), **Taille des sous-titres** (de Petite à Très grande, gardée aussi) et
+  Étirer, gardé pour les vidéos suivantes), **Taille des sous-titres** (de Petite à Très grande, gardée aussi),
+  Sous-titres → **Synchronisation des sous-titres** (plus tôt ou plus tard par 0,1 s, gardée pour le film ou l'épisode) et
   **Minuterie de sommeil** (de 15 à 120 minutes, puis le lecteur se
   met en pause) ; erreurs expliquées, **mémoire tampon** réglable pour le direct et pour les films et séries, une
   mémoire tampon qui tient dans la mémoire de l'app (un film 4K se lit sur un boîtier TV),
@@ -267,7 +269,8 @@ chaque changement de l'interface.
   synchronisation) : une rangée Tendances sur l'accueil, les dates de sortie et les votes du carrousel de l'accueil,
   l'image de fond de TMDb quand celle du
   fournisseur manque ou ne se charge pas, la bande-annonce de TMDb (d'abord dans la langue de l'app) quand le
-  fournisseur n'en donne pas, le nombre de votes à côté de la note et les photos du casting sur la fiche d'un titre
+  fournisseur n'en donne pas, le résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais
+  seulement quand le fournisseur n'en donne aucun), le nombre de votes à côté de la note et les photos du casting sur la fiche d'un titre
   (pour une série, le casting de toutes ses saisons et ses créateurs), l'image et le nom donnés par TMDb aux
   épisodes que le fournisseur laisse sans image ni titre, les personnes que TMDb connaît dans la recherche, et tous les titres de la playlist sur la page d'un acteur ou d'un
   réalisateur. Les réponses de TMDb sont gardées sur l'appareil (30 jours, 7 pour un titre que TMDb ne connaît pas) :

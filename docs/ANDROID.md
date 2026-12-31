@@ -24,8 +24,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Profiles** ([PROFILES.md](PROFILES.md)): "Who's watching?", profile PIN, Kids profiles, shared collections.
 - **Versions** ([VERSIONS.md](VERSIONS.md)): a film's or a series' versions show as one card, its versions on its page.
 - **Playback recovery** ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)): a film or an episode that stops is opened
-  again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
-  Channels and replays are unchanged.
+  again where it was; another version is asked, shown and can be undone.
+  Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
   six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
@@ -54,7 +54,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Automatic refresh** (Settings → Playlists → Automatic refresh: Only when I ask, Every 6 hours, Every 12 hours,
   Every day (default), Every week), checked when Ondo opens and when it comes back to the front
   (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). One setting for all the playlists on Android (Apple has
-  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…".
+  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…", or that it waits while the player is open.
 - **Home at once at launch** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`): each time Home is worked out with its
   catalogue, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
   next to the catalogue), with or without a carousel (a playlist whose titles were not released lately has none: its
@@ -102,10 +102,11 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   before the first screen is drawn (`MainActivity.onCreate` asks for it): none of it waits for the main thread. A
   playlist added or refreshed is shown first and written to the device after (tens of megabytes on a large panel);
   adding still ends once it is written. With nothing kept of TMDb (a first playlist, no token), the index of the
-  catalogue's titles is not built to match nothing. The grouping of a catalogue's films into versions, which reads
-  every title, is made once: its groups are kept next to the saved catalogue (`data/FilmGroupsFile.kt`,
-  `film-groups.bin`: numbers only) and taken back at the next start for the very same movies, rules and build of the
-  app; anything else groups again. The app times these moments itself (`data/LaunchMarks.kt`:
+  catalogue's titles is not built to match nothing. A catalogue's titles are read
+  once (`ui/CatalogueTitles.kt`): the versions of its films and series, and the numbers the awards and TMDb's titles
+  find them by. What was found is kept next to the saved catalogue (`data/TitleFiles.kt`, `titles-*.bin`): the very
+  same catalogue reads no title at the next start nor in the next version of the app, and a refreshed one only the
+  names that were not in it; other rules, or another version of Android, read them all again. The app times these moments itself (`data/LaunchMarks.kt`:
   durations only, in the system log under `OndoLaunch`, from the process's start): `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, and for a playlist added
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved`; the TV release check prints them
@@ -119,7 +120,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   with soft shades only (dark at the start side, darker towards the bottom), its title (TMDb's logo of the title in
   the app's language, else English, else one without words, crossfading from the name; the name without the
   provider's tags such as "|FR|" or "VFF" until then or without one), year and genres (else its category), TMDb's rating with its badge
-  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis.
+  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis (TMDb's in the app's language first, below).
   A title's page on a TV has the same title slot (its logo, else its name without the provider's tags, nothing moving
   when the logo arrives). Everywhere else a title shows as text (posters' captions, Continue watching, Search, a phone's
   title page, the player, Up next), it reads without the provider's tags too; the stored name is unchanged.
@@ -186,6 +187,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the provider's is missing or does not load, its trailer, rating with votes and the photos of its cast and directors
   (`TmdbClient.titleInfo`, one call, by the provider's TMDb id or the title; a series' `aggregate_credits`, every
   season's cast, and its creators, `created_by`), TMDb's people in Search, and a person's titles from TMDb's credits.
+  What a title is about is TMDb's overview in the app's language (`TitleOverview`, `ui/TitlePlots.kt`) on its page, in the
+  TV header and in Home's carousel; else the provider's text; TMDb's English one only when the provider gives none. It
+  comes in the same call (`translations`), in TMDb's names of the languages (`TmdbLanguage`: pt-BR, zh-CN…), and is kept
+  with its language in a table of its own (`overview`), read for the titles on screen only, never at launch; another
+  language or another match asks again when the title shows. A text on screen changes once at most, within two seconds of
+  showing (`SteadyPlot`), never while it is read. The same rules hold on Apple.
   The season a series' page shows gets TMDb's stills and names for the episodes its provider leaves without them
   (`TmdbClient.seasonEpisodes`, `/tv/{id}/season/{n}`, one call per season, kept as `tv:<id>:<season>`); every screen
   naming an episode shows its own title, without the series' name, tags or code (`EpisodeTitles`, as on Apple). What TMDb answers is kept on the device (`SqliteMetadataStore`, `metadata.sqlite`, like
@@ -226,7 +233,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the memory the app has left when the player starts, so that a 4K film plays on a TV box that gives the app
   128 MB (`player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
-  size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`), More → Sleep
+  size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),
+  Subtitles → Subtitle sync (by 0.1 s, kept per film version and episode: `player/SubtitleShift.kt`, docs/TRACKS.md), More → Sleep
   timer (Off, 15, 30, 45, 60, 90, 120 min; the player pauses when it is up: `player/SleepTimer.kt`), More → Stream
   Statistics (format, video and received bitrates, smoothness, freezes and lost pictures, and whether they come from the
   network or the player: `core/playback/PlaybackHealth.kt`, the Apple rules), More → Report a Problem… (a

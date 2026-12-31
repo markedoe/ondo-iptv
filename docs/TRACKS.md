@@ -62,6 +62,38 @@ nothing of them. They stay on the device: sync does not carry the playback setti
   reconnection), a channel's included. A subtitle file loaded is no choice of the viewer's. A choice is kept in the
   library of the profile the playback began in, even when another profile opened meanwhile.
 
+## Subtitle sync
+
+Subtitles that come too early or too late are moved in the player (audio and subtitles menu, **Subtitle sync**), by
+steps of 0.1 s, up to 60 s either way, while the film goes on. The offset is kept for that version of the film or the
+episode (another version may be another cut) and for the subtitles it was set for (a file by its name, or the stream's
+own), and found again next time; any other film starts in sync. It is kept in the profile's library document
+(`subtitleOffsets`, the 500 latest), on the device only.
+
+On Android (`SubtitleOffsets` in `android/core/src/main/kotlin/com/markedoe/ondo/core/playback/SubtitleOffset.kt`):
+
+- **Kept per stream**, not per title: a film's version, an episode of a version. Another version can be another cut and
+  each episode's file has its own timing, so a new one starts in sync. A subtitle downloaded starts in sync too: it is
+  another file. In the profile's library (`subtitleOffsets`, the 500 latest), on the device only, as the tracks.
+- **Not on a live channel.** A replay has it, for that playback only.
+- **Every track**: text or picture, in the file or downloaded. On Android, Media3's text renderer is told a time moved by
+  the offset (`player/SubtitleShift.kt`): nothing is loaded again, paused or playing.
+- **Limits.** Earlier than what the player has loaded ahead, the subtitles inside a film are not there yet and do not
+  show (a downloaded file is loaded whole). Later, after a jump past what was read, those of the first seconds (as many as
+  the offset) are missing.
+
+What Apple moves:
+
+- **A subtitle file**, opened or downloaded: the app draws it, with either engine.
+- **The stream's own subtitles when VLC plays it**: VLC's subtitle delay. To show them earlier, VLC holds the picture
+  once for as long, so 10 s earlier at most.
+- **Not the subtitles the system player draws itself** (HLS, MP4): it has no delay for them. Drawing them in the app
+  would take them out of AirPlay and Picture in Picture and drop the viewer's own caption style. The player offers
+  nothing for them; More, Player Engine, VLC does where VLC can play the stream.
+
+An offset does not mend subtitles that drift apart little by little: they were made for another frame rate or cut, and
+another file is needed.
+
 ## Migration
 
 The apps used to learn one sound and one subtitle language for the whole device from every choice in the player. They

@@ -138,7 +138,7 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
         details?.durationSeconds?.takeIf { it > 0 }?.let { durationText(it, LocalConfiguration.current.locales[0]) },
         UiMappers.ratingFact(details?.rating ?: movie.rating, state.votes, LocalConfiguration.current.locales[0]),
     )
-    val resumable = state.progress?.let { !it.finished && it.fraction > 0f } == true
+    val resumable = state.progress?.finished == false
     var picking by rememberSaveable { mutableStateOf(false) }
     val collectionButton = remember { FocusRequester() }
     TvDetailPage {
@@ -155,9 +155,9 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
                 // 4K, Dolby Vision, HEVC, 5.1 AAC: what that version is made of, as far as it is known.
                 specBadges = state.specBadges,
                 specDescription = state.specDescription,
-                plot = details?.plot ?: movie.plot,
+                plot = state.plot,
                 director = details?.director,
-                progress = state.progress.takeIf { resumable },
+                progress = state.progress?.takeIf { resumable && it.fraction > 0f },
                 watched = state.watched,
             ) {
                 TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.onAWrappedLine().focusMemory("detail-play", initial = true).testTag("detailPlay")) {
@@ -200,7 +200,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
         UiMappers.ratingFact(details?.rating ?: series.rating, state.votes, LocalConfiguration.current.locales[0]),
     )
     val season = state.seasons.firstOrNull { it.number == state.selectedSeason } ?: state.seasons.firstOrNull()
-    val resumable = state.nextProgress?.let { !it.finished && it.fraction > 0f } == true
+    val resumable = state.nextProgress?.finished == false
     val episodesTitle = stringResource(R.string.episodes)
     var picking by rememberSaveable { mutableStateOf(false) }
     val collectionButton = remember { FocusRequester() }
@@ -215,9 +215,9 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                 award = state.awards.firstOrNull(),
                 facts = facts,
                 badges = listOfNotNull(MediaFormat.label(state.seasons.flatMap { s -> s.episodes.map { it.streamUrl } })),
-                plot = details?.plot ?: series.plot,
+                plot = state.plot,
                 director = details?.director ?: series.director,
-                progress = state.nextProgress.takeIf { resumable },
+                progress = state.nextProgress?.takeIf { resumable && it.fraction > 0f },
                 watched = state.watched,
             ) {
                 state.next?.let { next ->

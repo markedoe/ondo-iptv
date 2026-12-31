@@ -2,6 +2,7 @@ package com.markedoe.ondo.core.xtream
 
 import com.markedoe.ondo.core.decodeToStringWithoutBom
 import com.markedoe.ondo.core.library.EpisodeTitles
+import com.markedoe.ondo.core.library.Unchanged
 import com.markedoe.ondo.core.parseJsonOrNull
 import com.markedoe.ondo.core.model.AccountInfo
 import com.markedoe.ondo.core.model.CatchupInfo
@@ -28,8 +29,10 @@ import com.markedoe.ondo.core.nilIfBlank
 import com.markedoe.ondo.core.parsing.TitleParser
 import java.io.File
 import java.net.URI
+import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -70,7 +73,12 @@ class XtreamClient(
     private val parsingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = System::currentTimeMillis,
     private val downloadFolder: File? = null,
+    /** The catalogue the downloaded one replaces ([PlaylistLoader.load]): what did not change is taken from it. */
+    private val previous: PlaylistContent = PlaylistContent.EMPTY,
 ) {
+    /** The digest of each list of titles read, by its action ([PlaylistContent.digests]). */
+    private val digests = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     val urls: XtreamUrlBuilder = XtreamUrlBuilder(credentials)
 
     /**
@@ -78,15 +86,46 @@ class XtreamClient(
      * of megabytes, and read whole it took several times that in memory (the bytes, the text, the JSON tree), more
      * than an entry-level TV gives an app. Elements [decode] rejects are dropped, as [lossyList] does.
      */
-    private suspend fun <T> getList(action: String, decode: (JsonElement) -> T?): List<T> {
+    private suspend fun <T> getList(action: String, decode: (JsonElement) -> T?): List<T> = download(action) { file ->
+        // A cancelled load stops at the next read or element: a list nobody waits for is not read to its end.
+        decodeList(file, checkActive = { ensureActive() }) { ensureActive(); decode(it) }
+    }
+
+    /**
+     * A list of titles: the ones of [previous] that did not change are kept, one by one as they are read, so that a
+     * refresh never holds a second copy of the catalogue. The very same answer as the last one is not read at all:
+     * [known] is its list. [address]: a stream's, which the titles are made with (the server, the login, the format).
+     */
+    private suspend fun <T : Any> getTitles(action: String, address: String, known: List<T>, id: (T) -> String, decode: (JsonElement) -> T?): List<T> =
+        download(action) { file ->
+            // Of the answer and how it is read: another server, login, format, rule or year (a title's) is another digest.
+            val sha = MessageDigest.getInstance("SHA-256")
+            sha.update("$READING_RULES ${TitleParser.latestYear} $address ".encodeToByteArray())
+            val unchanged = Unchanged(known, id)
+            val seen = HashSet<String>()
+            val titles = decodeList(
+                file, checkActive = { ensureActive() }, digest = sha,
+                known = {
+                    val digest = sha.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+                    digests[action] = digest
+                    known.takeIf { it.isNotEmpty() && previous.digests[action] == digest }
+                },
+            ) { json ->
+                ensureActive()
+                // A panel listing a stream twice would break the lists (one key per row): its first is kept.
+                decode(json)?.takeIf { seen.add(id(it)) }?.let(unchanged::of)
+            }
+            unchanged.list(titles)
+        }
+
+    private suspend fun <T> download(action: String, read: CoroutineScope.(File) -> List<T>): List<T> {
         val file = withContext(Dispatchers.IO) {
             downloadFolder?.mkdirs()
             File.createTempFile("xtream-", ".json", downloadFolder)
         }
         try {
             http.download(urls.apiUrl(action, emptyMap()), headers.toMap(), file)
-            // A cancelled load stops at the next read or element: a list nobody waits for is not read to its end.
-            return withContext(parsingDispatcher) { decodeList(file, checkActive = { ensureActive() }) { ensureActive(); decode(it) } }
+            return withContext(parsingDispatcher) { read(file) }
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
@@ -141,7 +180,8 @@ class XtreamClient(
     suspend fun seriesCategories(): List<MediaCategory> = categories("get_series_categories", ContentType.SERIES)
 
     suspend fun liveStreams(format: XtreamOutputFormat): List<Channel> =
-        getList("get_live_streams", XtreamLiveStreamDto::from).map { dto ->
+        getTitles("get_live_streams", urls.liveUrl(0, format), previous.channels, { it.id }) { json ->
+            val dto = XtreamLiveStreamDto.from(json) ?: return@getTitles null
             Channel(
                 id = "x${dto.streamId}",
                 name = dto.name,
@@ -153,10 +193,11 @@ class XtreamClient(
                 catchup = if (dto.tvArchive) CatchupInfo(CatchupInfo.Mode.XTREAM, maxOf(dto.tvArchiveDuration ?: 1, 1)) else null,
                 xtreamStreamId = dto.streamId,
             )
-        }.distinctBy { it.id }  // a panel listing a stream twice would break the lists (one key per row)
+        }
 
     suspend fun movies(): List<Movie> =
-        getList("get_vod_streams", XtreamVodStreamDto::from).map { dto ->
+        getTitles("get_vod_streams", urls.movieUrl(0, null), previous.movies, { it.id }) { json ->
+            val dto = XtreamVodStreamDto.from(json) ?: return@getTitles null
             val (name, yearInTitle) = TitleParser.splitYear(dto.name)
             Movie(
                 id = "x${dto.streamId}",
@@ -172,10 +213,11 @@ class XtreamClient(
                 containerExtension = dto.containerExtension,
                 tmdbId = dto.tmdbId,
             )
-        }.distinctBy { it.id }
+        }
 
     suspend fun series(): List<Series> =
-        getList("get_series", XtreamSeriesDto::from).map { dto ->
+        getTitles("get_series", "", previous.series, { it.id }) { json ->
+            val dto = XtreamSeriesDto.from(json) ?: return@getTitles null
             val (name, yearInTitle) = TitleParser.splitYear(dto.name)
             Series(
                 id = "x${dto.seriesId}",
@@ -192,7 +234,7 @@ class XtreamClient(
                 xtreamSeriesId = dto.seriesId,
                 tmdbId = dto.tmdbId,
             )
-        }.distinctBy { it.id }
+        }
 
     /**
      * Downloads the whole catalogue: account first, then the six lists, [CATALOGUE_REQUESTS] at a time (busy panels
@@ -229,6 +271,7 @@ class XtreamClient(
                 providerEpgUrls = listOf(urls.xmltvUrl),
                 account = account,
                 fetchedAt = clock(),
+                digests = digests.toMap(),
             )
         }
     }
@@ -365,6 +408,13 @@ class XtreamClient(
     companion object {
         /** How many of the catalogue's lists are asked of the panel at once ([fetchContent]). */
         const val CATALOGUE_REQUESTS = 2
+
+        /**
+         * Changes with any rule that makes a title from the panel's answer (this file's lists, `XtreamDtos`, `LenientJson`,
+         * the addresses, the year in a name): a list kept from other rules is read again though the answer is the same.
+         * `TitleRulesTest` fails when one of them changes without it.
+         */
+        const val READING_RULES = 1
 
         /**
          * Items sometimes reference categories the panel does not list: add "Other" buckets for them. A category

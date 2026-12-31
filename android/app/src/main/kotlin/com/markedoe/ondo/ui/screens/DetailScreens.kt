@@ -128,6 +128,8 @@ data class WatchProgress(val fraction: Float, val minutesLeft: Int, val finished
 data class MovieDetailUiState(
     val item: ShowcaseItem.MovieItem,
     val details: MediaDetails? = null,
+    /** What it is about, as shown ([com.markedoe.ondo.ui.TitlePlots]). */
+    val plot: String? = details?.plot ?: item.movie.plot,
     /** The provider's backdrop, else TMDb's (see `UiMappers.backdrop`). */
     val backdropUrl: String? = null,
     /** TMDb's picture of the title (its logo), shown in place of its name on a TV. */
@@ -163,6 +165,8 @@ data class MovieDetailUiState(
 data class SeriesDetailUiState(
     val item: ShowcaseItem.SeriesItem,
     val details: MediaDetails? = null,
+    /** What it is about, as shown ([com.markedoe.ondo.ui.TitlePlots]). */
+    val plot: String? = details?.plot ?: item.series.plot,
     /** The provider's backdrop, else TMDb's (see `UiMappers.backdrop`). */
     val backdropUrl: String? = null,
     /** TMDb's picture of the title (its logo), shown in place of its name on a TV. */
@@ -281,7 +285,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
     )
     // MKV, MP4…: the format the provider sends (of the version Play plays), as a badge.
     val badges = listOfNotNull(MediaFormat.label((state.version ?: movie).streamUrl))
-    val resumable = state.progress?.let { !it.finished && it.fraction > 0f } == true
+    val resumable = state.progress?.finished == false
     var picking by rememberSaveable { mutableStateOf(false) }
     DetailScaffold(
         title = CatalogueMatcher.displayTitle(movie.name),
@@ -296,7 +300,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
         onBack = actions.onBack,
         onBackdropFailed = actions.onBackdropFailed,
         actions = { metrics ->
-            PlayButton(if (resumable) stringResource(R.string.resume) else stringResource(R.string.play), state.progress.takeIf { resumable }, actions.onPlay)
+            PlayButton(if (resumable) stringResource(R.string.resume) else stringResource(R.string.play), state.progress?.takeIf { resumable && it.fraction > 0f }, actions.onPlay)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 16.dp)) {
                 CircleAction(stringResource(R.string.my_list), myListIcon(state.inMyList), actions.onToggleMyList, state = myListState(state.inMyList))
                 CollectionAction(state.collections) { picking = true }
@@ -328,7 +332,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
                     }
                 }
             }
-            item { TextBlock(state.details?.plot ?: movie.plot, state.details, metrics, actions, year = movie.year, genre = state.details?.genre) }
+            item { TextBlock(state.plot, state.details, metrics, actions, year = movie.year, genre = state.details?.genre) }
             peopleRow(state.details?.director, state.details?.cast, state.faces, metrics, actions)
             if (state.awards.isNotEmpty()) item { AwardsBlock(state.awards, metrics) { actions.onBrowse(BrowseKind.AWARD, it) } }
             similarRow(state.similar, metrics, actions)
@@ -399,10 +403,10 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
         onBackdropFailed = actions.onBackdropFailed,
         actions = {
             state.next?.let { next ->
-                val resumable = state.nextProgress?.let { !it.finished && it.fraction > 0f } == true
+                val resumable = state.nextProgress?.finished == false
                 PlayButton(
                     stringResource(if (resumable) R.string.resume_episode else R.string.play_episode, next.code),
-                    state.nextProgress.takeIf { resumable },
+                    state.nextProgress?.takeIf { resumable && it.fraction > 0f },
                     actions.onPlay,
                 )
             }
@@ -436,7 +440,7 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                     }
                 }
             }
-            item { TextBlock(state.details?.plot ?: series.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
+            item { TextBlock(state.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
             peopleRow(state.details?.director ?: series.director, state.details?.cast ?: series.cast, state.faces, metrics, actions)
             state.error?.let { error -> item { PageMark(PageState.ERROR); Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = metrics.gutter)) } }
             if (state.seasons.size > 1) {

@@ -57,6 +57,7 @@
     <string name="add">Add</string>
     <string name="refresh">Refresh</string>
     <string name="refreshing_playlist">Updating the playlist…</string>
+    <string name="refresh_waits">Updates wait until playback ends.</string>
     <string name="activity_downloading_playlist">Downloading the playlist…</string>
     <string name="activity_reading_playlist">Reading the playlist…</string>
     <string name="activity_sorting_titles">Sorting movies and series…</string>
@@ -122,6 +123,8 @@
     <string name="try_again">Try Again</string>
     <string name="loading">Loading…</string>
     <string name="error_provider_refused">The provider refused this stream. Your subscription may have expired or the connection limit is reached.</string>
+    <string name="error_channel_unavailable">This channel is unavailable at the provider for now. Try again later, or choose another one.</string>
+    <string name="error_title_unavailable">This video is unavailable at the provider for now. Try again later.</string>
     <string name="error_network">The provider\'s server cannot be reached. Check your connection.</string>
     <string name="error_format">This stream format cannot be played on this device.</string>
     <string name="error_generic">This stream cannot be played right now.</string>
@@ -323,9 +326,9 @@
     <string name="help_guide_body">The guide button on Live TV shows the programmes of the channels chosen there (My List, a category or all of them). The guide comes from your provider, or from the XMLTV address given when adding an M3U playlist.\n\nOpen an upcoming programme and set a reminder: a notification arrives a few minutes before it starts. The bell of the guide lists your reminders.\n\nWhen your provider keeps an archive of a channel, open a past programme and choose Play replay; on the programme on now, Restart plays it from its start. A replay shows REPLAY in the player, and Back to live returns to the channel. A live channel paused for more than 10 seconds resumes where you paused it, from the archive.</string>
     <!-- Help, on a TV only. -->
     <string name="help_remote_title">With the remote</string>
-    <string name="help_remote_body">Move with the arrows and press OK to choose. The menu is at the top of the tabs: the tabs, Search and Settings; it stays at the top of the screen as you scroll. On a category’s titles and on genre, year and award pages the menu stays at the top and Back goes back one page. Back closes a page; on a tab, it brings the page back to its top and the menu, then goes to Home, where Back does nothing: the remote\'s Home button leaves Ondo.\n\nIn the player, OK pauses, resumes and shows the controls (the Info key shows them too); Left and Right go back and forward 10 seconds where the stream allows it, otherwise they show the controls. The controls are large buttons: Play/Pause, back and forward 10 seconds, Subtitles and Audio, which list the tracks by language, Speed and More (Aspect ratio, Subtitle size, Sleep timer, Stream Statistics, Report a Problem…); the remote\'s subtitles and audio keys open their list directly. Up from the buttons reaches the progress bar: Left and Right move along it, faster when held, and the video goes there when you stop or press OK. Back closes a list, then the controls. On a live channel, Up and Down or the channel keys change channel, the number keys go straight to a channel, and the last-channel key returns to the one you watched before.\n\nOn a live channel, Channels lists the others with what is on now, and Restart plays the programme from its start when your provider keeps an archive; Back to live leaves a replay. At the end of an episode, Up next plays the next one: OK plays it now, Back declines. A film moves the TV to its own frame rate when the TV is set to match the content’s frame rate (display settings).\n\nIn Live TV, hold OK on a channel to add it to My List. In a category, hold OK on a poster to add the title to My List or take it out; a check mark shows the titles in My List. On Home, the Movies and Series tabs and a category’s titles, the top of the screen shows the poster you are on: its picture, year and genres, TMDb’s rating (else the provider’s), when it was added and its synopsis.</string>
+    <string name="help_remote_body">Move with the arrows and press OK to choose. The menu is at the top of the tabs: the tabs, Search and Settings; it stays at the top of the screen as you scroll. On a category’s titles and on genre, year and award pages the menu stays at the top and Back goes back one page. Back closes a page; on a tab, it brings the page back to its top and the menu, then goes to Home, where Back does nothing: the remote\'s Home button leaves Ondo.\n\nIn the player, OK pauses, resumes and shows the controls (the Info key shows them too); Left and Right go back and forward 10 seconds where the stream allows it, otherwise they show the controls. The controls are large buttons: Play/Pause, back and forward 10 seconds, Subtitles and Audio, which list the tracks by language, Speed and More (Aspect ratio, Subtitle size, Sleep timer, Stream Statistics, Report a Problem…); the remote\'s subtitles and audio keys open their list directly. Up from the buttons reaches the progress bar: Left and Right move along it, faster when held, and the video goes there when you stop or press OK. Back closes a list, then the controls. On a live channel, Up and Down or the channel keys change channel, the number keys go straight to a channel, and the last-channel key returns to the one you watched before.\n\nOn a live channel, Channels lists the others with what is on now, and Restart plays the programme from its start when your provider keeps an archive; Back to live leaves a replay. At the end of an episode, Up next plays the next one: OK plays it now, Back declines. A film moves the TV to its own frame rate when the TV is set to match the content’s frame rate (display settings).\n\nIf the subtitles do not follow the voices, open Subtitles, then Subtitle sync, and move them earlier or later while the film plays (hold to go faster). It is kept for that film or episode.\n\nIn Live TV, hold OK on a channel to add it to My List. In a category, hold OK on a poster to add the title to My List or take it out; a check mark shows the titles in My List. On Home, the Movies and Series tabs and a category’s titles, the top of the screen shows the poster you are on: its picture, year and genres, TMDb’s rating (else the provider’s), when it was added and its synopsis.</string>
     <string name="help_player_title">In the player</string>
-    <string name="help_player_body">Tap the video to show or hide the controls. Double-tap the left or right side to go back or forward 10 seconds, and tap again to add 10 more; double-tap the middle to pause or resume. Hold a finger on the video to play twice as fast until you lift it. Slide up or down on the left side for the brightness, on the right side for the volume. Spread two fingers to fill the screen, pinch them to see the whole picture.\n\nAt the top: Picture-in-picture, Lock controls (the screen then ignores touches; tap it, then Unlock) and More (Subtitle size, Sleep timer, Stream Statistics, Report a Problem…). At the bottom: the progress bar, then Subtitles and Audio, which list the tracks by language, Speed and Aspect ratio. On a live channel, Channels lists the others with what is on now.\n\nAt the end of an episode, Up next plays the next one a few seconds later: Play now starts it at once, Cancel declines.</string>
+    <string name="help_player_body">Tap the video to show or hide the controls. Double-tap the left or right side to go back or forward 10 seconds, and tap again to add 10 more; double-tap the middle to pause or resume. Hold a finger on the video to play twice as fast until you lift it. Slide up or down on the left side for the brightness, on the right side for the volume. Spread two fingers to fill the screen, pinch them to see the whole picture.\n\nAt the top: Picture-in-picture, Lock controls (the screen then ignores touches; tap it, then Unlock) and More (Subtitle size, Sleep timer, Stream Statistics, Report a Problem…). At the bottom: the progress bar, then Subtitles and Audio, which list the tracks by language, Speed and Aspect ratio. On a live channel, Channels lists the others with what is on now.\n\nIf the subtitles do not follow the voices, open Subtitles, then Subtitle sync, and move them earlier or later while the film plays (hold to go faster). It is kept for that film or episode.\n\nAt the end of an episode, Up next plays the next one a few seconds later: Play now starts it at once, Cancel declines.</string>
     <plurals name="guide_row_limit">
         <item quantity="one">Showing the first %1$d of %2$d channels. Choose a category to see the others.</item>
         <item quantity="other">Showing the first %1$d of %2$d channels. Choose a category to see the others.</item>
@@ -480,6 +483,15 @@
     <string name="off">Off</string>
     <string name="aspect_ratio">Aspect ratio</string>
     <string name="subtitle_size">Subtitle size</string>
+    <string name="subtitle_sync">Subtitle sync</string>
+    <string name="subtitle_sync_in_sync">In sync</string>
+    <string name="subtitle_sync_seconds">%1$s s</string>
+    <string name="subtitle_sync_later_by">Subtitles %1$s later</string>
+    <string name="subtitle_sync_earlier_by">Subtitles %1$s earlier</string>
+    <string name="subtitle_sync_earlier">Earlier</string>
+    <string name="subtitle_sync_later">Later</string>
+    <string name="subtitle_sync_reset">Reset</string>
+    <string name="subtitle_sync_hint">Text after the voices: Earlier. Text before the voices: Later.</string>
     <string name="size_small">Small</string>
     <string name="size_normal">Normal</string>
     <string name="size_large">Large</string>
@@ -689,6 +701,7 @@
     <string name="keep_trying">Keep trying</string>
     <string name="slow_source_prompt">This source is too slow: the video keeps stopping.</string>
     <string name="slow_source_waiting">Slow source: waiting for the video…</string>
+    <string name="playing_without_sound">No sound arrives: playing the picture only</string>
     <string name="switched_from_to">Switched: %1$s → %2$s</string>
     <string name="back_to_previous_version">Back to the previous version</string>
     <string name="version_stream_number">%1$s (stream %2$d)</string>

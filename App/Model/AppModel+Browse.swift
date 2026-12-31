@@ -206,12 +206,21 @@ extension AppModel {
         if let running = movieDetailsInFlight[movie.id] { return await running.value ?? kept }
         guard let streamID = movie.xtreamStreamID, let playlist = activePlaylist,
               let credentials = playlist.source.xtreamCredentials else { return kept }
+        // Old ones are only asked again once nothing plays; a title without any is not a refresh.
+        if kept != nil, holdsRefreshes {
+            refreshHold.details["movie|" + movie.id] = .movie(movie)
+            return kept
+        }
         let client = XtreamClient(credentials: credentials, http: http, headers: playlist.headers)
         movieDetailRequests += 1
         let id = movie.id
         let request = Task { () -> MediaDetails? in
             do {
-                return try await client.movieDetails(streamID: streamID)
+                guard kept != nil else { return try await client.movieDetails(streamID: streamID) }
+                return try await untilPlayback(.metadata) { try await client.movieDetails(streamID: streamID) }
+            } catch is RefreshHold.Stopped {
+                refreshHold.details["movie|" + id] = .movie(movie)
+                return nil
             } catch {
                 // How it failed, for the title data panel (not a page closed meanwhile).
                 if !Self.isCancellation(error), activePlaylist?.id == playlist.id { detailsFailures[id] = Self.detailsFailureCode(error) }
@@ -272,11 +281,21 @@ extension AppModel {
         // once while the playlist stays open (a series may really be empty).
         if let kept, Self.hasEpisodes(kept) || emptySeriesAsked.contains(series.id),
            DetailsArchive.isFresh(seriesDetailsFetchedAt[series.id], maxAge: DetailsArchive.seriesMaxAge) { return kept }
+        // Old ones are only asked again once nothing plays; a series without any (its episodes) is not a refresh.
+        if let kept, holdsRefreshes {
+            refreshHold.details["series|" + series.id] = .series(series)
+            return kept
+        }
         let client = XtreamClient(credentials: credentials, http: http, headers: playlist.headers)
         let details: SeriesDetails
         do {
-            details = try await client.seriesDetails(seriesID: seriesID)
+            if kept == nil {
+                details = try await client.seriesDetails(seriesID: seriesID)
+            } else {
+                details = try await untilPlayback(.metadata) { try await client.seriesDetails(seriesID: seriesID) }
+            }
         } catch {
+            if error is RefreshHold.Stopped { refreshHold.details["series|" + series.id] = .series(series) }
             if let kept { return kept }
             throw error
         }
