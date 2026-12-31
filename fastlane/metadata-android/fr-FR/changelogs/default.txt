@@ -3,5 +3,5 @@
 • Un film ou une chaîne figés repartent seuls. Source lente : à vous de choisir, patienter ou changer de version
 • Rien ne s'actualise pendant la lecture
 • Sur TV, Accueil, Films et Séries défilent mieux
-• Le carrousel change chaque jour, sans répéter les mêmes titres
+• Le carrousel change chaque jour, d'abord avec des titres pas encore montrés
 • Le carrousel se masque (Réglages, Ordre des rangées)

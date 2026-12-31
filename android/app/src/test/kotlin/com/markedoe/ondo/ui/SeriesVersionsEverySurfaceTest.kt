@@ -3,7 +3,9 @@ package com.markedoe.ondo.ui
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.AwardsCatalogue
+import com.markedoe.ondo.core.library.CarouselMemory
 import com.markedoe.ondo.core.library.PictureSupport
+import com.markedoe.ondo.core.library.RecentReleases
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Selections
 import com.markedoe.ondo.core.library.TmdbItem
@@ -15,11 +17,13 @@ import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.sync.SyncSelection
 import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.Favorite
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.data.identity
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.BrowseKind
 import java.util.Locale
@@ -97,12 +101,19 @@ class SeriesVersionsEverySurfaceTest {
         return state.copy(profiles = listOf(Profile(id = Profile.DEFAULT_ID, name = "Me"), kids), settings = state.settings.copy(activeProfileId = kids.id))
     }
 
+    /** Today's carousel, chosen before any of its titles was started: they stay in it for the day. */
+    private val today: CarouselDay by lazy {
+        val chosen = UiMappers.home(state(library = LibraryState()), labels, Fixtures.NOW, Fixtures.released(content)).hero.map { it.item.identity }
+        val day = requireNotNull(RecentReleases.epochDay(Fixtures.releasedDaysAgo(0)))
+        CarouselDay(Fixtures.NOW, memory = CarouselMemory().planning(Fixtures.PLAYLIST_ID, day, chosen))
+    }
+
     private fun seriesIds(items: List<ShowcaseItem>) = items.mapNotNull { (it as? ShowcaseItem.SeriesItem)?.series?.id }
 
     /** The series' ids on every surface that lists series. */
     private fun surfaces(state: OndoState): Map<String, List<String>> {
         val vod = UiMappers.vod(state, series = true, title = "", now = Fixtures.NOW)
-        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.released(content))
+        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.released(content), day = today)
         val index = UiMappers.SearchIndex.of(state)
         fun resumed(keys: List<String>) = keys.mapNotNull { key -> WatchEntry.ofKey(key)?.itemId }
         return mapOf(
@@ -228,7 +239,7 @@ class SeriesVersionsEverySurfaceTest {
 
     private fun seen(state: OndoState): Seen {
         val keys = UiMappers.watchedKeys(state)
-        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.released(content))
+        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.released(content), day = today)
         val kept = requireNotNull(HomeSnapshots.of(home, state, labels))
         fun resumed(keys: List<String>) = keys.mapNotNull { key -> WatchEntry.ofKey(key)?.itemId }.filter { it in ids }
         return Seen(
@@ -256,6 +267,9 @@ class SeriesVersionsEverySurfaceTest {
         assertEquals("no check mark on any card", listOf(false, false, false), on.watched)
         assertFalse("the multi version's page", on.page)
         assertEquals("still in the carousel", 1, on.carousel)
+        val started = state(library = LibraryState().recordStart(watching(multi, Fixtures.NOW - 60_000)))
+        val chosen = UiMappers.home(started, labels, Fixtures.NOW, Fixtures.released(content)).hero.map { it.item }
+        assertTrue("in progress by one version, no version is chosen for a new carousel", seriesIds(chosen).none { it in ids })
         on.resumed.forEach { (surface, found) -> assertEquals("$surface: its episode in progress", listOf(multi.id), found) }
 
         // The VOSTFR version watched to its end after: the series is watched, the multi version's episode in progress stays.

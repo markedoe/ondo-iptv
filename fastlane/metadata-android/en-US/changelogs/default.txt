@@ -3,5 +3,5 @@
 • A frozen film or channel starts again by itself. On a slow source, you choose: wait or change version
 • Nothing refreshes while you watch
 • On TV, Home, Movies and Series scroll more smoothly
-• Home's carousel changes every day, without repeating the same titles
+• Home's carousel changes every day, titles not shown yet first
 • Home's carousel can be hidden (Settings, Row order)

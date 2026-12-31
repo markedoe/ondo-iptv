@@ -1,6 +1,7 @@
 package com.markedoe.ondo.screenshots
 
 import com.markedoe.ondo.core.epg.EpgIndex
+import com.markedoe.ondo.core.library.CarouselMemory
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.model.Channel
@@ -15,12 +16,16 @@ import com.markedoe.ondo.core.model.Season
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.model.SeriesDetails
 import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.Favorite
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.SavedPlaylist
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.data.identity
+import com.markedoe.ondo.ui.Labels
+import com.markedoe.ondo.ui.UiMappers
 import java.io.File
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -317,6 +322,13 @@ class ShowcaseCatalogue private constructor(private val file: CatalogueFile, pri
             library = library.toggleFavorite(Favorite(PLAYLIST_ID, ItemKind.CHANNEL, id, channel.name, channel.logoUrl, addedAt = 100L + index))
         }
         library
+    }
+
+    /** The carousel of the screenshots' day, chosen before the titles in progress were started: they stay in it that day. */
+    val carouselDay: CarouselDay by lazy {
+        val chosen = UiMappers.home(state().copy(library = LibraryState()), Labels(), NOW, kept()).hero.map { it.item.identity }
+        val today = java.time.Instant.ofEpochMilli(NOW).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        CarouselDay(NOW, memory = CarouselMemory().planning(PLAYLIST_ID, today, chosen))
     }
 
     fun state(settings: AppSettings = AppSettings(activePlaylistId = PLAYLIST_ID)) = OndoState(
