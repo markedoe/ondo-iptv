@@ -270,7 +270,7 @@ fun TvHomeScreen(
             return
         }
         handedTo.key = key
-        memory?.handTo(key)
+        memory.handTo(key)
     }
     LaunchedEffect(firstItem, initialKey) {
         if (viewerMoved || bar?.browsing == true) return@LaunchedEffect
@@ -333,7 +333,7 @@ fun TvHomeScreen(
     LaunchedEffect(restoring, carouselChanged, initialKey) {
         val key = initialKey
         if (!carouselChanged || restoring == null || key == null || restoring == key) return@LaunchedEffect
-        memory?.handTo(key)
+        memory.handTo(key)
     }
     var handledLaunch by rememberSaveable { mutableLongStateOf(launch) }
     LaunchedEffect(launch) {

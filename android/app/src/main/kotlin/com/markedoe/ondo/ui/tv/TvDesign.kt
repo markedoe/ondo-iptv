@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -609,6 +611,26 @@ fun TvActionButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: 
         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
         content = content,
     )
+}
+
+/**
+ * Items on as many lines as they need (a page's buttons in a long language, the chips of a selection): on a TV, Left and
+ * Right keep to the line the remote is on. Each item takes [onAWrappedLine]. A page of the TV with a wrapped group uses
+ * this one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TvWrappedLines(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable () -> Unit,
+) {
+    val television = isTelevision()
+    val lines = remember(television) { if (television) WrappedLines() else null }
+    FlowRow(modifier.keepsToItsLine(), horizontalArrangement = horizontalArrangement, verticalArrangement = verticalArrangement) {
+        CompositionLocalProvider(LocalWrappedLines provides lines, content = content)
+    }
 }
 
 /**

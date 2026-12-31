@@ -4,6 +4,9 @@ import com.markedoe.ondo.core.library.ArtworkAttempts
 import com.markedoe.ondo.core.library.ArtworkBreaker
 import com.markedoe.ondo.core.library.afterFailure
 import com.markedoe.ondo.core.library.CatalogueMatcher
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -56,6 +60,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.decode.DataSource
 import coil3.network.HttpException
 import coil3.request.ImageRequest
+import coil3.request.crossfadeMillis
 import coil3.request.transformations
 import kotlin.math.PI
 import kotlinx.coroutines.CoroutineScope
@@ -122,13 +127,13 @@ fun Artwork(
                     model = model,
                     contentDescription = null,
                     contentScale = contentScale,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().drawBehind { cover.pictureDrawn(scope) },
                     onLoading = { cover.show() },
                     onSuccess = { success ->
                         failed = false
                         artworkBreaker.succeeded(current)
                         if (contentScale == ContentScale.Crop && success.result.image.isOpaque) {
-                            cover.hide(scope, afterFade = success.result.dataSource != DataSource.MEMORY_CACHE)
+                            cover.pictureCame(fades = success.result.dataSource != DataSource.MEMORY_CACHE)
                         }
                     },
                     onError = { error ->
@@ -148,26 +153,34 @@ fun Artwork(
 
 /**
  * Whether the generated cover under a picture is still drawn. Read as it is drawn alone: a card composes nothing more
- * for it, only its drawing is recorded again.
+ * for it, only its drawing is recorded again. A picture fades in from the first time it is drawn, not from when it came
+ * (a card prepared off screen shows seconds later): the cover stays that long.
  */
 @Stable
 private class CoverUnderPicture {
     var hidden by mutableStateOf(false)
         private set
+    private var came by mutableStateOf(false)
     private var hiding: Job? = null
 
     fun show() {
         hiding?.cancel()
+        hiding = null
+        came = false
         hidden = false
     }
 
-    /** Hides it, once the picture has faded in when it does ([afterFade]: one from memory shows at once). */
-    fun hide(scope: CoroutineScope, afterFade: Boolean) {
+    /** The picture has come: it hides the cover once it has faded in ([pictureDrawn]), at once when it does not ([fades]: one from memory). */
+    fun pictureCame(fades: Boolean) {
         hiding?.cancel()
-        if (!afterFade) {
-            hidden = true
-            return
-        }
+        hiding = null
+        came = true
+        hidden = !fades
+    }
+
+    /** The picture is being drawn: the first time since it came, its fade starts. */
+    fun pictureDrawn(scope: CoroutineScope) {
+        if (!came || hidden || hiding != null) return
         hiding = scope.launch {
             delay(PICTURE_FADE_MS)
             hidden = true
@@ -208,20 +221,22 @@ private const val PICTURE_FADE_MS = 300L
 fun Backdrop(url: String?, posterUrl: String?, title: String, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center, onFailed: (String) -> Unit = {}) {
     // The backdrop has come, and no longer fades in: nothing of the poster shows under it. It goes, rather than being
     // drawn across the whole screen, unseen, at every frame.
-    var arrived by remember(url) { mutableStateOf(false) }
-    var covered by remember(url) { mutableStateOf(false) }
-    if (arrived && !covered) {
-        LaunchedEffect(url) {
-            delay(PICTURE_FADE_MS)
-            covered = true
-        }
-    }
+    val cover = remember(url) { CoverUnderPicture() }
+    val scope = rememberCoroutineScope()
     Box(modifier) {
-        if (!covered) BlurredPoster(url = posterUrl, title = title, modifier = Modifier.fillMaxSize().testTag("backdropPoster"))
+        if (!cover.hidden) BlurredPoster(url = posterUrl, title = title, modifier = Modifier.fillMaxSize().testTag("backdropPoster"))
         if (!url.isNullOrBlank()) {
             // Over the blurred poster, which stays visible until the backdrop arrives (or for good if it fails: then
             // [onFailed], and TMDb's may take its place).
-            AsyncImage(model = url, contentDescription = null, alignment = alignment, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { arrived = true }, onError = { onFailed(url) })
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                alignment = alignment,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().drawBehind { cover.pictureDrawn(scope) },
+                onSuccess = { cover.pictureCame(fades = it.result.dataSource != DataSource.MEMORY_CACHE) },
+                onError = { onFailed(url) },
+            )
         }
     }
 }
@@ -304,14 +319,17 @@ fun ChannelLogo(url: String?, name: String, ground: Dp, corner: Dp, modifier: Mo
         return
     }
     var loaded by remember(url) { mutableStateOf(false) }
+    val plate = remember(url) { LogoPlate() }
+    val scope = rememberCoroutineScope()
     val context = LocalPlatformContext.current
     val request = remember(context, url) { ImageRequest.Builder(context).data(url).transformations(LogoGroundCheck(url)).build() }
     // The logo's frame is filled from the start: the initials show there until the logo arrives (or if it fails).
     Box(
         modifier.fillMaxSize().drawBehind {
             if (!loaded || !LogoGrounds.isLight(url)) return@drawBehind
+            plate.logoDrawn(scope)
             val spread = ground.toPx()
-            drawRoundRect(LightLogoGround, Offset(-spread, -spread), Size(size.width + 2 * spread, size.height + 2 * spread), CornerRadius(corner.toPx()))
+            drawRoundRect(LightLogoGround, Offset(-spread, -spread), Size(size.width + 2 * spread, size.height + 2 * spread), CornerRadius(corner.toPx()), alpha = plate.alpha)
         },
     ) {
         Initials(name, Modifier.fillMaxSize(), shown = { !loaded })
@@ -321,9 +339,38 @@ fun ChannelLogo(url: String?, name: String, ground: Dp, corner: Dp, modifier: Mo
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
             onLoading = { loaded = false },
-            onSuccess = { loaded = true },
+            onSuccess = { success ->
+                val fades = success.result.dataSource != DataSource.MEMORY_CACHE
+                plate.logoCame(if (fades) success.result.request.crossfadeMillis else 0)
+                loaded = true
+            },
             onError = { loaded = false },
         )
+    }
+}
+
+/**
+ * How much of a dark logo's light ground shows: it comes with the logo, in the same time ([logoCame]), from the first
+ * time both are drawn. A logo from memory, which shows at once, has it at once.
+ */
+@Stable
+private class LogoPlate {
+    var alpha by mutableFloatStateOf(1f)
+        private set
+    private var fadeMs = 0
+    private var fading: Job? = null
+
+    /** The logo has come, and fades in during [fadeMs] from its first drawing; 0: it does not. */
+    fun logoCame(fadeMs: Int) {
+        fading?.cancel()
+        fading = null
+        this.fadeMs = fadeMs
+        alpha = if (fadeMs > 0) 0f else 1f
+    }
+
+    fun logoDrawn(scope: CoroutineScope) {
+        if (fadeMs == 0 || fading != null) return
+        fading = scope.launch { animate(0f, 1f, animationSpec = tween(fadeMs, easing = LinearEasing)) { value, _ -> alpha = value } }
     }
 }
 
