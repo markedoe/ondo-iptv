@@ -319,7 +319,7 @@ class PlayerActivity : ComponentActivity() {
         override fun rebuild(positionMs: Long) {
             errorMessage = null
             rebuildPlayer()
-            // For a decoder's or a stuck player's sake: what was read is good ([close] lets go of one at fault).
+            // For a stuck player's sake, what was read is good; otherwise [close] has let go of it.
             play(0, positionMs, keepReserve = true)
         }
 

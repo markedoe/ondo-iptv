@@ -26,6 +26,9 @@ internal class FilmServer(private val film: ByteArray? = null) : AutoCloseable {
 
     @Volatile var silent = false
 
+    /** The answers wait. */
+    @Volatile var holds = false
+
     /** Before each answer. */
     @Volatile var answerMs = 0L
 
@@ -45,6 +48,15 @@ internal class FilmServer(private val film: ByteArray? = null) : AutoCloseable {
     val heads: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     @Volatile private var backAt = 0L
+    private val sockets = java.util.concurrent.ConcurrentHashMap<String, Socket>()
+
+    /**
+     * Ends the connection of the request with this `X-Id` at once. Android's `HttpURLConnection.disconnect()` closes the
+     * socket under a read that waits; Java's waits for that read, so a test of how long a jump takes ends it from here.
+     */
+    fun end(id: String) {
+        sockets.remove(id)?.close()
+    }
 
     init {
         thread(isDaemon = true) {
@@ -60,10 +72,12 @@ internal class FilmServer(private val film: ByteArray? = null) : AutoCloseable {
         val head = generateSequence { input.readLine()?.takeIf(String::isNotEmpty) }.joinToString("\n")
         if (head.isEmpty()) return
         heads += head
+        Regex("X-Id: (\\S+)").find(head)?.let { sockets[it.groupValues[1]] = client }
         val from = Regex("Range: bytes=(\\d+)-").find(head)?.groupValues?.get(1)?.toLong() ?: 0
         starts += from
         run {
             Thread.sleep((backAt - System.currentTimeMillis()).coerceAtLeast(0) + answerMs)
+            while (holds) Thread.sleep(2)
             val out = client.getOutputStream()
             refusal?.let {
                 out.write("HTTP/1.1 $it\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
@@ -126,13 +140,20 @@ internal class TestStore : ReserveStore {
     @Volatile var fails: (() -> Throwable)? = null
     val out = java.util.concurrent.atomic.AtomicInteger()
 
-    override fun memoryBytes() = memory
+    /** Each question put to the device, before it is answered. */
+    @Volatile var onAsked: () -> Unit = {}
 
-    override fun pressure() = pressure
+    override fun memoryBytes(held: Long): Long {
+        onAsked()
+        return memory
+    }
+
+    override fun pressure() = pressure.also { onAsked() }
 
     override fun isMetered() = metered
 
     override fun piece(): ReservePiece? {
+        onAsked()
         fails?.let { throw it() }
         if (out.get() >= most) return null
         out.incrementAndGet()

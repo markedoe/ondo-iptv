@@ -36,8 +36,9 @@ mémoire), `player/ReadAheadWatch.kt` (ce qu'elle dit).
   nouvelle part aussitôt. Ce que le film garde derrière l'image rend le retour de 10 s instantané, quand cela tient dans la
   moitié de la réserve (pas pour les films les plus lourds, où l'avance compte plus).
 - **Un film rouvert** par la reprise, par Réessayer ou par une autre source repart de rien : ce qui a été lu peut être ce qui
-  a échoué. Un nouveau lecteur pour un décodeur bloqué garde la réserve : les premiers octets du film et son index sont mis de
-  côté pour lui, il ouvre donc le film sans rien demander.
+  a échoué. Le successeur d'un lecteur bloqué garde la réserve : les premiers octets du film et son index sont mis de côté
+  pour lui, il ouvre donc le film sans rien demander. Le même lecteur préparé de nouveau après une erreur de décodeur aussi ;
+  le nouveau lecteur essayé ensuite repart de rien, car ces octets peuvent être ce que le décodeur ne sait pas lire.
 - **Derrière l'application, et après 30 minutes de pause**, la connexion est fermée et toute la mémoire rendue. Derrière
   l'application, rien n'est demandé, pour le lecteur non plus, jusqu'au retour du spectateur ; le film reprend où il en était.
 - **Sur un réseau au volume compté** (le forfait d'un téléphone), pas plus de 60 s d'avance.
@@ -62,7 +63,9 @@ morceaux de 2 Mo de l'application portent le film comme il vient.
 
 Android 14 à 17 ne disent plus à une application à l'écran que la mémoire manque : le fil d'exécution regarde donc chaque
 seconde, quel que soit celui qui l'a prise. Sous une fois et demie ce niveau, rien de plus n'est pris, et la moitié est
-rendue si cela dure 10 s ; à ce niveau, la moitié est rendue aussitôt. Le film suivant mesure l'appareil de nouveau.
+rendue si cela dure 10 s ; à ce niveau, la moitié est rendue aussitôt, puis au plus toutes les 5 s. Une
+minute après le manque, et au film suivant, l'appareil est mesuré de nouveau. La première mesure vient après les premiers
+octets du film, jamais avant.
 
 Rien n'est écrit sur le disque. `CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du
 lecteur ; lire en avance (`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un

@@ -51,6 +51,14 @@ class RecoveryDriverTest {
             closedAt += now()
         }
 
+        /** The source let go of for a new player: null until there was one. */
+        var sourceKept: Boolean? = null
+
+        override fun closePlayer() {
+            close()
+            sourceKept = true
+        }
+
         override fun open(positionMs: Long) {
             assertFalse("the old connection is closed before a new one opens", connected)
             assertTrue("and the provider had time to see it closed", now() - lastClose >= RecoveryDriver.GAP_MS)
@@ -260,6 +268,7 @@ class RecoveryDriverTest {
         advanceTimeBy(1_100)
         runCurrent()
         assertEquals(1, player.rebuilt)
+        assertEquals("what was read may be what it cannot decode", null, player.sourceKept)
     }
 
     /** Stuck with its buffer full: its two steps even after reconnections, then the error; forgotten after a good minute. */
@@ -284,6 +293,7 @@ class RecoveryDriverTest {
         advanceTimeBy(RecoveryDriver.GAP_MS)
         runCurrent()
         assertEquals(1, player.rebuilt)
+        assertEquals("its source is good", true, player.sourceKept)
         at = play(driver, at, 70_000)
         driver.error(RecoveryFault.STUCK)
         runCurrent()

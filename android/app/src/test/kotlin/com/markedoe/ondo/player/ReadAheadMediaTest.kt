@@ -76,9 +76,20 @@ class ReadAheadMediaTest {
 
     private val direct = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
 
+    private var ids = 0
+
     private inner class Playing(server: FilmServer, reserve: Boolean) {
         val given: MutableList<Sample> = Collections.synchronizedList(mutableListOf())
-        val ahead = ReadAhead(TestStore(), 0.01) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }.also { opened += AutoCloseable(it::close) }
+        val ahead = ReadAhead(TestStore(), 0.01) { spec ->
+            val id = "${ids++}"
+            val stream = FilmConnection(spec, FilmIdentity("Example/1", mapOf("X-Id" to id)))
+            object : FilmStream by stream {
+                override fun abort() {
+                    server.end(id)
+                    stream.abort()
+                }
+            }
+        }.also { opened += AutoCloseable(it::close) }
         private val address = Uri.parse(server.address)
         private val source: DataSource.Factory = if (reserve) ahead.factory(direct).also { ahead.film(address) } else direct
         private val renderers = RenderersFactory { _: Handler, _, _, _, _ ->
@@ -130,7 +141,7 @@ class ReadAheadMediaTest {
     @Test
     fun aStartAndAJumpTakeNoLongerThanWithoutIt() {
         for (name in listOf("film.mkv", "film.mp4")) {
-            // A minute's film at the size of this one: 64 kB each 30 ms, an answer after 60.
+            // 2 MB a second, an answer after 60 ms; each player is closed before the next one.
             fun measure(reserve: Boolean): List<Long> {
                 val server = film(name)
                 server.answerMs = 60
@@ -139,24 +150,41 @@ class ReadAheadMediaTest {
                 var from = System.nanoTime()
                 playing.player.prepare()
                 playing.until("the first picture") { playing.gave { it.type == C.TRACK_TYPE_VIDEO } > 0 }
-                val start = (System.nanoTime() - from) / 1_000_000
+                val start = (System.nanoTime() - from) / 1_000
                 val asked = server.starts.size
                 playing.given.clear()
                 playing.player.seekTo(16_000)
                 from = System.nanoTime()
                 playing.until("the picture there") { playing.gave { it.type == C.TRACK_TYPE_VIDEO && it.timeUs % 1_000_000_000_000 >= 14_000_000 } > 0 }
-                val jump = (System.nanoTime() - from) / 1_000_000
-                return listOf(start, asked.toLong(), jump, (server.starts.size - asked).toLong())
+                val jump = (System.nanoTime() - from) / 1_000
+                return listOf(start, asked.toLong(), jump, (server.starts.size - asked).toLong()).also {
+                    close()
+                    opened.clear()
+                }
             }
-            measure(reserve = false)
-            val without = List(3) { measure(reserve = false) }
-            val with = List(3) { measure(reserve = true) }
-            fun median(all: List<List<Long>>, of: Int) = all.map { it[of] }.sorted()[1]
-            println("$name start ms, requests, jump ms, requests: without $without, with $with")
-            assertTrue("requests to start: $without, $with", median(with, 1) <= median(without, 1))
-            assertTrue("requests to jump: $without, $with", median(with, 3) <= median(without, 3))
-            assertTrue("start: $without, $with", median(with, 0) <= median(without, 0) + 150)
-            assertTrue("jump: $without, $with", median(with, 2) <= median(without, 2) + 150)
+            repeat(4) { measure(reserve = it % 2 == 0) }
+            val without = mutableListOf<List<Long>>()
+            val with = mutableListOf<List<Long>>()
+            repeat(RUNS) { turn ->
+                // Neither is always the one that comes second.
+                val order = listOf(false, true).let { if (turn % 2 == 0) it else it.reversed() }
+                for (reserve in order) (if (reserve) with else without) += measure(reserve)
+            }
+            for ((what, of) in listOf("start" to 0, "jump" to 2)) {
+                val direct = without.map { it[of] }.sorted()
+                val reserve = with.map { it[of] }.sorted()
+                // What the same thing varies by from one run to the next, but for the two ends; 5 ms on a quiet machine.
+                val noise = maxOf(5_000, direct[RUNS - 2] - direct[1])
+                val requests = without.map { it[of + 1] }.max() to with.map { it[of + 1] }.max()
+                val told = "$name $what: ${direct[RUNS / 2]} us without, ${reserve[RUNS / 2]} with, noise $noise, requests $requests"
+                println(told)
+                assertTrue(told, requests.second <= requests.first)
+                assertTrue(told, reserve[RUNS / 2] <= direct[RUNS / 2] + noise)
+            }
         }
+    }
+
+    private companion object {
+        const val RUNS = 15
     }
 }
