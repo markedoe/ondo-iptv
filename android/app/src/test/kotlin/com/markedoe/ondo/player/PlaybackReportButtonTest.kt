@@ -169,7 +169,7 @@ class PlaybackReportButtonTest(private val name: String) {
         return requireNotNull(found)
     }
 
-    /** The button pressed as the viewer does: on a TV, at most two keys from where the remote is. */
+    /** The button pressed as the viewer does: on a TV, last of the controls; at most two keys away on the question and the error. */
     private fun report() {
         if (!television) {
             val button = compose.onNodeWithTag("reportPlayback")
@@ -179,6 +179,7 @@ class PlaybackReportButtonTest(private val name: String) {
             return
         }
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (state == Shown.WAITING || state == Shown.LOOPING) repeat(12) { _ -> press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         // The question's buttons may take two lines.
         if (state == Shown.QUESTION && !compose.onNode(hasTestTag("reportPlayback") and isFocused()).isShown()) press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithTag("reportPlayback").assertIsFocused()

@@ -56,8 +56,8 @@ dernières minutes de lecture (`PlaybackRecord`) : chaque événement de lecture
 rouvre toutes les 2 secondes, et environ une demi-heure d'un film qui passe bien ; ce qui dit quel flux est lu (`stream.open`,
 `tracks`, les formats, les décodeurs) reste, même ancien.
 
-Le lecteur a alors un bouton, **Signaler un problème de lecture** (un drapeau), pour les films, les épisodes et les chaînes : à
-côté de Lecture/Pause dans les commandes d'un téléviseur (une touche à droite), premier de la rangée du bas sur un téléphone, à
+Le lecteur a alors un bouton, **Signaler un problème de lecture** (un drapeau), pour les films, les épisodes et les chaînes : dernier
+des commandes d'un téléviseur (après Plus, au bout de la rangée), premier de la rangée du bas sur un téléphone, à
 côté de Réessayer sur l'erreur et, sur un téléviseur, dans la question sur une autre source. Il ne met jamais en pause, ne
 déplace pas la lecture et ne change pas ce qui est lu. Un appui, sans code :
 
