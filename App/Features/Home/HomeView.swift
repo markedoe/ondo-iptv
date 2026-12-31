@@ -32,9 +32,7 @@ struct HomeView: View {
         }
         .background(Color.appBackground)
         .refreshable { await model.refreshActivePlaylist() }
-        .task(id: "\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.tmdbMetadata.resumeRevision)") {
-            await model.loadTrending()
-        }
+        .modifier(TrendingLoader())
         // The carousel's release dates: what the store kept at once, then (with a TMDb token) those it lacks, in the
         // background at TMDb's pace, while Home is on screen.
         .task(id: "carousel-\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.homeCarouselHidden)-\(model.tmdbMetadata.resumeRevision)") {
@@ -362,6 +360,16 @@ struct HomeView: View {
             }
         }
         #endif
+    }
+}
+
+/// Asks for the trending titles while Home is on screen, again after each refresh of the playlist, changed or not. Reads
+/// the date of the last refresh apart from Home: one that brings nothing new draws nothing again.
+private struct TrendingLoader: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.task(id: model.trendingKey) { await model.loadTrending() }
     }
 }
 

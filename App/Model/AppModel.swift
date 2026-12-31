@@ -376,6 +376,8 @@ final class AppModel {
         }
         needsProfileSelection = profiles.count > 1 && launchProfile == nil
         playlists = (userStore.load([Playlist].self, name: "playlists") ?? []).map(withStoredPassword)
+        refreshHold.waitingSince = userStore.load([String: Date].self, name: RefreshHold.documentName) ?? [:]
+        refreshHold.save = { [userStore] in try? userStore.save($0, name: RefreshHold.documentName) }
         checkedUnchangedAt = userStore.load([String: Date].self, name: Self.checksDocumentName) ?? [:]
         loadedAtLaunch = LaunchCounts(hiddenCategoryTags: library.hiddenCategoryTags.count,
                                       dismissedTagSuggestions: settings.dismissedTagSuggestions.count, playlists: playlists.count)
@@ -611,6 +613,13 @@ final class AppModel {
         }
     }
 
+    /// What Home's request for the trending titles follows: the catalogue, the playlist's last refresh even without a
+    /// change, and TMDb's token and pauses.
+    var trendingKey: String {
+        let refreshed = activePlaylist.flatMap { lastRefresh(of: $0) }?.timeIntervalSince1970 ?? 0
+        return "\(content.fetchedAt.timeIntervalSince1970)-\(refreshed)-\(hasTMDbKey)-\(tmdbMetadata.resumeRevision)"
+    }
+
     func loadTrending(force: Bool = false) async {
         guard let playlist = activePlaylist, let credential = secrets.get(Keychain.tmdbKey),
               !content.movies.isEmpty || !content.series.isEmpty else {
@@ -637,12 +646,14 @@ final class AppModel {
         let series = content.series
         let matches = await Task.detached { CatalogueMatcher.match(items, movies: movies, series: series) }.value
         let excluded = exclusions
-        trending = matches.filter { match in
+        let shown = matches.filter { match in
             switch match {
             case .movie(let movie, _): return !excluded.contains(movie)
             case .series(let series, _): return !excluded.contains(series)
             }
         }
+        // Home draws again only for other titles.
+        if shown != trending { trending = shown }
         trendingLoadedFor = (playlist.id, Date())
     }
 
@@ -679,7 +690,13 @@ final class AppModel {
         guard let position = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         let previous = playlists[position]
         var playlist = playlist
-        if fresh != nil { playlist.lastRefreshedAt = Date() }
+        if fresh != nil {
+            playlist.lastRefreshedAt = Date()
+        } else if Self.reachesProviderDifferently(previous, playlist) {
+            // The catalogue kept is the old address's: due until the new one's is here, even if the app is closed first.
+            playlist.lastRefreshedAt = nil
+            forgetChecks(of: playlist.id)
+        }
         playlists[position] = playlist
         savePlaylists()
         if recordsSyncChange { notePlaylistEditedForSync(from: previous, to: playlist) }
@@ -727,6 +744,8 @@ final class AppModel {
         cacheStore.remove(name: Self.failingSourcesName(playlist.id))
         sourceMemories[playlist.id] = nil
         forgetChecks(of: playlist.id)
+        refreshHold.finished(.catalogue, playlist.id)
+        refreshHold.finished(.guide, playlist.id)
         await storedDetailsWrite?.value
         cacheStore.remove(name: DetailsArchive.documentName(for: playlist.id))
         if case .local(let fileName) = playlist.source {
@@ -878,6 +897,9 @@ final class AppModel {
         hold.task?.cancel()
         hold.task = nil
         hold.isResting = false
+        hold.isAtRest = false
+        hold.restTask?.cancel()
+        hold.restTask = nil
         let running = hold.running.values.map { $0 }
         hold.running = [:]
         for stop in running { stop() }
@@ -907,7 +929,10 @@ final class AppModel {
 
     private func holdGuide(of playlistID: UUID, isForced: Bool) {
         refreshHold.addGuide(playlistID, isForced: isForced)
-        if activePlaylist?.id == playlistID, epgPhase != .loaded { epgPhase = .loaded }
+        guard activePlaylist?.id == playlistID else { return }
+        // Without a guide kept, the screens say that it waits, not that the provider has none.
+        let shown: LoadPhase = epg.isEmpty ? .waiting(String(localized: "The TV guide loads once playback ends.")) : .loaded
+        if epgPhase != shown { epgPhase = shown }
     }
 
     func refreshActivePlaylist() async {
@@ -920,7 +945,7 @@ final class AppModel {
     /// Downloads the playlist's catalogue again, unless something plays, whoever asks: it then waits (`RefreshHold`), as
     /// one that playback stops on the way. Nothing is shown or kept of it before it is whole.
     func refreshContent(of playlist: Playlist, silent: Bool) async {
-        guard !isPlayingAnything else {
+        guard !holdsRefreshes else {
             holdCatalogue(of: playlist.id)
             return
         }
@@ -959,6 +984,7 @@ final class AppModel {
                 }
             }
             // Refreshed once it is on screen: one stopped before stays due.
+            hold.finished(.catalogue, playlist.id)
             if change == .nothing {
                 noteCheckedUnchanged(playlist.id)
             } else if let position = playlists.firstIndex(where: { $0.id == playlist.id }) {
@@ -970,8 +996,9 @@ final class AppModel {
             if phase != .loaded { phase = .loaded }
         } catch is RefreshHold.Stopped {
             // `playbackOpened` has put it with what waits.
-            if isPlayingAnything { holdCatalogue(of: playlist.id) }
+            if holdsRefreshes { holdCatalogue(of: playlist.id) }
         } catch {
+            hold.finished(.catalogue, playlist.id)
             let attribution = ErrorAttribution.classify(error)
             let message = error.localizedDescription
             if content.isEmpty {
@@ -1052,6 +1079,7 @@ final class AppModel {
     /// Keeps the catalogue of a playlist just added or edited, whatever plays; a refresh of it that waited is done.
     private func keepContentCache(_ content: PlaylistContent, for id: UUID) async {
         refreshHold.catalogues.removeAll { $0 == id }
+        refreshHold.finished(.catalogue, id)
         let store = cacheStore
         let name = "content-\(id.uuidString)"
         // A full disk: the catalogue is still shown, and downloaded again at the next launch.
@@ -1063,7 +1091,7 @@ final class AppModel {
     func loadEPG(for playlist: Playlist? = nil, force: Bool) {
         guard let playlist = playlist ?? activePlaylist else { return }
         // Something plays and the guide is on screen: nothing to read, it waits.
-        if isPlayingAnything, !epg.isEmpty, playlist.id == activePlaylist?.id {
+        if holdsRefreshes, !epg.isEmpty, playlist.id == activePlaylist?.id {
             holdGuide(of: playlist.id, isForced: force)
             return
         }
@@ -1083,11 +1111,12 @@ final class AppModel {
             }
             let isStale = cached.map { Date().timeIntervalSince($0.fetchedAt) > 6 * 3600 } ?? true
             guard force || isStale else {
+                refreshHold.finished(.guide, playlist.id)
                 epgPhase = .loaded
                 return
             }
             // The guide kept shows while something plays, whoever asks for a newer one; unasked, also for the moment after.
-            if isPlayingAnything || (!force && cached != nil && refreshHold.isResting) {
+            if holdsRefreshes || (!force && cached != nil && refreshHold.isResting) {
                 holdGuide(of: playlist.id, isForced: force)
                 return
             }
@@ -1126,9 +1155,10 @@ final class AppModel {
             } else {
                 epgPhase = .loaded
             }
+            hold.finished(.guide, playlist.id)
         } catch is RefreshHold.Stopped {
             // `playbackOpened` has put it with what waits.
-            if isPlayingAnything, !Task.isCancelled { holdGuide(of: playlist.id, isForced: force) }
+            if holdsRefreshes, !Task.isCancelled { holdGuide(of: playlist.id, isForced: force) }
         } catch {
             // Another playlist was opened: its own guide follows.
         }
@@ -1463,7 +1493,7 @@ extension AppModel {
     /// adult categories are locked like those of any added playlist.
     /// While something plays, it waits.
     func prefetchCatalogue(of playlist: Playlist) async {
-        guard !isPlayingAnything else {
+        guard !holdsRefreshes else {
             refreshHold.addCatalogue(playlist.id)
             return
         }
@@ -1482,9 +1512,14 @@ extension AppModel {
             }
         } catch {
             // Stopped by playback, it waits already (`playbackOpened`); failed, opening the playlist downloads it.
-            if error is RefreshHold.Stopped, isPlayingAnything { hold.addCatalogue(playlist.id) }
+            if !(error is RefreshHold.Stopped) {
+                hold.finished(.catalogue, playlist.id)
+            } else if holdsRefreshes {
+                hold.addCatalogue(playlist.id)
+            }
             return
         }
+        hold.finished(.catalogue, playlist.id)
         guard let position = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         playlists[position].lastRefreshedAt = Date()
         savePlaylists()

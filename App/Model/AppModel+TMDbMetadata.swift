@@ -288,7 +288,7 @@ extension AppModel {
 
     /// The app is back, and nothing plays (`RefreshHold.pausesMetadata`: nor did a moment ago).
     func resumeMetadataPrefetch() {
-        guard tmdbMetadata.isPaused, isInForeground, !refreshHold.pausesMetadata, !isPlayingAnything else { return }
+        guard tmdbMetadata.isPaused, isInForeground, !refreshHold.pausesMetadata, !holdsRefreshes else { return }
         tmdbMetadata.isPaused = false
         pumpMetadataQueue()
         if refreshHold.screensAsked {

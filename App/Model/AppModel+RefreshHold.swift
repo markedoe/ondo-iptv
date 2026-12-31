@@ -21,6 +21,12 @@ final class RefreshHold {
 
     /// How long after playback ends what waited starts (tests shorten it).
     var delay: Duration = .seconds(30)
+    /// A player paused that long without interruption, or whose film ended, plays nothing any more (tests shorten it).
+    var pauseLimit: Duration = .seconds(30 * 60)
+    /// What has waited longer runs at the next end of a playback without `delay`: a viewer who always starts another
+    /// title soon after would never let it run.
+    static let overdueAfter: TimeInterval = 24 * 3_600
+    var now: () -> Date = Date.init
 
     // MARK: What waits
 
@@ -29,6 +35,11 @@ final class RefreshHold {
     /// The playlist whose guide is to be downloaded, and whether even a recent one is.
     var guide: UUID?
     var guideIsForced = false
+    /// Since when each catalogue and guide waits (`key`), until it has run to its end: kept between launches.
+    var waitingSince: [String: Date] = [:]
+    /// Keeps `waitingSince`.
+    var save: (([String: Date]) -> Void)?
+    static let documentName = "held-refreshes"
     /// The titles whose kept details are old ("movie|<id>", "series|<id>").
     var details: [String: ShowcaseItem] = [:]
     /// The seasons to ask TMDb about ("<series id>|<season>").
@@ -60,18 +71,102 @@ final class RefreshHold {
     var task: Task<Void, Never>?
     /// Playback has ended and `delay` is not over.
     var isResting = false
+    /// Players are open and none plays any more (`AppModel.holdsRefreshes`): what waited runs, or did.
+    var isAtRest = false
+    /// Waits for the open players, all still, to reach `pauseLimit`.
+    var restTask: Task<Void, Never>?
 
     func addCatalogue(_ playlistID: UUID) {
         if !catalogues.contains(playlistID) { catalogues.append(playlistID) }
+        waits(Self.key(.catalogue, playlistID))
     }
 
     func addGuide(_ playlistID: UUID, isForced: Bool) {
         guideIsForced = isForced || (guide == playlistID && guideIsForced)
         guide = playlistID
+        waits(Self.key(.guide, playlistID))
+    }
+
+    static func key(_ work: Work, _ playlistID: UUID) -> String { "\(work)|\(playlistID.uuidString)" }
+
+    private func waits(_ key: String) {
+        guard waitingSince[key] == nil else { return }
+        waitingSince[key] = now()
+        save?(waitingSince)
+    }
+
+    /// It ran to its end (or failed by itself), or its playlist is gone.
+    func finished(_ work: Work, _ playlistID: UUID) {
+        guard waitingSince.removeValue(forKey: Self.key(work, playlistID)) != nil else { return }
+        save?(waitingSince)
+    }
+
+    /// Something that waits has done so for more than `overdueAfter`.
+    var isOverdue: Bool {
+        let waiting = catalogues.map { Self.key(.catalogue, $0) } + [guide.map { Self.key(.guide, $0) }].compactMap { $0 }
+        return waiting.contains { waitingSince[$0].map { now().timeIntervalSince($0) > Self.overdueAfter } ?? false }
+    }
+}
+
+extension PlayerController {
+    /// It plays nothing any more: it gave up on an error, or has been paused, or at the end, for `limit`. Never while a
+    /// Chromecast plays its title.
+    func isAtRest(after limit: Duration) -> Bool {
+        if isCasting { return false }
+        if case .failed = state { return true }
+        guard let stillSince else { return false }
+        return stillSince.duration(to: .now) >= limit
     }
 }
 
 extension AppModel {
+    /// Whether refreshes wait: a player is open and plays, opens, waits for its stream or was paused a moment ago. Not
+    /// for a player that failed, nor one paused for more than `RefreshHold.pauseLimit`, wherever it shows.
+    var holdsRefreshes: Bool {
+        guard isPlayingAnything else { return false }
+        let players = openPlayers
+        return players.isEmpty || !players.allSatisfy { $0.isAtRest(after: refreshHold.pauseLimit) }
+    }
+
+    private var openPlayers: [PlayerController] { (sessions.values.map { $0 } + multiview.tiles).map(\.controller) }
+
+    /// Every player opened tells when it plays, stops or fails.
+    func followPlayback(of session: PlaybackSession) {
+        session.controller.onStateChange = { [weak self] in self?.playbackChanged() }
+    }
+
+    /// An open player changed state, or was still for long enough: what waited runs once none plays any more, and stops as
+    /// soon as one does again.
+    private func playbackChanged() {
+        guard isPlayingAnything else { return }
+        if holdsRefreshes {
+            // Or a refresh started just as the pause reached the limit.
+            if refreshHold.isAtRest || !refreshHold.running.isEmpty { playbackOpened() }
+            waitForRest()
+        } else if !refreshHold.isAtRest {
+            playbackClosed()
+        }
+    }
+
+    /// When the open players are all still: looks again once the last one has been for `pauseLimit`.
+    private func waitForRest() {
+        let hold = refreshHold
+        hold.restTask?.cancel()
+        hold.restTask = nil
+        var latest: ContinuousClock.Instant?
+        for player in openPlayers where !player.isAtRest(after: hold.pauseLimit) {
+            guard !player.isCasting, let since = player.stillSince else { return }
+            latest = max(latest ?? since, since)
+        }
+        guard let latest else { return }
+        let end = latest.advanced(by: hold.pauseLimit)
+        hold.restTask = Task { [weak self] in
+            try? await Task.sleep(until: end, clock: .continuous)
+            guard !Task.isCancelled else { return }
+            self?.playbackChanged()
+        }
+    }
+
     /// Runs `work` off the main thread, unless something plays, and stops it when something starts to: it then throws
     /// `RefreshHold.Stopped` and its result is dropped. Every download, reading and saving of a refresh goes through
     /// here. `stopsWithCaller`: cancelling the caller's task cancels the work too.
@@ -79,7 +174,7 @@ extension AppModel {
         _ kind: RefreshHold.Work, priority: TaskPriority? = nil, stopsWithCaller: Bool = false,
         _ work: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        guard !isPlayingAnything else { throw RefreshHold.Stopped() }
+        guard !holdsRefreshes else { throw RefreshHold.Stopped() }
         let hold = refreshHold
         let id = UUID()
         let task = Task.detached(priority: priority) { try await work() }
@@ -98,11 +193,15 @@ extension AppModel {
         return try result.get()
     }
 
-    /// The last player closed: the playlist sync changed opens now, and what waited starts after `RefreshHold.delay`,
-    /// unless something plays again (the next title, another channel).
+    /// The last player closed, or none plays any more: what waited starts after `RefreshHold.delay` (at once when it is
+    /// overdue), unless something plays again (the next title, another channel). The playlist sync changed opens now,
+    /// once no player is open.
     func playbackClosed() {
-        guard !isPlayingAnything else { return }
-        if activatesAfterPlayback {
+        guard !holdsRefreshes else {
+            waitForRest()
+            return
+        }
+        if activatesAfterPlayback, !isPlayingAnything {
             Task {
                 guard !isPlayingAnything, activatesAfterPlayback else { return }
                 activatesAfterPlayback = false
@@ -111,8 +210,11 @@ extension AppModel {
         }
         let hold = refreshHold
         hold.task?.cancel()
+        hold.restTask?.cancel()
+        hold.restTask = nil
+        hold.isAtRest = isPlayingAnything
         hold.isResting = true
-        let delay = hold.delay
+        let delay = hold.isOverdue ? .zero : hold.delay
         hold.task = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
@@ -123,7 +225,7 @@ extension AppModel {
 
     private func runHeldRefreshes() async {
         let hold = refreshHold
-        guard !isPlayingAnything else { return }
+        guard !holdsRefreshes else { return }
         hold.pausesMetadata = false
         resumeMetadataPrefetch()
         if let url = hold.awards {
@@ -143,12 +245,12 @@ extension AppModel {
         if let playlist = activePlaylist, hold.catalogues.contains(playlist.id) {
             await refreshContent(of: playlist, silent: !content.isEmpty)
         }
-        guard !Task.isCancelled, !isPlayingAnything else { return }
+        guard !Task.isCancelled, !holdsRefreshes else { return }
         if let guide = hold.guide {
             hold.guide = nil
             if let playlist = activePlaylist, playlist.id == guide { loadEPG(for: playlist, force: hold.guideIsForced) }
         }
-        while !Task.isCancelled, !isPlayingAnything, let id = hold.catalogues.first {
+        while !Task.isCancelled, !holdsRefreshes, let id = hold.catalogues.first {
             hold.catalogues.removeFirst()
             guard let playlist = playlists.first(where: { $0.id == id }) else { continue }
             if id == activePlaylist?.id {
@@ -167,7 +269,7 @@ extension AppModel {
 
     /// Told to the viewer who asks for a refresh while something plays (picture in picture, a Mac's player window).
     func noteRefreshWaits() {
-        if isPlayingAnything { bannerMessage = String(localized: "Updates wait until playback ends.") }
+        if holdsRefreshes { bannerMessage = String(localized: "Updates wait until playback ends.") }
     }
 
     // MARK: - Metadata
@@ -175,13 +277,13 @@ extension AppModel {
     /// The background metadata of a screen waits: something plays (or it just ended), or the app is in the background.
     /// Its task runs again when it no longer does.
     func screenMetadataWaits() -> Bool {
-        guard isPlayingAnything || refreshHold.pausesMetadata || tmdbMetadata.isPaused else { return false }
+        guard holdsRefreshes || refreshHold.pausesMetadata || tmdbMetadata.isPaused else { return false }
         refreshHold.screensAsked = true
         return true
     }
 
     /// A page the viewer opens waits only while something plays, not for the moment after it.
     var pageMetadataWaits: Bool {
-        isPlayingAnything || (tmdbMetadata.isPaused && !refreshHold.isResting)
+        holdsRefreshes || (tmdbMetadata.isPaused && !refreshHold.isResting)
     }
 }

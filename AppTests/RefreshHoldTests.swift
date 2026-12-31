@@ -23,6 +23,7 @@ final class RefreshHoldTests: XCTestCase {
         for model in models {
             model.refreshHold.onStart = nil
             model.refreshHold.task?.cancel()
+            model.refreshHold.restTask?.cancel()
             model.closeMultiview()
             for session in model.sessions.values { session.controller.stop() }
         }
@@ -64,6 +65,7 @@ final class RefreshHoldTests: XCTestCase {
     private func play(_ item: PlaybackItem, in model: AppModel) -> PlaybackSession {
         let session = PlaybackSession(queue: [item], index: 0)
         model.sessions[session.id] = session
+        model.followPlayback(of: session)
         model.playbackOpened()
         return session
     }
@@ -258,7 +260,7 @@ final class RefreshHoldTests: XCTestCase {
         try await settle { hold.guide == added.id }
         XCTAssertEqual(hold.guide, added.id, "its guide waits")
         XCTAssertTrue(model.epg.isEmpty, "not the other playlist's guide")
-        XCTAssertFalse(model.epgPhase.isLoading)
+        guard case .waiting = model.epgPhase else { return XCTFail("the guide page says that it waits: \(model.epgPhase)") }
         XCTAssertEqual(paths(), ["/new.m3u"])
 
         // Another address: checked first.
@@ -304,6 +306,142 @@ final class RefreshHoldTests: XCTestCase {
         XCTAssertEqual(provider.server.requests.count, asked + 1)
     }
 
+    /// The limit of the hold: a player that failed, or that stays paused or at the end for long enough, wherever it shows,
+    /// no longer holds the refreshes; one that plays does for as long as it plays. The viewer resumes: a refresh under way
+    /// stops.
+    func testAPlayerThatPlaysNothingAnyMoreHoldsNothing() async throws {
+        let failed = PlayerController.State.failed(message: "Gone", attribution: .provider)
+        let rests: [(name: String, state: PlayerController.State, inPicture: Bool)] = [
+            ("failed", failed, false), ("paused", .paused, false), ("ended", .ended, false), ("paused in picture in picture", .paused, true),
+        ]
+        for rest in rests {
+            let (model, playlist, _) = try await opened()
+            let hold = model.refreshHold
+            hold.pauseLimit = .milliseconds(1_500)
+            let session = play(item(.movie, playlist), in: model)
+            if rest.inPicture { model.pictureInPictureSession = session }
+            let asked = provider.server.requests.count
+            session.controller.state = .playing
+            await model.refreshActivePlaylist()
+            try await Task.sleep(for: .milliseconds(1_800))
+            XCTAssertEqual(provider.server.requests.count, asked, "\(rest.name): it plays, however long")
+
+            if rest.state != failed {
+                // A pause that is interrupted starts again.
+                session.controller.state = rest.state
+                try await Task.sleep(for: .milliseconds(800))
+                session.controller.state = .playing
+                session.controller.state = rest.state
+                try await Task.sleep(for: .milliseconds(800))
+                XCTAssertTrue(model.holdsRefreshes, "\(rest.name): not long enough")
+                XCTAssertEqual(provider.server.requests.count, asked, rest.name)
+            } else {
+                session.controller.state = rest.state
+            }
+            try await settle { self.provider.server.requests.count >= asked + 2 && hold.waitingSince.isEmpty && hold.running.isEmpty }
+            XCTAssertEqual(provider.server.requests.dropFirst(asked).map(\.path).sorted(), ["/guide.xml", "/list.m3u"], rest.name)
+            XCTAssertTrue(model.isPlayingAnything, "\(rest.name): its player is still open")
+
+            // Asked for now, it runs; the viewer resumes, it stops and waits.
+            provider.gate.close()
+            let before = provider.server.requests.count
+            let refresh = Task { await model.refreshActivePlaylist() }
+            try await settle { self.provider.server.requests.count > before }
+            XCTAssertTrue(model.isRefreshing, rest.name)
+            session.controller.state = .loading
+            XCTAssertFalse(model.isRefreshing, "\(rest.name): at once")
+            XCTAssertEqual(hold.catalogues, [playlist.id], rest.name)
+            await refresh.value
+            provider.gate.open()
+            model.endSession(session)
+            try await settle { hold.waitingSince.isEmpty && hold.running.isEmpty }
+        }
+    }
+
+    /// A title a Chromecast plays is paused here: it plays, however long.
+    func testATitleOnAChromecastHoldsTheRefreshes() async throws {
+        let (model, playlist, _) = try await opened()
+        model.refreshHold.pauseLimit = .milliseconds(100)
+        let session = play(item(.movie, playlist), in: model)
+        session.controller.isCasting = true
+        session.controller.state = .paused
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(model.holdsRefreshes)
+        session.controller.isCasting = false
+        XCTAssertTrue(model.holdsRefreshes, "paused here from now on")
+        try await settle { !model.holdsRefreshes }
+        XCTAssertFalse(model.holdsRefreshes)
+    }
+
+    /// What has waited for more than a day, the app closed meanwhile or not, runs as soon as a playback ends: a viewer who
+    /// starts another title before the delay is over would never let it run. Going to another title still starts nothing.
+    func testARefreshHeldForADayRunsAtTheNextEndOfAPlayback() async throws {
+        let (first, playlist, _) = try await opened()
+        play(item(.movie, playlist), in: first)
+        await first.refreshActivePlaylist()
+        XCTAssertEqual(first.refreshHold.waitingSince.count, 2, "the catalogue and the guide")
+
+        let model = AppModel(storageRoot: first.userStore.directory.deletingLastPathComponent(), secrets: first.secrets,
+                             reminderScheduler: InMemoryReminderScheduler())
+        models.append(model)
+        await model.bootstrap()
+        try await settle { !model.epg.isEmpty && model.epgPhase == .loaded }
+        let hold = model.refreshHold
+        hold.delay = .seconds(60)
+        XCTAssertEqual(hold.waitingSince[RefreshHold.key(.catalogue, playlist.id)], first.refreshHold.waitingSince[RefreshHold.key(.catalogue, playlist.id)])
+        var session = play(item(.movie, playlist), in: model)
+        await model.refreshActivePlaylist()
+        let asked = provider.server.requests.count
+        model.endSession(session)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(provider.server.requests.count, asked, "after the delay: it has not waited for long")
+
+        hold.now = { Date(timeIntervalSinceNow: 25 * 3_600) }
+        session = play(item(.movie, playlist), in: model)
+        model.endSession(session)
+        session = play(item(.live, playlist, live: true), in: model)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(provider.server.requests.count, asked, "another title")
+        model.endSession(session)
+        try await settle { self.provider.server.requests.count >= asked + 2 && hold.waitingSince.isEmpty }
+        XCTAssertEqual(provider.server.requests.dropFirst(asked).map(\.path).sorted(), ["/guide.xml", "/list.m3u"])
+        XCTAssertTrue(hold.waitingSince.isEmpty, "it ran")
+    }
+
+    /// The address or the login of a playlist changed on another device while something plays, open here or not, then the
+    /// app is closed: the catalogue kept is the old address's, however recent, and the next launch downloads the new one's.
+    func testAnAddressChangedBySyncIsDownloadedAtTheNextLaunch() async throws {
+        let (first, playlist, base) = try await opened()
+        let other = Playlist(name: "Other", source: .remote(base.appending(path: "other.m3u")), autoRefreshHours: 24)
+        await first.addSyncedPlaylists([other])
+        try await settle { first.playlists.last?.lastRefreshedAt != nil }
+        // Checked a moment ago, unchanged.
+        await first.refreshContent(of: playlist, silent: true)
+        XCTAssertNotNil(first.checkedUnchangedAt[playlist.id.uuidString])
+        play(item(.movie, playlist), in: first)
+        for (id, path) in [(playlist.id, "moved.m3u"), (other.id, "moved-other.m3u")] {
+            var changed = try XCTUnwrap(first.playlists.first { $0.id == id })
+            XCTAssertFalse(first.needsRefresh(changed), path)
+            changed.source = .remote(base.appending(path: path))
+            await first.updatePlaylist(changed, recordsSyncChange: false)
+            XCTAssertTrue(first.needsRefresh(try XCTUnwrap(first.playlists.first { $0.id == id })), path)
+        }
+
+        provider.hasSecondFilm = true
+        let asked = provider.server.requests.count
+        let model = AppModel(storageRoot: first.userStore.directory.deletingLastPathComponent(), secrets: first.secrets,
+                             reminderScheduler: InMemoryReminderScheduler())
+        models.append(model)
+        await model.bootstrap()
+        try await settle { model.content.movies.count == 2 }
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertTrue(provider.server.requests.dropFirst(asked).contains { $0.path == "/moved.m3u" })
+        await model.activate(try XCTUnwrap(model.playlists.last))
+        try await settle { model.content.movies.count == 2 && model.contentPlaylistID == other.id }
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertTrue(provider.server.requests.contains { $0.path == "/moved-other.m3u" })
+    }
+
     /// A playlist never downloaded, opened while something plays (picture in picture): the screen says what it waits for,
     /// without a progress indicator, and the playlist loads afterwards.
     func testAPlaylistOpenedForTheFirstTimeWaitsAndSaysSo() async throws {
@@ -312,13 +450,15 @@ final class RefreshHoldTests: XCTestCase {
         let other = Playlist(name: "Other", source: .remote(base.appending(path: "other.m3u")), autoRefreshHours: 0)
         await model.addSyncedPlaylists([other])
         await model.activate(other)
-        try await settle { !model.epgPhase.isLoading }
+        try await settle { model.refreshHold.guide == other.id }
         guard case .waiting = model.phase else { return XCTFail("\(model.phase)") }
         XCTAssertFalse(model.isRefreshing)
-        XCTAssertFalse(model.epgPhase.isLoading)
+        guard case .waiting = model.epgPhase else { return XCTFail("the guide: \(model.epgPhase)") }
         model.endSession(session)
-        try await settle { model.phase == .loaded }
+        try await settle { model.phase == .loaded && model.epgPhase == .loaded }
         XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.epgPhase, .loaded)
+        XCTAssertFalse(model.epg.isEmpty)
         XCTAssertEqual(model.content.movies.count, 1)
     }
 
@@ -386,6 +526,7 @@ final class RefreshHoldTests: XCTestCase {
             let catalogue = try document(model.cacheStore, "content-\(playlist.id.uuidString)")
             let documents = try document(model.userStore, "playlists")
             let shown = try XCTUnwrap(model.lastRefresh(of: playlist))
+            let trending = model.trendingKey
             let redrawn = Flag()
             withObservationTracking {
                 _ = (model.content, model.index, model.playlists, model.activePlaylist, model.phase, model.movieAwards, model.posterScores)
@@ -402,6 +543,7 @@ final class RefreshHoldTests: XCTestCase {
             XCTAssertEqual(model.movies(in: category, sort: .name).count, 1)
             XCTAssertEqual(model.listSorts, sorts, "\(name): not sorted again")
             XCTAssertGreaterThan(try XCTUnwrap(model.lastRefresh(of: playlist)), shown, "\(name): the date moves")
+            XCTAssertNotEqual(model.trendingKey, trending, "\(name): the trending titles are asked for again")
         }
 
         // The date outlives the app; a changed playlist is still seen, saved and shown.

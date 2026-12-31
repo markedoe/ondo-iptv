@@ -207,7 +207,7 @@ extension AppModel {
         guard let streamID = movie.xtreamStreamID, let playlist = activePlaylist,
               let credentials = playlist.source.xtreamCredentials else { return kept }
         // Old ones are only asked again once nothing plays; a title without any is not a refresh.
-        if kept != nil, isPlayingAnything {
+        if kept != nil, holdsRefreshes {
             refreshHold.details["movie|" + movie.id] = .movie(movie)
             return kept
         }
@@ -282,7 +282,7 @@ extension AppModel {
         if let kept, Self.hasEpisodes(kept) || emptySeriesAsked.contains(series.id),
            DetailsArchive.isFresh(seriesDetailsFetchedAt[series.id], maxAge: DetailsArchive.seriesMaxAge) { return kept }
         // Old ones are only asked again once nothing plays; a series without any (its episodes) is not a refresh.
-        if let kept, isPlayingAnything {
+        if let kept, holdsRefreshes {
             refreshHold.details["series|" + series.id] = .series(series)
             return kept
         }

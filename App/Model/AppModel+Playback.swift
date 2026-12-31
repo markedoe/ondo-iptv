@@ -102,6 +102,7 @@ extension AppModel {
         session.controller.vodBufferSetting = settings.vodBuffer
         session.controller.aspect = .fit
         session.controller.allowsPictureInPicture = false
+        followPlayback(of: session)
     }
 
     /// Catch-up item playing the live `item`'s channel from `start` (nil without archive).
@@ -344,6 +345,7 @@ extension AppModel {
         if let pip = pictureInPictureSession { endSession(pip) }
         #endif
         sessions[session.id] = session
+        followPlayback(of: session)
         playbackOpened()
         session.start(from: program)
         playbackRequest = session
