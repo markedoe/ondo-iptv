@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         resources.configuration.locales[0], resources.versionWords(),
                     ),
                     keepPicture = (application as OndoApplication)::keepPicture,
+                    elapsed = SystemClock::elapsedRealtime,
                 )
             }
             SideEffect { model = viewModel }

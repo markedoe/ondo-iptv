@@ -87,7 +87,7 @@ class TelevisionColdStartTest {
         val store = AppStore(folder.root)
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-        val content = Fixtures.content.copy(fetchedAt = System.currentTimeMillis())
+        val content = Fixtures.content.copy(fetchedAt = Fixtures.NOW)
         store.saveContent(Fixtures.PLAYLIST_ID, content)
         val movies = content.movies.take(2)
         val show = content.series.first()
@@ -99,7 +99,7 @@ class TelevisionColdStartTest {
             ),
         )
         val metadata = Slow(ReleasedLately(content = { content }), keptDelayMs)
-        val repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = metadata)
+        val repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = metadata, now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {

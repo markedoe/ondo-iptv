@@ -194,6 +194,8 @@ class HomeActions(
     val onRowOrder: () -> Unit = {},
     /** This page of the carousel was seen ([com.markedoe.ondo.ui.components.CarouselPageSeen]). */
     val onCarouselSeen: (HeroPage) -> Unit = {},
+    /** This page of the carousel is on screen. */
+    val onCarouselShown: (HeroPage) -> Unit = {},
     /** The carousel shows this title's wide picture (a TV): TMDb's is looked for when it has none that loads. */
     val onShowBackdrop: (ShowcaseItem) -> Unit = {},
     /** The backdrop at this address of the title did not load. */
@@ -228,6 +230,7 @@ fun HomeScreen(
                     autoAdvance = autoAdvance,
                     preparingKey = preparingKey,
                     onSeen = actions.onCarouselSeen,
+                    onShown = actions.onCarouselShown,
                     topBar = { HomeTopBar(state, actions) },
                 )
             } else {

@@ -108,7 +108,7 @@ class TelevisionCatalogueTest {
         PlaylistContent(
             channels = (1..200).map { Channel(id = "d$it", name = "Demo $it", number = it, categoryId = news.id, streamUrl = "https://example.com/live/$it.m3u8") },
             liveCategories = listOf(news),
-            fetchedAt = System.currentTimeMillis(),
+            fetchedAt = Fixtures.NOW,
         )
     }
 
@@ -117,7 +117,7 @@ class TelevisionCatalogueTest {
         store.savePlaylists(playlists)
         store.saveSettings(AppSettings(activePlaylistId = playlists.firstOrNull()?.id, syncOnLocalNetwork = syncOn))
         if (demo in playlists) store.saveContent(demo.id, demoContent)
-        repository = OndoRepository(store, FakeHttp(BigPanel.answers()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.ReleasedLately { repository.state.value.content })
+        repository = OndoRepository(store, FakeHttp(BigPanel.answers()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.ReleasedLately { repository.state.value.content }, now = { Fixtures.NOW + 1_000 })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {

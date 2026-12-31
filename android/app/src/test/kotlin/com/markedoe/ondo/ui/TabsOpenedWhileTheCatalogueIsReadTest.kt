@@ -79,7 +79,7 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
         if (!saved) {
             store.savePlaylists(listOf(Fixtures.playlist))
             store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-            store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
+            store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
             store.saveLibrary(library)
         }
         return store
@@ -99,7 +99,7 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
         var model: OndoViewModel? = null
         var failure: Throwable? = null
         try {
-            val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata())
+            val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata(), now = { Fixtures.NOW })
             val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(Fixtures.NOW)) }
             model = viewModel
             return run(viewModel, watching)
@@ -219,7 +219,7 @@ class TabsOpenedWhileTheCatalogueIsReadTest {
         val store = AppStore(folder.root.resolve("channels"))
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(movies = emptyList(), series = emptyList(), fetchedAt = System.currentTimeMillis()))
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(movies = emptyList(), series = emptyList(), fetchedAt = Fixtures.NOW))
         for ((name, series) in surfaces) {
             started(store) { viewModel, watching ->
                 watching.launch { tab(viewModel, series).collect {} }

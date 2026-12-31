@@ -80,8 +80,8 @@ class TelevisionProfilesTest {
         store.saveSettings(settings)
         profiles?.let(store::saveProfiles)
         library?.let { store.saveLibrary(it) }
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = com.markedoe.ondo.Fixtures.metadata())
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
+        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = com.markedoe.ondo.Fixtures.metadata(), now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
@@ -228,7 +228,7 @@ class TelevisionProfilesTest {
         other.savePlaylists(listOf(Fixtures.playlist))
         other.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, syncDeviceId = "phone"))
         other.saveProfiles(listOf(me, there))
-        val phone = OndoRepository(other, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata())
+        val phone = OndoRepository(other, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         compose.runOnIdle { phone.bootstrap() }
         waitFor { phone.state.value.isReady }
         val snapshot = requireNotNull(compose.runOnIdle { phone.syncSnapshot("Phone") })

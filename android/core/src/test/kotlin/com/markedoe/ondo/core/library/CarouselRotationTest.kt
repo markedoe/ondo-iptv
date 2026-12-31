@@ -37,10 +37,13 @@ class CarouselRotationTest {
     )
 
     @Serializable
-    private class Month(val profile: String, val start: Long, val days: Int, val size: Int, val candidates: List<Title>, val expected: List<List<String>>)
+    private class Month(val profile: String, val start: Long, val days: Int, val size: Int, val candidates: List<Title>, val expected: List<List<String>>, val glanced: List<List<String>>)
 
     @Serializable
-    private class Vectors(val cases: List<Case>, val month: Month)
+    private class Day(val today: Long, val fetched: Long?, val known: Long?, val expected: Long)
+
+    @Serializable
+    private class Vectors(val cases: List<Case>, val days: List<Day>, val month: Month)
 
     private val vectors = Json.decodeFromString<Vectors>(File("../../fixtures/carousel/cases.json").readText())
     private val month = vectors.month
@@ -61,9 +64,13 @@ class CarouselRotationTest {
         var memory = CarouselMemory()
         return (0 until days).map { index ->
             val today = month.start + index
-            val shown = CarouselRotation.pick(pool(today), today, size, profile, memory)
+            val shown = if (remembers) {
+                CarouselRotation.pick(pool(today), today, size, profile, memory)
+            } else {
+                CarouselRotation.turns(RecentReleases.rank(RecentReleases.eligible(pool(today), today), today), null, apart = false).take(size)
+            }
             if (remembers) {
-                memory = memory.planning("p", today, shown.ids())
+                memory = memory.planning("p", today, shown.ids(), shown.filter { it.series }.associate { it.identity to it.released!! })
                 for (title in shown.take(seen)) memory = memory.seeing(title.identity, title.released, title.series, today)
             }
             shown
@@ -85,31 +92,75 @@ class CarouselRotationTest {
         }
     }
 
-    /** A month opened every day, about sixty titles in their window each day. */
+    /** The date the carousel goes by, whatever the device's clock says before it has the time from the network. */
+    @Test
+    fun aWrongClockIsNotFollowed() {
+        for (day in vectors.days) assertEquals(day.expected, CarouselRotation.day(day.today, day.fetched, day.known), "${day.today}, fetched ${day.fetched}, known ${day.known}")
+    }
+
+    /** A month opened every day, about sixty titles in their window each day, by a viewer of one page, of three, of all. */
     @Test
     fun aMonthShowsManyTitlesAndNoneForLong() {
-        val days = simulate()
-        assertEquals(month.expected, days.map { it.ids() })
+        assertEquals(month.expected, simulate().map { it.ids() })
+        assertEquals(month.glanced, simulate(seen = 1).map { it.ids() })
         for (index in 0 until month.days) {
             val pool = RecentReleases.eligible(month.candidates.mapNotNull { it.on(month.start + index) }, month.start + index)
             assertTrue(pool.size in 50..70, "about sixty candidates: ${pool.size}")
-            assertEquals(month.size, days[index].size)
-            assertTrue(days[index].none(CarouselRotation::isBad), "never one rated clearly badly")
-            if (index > 0) assertNotEquals(days[index - 1].ids(), days[index].ids(), "another carousel each day")
         }
-        assertEquals(emptyList(), tooOften(days))
-        val before = simulate(remembers = false)
-        for ((name, size, seen) in listOf(Triple("15 titles, all seen", 15, 15), Triple("15 titles, 5 seen", 15, 5), Triple("15 titles, 1 seen", 15, 1), Triple("5 titles, all seen", 5, 5))) {
-            val now = simulate(size = size, seen = seen).map { it.take(seen) }
-            val old = simulate(size = size, remembers = false).map { it.take(seen) }
-            fun distinct(days: List<List<RecentReleases.Candidate>>) = days.flatten().ids().distinct().size
-            fun most(days: List<List<RecentReleases.Candidate>>) = days.flatten().ids().groupingBy { it }.eachCount().values.max()
-            fun renewed(days: List<List<RecentReleases.Candidate>>) = days.zipWithNext { a, b -> b.ids().count { it !in a.ids() } }.average()
-            println("$name: different titles ${distinct(old)} -> ${distinct(now)}, days the most seen one shows ${most(old)} -> ${most(now)}, new from one day to the next ${"%.1f".format(renewed(old))} -> ${"%.1f".format(renewed(now))} of $seen")
-            assertTrue(distinct(now) > distinct(old), name)
-            assertEquals(emptyList(), tooOften(now), name)
+        fun first(days: List<List<RecentReleases.Candidate>>) = days.flatMap { it.take(CarouselRotation.FIRST) }.ids().distinct().size
+        val best = first(simulate(remembers = false))
+        for (size in listOf(15, 5)) for (seen in listOf(0, 1, 3, 15)) {
+            val days = simulate(size = size, seen = seen)
+            assertOtherTitlesEachDay(days, size, "$size titles, $seen seen")
+            assertEquals(emptyList(), tooOften(days))
+            assertTrue(days.flatten().none(CarouselRotation::isBad), "never one rated clearly badly")
+            println("$size titles, $seen seen: different titles among the first three places $best -> ${first(days)}")
+            assertTrue(first(days) >= 40, "$size titles, $seen seen: ${first(days)} among the first three places")
         }
-        assertTrue(tooOften(before).isNotEmpty(), "what the rule is for")
+        assertTrue(tooOften(simulate(remembers = false)).isNotEmpty(), "what the rule is for")
+    }
+
+    /** Few of the sixty have votes enough to be rated: another carousel each day all the same. */
+    @Test
+    fun fewRatedTitlesStillMakeAnotherCarouselEachDay() {
+        val titles = month.candidates.mapIndexed { index, title -> if (index % 4 == 0) title else Title(title.id, title.average, 2, title.series, title.genre, releases = title.releases) }
+        for (seen in listOf(0, 1, 3, 15)) {
+            val days = simulate(seen = seen) { today -> titles.mapNotNull { it.on(today) } }
+            assertOtherTitlesEachDay(days, 15, "$seen seen")
+        }
+    }
+
+    /** The first three titles, and two thirds of all, are none of the day before's. */
+    private fun assertOtherTitlesEachDay(days: List<List<RecentReleases.Candidate>>, size: Int, name: String) {
+        days.zipWithNext().forEachIndexed { index, (before, now) ->
+            assertEquals(size, now.size)
+            assertTrue(now.take(CarouselRotation.FIRST).ids().none { it in before.ids() }, "$name, day ${index + 2}: other first titles")
+            assertTrue(now.ids().count { it !in before.ids() } * 3 >= size * 2, "$name, day ${index + 2}: two thirds are others")
+        }
+    }
+
+    /** A pool too small for that still never opens on the same title two days in a row. */
+    @Test
+    fun aSmallPoolOpensOnAnotherTitleEachDay() {
+        for (count in 2..20) for (seen in listOf(0, 1, 3, 15)) {
+            val titles = (1..count).map { title("t$it", it.toLong(), 6.0 + it % 3, series = it % 4 == 0) }
+            simulate(seen = seen, days = 10) { today -> titles.map { it.copy(released = today - (TODAY - it.released!!)) } }.zipWithNext { before, now ->
+                assertNotEquals(before.first().identity, now.first().identity, "$count titles, $seen seen")
+                if (count >= 6) assertTrue(now.take(3).ids().none { it in before.take(3).ids() }, "$count titles, $seen seen")
+            }
+        }
+    }
+
+    /** A well rated film of the last days is in within three days, among three hundred releases never listed. */
+    @Test
+    fun aGoodNewReleaseComesEarly() {
+        for (name in listOf("one", "two", "three", "four", "five")) {
+            val days = simulate(days = 6, seen = 1) { today ->
+                val pool = (0 until 300).map { title("t$it", it % 80L, 5.6 + it % 20 / 10.0, votes = if (it % 3 == 0) 0 else 300, today = month.start).copy(released = month.start - it % 80) }
+                if (today < month.start + 2) pool else pool + title(name, 0, 8.2, 400, today = month.start + 1)
+            }
+            assertTrue(days.drop(2).take(3).any { day -> day.any { it.identity == name } }, name)
+        }
     }
 
     /** The same day, the same carousel: started again, more releases known, a title seen meanwhile; one gone leaves, its place taken at the end. */
@@ -123,7 +174,7 @@ class CarouselRotationTest {
         fun now(titles: List<RecentReleases.Candidate>, day: Long = TODAY) = CarouselRotation.pick(titles, day, 6, "p", memory, memory.planned("list", day)).ids()
         assertEquals(morning, now(pool))
         assertEquals(morning, now(pool + title("better", 0, 9.5, 9_000)), "a release known since waits for tomorrow")
-        assertEquals("better", now(pool + title("better", 0, 9.5, 9_000), TODAY + 1).first())
+        assertTrue("better" in now(pool + title("better", 0, 9.5, 9_000), TODAY + 1))
         // Watched, or its category hidden: the app no longer gives it.
         val without = now(pool.filter { it.id != morning[1] })
         assertEquals(morning - morning[1], without.dropLast(1))
@@ -155,6 +206,10 @@ class CarouselRotationTest {
         assertTrue(CarouselRotation.isResting(title("s", 0), seen, TODAY), "a movie dated otherwise since is not one")
         // Counted anew from the new episode.
         assertEquals(1, memory.seeing("s", TODAY, true, TODAY).shown.single().days)
+        // Listed for it and not seen: still to be seen the next days.
+        val listed = memory.planning("p", TODAY, listOf("s"), mapOf("s" to TODAY)).shown.single()
+        assertEquals(0, listed.days)
+        assertFalse(CarouselRotation.isResting(title("s", 0, series = true), listed, TODAY + 1))
         // In progress: only a series with an episode out since it was watched is not left out.
         assertFalse(CarouselRotation.leavesOutInProgress(series = true, released = TODAY, watched = TODAY - 1))
         assertTrue(CarouselRotation.leavesOutInProgress(series = true, released = TODAY - 1, watched = TODAY - 1))
@@ -180,13 +235,24 @@ class CarouselRotationTest {
         for (index in 0 until 700) memory = memory.seeing("t$index", TODAY, false, TODAY + index / 100)
         assertEquals(CarouselMemory.LIMIT, memory.shown.size)
         assertTrue(memory.shown.any { it.id == "t699" } && memory.shown.none { it.id == "t0" }, "those seen longest ago go")
-        memory = memory.seeing("new", TODAY, false, TODAY + 6 + RecentReleases.WIDEST)
-        assertEquals(listOf("new"), memory.shown.map { it.id }, "none longer than a release stays in the carousel")
         for (day in 0 until 5L) for (list in listOf("one", "two")) memory = memory.planning(list, TODAY + day, listOf("a", "b"))
         assertEquals(listOf("one", "two"), memory.plans.map { it.playlist })
         assertTrue(memory.plans.all { it.day == TODAY + 4 })
         for (index in 0 until 100) memory = memory.planning("one", TODAY + 4, listOf("x$index"))
         assertEquals(CarouselMemory.PLAN_LIMIT, memory.planned("one", TODAY + 4).size)
+    }
+
+    /** A clock far in the future, then right again: what was known stays, what it left goes. */
+    @Test
+    fun aClockInTheFutureTakesNothingAway() {
+        val before = CarouselMemory().planning("p", TODAY, listOf("a", "b")).seeing("a", TODAY, false, TODAY)
+        val wrong = before.seeing("c", null, false, TODAY + 900).planning("p", TODAY + 900, listOf("c"))
+        assertEquals(setOf("a", "b", "c"), wrong.shown.map { it.id }.toSet())
+        assertEquals(TODAY + 900, wrong.lastDay)
+        val right = wrong.planning("p", TODAY + 1, listOf("d"))
+        assertEquals(before.shown.toSet(), right.shown.filter { it.id != "d" }.toSet())
+        assertEquals(TODAY + 1, right.lastDay)
+        assertSame(right, right.until(TODAY + 1))
     }
 
     /** Two profiles: each its own draw and its own memory. */
@@ -195,8 +261,7 @@ class CarouselRotationTest {
         val mine = simulate(profile = "main").map { it.ids() }
         val theirs = simulate(profile = "other").map { it.ids() }
         assertEquals(mine, simulate(profile = "main").map { it.ids() })
-        assertEquals(mine.first(), theirs.first(), "nothing seen yet: the same best releases")
-        assertTrue(mine.zip(theirs).drop(3).count { (a, b) -> a != b } > 20, "then each its own")
+        assertTrue(mine.zip(theirs).all { (a, b) -> a != b }, "each its own, from the first day")
     }
 
     private companion object {

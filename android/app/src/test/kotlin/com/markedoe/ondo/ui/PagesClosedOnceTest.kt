@@ -90,8 +90,8 @@ class PagesClosedOnceTest {
         val store = AppStore(folder.root)
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-        repository = OndoRepository(store, provider, CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = Fixtures.metadata())
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
+        repository = OndoRepository(store, provider, CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         compose.activityRule.scenario.onActivity { it.setContent(content = app) }
         compose.waitUntil(10_000) { shown("hero") }

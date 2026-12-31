@@ -86,16 +86,22 @@ class ShowcaseTest {
         assertEquals("S02E01", showcase(finishedLast).nextEpisode(series, atEnd)?.first?.code)
     }
 
+    /** The six recent releases of the fixtures, four movies and two series; their order is the day's draw (`CarouselRotationTest`). */
+    private val recent = setOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor")
+
+    private fun assertInTurn(hero: List<ShowcaseItem>) =
+        assertTrue("movies and series in turn while there are both", hero.take(4).zipWithNext().all { (one, next) -> (one is ShowcaseItem.SeriesItem) != (next is ShowcaseItem.SeriesItem) })
+
     @Test
     fun theCarouselShowsTheBestRatedRecentReleasesWeightedByVotes() {
         val showcase = showcase(hidden = setOf(Fixtures.adultMovies.id), votes = votes)
         assertEquals(
-            "by score, movies and series in turn; an old series with nothing new, older titles, a release to come and " +
-                "hidden categories are out",
-            listOf("The Last Signal", "Harbor Lights", "Northern Lights", "Blue Horizon", "Silent Harbor", "Glass City"),
-            showcase.heroItems(Fixtures.NOW).map { it.title },
+            "an old series with nothing new, older titles, a release to come and hidden categories are out",
+            recent,
+            showcase.heroItems(Fixtures.NOW).map { it.title }.toSet(),
         )
-        assertEquals(listOf("The Last Signal", "Harbor Lights"), showcase.heroItems(Fixtures.NOW, limit = 2).map { it.title })
+        assertInTurn(showcase.heroItems(Fixtures.NOW))
+        assertEquals(showcase.heroItems(Fixtures.NOW).take(2), showcase.heroItems(Fixtures.NOW, limit = 2))
         // The provider's dates added do not count: Summer in Lisbon and The Long Road, best rated of all, are old films.
         assertTrue(showcase.heroItems(Fixtures.NOW).none { it.title == "Summer in Lisbon" || it.title == "The Long Road" })
     }
@@ -115,10 +121,11 @@ class ShowcaseTest {
     fun withoutVotesTheNewestReleasesStandInAndWithoutRecentReleasesTheCarouselIsEmpty() {
         val none = showcase(hidden = setOf(Fixtures.adultMovies.id))
         assertEquals(
-            "the newest releases by date, series and movies in turn",
-            listOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"),
-            none.heroItems(Fixtures.NOW).map { it.title },
+            "without votes, the recent releases all the same",
+            recent,
+            none.heroItems(Fixtures.NOW).map { it.title }.toSet(),
         )
+        assertInTurn(none.heroItems(Fixtures.NOW))
         // Three months on, no movie released in the last 90 days nor series in the last 30: no carousel, rather than older titles.
         assertTrue(none.heroItems(Fixtures.NOW + 100 * 86_400_000L).isEmpty())
         // Without any release date known (no TMDb answer, no provider details), none either.
@@ -131,12 +138,12 @@ class ShowcaseTest {
         fun hero(watched: Set<String>, limit: Int = HERO_TITLES) =
             Showcase(Fixtures.content, LibraryState(), playlistId, setOf(Fixtures.adultMovies.id), kept = Fixtures.kept(), watchedTitles = watched)
                 .heroItems(Fixtures.NOW, limit).map { it.title }
-        assertEquals(listOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"), hero(emptySet()))
+        assertEquals(recent, hero(emptySet()).toSet())
         // A watched movie and a series watched to its last episode: out, whatever Settings says of watched movies.
-        assertEquals(listOf("The Last Signal", "Blue Horizon", "Northern Lights", "Silent Harbor"), hero(setOf("m-${Fixtures.glassCity.id}", "s-${Fixtures.harborLights.id}")))
+        assertEquals(recent - setOf("Glass City", "Harbor Lights"), hero(setOf("m-${Fixtures.glassCity.id}", "s-${Fixtures.harborLights.id}")).toSet())
         // Fewer than it shows: the next recent release takes the place.
-        assertEquals(listOf("Harbor Lights", "The Last Signal"), hero(emptySet(), limit = 2))
-        assertEquals(listOf("The Last Signal", "Blue Horizon"), hero(setOf("s-${Fixtures.harborLights.id}"), limit = 2))
+        assertEquals(2, hero(emptySet(), limit = 2).size)
+        assertEquals("the one series left, and a movie", 1, hero(setOf("s-${Fixtures.harborLights.id}"), limit = 2).also { assertEquals(2, it.size) }.count { it == "Blue Horizon" })
     }
 
     @Test
