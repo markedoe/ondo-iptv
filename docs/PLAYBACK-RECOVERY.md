@@ -155,3 +155,8 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - On Android, a channel or a replay stuck with its buffer full takes the same steps (a small seek, a new player), then the
   channel's next address, then the error; they start again after a minute of pictures.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.
+- On Apple, a channel or a replay whose player holds enough to play (AVPlayer says so, 2 seconds or more ahead) and stands
+  still for 8 seconds takes the same steps: a small seek, 5 seconds later a new player, 5 seconds later the next address,
+  else the error with Try Again. A replay VLC plays, which does not say what it holds, gets a new player after 30
+  seconds, then the next address or the error after 30 more. Films and episodes are watched by the stall rule above. With
+  automatic reconnection off, the small seek is followed by the error.
