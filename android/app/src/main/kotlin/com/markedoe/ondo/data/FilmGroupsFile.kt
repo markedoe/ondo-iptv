@@ -1,6 +1,7 @@
 package com.markedoe.ondo.data
 
 import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.TitleKeys
 import com.markedoe.ondo.core.model.Movie
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -11,7 +12,7 @@ import java.io.File
  * the saved catalogue: grouping reads every title of the catalogue (a moment on a large one, before Home's rows can
  * show), and gives the same groups for the same movies. One file, for the catalogue last grouped: numbers only (each
  * stream's group), no title and no address. It is read back only for the very same movies (their count, and a digest
- * of every id, name, year and TMDb id the grouping reads, in their order), the same rules ([FilmVersions.RULES]) and the
+ * of every id, name, year and TMDb id the grouping reads, in their order), the same rules ([TitleKeys.RULES]) and the
  * same build of the app ([build]); anything else, or a file cut short, groups the catalogue again.
  */
 class FilmGroupsFile(private val file: File, private val build: Int) {
@@ -20,7 +21,7 @@ class FilmGroupsFile(private val file: File, private val build: Int) {
         if (movies.isEmpty() || !file.isFile) return null
         return try {
             DataInputStream(file.inputStream().buffered()).use { input ->
-                if (input.readInt() != MAGIC || input.readInt() != FilmVersions.RULES || input.readInt() != build) return null
+                if (input.readInt() != MAGIC || input.readInt() != TitleKeys.RULES || input.readInt() != build) return null
                 if (input.readInt() != FilmVersions.LATEST_YEAR) return null
                 val count = input.readInt()
                 if (count != movies.size || input.readLong() != digest(movies)) return null
@@ -49,7 +50,7 @@ class FilmGroupsFile(private val file: File, private val build: Int) {
         try {
             DataOutputStream(temporary.outputStream().buffered()).use { output ->
                 output.writeInt(MAGIC)
-                output.writeInt(FilmVersions.RULES)
+                output.writeInt(TitleKeys.RULES)
                 output.writeInt(build)
                 output.writeInt(FilmVersions.LATEST_YEAR)
                 output.writeInt(groups.size)
