@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -805,7 +806,8 @@ class OndoRepositoryTest {
     @Test
     fun whatWasFoundInACatalogueDoesNotKeepItOnceReplaced() = runTest {
         var time = clock
-        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to catalogue)), backgroundScope, now = { time }, io = StandardTestDispatcher(testScheduler))
+        val answers = mutableMapOf(list to catalogue)
+        val repository = OndoRepository(AppStore(folder.root), FakeHttp(answers), backgroundScope, now = { time }, io = StandardTestDispatcher(testScheduler))
         repository.bootstrap()
         repository.awaitState { it.isReady }
         assertTrue(repository.addPlaylist("Home", list).isSuccess)
@@ -814,8 +816,11 @@ class OndoRepositoryTest {
         repository.keptPosterFacts()
 
         time += 60_000
+        // Another list: the same one again is the same catalogue, kept (HeldUnderThePlayerTest).
+        answers[list] = catalogue.replace("Quiet Water", "Quieter Water")
         repository.refresh()
-        repository.awaitState { it.content.fetchedAt == time && !it.isLoading }
+        repository.awaitState { it.fetchedAt == time && !it.isLoading }
+        assertNotSame(refreshed, repository.state.value.content)
         assertNull("the catalogue before the refresh is still held", pathTo(refreshed, from = repository))
         assertNull("its titles are still held", pathTo(refreshed.movies, from = repository))
 

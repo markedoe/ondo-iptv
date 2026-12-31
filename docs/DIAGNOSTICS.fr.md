@@ -126,7 +126,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `player.seek` | Android | `ms` jusqu'à ce que le lecteur soit prêt, `toMs` |
 | `startup` | Android | un moment du lancement : `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (depuis le départ du processus), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue : celui enregistré est lu ; playlist ; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling` ; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, chaque étape (`readMs`, `loadMs` : téléchargement et lecture, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
-| `rows.built` (50 ms ou plus) | Android | `rows` (home, movies, series ; filmGroups, filmGroupsKept, seriesGroups : les versions regroupées), `ms`, `scrolling` |
+| `rows.built` (50 ms ou plus) | Android | `rows` (home, movies, series ; filmGroups, filmGroupsKept, seriesGroups, seriesGroupsKept : les versions regroupées), `ms`, `scrolling` |
 | `metadata`, `images` (toutes les 10 s s'il y en a) | Android | titres demandés à TMDb : `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed` ; images : `memory`, `disk`, `network`, `failed`, `canceled`, et les mêmes durées pour celles qui n'étaient pas en mémoire |
 | `sync` | Android | une session avec un autre appareil : `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
 | `db.slow` (100 ms ou plus) | Android | `query` (le nom de la fonction, ou le type du document), `action`, `ms`, `bytes`, `main` (sur le fil principal) |

@@ -531,6 +531,8 @@ class PlayerActivity : ComponentActivity() {
         // The channel list for the remote's channel keys, when the player was opened again alone (after Android
         // stopped the app in the background).
         repository.bootstrap()
+        // Before the stream opens: a refresh running stops, and its memory is free as the buffer fills.
+        repository.playerOpened()
         onBackPressedDispatcher.addCallback(this, hideControlsOnBack)
         onBackPressedDispatcher.addCallback(this, declineUpNextOnBack)
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
@@ -2158,17 +2160,16 @@ class PlayerActivity : ComponentActivity() {
             "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${targetBytes / MEGABYTE} MB",
         )
         val context = applicationContext
-        val file = applicationContext.playingNowFile
         PlayingNow.later {
             val details = (lines + PlaybackDetails.system(context)).joinToString("\n")
-            PlayingNow.save(file, PlayingNow.Record(System.currentTimeMillis(), context.bootCount(), details))
+            PlayingNow.save(context.playingNowFile, PlayingNow.Record(System.currentTimeMillis(), context.bootCount(), details))
         }
     }
 
     /** Playback stopped as it should: no record is left for the next start. */
     private fun clearPlayingNow() {
-        val file = applicationContext.playingNowFile
-        PlayingNow.later { PlayingNow.clear(file) }
+        val context = applicationContext
+        PlayingNow.clearLater { context.playingNowFile }
     }
 
     private fun copyReport(report: String) {
@@ -2296,6 +2297,23 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Closing (Back, the end of the film): the player stops now, without waiting. Its decoders and its connection close on
+     * its own thread while the page under it comes back; its release in [onDestroy], which Media3 wants on this thread
+     * and which waits for them, then finds them closed.
+     */
+    override fun onPause() {
+        super.onPause()
+        if (!isFinishing || isInPictureInPictureMode) return
+        // Before the stop, which takes the tracks away (the chapters say where the end credits start).
+        saveProgress()
+        recovery?.suspend()
+        behindApp = true
+        liveReconnection?.cancel()
+        player?.pause()
+        player?.stop()
+    }
+
     override fun onStop() {
         super.onStop()
         uiRecorder?.left()
@@ -2326,7 +2344,7 @@ class PlayerActivity : ComponentActivity() {
         stopUiRecorder()
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
-        (application as OndoApplication).repository.playbackEnded()
+        (application as OndoApplication).repository.playerClosed()
         playerView?.player = null
         playerView = null
         session?.release()

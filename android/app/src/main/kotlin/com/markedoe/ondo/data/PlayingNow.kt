@@ -52,6 +52,9 @@ object PlayingNow {
         }
     }
 
+    /** [clear], later: [file] is found there too, as asking Android for the app's folder reads the disk. */
+    fun clearLater(file: () -> File) = later { clear(file()) }
+
     fun clear(file: File) {
         runCatching { file.delete() }
     }

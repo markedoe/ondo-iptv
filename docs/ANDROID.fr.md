@@ -27,8 +27,9 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
 - **Versions** ([VERSIONS.fr.md](VERSIONS.fr.md)) : les versions d'un film ou d'une série font une seule carte, ses
   versions sur sa fiche.
 - **Reprise après une panne** ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)) : un film ou un épisode qui
-  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable ; une actualisation
-  non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
+  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable.
+  Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
+  soit son origine.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
@@ -63,7 +64,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   les 6 heures, Toutes les 12 heures, Chaque jour (par défaut), Chaque semaine), vérifiée à l'ouverture d'Ondo et
   quand il revient au premier plan (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). Un seul réglage pour
   toutes les playlists sur Android (Apple en a un par playlist). Actualiser dans les Réglages affiche un indicateur
-  et « Mise à jour de la playlist… ».
+  et « Mise à jour de la playlist… », ou indique qu'elle attend tant que le lecteur est ouvert.
 - **L'Accueil tout de suite au lancement** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`) : chaque fois que l'Accueil
   est calculé avec son catalogue et son carrousel, ses titres à la une et les premiers titres de chaque rangée sont
   gardés (`home-<playlist>.json`, à côté du catalogue). Au démarrage suivant, cet Accueil s'affiche aussitôt, l'écran de
@@ -115,10 +116,12 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   tout cela n'attend le thread principal. Une playlist ajoutée ou actualisée s'affiche d'abord et s'écrit sur
   l'appareil ensuite (des dizaines de mégaoctets sur un gros panel) ; l'ajout ne se termine toujours qu'une fois
   écrite. Sans rien gardé de TMDb (une première playlist, pas de jeton), l'index des titres du catalogue n'est pas
-  construit pour ne rien rapprocher. Le regroupement des films d'un catalogue en versions, qui lit chaque titre, est
-  fait une fois : ses groupes sont gardés à côté du catalogue enregistré (`data/FilmGroupsFile.kt`,
-  `film-groups.bin` : des nombres seulement) et repris au démarrage suivant pour exactement les mêmes films, les mêmes
-  règles et le même build de l'app ; sinon le catalogue est regroupé de nouveau. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
+  construit pour ne rien rapprocher. Les titres d'un catalogue sont lus une fois
+  (`ui/CatalogueTitles.kt`) : les versions de ses films et de ses séries, et les nombres par lesquels les récompenses et
+  les titres de TMDb les retrouvent. Ce qui est trouvé est gardé à côté du catalogue enregistré (`data/TitleFiles.kt`,
+  `titles-*.bin`) : exactement le même catalogue ne relit aucun titre au démarrage suivant ni dans la version suivante de
+  l'app, et un catalogue actualisé seulement les noms qui n'y étaient pas ; d'autres règles, ou une autre version
+  d'Android, les relisent tous. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
   seulement, dans le journal système sous `OndoLaunch`, depuis le démarrage du processus) : `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, et pour une playlist ajoutée
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved` ; le TV release check les affiche

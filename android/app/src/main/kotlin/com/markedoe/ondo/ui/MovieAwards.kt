@@ -45,7 +45,7 @@ object MovieAwards {
         synchronized(lock) {
             cached?.let { (known, file, found) -> if (known === content && file === awards) return found }
             matchCount.incrementAndGet()
-            return trace("Ondo.awards.movies") { awards.match(content.movies) }.also { cached = Triple(content, awards, it) }
+            return trace("Ondo.awards.movies") { awards.match(content.movies, CatalogueTitles.films(content.movies).matches) }.also { cached = Triple(content, awards, it) }
         }
     }
 
@@ -54,7 +54,7 @@ object MovieAwards {
         synchronized(lock) {
             cachedSeries?.let { (known, file, found) -> if (known === content && file === awards) return found }
             matchCount.incrementAndGet()
-            return trace("Ondo.awards.series") { awards.matchSeries(content.series) }.also { cachedSeries = Triple(content, awards, it) }
+            return trace("Ondo.awards.series") { awards.matchSeries(content.series, CatalogueTitles.shows(content.series).matches) }.also { cachedSeries = Triple(content, awards, it) }
         }
     }
 

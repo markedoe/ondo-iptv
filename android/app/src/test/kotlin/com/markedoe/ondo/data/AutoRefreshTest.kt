@@ -58,7 +58,7 @@ class AutoRefreshTest {
 
         time += 23 * OndoRepository.HOUR_MS
         tv.refreshIfStale()
-        tv.state.first { !it.isLoading && it.content.fetchedAt == time }
+        tv.state.first { !it.isLoading && it.fetchedAt == time }
         assertEquals("a day later: downloaded again", 2, downloads())
 
         tv.setAutoRefreshHours(0)
@@ -69,8 +69,7 @@ class AutoRefreshTest {
 
     /**
      * A catalogue due for a refresh is not downloaded while something plays (it was: seven requests to the provider and
-     * the whole catalogue parsed under the stream), nor in the half minute after; it is once that has passed. A refresh
-     * the viewer asks for never waits.
+     * the whole catalogue parsed under the stream), nor in the half minute after; it is once that has passed.
      */
     @Test
     fun aDueRefreshWaitsForThePlayerAndStartsHalfAMinuteAfterIt() = runTest {
@@ -93,7 +92,7 @@ class AutoRefreshTest {
         testScheduler.runCurrent()
         assertEquals("however long it plays", 1, downloads())
 
-        tv.playbackEnded()
+        tv.playerClosed()
         testScheduler.advanceTimeBy(OndoRepository.REFRESH_AFTER_PLAYBACK_MS - 1_000)
         testScheduler.runCurrent()
         assertEquals("not at once", 1, downloads())
@@ -101,17 +100,9 @@ class AutoRefreshTest {
         tv.refreshIfStale()
         testScheduler.advanceTimeBy(1_000)
         testScheduler.runCurrent()
-        tv.state.first { !it.isLoading && it.content.fetchedAt == time }
+        tv.state.first { !it.isLoading && it.fetchedAt == time }
         assertEquals("half a minute after playback ended", 2, downloads())
         assertFalse(tv.holdsRefresh)
-
-        // The viewer's own refresh starts under the player.
-        tv.playbackStarted("film")
-        tv.refresh()
-        testScheduler.runCurrent()
-        tv.state.first { !it.isLoading }
-        assertEquals(3, downloads())
-        tv.playbackEnded()
     }
 
     /** Another title started before the half minute is over keeps the refresh waiting. */
@@ -126,36 +117,17 @@ class AutoRefreshTest {
         time += 25 * OndoRepository.HOUR_MS
         tv.playbackStarted("first")
         tv.refreshIfStale()
-        tv.playbackEnded()
+        tv.playerClosed()
         testScheduler.advanceTimeBy(10_000)
         tv.playbackStarted("second")
         testScheduler.advanceTimeBy(5 * 60_000)
         testScheduler.runCurrent()
         assertEquals(1, http.requested.count { it == list })
         assertTrue(tv.holdsRefresh)
-        tv.playbackEnded()
+        tv.playerClosed()
         testScheduler.advanceTimeBy(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
         testScheduler.runCurrent()
-        tv.state.first { !it.isLoading && it.content.fetchedAt == time }
+        tv.state.first { !it.isLoading && it.fetchedAt == time }
         assertEquals(2, http.requested.count { it == list })
-    }
-
-    /** A channel holds nothing: its catalogue and its guide refresh under it as they always did. */
-    @Test
-    fun aChannelPlayingHoldsNoRefresh() = runTest {
-        val http = Http(catalogue)
-        val tv = device(http)
-        tv.bootstrap()
-        tv.state.first { it.isReady }
-        tv.addPlaylist("Home", list)
-        tv.state.first { it.content.movies.isNotEmpty() && !it.isLoading }
-        time += 25 * OndoRepository.HOUR_MS
-        tv.playbackStarted(null)
-        tv.refreshIfStale()
-        testScheduler.runCurrent()
-        tv.state.first { !it.isLoading && it.content.fetchedAt == time }
-        assertEquals(2, http.requested.count { it == list })
-        assertFalse(tv.holdsRefresh)
-        tv.playbackEnded()
     }
 }

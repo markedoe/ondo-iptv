@@ -93,13 +93,24 @@ device is offline. Once it plays a minute in a row again
 (not its first picture: a source that stutters and comes back for a moment stays marked), it is forgotten and offered
 in its own place.
 
-## Refreshes wait for the film
+## Refreshes wait for playback
 
-A catalogue or a guide due for its unasked refresh is not downloaded while a film or an episode plays: the download
-would share the provider's connection and the device's network with the stream. It runs 30 seconds after playback
-ends. A refresh the user asks for runs at once, and a refresh already running is not interrupted. Channels hold
-nothing. Nothing waits behind the app either, nor longer than three hours (Apple): a film left paused does not keep
-the catalogue old.
+While a player is open (film, episode, channel or replay; paused, in picture in picture, heard in the background or
+side by side included), no playlist, catalogue, guide or metadata refresh runs, whoever asks for it: it would share
+the provider's connection, the network, the processor and the memory with the stream. A refresh already running when
+playback starts is stopped, and the catalogue and guide on screen and on disk stay whole. What was held or stopped
+runs once, 30 seconds after playback ends; going to another title, episode or channel does not start it. There is no
+time limit: a channel left on all day keeps its catalogue until it is closed. Progress and history are still saved.
+What is missing and needed at once is still fetched: a series' episodes, the current programme of the channel being
+watched. A refresh asked for meanwhile says that it waits. Adding a playlist, or changing its address, is not a
+refresh: it is checked with the provider and loaded at once, and only its guide waits for playback to end. A refresh
+that brings the same playlist saves, rebuilds and redraws nothing: only the date of the last update moves.
+
+On Android, the work over a whole catalogue (its versions grouped, the rows of Home and of the tabs worked out) and
+the guide's index wait the same way, and the current programme of a channel comes from the guide kept on the device,
+read once a while after its picture when Ondo opened on that channel. The same playlist downloaded again changes
+nothing: the titles that did not change are kept as they are, in memory and on disk, and nothing made from them is
+made again.
 
 The Xtream catalogue is asked for two lists at a time instead of all six together.
 
@@ -112,7 +123,6 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - Apple: for films and episodes the user agent now goes through the public `AVURLAssetHTTPUserAgentKey`. Other
   playlist headers, and every header of a channel, still go through the `"AVURLAssetHTTPHeaderFieldsKey"` option,
   which AVFoundation does not document. Its use was not widened; replacing it (a resource loader) is to be decided.
-- A refresh already running when a film starts goes on to its end.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
   reconnected by itself at most 5 times in a row, at once the first time, then after 1, 2, 4 and 8 s (with the jitter),

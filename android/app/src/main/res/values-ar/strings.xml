@@ -55,6 +55,7 @@
     <string name="add">إضافة</string>
     <string name="refresh">تحديث</string>
     <string name="refreshing_playlist">جارٍ تحديث قائمة التشغيل…</string>
+    <string name="refresh_waits">تنتظر التحديثات انتهاء التشغيل.</string>
     <string name="activity_downloading_playlist">جارٍ تنزيل قائمة التشغيل…</string>
     <string name="activity_reading_playlist">جارٍ قراءة قائمة التشغيل…</string>
     <string name="activity_sorting_titles">جارٍ ترتيب الأفلام والمسلسلات…</string>

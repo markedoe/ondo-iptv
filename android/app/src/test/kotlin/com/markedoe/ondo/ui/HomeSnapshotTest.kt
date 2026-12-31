@@ -545,7 +545,7 @@ class HomeSnapshotTest {
     ): List<PlayRequest> {
         start(store(launchProfile = me.id), now = keptAt, carousel = carousel)
         // That first start is over (its scopes ended, [start]): what is counted from here is the second start's only.
-        secondStartFrom = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+        secondStartFrom = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
         val gate = CountDownLatch(1)
         val gated = AppStore(folder.root.resolve("app"), open = { file ->
             if (file.name.startsWith("content-")) gate.await(20, TimeUnit.SECONDS)
@@ -642,12 +642,12 @@ class HomeSnapshotTest {
             now = Fixtures.NOW + DAY,
             after = {
                 saidOnceRead = it.activity.value
-                groupedOnceRead = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+                groupedOnceRead = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
             },
         ) { viewModel ->
             shown = viewModel.home.value
             said = viewModel.activity.value
-            groupings = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+            groupings = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
         }
         // What goes on behind Home kept is said on the top bar, and no longer once it is over.
         assertEquals("the catalogue's read is said while Home kept shows", BackgroundWork.READING_PLAYLIST, said?.work)
@@ -741,6 +741,60 @@ class HomeSnapshotTest {
         assertTrue("TMDb was asked: ${tmdb.asked}", tmdb.searches() > 0)
         assertTrue("kept once TMDb answered", keptHome.isFile)
         assertTrue("without a carousel", requireNotNull(AppStore(folder.root.resolve("app")).loadHomeSnapshot(Fixtures.PLAYLIST_ID)).hero.isEmpty())
+    }
+
+    /**
+     * The release dates asked each time Ondo is back on screen (from the player too): the titles' keys in the store, read
+     * from their names, are read off the main thread, and once per title.
+     */
+    @Test
+    fun theKeysOfTheReleasesToAskAreReadOnceAndNeverOnTheMainThread() {
+        val later = Fixtures.NOW + 400 * DAY
+        val tmdb = Tmdb(answers = true)
+        val threads = Collections.synchronizedList(mutableListOf<String>())
+        var readFirst = 0
+        start(
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = tmdb,
+            after = { viewModel ->
+                viewModel.onKeysRead = { threads += Thread.currentThread().name }
+                val first = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                waitUntil { tmdb.searches() > 0 }
+                first.cancel()
+                readFirst = threads.size
+                // Back on screen: asked again from the start.
+                val again = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                Thread.sleep(OndoViewModel.CAROUSEL_FILL_DELAY_MS + 1_000)
+                again.cancel()
+            },
+        )
+        assertTrue("the titles' keys were read: $readFirst", readFirst > 0)
+        assertEquals("read on the main thread", emptyList<String>(), threads.filter { it.startsWith("main") })
+        assertEquals("read again for the same titles", readFirst, threads.size)
+    }
+
+    /**
+     * Once TMDb answered for the catalogue's releases, coming back on screen (from a channel, a film) looks for them no
+     * more: neither the catalogue's titles nor the store are gone through again.
+     */
+    @Test
+    fun theReleasesOnceAnsweredAreNotLookedForAgainOnEachReturn() {
+        val later = Fixtures.NOW + 400 * DAY
+        var rounds = 0
+        start(
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = Tmdb(answers = true),
+            after = { viewModel ->
+                val first = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                waitUntil { keptHome.isFile }
+                first.cancel()
+                repeat(2) {
+                    val again = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                    Thread.sleep(OndoViewModel.CAROUSEL_FILL_DELAY_MS + 500)
+                    again.cancel()
+                }
+                rounds = viewModel.carouselRounds.get()
+            },
+        )
+        assertEquals("rounds over the catalogue", 1, rounds)
     }
 
     /**

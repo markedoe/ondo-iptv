@@ -529,8 +529,10 @@ object CatalogueMatcher {
      * [delimitedOnly] words as they say.
      */
     private fun isTag(word: String, delimited: Boolean = false, first: Boolean = false, allCapitals: Boolean = false): Boolean {
+        // Longer than every tag in ASCII: a word of the title, without a copy of it in another case.
+        if (word.length > longestTag && word.all { it.code < 0x80 }) return false
         val lower = word.lowercase()
-        val capitals = word == word.uppercase()
+        val capitals = isCapitals(word)
         if (lower in delimitedOnly) return delimited && capitals
         if (lower !in tagWords) return false
         return when {
@@ -541,6 +543,11 @@ object CatalogueMatcher {
             else -> true
         }
     }
+
+    private val longestTag: Int = (tagWords + delimitedOnly).maxOf { it.length }
+
+    /** [text] is the same in capitals; most are told by their first small letter, without a copy of the text. */
+    private fun isCapitals(text: String): Boolean = text.none { it in 'a'..'z' } && text == text.uppercase()
 
     /** One of [prefixCodes] in capitals ("RU", "EX"): before a name and a delimiter, the provider's. */
     private fun isPrefixCode(word: String): Boolean = word.length in 2..3 && word.all { it in 'A'..'Z' } && word.lowercase() in prefixCodes
@@ -588,21 +595,21 @@ object CatalogueMatcher {
         // "FR - ", "FR-4K: ", "EN | ", "STFR| " before the name; "ST FR - ", "FR SUB | " are one tag in two words. A
         // provider's language or country code before a dash or a bar ("RU - ", "GR | "), not before a colon; "IT - "
         // stays ("IT - Welcome to Derry", "IT: Chapter Two" are titles).
-        if (name.any { it in "-:|·" }) leadingTag.find(name)?.let { match ->
+        if (mayHaveLeadingTag(name)) leadingTag.find(name)?.let { match ->
             val words = match.groupValues[1].split(' ', '-', '+').filter { it.isNotBlank() }
             val delimited = match.value.trimEnd().last() != ':'
             val tags = words.all { it != "IT" && (isTag(it, delimited) || delimited && isPrefixCode(it)) }
             if (tags || isTag(words.joinToString(""))) name = name.substring(match.range.last + 1)
         }
         // A title all in capitals ("THE GOOD GERMAN"): its words that are also tags need a delimiter.
-        val allCapitals = name.any { it.isLetter() } && name == name.uppercase()
+        val allCapitals = isCapitals(name) && name.any { it.isLetter() }
         val raw = name.split(' ')
         val words = ArrayList<String>(raw.size)
         // Whether a separator stands before each word kept ("Sand Harbor - Atmos", "Sand Harbor |Atmos").
         val afterSeparator = ArrayList<Boolean>(raw.size)
         var separator = false
         for (token in raw) {
-            val word = token.trim(*separators.toCharArray())
+            val word = trimSeparators(token)
             if (word.isEmpty()) {
                 if (token.any { it in soundSeparators }) separator = true
                 continue
@@ -630,9 +637,24 @@ object CatalogueMatcher {
             }
         }
         // The separators inside the name stay: only the words' own edges were trimmed above.
-        var cleaned = rebuild(name, words).trim(*separators.toCharArray())
+        var cleaned = trimSeparators(rebuild(name, words))
         if ("  " in cleaned || cleaned.any { it in "\t\n\u000B\u000C\r" }) cleaned = cleaned.replace(whitespace, " ")
         return cleaned.ifEmpty { title.trim() }
+    }
+
+    /** Whether [leadingTag] can match: a delimiter with a character after it that no word has. */
+    private fun mayHaveLeadingTag(name: String): Boolean {
+        for (i in 0 until name.length - 1) if (name[i] in "-:|·" && !name[i + 1].isLetterOrDigit()) return true
+        return false
+    }
+
+    /** [text] without the [separators] at its ends. */
+    private fun trimSeparators(text: String): String {
+        var start = 0
+        var end = text.length
+        while (start < end && text[start] in separators) start++
+        while (end > start && text[end - 1] in separators) end--
+        return if (start == 0 && end == text.length) text else text.substring(start, end)
     }
 
     private fun removeLast(words: MutableList<String>, afterSeparator: MutableList<Boolean>, count: Int) {
@@ -651,27 +673,45 @@ object CatalogueMatcher {
         return if (start < 0 || end < start) words.joinToString(" ") else name.substring(start, end)
     }
 
-    private fun words(title: String): List<String> {
+    private fun words(title: String): List<String> = wordsOf(displayTitle(title))
+
+    /** [key] of a title whose [displayTitle] is [shown]: read once for its two keys ([TitleKeys]). */
+    internal fun keyOfShown(shown: String): String = wordsOf(shown).joinToString("")
+
+    private fun wordsOf(shown: String): List<String> {
         // The provider's tags around the name, as [displayTitle] leaves them out ("STFR| The Florist", "Sandstorm VOSTFR"):
         // the same title as TMDb's.
         // Remove bracketed tags: [MULTI], (VOSTFR)…
-        var name = displayTitle(title).replace(bracketed, " ").replace(barred, " ")
+        // Each pattern only where its first character is, as in [displayTitle].
+        var name = shown
+        if ('[' in name) name = name.replace(bracketed, " ")
+        if ('|' in name) name = name.replace(barred, " ")
         name = TitleParser.splitYear(name).name
-        name = name.replace(parenthesized, " ")
+        if ('(' in name) name = name.replace(parenthesized, " ")
         return TextNormalizer.channelMatchWords(name)
     }
 
-    /** Matches in trending order; a catalogue item is used once. Movies must be within one year when both are known. */
-    fun match(trending: List<TmdbItem>, movies: List<Movie>, series: List<Series>): List<TrendingMatch> {
-        val movieIndex = HashMap<String, MutableList<Movie>>()
-        for (movie in movies) movieIndex.getOrPut(key(movie.name)) { ArrayList() }.add(movie)
-        val seriesIndex = HashMap<String, Series>()
-        for (show in series) seriesIndex.putIfAbsent(key(show.name), show)
+    /** [match] with every title of the catalogue read for it. */
+    fun match(trending: List<TmdbItem>, movies: List<Movie>, series: List<Series>): List<TrendingMatch> =
+        match(trending, movies, TitleKeys.matches(movies.size) { movies[it].name }, series, TitleKeys.matches(series.size) { series[it].name })
+
+    /**
+     * Matches in trending order; a catalogue item is used once. Movies must be within one year when both are known.
+     * [movieKeys] and [seriesKeys]: each title's key ([TitleKeys.match]), read once per catalogue: none is read here.
+     */
+    fun match(trending: List<TmdbItem>, movies: List<Movie>, movieKeys: LongArray, series: List<Series>, seriesKeys: LongArray): List<TrendingMatch> {
+        // Only what is asked for is indexed: a few dozen titles, not the whole catalogue.
+        val wanted = HashSet<Long>()
+        for (item in trending) for (title in listOfNotNull(item.title, item.originalTitle)) TitleKeys.match(title).takeIf { it != 0L }?.let(wanted::add)
+        val movieIndex = HashMap<Long, MutableList<Movie>>()
+        for (i in movies.indices) if (movieKeys[i] in wanted) movieIndex.getOrPut(movieKeys[i]) { ArrayList() }.add(movies[i])
+        val seriesIndex = HashMap<Long, Series>()
+        for (i in series.indices) if (seriesKeys[i] in wanted) seriesIndex.putIfAbsent(seriesKeys[i], series[i])
 
         val result = ArrayList<TrendingMatch>()
         val used = HashSet<String>()
         for (item in trending) {
-            val keys = listOfNotNull(item.title, item.originalTitle).map(::key).filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+            val keys = listOfNotNull(item.title, item.originalTitle).map(TitleKeys::match).filter { it != 0L }.toCollection(LinkedHashSet())
             when (item.mediaType) {
                 TmdbItem.MediaType.MOVIE -> {
                     val best = keys.flatMap { movieIndex[it].orEmpty() }.firstOrNull { movie ->

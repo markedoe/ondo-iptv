@@ -55,6 +55,7 @@
     <string name="add">जोड़ें</string>
     <string name="refresh">रीफ़्रेश करें</string>
     <string name="refreshing_playlist">प्लेलिस्ट अपडेट हो रही है…</string>
+    <string name="refresh_waits">अपडेट प्लेबैक खत्म होने का इंतज़ार करते हैं।</string>
     <string name="activity_downloading_playlist">प्लेलिस्ट डाउनलोड हो रही है…</string>
     <string name="activity_reading_playlist">प्लेलिस्ट पढ़ी जा रही है…</string>
     <string name="activity_sorting_titles">फ़िल्में और सीरीज़ छाँटी जा रही हैं…</string>

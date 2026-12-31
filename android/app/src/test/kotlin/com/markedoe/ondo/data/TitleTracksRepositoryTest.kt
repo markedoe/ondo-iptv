@@ -76,7 +76,7 @@ class TitleTracksRepositoryTest {
         val first = requireNotNull(repository.playRequest(movie))
         assertEquals(listOf("${repository.state.value.activePlaylistId}|MOVIE|${movie.id}"), first.trackKeys)
         repository.rememberTracks(first.trackKeys, audio = TrackPick(language = "fr"), subtitlesOff = true)
-        repository.playbackEnded()
+        repository.playerClosed()
         val again = requireNotNull(repository.playRequest(movie, fromStart = true))
         val (memory, _) = repository.titleTracks(again.trackKeys)
         assertEquals("fr", memory?.audio?.language)

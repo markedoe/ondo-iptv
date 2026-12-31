@@ -35,7 +35,6 @@ import com.markedoe.ondo.core.model.SeriesDetails
 import com.markedoe.ondo.core.model.SpecSource
 import com.markedoe.ondo.core.model.StreamSpecs
 import com.markedoe.ondo.data.Favorite
-import com.markedoe.ondo.data.FilmGroupsFile
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.PosterSort
@@ -161,8 +160,6 @@ object UiMappers {
 
     private val noVersions = FilmVersions.none()
 
-    @Volatile private var filmVersions: Pair<PlaylistContent, FilmVersions>? = null
-
     /** What the screen shows (HDR, Dolby Vision, 4K), for the version a film plays first; set by the activity. */
     @Volatile var pictureSupport: PictureSupport = PictureSupport()
 
@@ -175,47 +172,11 @@ object UiMappers {
     /** [films] when already grouped, else each stream alone: for the main thread, which never groups a catalogue. */
     fun filmsIfReady(state: OndoState): FilmVersions {
         if (!state.settings.groupVersions) return noVersions
-        val known = filmVersions ?: return noVersions
-        return if (known.first === state.content) known.second else noVersions
+        return CatalogueTitles.filmsIfReady(state.content.movies) ?: noVersions
     }
 
-    private val filmsLock = Any()
-
-    /**
-     * Where a catalogue's grouping is kept between two starts ([FilmGroupsFile]; set by the application): the same
-     * catalogue read again is not grouped again, which reads every one of its titles before Home's rows can show. Null:
-     * nowhere, each catalogue is grouped (the tests).
-     */
-    @Volatile var filmGroups: FilmGroupsFile? = null
-
-    /** How many catalogues with movies were grouped by reading their titles, and how many from the groups kept (ColdStartTimingTest). */
-    internal val filmGroupings = java.util.concurrent.atomic.AtomicInteger()
-    internal val filmGroupingsRestored = java.util.concurrent.atomic.AtomicInteger()
-
-    /**
-     * Built once per catalogue: the screens asking at once when a catalogue arrives wait for the one build (a TV's memory
-     * holds one grouping of a large catalogue, not one per screen). From the groups kept at an earlier start when they
-     * are this catalogue's ([filmGroups]); else grouped, and its groups kept.
-     */
-    fun films(content: PlaylistContent): FilmVersions {
-        filmVersions?.let { (known, versions) -> if (known === content) return versions }
-        synchronized(filmsLock) {
-            filmVersions?.let { (known, versions) -> if (known === content) return versions }
-            val started = System.nanoTime()
-            val kept = filmGroups
-            val restored = kept?.read(content.movies)?.let { FilmVersions.restored(content.movies, it) }
-            val versions = if (restored != null) {
-                filmGroupingsRestored.incrementAndGet()
-                restored
-            } else {
-                if (content.movies.isNotEmpty()) filmGroupings.incrementAndGet()
-                FilmVersions.of(content.movies).also { kept?.write(content.movies, it.groups()) }
-            }
-            filmVersions = content to versions
-            Diag.built(if (restored != null) "filmGroupsKept" else "filmGroups", started, atLaunch = true)
-            return versions
-        }
-    }
+    /** The versions of a catalogue's films, made once per catalogue ([CatalogueTitles]). */
+    fun films(content: PlaylistContent): FilmVersions = CatalogueTitles.films(content.movies).versions
 
     /**
      * The episode a series' Play plays, and its season. On the main thread (a tap): never waits for a catalogue's grouping
@@ -329,13 +290,6 @@ object UiMappers {
 
     private val noShows = SeriesVersions.none()
 
-    @Volatile private var seriesVersions: Pair<PlaylistContent, SeriesVersions>? = null
-
-    private val showsLock = Any()
-
-    /** How many catalogues with series were grouped (ColdStartTimingTest: once per catalogue, never on the main thread). */
-    internal val seriesGroupings = java.util.concurrent.atomic.AtomicInteger()
-
     /**
      * The versions of the catalogue's series (`SeriesVersions`): grouped once per catalogue, in the background (the view
      * model starts it with the films' grouping); each series alone when Settings' "Group versions" is off.
@@ -345,23 +299,11 @@ object UiMappers {
     /** [shows] when already grouped, else each series alone: for the main thread, which never groups a catalogue. */
     fun showsIfReady(state: OndoState): SeriesVersions {
         if (!state.settings.groupVersions) return noShows
-        val known = seriesVersions ?: return noShows
-        return if (known.first === state.content) known.second else noShows
+        return CatalogueTitles.showsIfReady(state.content.series) ?: noShows
     }
 
-    /** Built once per catalogue: the screens asking at once when a catalogue arrives wait for the one build. */
-    fun shows(content: PlaylistContent): SeriesVersions {
-        seriesVersions?.let { (known, versions) -> if (known === content) return versions }
-        synchronized(showsLock) {
-            seriesVersions?.let { (known, versions) -> if (known === content) return versions }
-            if (content.series.isNotEmpty()) seriesGroupings.incrementAndGet()
-            val started = System.nanoTime()
-            val versions = SeriesVersions.of(content.series)
-            seriesVersions = content to versions
-            Diag.built("seriesGroups", started, atLaunch = true)
-            return versions
-        }
-    }
+    /** The versions of a catalogue's series, made once per catalogue ([CatalogueTitles]). */
+    fun shows(content: PlaylistContent): SeriesVersions = CatalogueTitles.shows(content.series).versions
 
     /**
      * The versions of [series] the viewer can see ([series] itself, and the others not in a hidden category nor hidden by
@@ -428,8 +370,7 @@ object UiMappers {
      */
     fun forgetCatalogue() {
         catalogueIndex = null
-        filmVersions = null
-        seriesVersions = null
+        CatalogueTitles.forget()
         SearchIndex.forget()
         CategoryFilter.forget()
         MovieAwards.forget()
@@ -719,7 +660,7 @@ object UiMappers {
             .filter { !it.hidden }.map { it.key }
         return HomeUiState(
             playlistName = state.activePlaylist?.name.orEmpty(),
-            updatedAt = state.content.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
+            updatedAt = state.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
             now = now,
             hero = hero,
             // Never a title watched, as the carousel ([Showcase.continueWatching]).
@@ -1464,7 +1405,8 @@ object UiMappers {
             val active = playlist.id == state.activePlaylistId
             PlaylistSummary(
                 playlist.id, playlist.name, listOfNotNull(kindLabel(playlist.isXtream), host).joinToString(" · "), active, playlist.isXtream,
-                updatedAt = state.content.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                updatedAt = state.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                refreshWaits = active && state.refreshWaits,
             )
         },
         showAdultCategories = state.settings.showAdultCategories,
