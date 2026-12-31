@@ -1028,12 +1028,6 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
      */
     internal var leaving: Boolean by mutableStateOf(false)
 
-    /**
-     * The page left the screen before it was ever whole on it (Back pressed as it faded in): its first item, still loading
-     * then, no longer takes the focus, which goes back to the page under it.
-     */
-    internal var closed: Boolean by mutableStateOf(false)
-
     /** Not on screen (another page over it, or Ondo in the background): it takes no focus back until it starts again. */
     internal var away: Boolean by mutableStateOf(false)
 
@@ -1041,7 +1035,7 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
     internal var resumed: Boolean by mutableStateOf(false)
 
     /** Whether the page may take the focus: on screen, or coming back to it; never on its way out, whatever loads in it. */
-    internal val takesFocus: Boolean get() = !closed && !away && (!leaving || coming)
+    internal val takesFocus: Boolean get() = !away && (!leaving || coming)
 
     /** The item the viewer left, to have the focus until the page is whole again ([settled]) or a key is pressed. */
     internal var owed: String? by mutableStateOf(key)
@@ -1232,8 +1226,8 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
 }
 
 /**
- * The focus memory of a page shown in [lifecycle]'s place (a screen of the navigation): once the page was on screen
- * (resumed), it is [FocusMemory.leaving] from the moment another page starts to replace it until it is back, and back,
+ * The focus memory of a page shown in [lifecycle]'s place (a screen of the navigation): it is [FocusMemory.leaving] from
+ * the moment another page starts to replace it, whole on screen by then or still fading in, until it is back, and back,
  * the item the viewer left takes the focus again.
  */
 @Composable
@@ -1242,27 +1236,25 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
     // A remote's concern: a phone's page does not put the focus back on a card.
     if (!isTelevision()) return memory
     DisposableEffect(lifecycle, memory) {
-        var shown = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     memory.away = false
-                    memory.closed = false
-                    if (shown) memory.comingBack()
+                    memory.comingBack()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    shown = true
                     memory.cameBack()
                     memory.resumed = true
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     memory.resumed = false
-                    if (shown) memory.leaving = true
+                    memory.leaving = true
                 }
                 Lifecycle.Event.ON_STOP -> {
                     memory.away = true
                     memory.coming = false
-                    if (!shown) memory.closed = true
+                    // Left before it was ever whole on screen (OK on a card as the page faded in): it was not paused.
+                    memory.leaving = true
                 }
                 else -> Unit
             }

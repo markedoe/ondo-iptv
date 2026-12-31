@@ -80,7 +80,7 @@ class TvBackAsAPageLoadsTest {
     @Composable
     private fun Item(tag: String, initial: Boolean = false) = Box(Modifier.focusMemory(tag, initial).size(80.dp).testTag(tag).focusable())
 
-    private fun start() {
+    private fun start(first: String = "cards") {
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current
@@ -90,7 +90,7 @@ class TvBackAsAPageLoadsTest {
                 TelevisionFrame {
                     TvNavigationFrame(TopLevel.MOVIES, showBar = entry?.destination?.route != "detail", onSelect = {}, onSearch = {}, onSettings = {}) {
                         // The app's fade between pages (OndoApp).
-                        NavHost(pages, "cards", enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(220)) }) {
+                        NavHost(pages, first, enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(220)) }) {
                             composable("cards") {
                                 Page {
                                     if (cardsShown) {
@@ -101,6 +101,7 @@ class TvBackAsAPageLoadsTest {
                                     }
                                 }
                             }
+                            composable("tab") { Page { Item("other", initial = true) } }
                             composable("detail") { Page { if (detailShown) Item("play", initial = true) } }
                         }
                     }
@@ -111,6 +112,7 @@ class TvBackAsAPageLoadsTest {
         compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
         compose.mainClock.autoAdvance = false
         frames(40)
+        if (first != "cards") return
         compose.onNodeWithTag("card").requestFocus()
         frames(10)
         assertEquals("card", focused())
@@ -159,6 +161,25 @@ class TvBackAsAPageLoadsTest {
             back(late)
             frames(50)
             assertEquals("the page's content after $loads frames, Back $pause later, the cards after $late", "card", focused())
+        }
+    }
+
+    /** OK on a card while its own page still fades in, then Back: the page was never whole on screen before it was left. */
+    @Test
+    fun theCardHasTheFocusOnAPageLeftAsItFadedIn() {
+        start(first = "tab")
+        for (fade in listOf(3, 5, 8, 11)) for (pause in listOf(1, 4, 10, 40)) {
+            set { pages.navigate("cards") }
+            frames(fade)
+            compose.onNodeWithTag("card").requestFocus()
+            frames(1)
+            open(0)
+            frames(pause)
+            back(0)
+            frames(50)
+            assertEquals("OK $fade frames after the page opened, Back $pause later", "card", focused())
+            set { pages.popBackStack() }
+            frames(40)
         }
     }
 
