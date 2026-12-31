@@ -41,10 +41,19 @@ final class CarouselRotationTests: XCTestCase {
         var size: Int
         var candidates: [Title]
         var expected: [[String]]
+        var glanced: [[String]]
+    }
+
+    private struct Day: Decodable {
+        var today: Int
+        var fetched: Int?
+        var known: Int?
+        var expected: Int
     }
 
     private struct Vectors: Decodable {
         var cases: [Case]
+        var days: [Day]
         var month: Month
     }
 
@@ -65,20 +74,26 @@ final class CarouselRotationTests: XCTestCase {
     private func ids(_ titles: [RecentReleases.Candidate]) -> [String] { titles.map(\.identity) }
 
     /// The carousel on each day of the month: its viewer opens the app every day and sees its first `seen` titles.
-    /// `remembers` false: the carousel as it was, the best ranked every day.
-    private func simulate(_ month: Month, profile: String? = nil, size: Int? = nil, seen: Int? = nil,
-                          remembers: Bool = true) -> [[RecentReleases.Candidate]] {
+    /// `remembers` false: the carousel as it was, the best ranked every day. `pool`: the candidates of a day, the month's
+    /// without it.
+    private func simulate(_ month: Month, profile: String? = nil, size: Int? = nil, seen: Int? = nil, remembers: Bool = true,
+                          days count: Int? = nil, pool: ((Int) -> [RecentReleases.Candidate])? = nil) -> [[RecentReleases.Candidate]] {
         var memory = CarouselMemory()
         let size: Int = size ?? month.size
         var days: [[RecentReleases.Candidate]] = []
-        for today in month.start..<(month.start + month.days) {
-            let pool: [RecentReleases.Candidate] = month.candidates.compactMap { $0.on(today) }
-            let shown = CarouselRotation.pick(pool, today: today, size: size, profile: profile ?? month.profile, memory: memory)
-            if remembers {
-                memory = memory.planning(playlist: "p", today: today, picked: ids(shown))
-                for title in shown.prefix(seen ?? size) {
-                    memory = memory.seeing(title.identity, released: title.released, series: title.series, today: today)
-                }
+        for today in month.start..<(month.start + (count ?? month.days)) {
+            let titles: [RecentReleases.Candidate] = pool?(today) ?? month.candidates.compactMap { $0.on(today) }
+            guard remembers else {
+                let ranked = RecentReleases.rank(RecentReleases.eligible(titles, today: today), today: today)
+                days.append(Array(CarouselRotation.turns(ranked, after: nil, apart: false).prefix(size)))
+                continue
+            }
+            let shown = CarouselRotation.pick(titles, today: today, size: size, profile: profile ?? month.profile, memory: memory)
+            var episodes: [String: Int] = [:]
+            for title in shown where title.series { episodes[title.identity] = title.released }
+            memory = memory.planning(playlist: "p", today: today, picked: ids(shown), episodes: episodes)
+            for title in shown.prefix(seen ?? size) {
+                memory = memory.seeing(title.identity, released: title.released, series: title.series, today: today)
             }
             days.append(shown)
         }
@@ -111,23 +126,97 @@ final class CarouselRotationTests: XCTestCase {
         }
     }
 
-    /// A month opened every day, about sixty titles in their window each day.
+    /// The date the carousel goes by, whatever the device's clock says before it has the time from the network.
+    func testAWrongClockIsNotFollowed() throws {
+        for day in try vectors().days {
+            XCTAssertEqual(CarouselRotation.day(today: day.today, fetched: day.fetched, known: day.known), day.expected,
+                           "\(day.today), fetched \(day.fetched ?? 0), known \(day.known ?? 0)")
+        }
+    }
+
+    /// How many different titles the first three places had.
+    private func firstTitles(_ days: [[RecentReleases.Candidate]]) -> Int {
+        Set(days.flatMap { ids(Array($0.prefix(CarouselRotation.first))) }).count
+    }
+
+    /// A month opened every day, about sixty titles in their window each day, by a viewer of one page, of three, of all.
     func testAMonthShowsManyTitlesAndNoneForLong() throws {
         let month = try vectors().month
-        let days = simulate(month)
-        XCTAssertEqual(days.map { ids($0) }, month.expected)
-        for (index, day) in days.enumerated() {
-            XCTAssertEqual(day.count, month.size)
-            XCTAssertFalse(day.contains(where: CarouselRotation.isBad), "never one rated clearly badly")
-            if index > 0 { XCTAssertNotEqual(ids(days[index - 1]), ids(day), "another carousel each day") }
+        XCTAssertEqual(simulate(month).map { ids($0) }, month.expected)
+        XCTAssertEqual(simulate(month, seen: 1).map { ids($0) }, month.glanced)
+        for size in [15, 5] {
+            for seen in [0, 1, 3, 15] {
+                let days = simulate(month, size: size, seen: seen)
+                assertOtherTitlesEachDay(days, size: size, "\(size) titles, \(seen) seen")
+                XCTAssertEqual(tooOften(days), [])
+                for day in days { XCTAssertFalse(day.contains(where: CarouselRotation.isBad), "never one rated clearly badly") }
+                XCTAssertGreaterThanOrEqual(firstTitles(days), 40, "\(size) titles, \(seen) seen: among the first three places")
+            }
         }
-        XCTAssertEqual(tooOften(days), [])
         XCTAssertFalse(tooOften(simulate(month, remembers: false)).isEmpty, "what the rule is for")
-        for (size, seen) in [(15, 5), (15, 1), (5, 5)] {
-            let now: [[RecentReleases.Candidate]] = simulate(month, size: size, seen: seen).map { Array($0.prefix(seen)) }
-            let old: [[RecentReleases.Candidate]] = simulate(month, size: size, remembers: false).map { Array($0.prefix(seen)) }
-            XCTAssertGreaterThan(Set(now.flatMap { ids($0) }).count, Set(old.flatMap { ids($0) }).count)
-            XCTAssertEqual(tooOften(now), [])
+        XCTAssertLessThan(firstTitles(simulate(month, remembers: false)), 10)
+    }
+
+    /// Few of the sixty have votes enough to be rated: another carousel each day all the same.
+    func testFewRatedTitlesStillMakeAnotherCarouselEachDay() throws {
+        let month = try vectors().month
+        var titles: [Title] = month.candidates
+        for index in titles.indices where index % 4 != 0 { titles[index].votes = 2 }
+        for seen in [0, 1, 3, 15] {
+            let days = simulate(month, seen: seen) { today in titles.compactMap { $0.on(today) } }
+            assertOtherTitlesEachDay(days, size: 15, "\(seen) seen")
+        }
+    }
+
+    /// The first three titles, and two thirds of all, are none of the day before's.
+    private func assertOtherTitlesEachDay(_ days: [[RecentReleases.Candidate]], size: Int, _ name: String) {
+        for index in days.indices.dropFirst() {
+            let before = Set(ids(days[index - 1]))
+            let now: [String] = ids(days[index])
+            XCTAssertEqual(now.count, size)
+            XCTAssertTrue(before.isDisjoint(with: now.prefix(CarouselRotation.first)), "\(name), day \(index + 1): other first titles")
+            let others: Int = now.filter { !before.contains($0) }.count
+            XCTAssertGreaterThanOrEqual(others * 3, size * 2, "\(name), day \(index + 1): two thirds are others")
+        }
+    }
+
+    /// `titles`, dated from `today`, as they are on another `day`: as many days ago.
+    private func moved(_ titles: [RecentReleases.Candidate], to day: Int) -> [RecentReleases.Candidate] {
+        titles.map { title in
+            var title = title
+            title.released = title.released.map { $0 - today + day }
+            return title
+        }
+    }
+
+    /// A pool too small for that still never opens on the same title two days in a row.
+    func testASmallPoolOpensOnAnotherTitleEachDay() throws {
+        let month = try vectors().month
+        for count in 2...20 {
+            let titles: [RecentReleases.Candidate] = (1...count).map { title("t\($0)", $0, average: 6 + Double($0 % 3), series: $0 % 4 == 0) }
+            for seen in [0, 1, 3, 15] {
+                let days = simulate(month, seen: seen, days: 10) { self.moved(titles, to: $0) }
+                for index in days.indices.dropFirst() {
+                    let before: [String] = ids(days[index - 1])
+                    let now: [String] = ids(days[index])
+                    XCTAssertNotEqual(now.first, before.first, "\(count) titles, \(seen) seen")
+                    if count >= 6 { XCTAssertTrue(Set(before.prefix(3)).isDisjoint(with: now.prefix(3)), "\(count) titles, \(seen) seen") }
+                }
+            }
+        }
+    }
+
+    /// A well rated film of the last days is in within three days, among three hundred releases never listed.
+    func testAGoodNewReleaseComesEarly() throws {
+        let month = try vectors().month
+        let others: [RecentReleases.Candidate] = (0..<300).map { index in
+            RecentReleases.Candidate(id: "t\(index)", title: "t\(index)", released: month.start - index % 80,
+                                     average: 5.6 + Double(index % 20) / 10, votes: index % 3 == 0 ? 0 : 300)
+        }
+        for name in ["one", "two", "three", "four", "five"] {
+            let new = RecentReleases.Candidate(id: name, title: name, released: month.start + 1, average: 8.2, votes: 400)
+            let days = simulate(month, seen: 1, days: 6) { $0 < month.start + 2 ? others : others + [new] }
+            XCTAssertTrue(days[2...4].contains { ids($0).contains(name) }, name)
         }
     }
 
@@ -146,7 +235,7 @@ final class CarouselRotationTests: XCTestCase {
         XCTAssertEqual(now(pool, today), morning)
         let better: [RecentReleases.Candidate] = pool + [title("better", 0, average: 9.5, votes: 9_000)]
         XCTAssertEqual(now(better, today), morning, "a release known since waits for tomorrow")
-        XCTAssertEqual(now(better, today + 1).first, "better")
+        XCTAssertTrue(now(better, today + 1).contains("better"))
         // Watched, or its category hidden: the app no longer gives it.
         let left: [RecentReleases.Candidate] = pool.filter { $0.id != morning[1] }
         let without = now(left, today)
@@ -165,14 +254,11 @@ final class CarouselRotationTests: XCTestCase {
         XCTAssertFalse(now(started, today + 1).contains(morning[0]))
     }
 
-    /// Three titles in all: they come back every day rather than an empty carousel.
-    func testATinyPoolRepeatsRatherThanStayingEmpty() {
+    /// Three titles in all: they come back every day, in another order, rather than an empty carousel.
+    func testATinyPoolRepeatsRatherThanStayingEmpty() throws {
         let titles = [title("a", 1, average: 8), title("b", 2), title("c", 3, average: 6.8), title("bad", 1, average: 3)]
-        var memory = CarouselMemory()
-        for day in today..<(today + 10) {
-            let shown = ids(CarouselRotation.pick(titles, today: day, size: 5, memory: memory))
-            XCTAssertEqual(Set(shown), ["a", "b", "c"], "all three, never the badly rated one")
-            for id in shown { memory = memory.seeing(id, released: nil, series: false, today: day) }
+        for day in simulate(try vectors().month, days: 10, pool: { self.moved(titles, to: $0) }) {
+            XCTAssertEqual(Set(ids(day)), ["a", "b", "c"], "all three, never the badly rated one")
         }
     }
 
@@ -184,6 +270,10 @@ final class CarouselRotationTests: XCTestCase {
         XCTAssertFalse(CarouselRotation.isResting(title("s", 0, series: true), seen: seen, today: today), "a new episode")
         XCTAssertTrue(CarouselRotation.isResting(title("s", 0), seen: seen, today: today), "a movie dated otherwise since is not one")
         XCTAssertEqual(memory.seeing("s", released: today, series: true, today: today).shown.first?.days, 1, "counted anew")
+        // Listed for it and not seen: still to be seen the next days.
+        let listed = try XCTUnwrap(memory.planning(playlist: "p", today: today, picked: ["s"], episodes: ["s": today]).shown.first)
+        XCTAssertEqual(listed.days, 0)
+        XCTAssertFalse(CarouselRotation.isResting(title("s", 0, series: true), seen: listed, today: today + 1))
         XCTAssertFalse(CarouselRotation.leavesOutInProgress(series: true, released: today, watched: today - 1))
         XCTAssertTrue(CarouselRotation.leavesOutInProgress(series: true, released: today - 1, watched: today - 1))
         XCTAssertTrue(CarouselRotation.leavesOutInProgress(series: true, released: nil, watched: today - 1))
@@ -208,8 +298,6 @@ final class CarouselRotationTests: XCTestCase {
         XCTAssertEqual(memory.shown.count, CarouselMemory.limit)
         XCTAssertTrue(memory.shown.contains { $0.id == "t699" })
         XCTAssertFalse(memory.shown.contains { $0.id == "t0" }, "those seen longest ago go")
-        memory = memory.seeing("new", released: today, series: false, today: today + 6 + RecentReleases.widest)
-        XCTAssertEqual(memory.shown.map(\.id), ["new"], "none longer than a release stays in the carousel")
         for day in 0..<5 {
             for list in ["one", "two"] { memory = memory.planning(playlist: list, today: today + day, picked: ["a", "b"]) }
         }
@@ -219,12 +307,23 @@ final class CarouselRotationTests: XCTestCase {
         XCTAssertEqual(memory.planned(playlist: "one", today: today + 4).count, CarouselMemory.planLimit)
     }
 
+    /// A clock far in the future, then right again: what was known stays, what it left goes.
+    func testAClockInTheFutureTakesNothingAway() {
+        let before = CarouselMemory().planning(playlist: "p", today: today, picked: ["a", "b"]).seeing("a", released: today, series: false, today: today)
+        let wrong = before.seeing("c", released: nil, series: false, today: today + 900).planning(playlist: "p", today: today + 900, picked: ["c"])
+        XCTAssertEqual(Set(wrong.shown.map(\.id)), ["a", "b", "c"])
+        XCTAssertEqual(wrong.lastDay, today + 900)
+        let right = wrong.planning(playlist: "p", today: today + 1, picked: ["d"])
+        XCTAssertEqual(Set(right.shown.filter { $0.id != "d" }), Set(before.shown))
+        XCTAssertEqual(right.lastDay, today + 1)
+        XCTAssertEqual(right.until(today + 1), right)
+    }
+
     /// Two profiles: each its own draw and its own memory.
     func testTwoProfilesHaveTheirOwnCarousels() throws {
         let month = try vectors().month
         let mine: [[String]] = simulate(month, profile: "main").map { ids($0) }
         let theirs: [[String]] = simulate(month, profile: "other").map { ids($0) }
-        XCTAssertEqual(mine.first, theirs.first, "nothing seen yet: the same best releases")
-        XCTAssertGreaterThan(zip(mine, theirs).filter { $0 != $1 }.count, 20, "then each its own")
+        XCTAssertEqual(zip(mine, theirs).filter { $0 == $1 }.count, 0, "each its own, from the first day")
     }
 }

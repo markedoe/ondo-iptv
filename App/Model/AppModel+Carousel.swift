@@ -1,8 +1,30 @@
 import Foundation
 import IPTVCore
 
-/// What each profile saw of Home's carousel (`CarouselMemory`): on this device only, never synced, in a document of its own
-/// (`carousel-<library>`), read once then kept at hand, written off the main thread, gone with the profile.
+/// Home's carousel as it is on screen.
+struct CarouselScreen {
+    /// A title of a profile's carousel for a playlist (its identity).
+    struct Title: Equatable {
+        var profile: UUID
+        var playlist: UUID
+        var identity: String
+    }
+
+    /// The device's clock as `carouselDay` was taken, and the time that setting the clock leaves alone.
+    var clock = Date.now
+    var instant = ContinuousClock.now
+    /// The day the carousel goes by (`AppModel.carouselToday`), for the date and playlist it was worked out for.
+    var checked: (date: Int, playlist: UUID, day: Int)?
+    /// The title last on screen, and the one the new day's carousel opens on: the one there as the player covered it.
+    var shown: Title?
+    var lead: Title?
+
+    /// The clock set by more than this was wrong before.
+    static let clockSet = 600.0
+}
+
+/// What each profile was shown and saw of Home's carousel (`CarouselMemory`): on this device only, never synced, in a
+/// document of its own (`carousel-<library>`), read once then kept at hand, written off the main thread, gone with the profile.
 final class CarouselMemories {
     private let store: FileStore
     /// One write at a time, in their order.
@@ -66,18 +88,56 @@ final class CarouselMemories {
 
 extension AppModel {
     /// Home comes on screen, or Ondo to the front: its carousel is that day's from now on. While it stays there, midnight
-    /// does not change it under the viewer.
-    func startCarouselDay(now: Date = .now) {
+    /// does not change it under the viewer. `uncovered`: Home is back from the player or a sheet, its carousel was there
+    /// all along: the new day's opens on the title that was on screen, as when the day changes during a film.
+    func startCarouselDay(now: Date = .now, instant: ContinuousClock.Instant = .now, uncovered: Bool = false) {
         let today = RecentReleases.today(now)
-        if carouselDay != today { carouselDay = today }
+        carouselScreen.clock = now
+        carouselScreen.instant = instant
+        guard carouselDay != today else { return }
+        carouselScreen.lead = uncovered || !sessions.isEmpty ? carouselScreen.shown : nil
+        carouselDay = today
     }
 
-    /// This title's page of the carousel was seen (`CarouselRotation.seenSeconds`): the next days' go by it, never the one
-    /// on screen.
-    func carouselSeen(_ item: ShowcaseItem, now: Date = .now) {
+    /// The device's clock was set (`NSSystemClockDidChange`), Home on screen: when it was wrong, the carousel is the right
+    /// day's at once. Midnight, or a clock adjusted by seconds, changes nothing.
+    func carouselClockChanged(now: Date = .now, instant: ContinuousClock.Instant = .now) {
+        let passed: TimeInterval = now.timeIntervalSince(carouselScreen.clock)
+        let real: Duration = carouselScreen.instant.duration(to: instant)
+        let jump: TimeInterval = passed - TimeInterval(real.components.seconds)
+        guard abs(jump) > CarouselScreen.clockSet else { return }
+        // Set back: what is after today was a wrong clock's.
+        if jump < 0, now >= content.fetchedAt {
+            let today = RecentReleases.today(now)
+            carousels.update(activeProfile) { $0.until(today) }
+        }
+        carouselScreen.shown = nil
+        startCarouselDay(now: now, instant: instant)
+    }
+
+    /// The day the carousel goes by: `carouselDay`, unless the device's clock cannot be right (`CarouselRotation.day`).
+    /// Checked once: a catalogue refreshed past midnight does not change it under the viewer.
+    func carouselToday() -> Int {
+        guard let playlist = activePlaylist?.id, !content.isEmpty else { return carouselDay }
+        if let checked = carouselScreen.checked, checked.date == carouselDay, checked.playlist == playlist { return checked.day }
+        let day = CarouselRotation.day(today: carouselDay, fetched: RecentReleases.today(content.fetchedAt),
+                                       known: carousels.memory(of: activeProfile).lastDay)
+        carouselScreen.checked = (carouselDay, playlist, day)
+        return day
+    }
+
+    /// This title's page of the carousel is on screen: held there when the day changes during a film.
+    func carouselShown(_ item: ShowcaseItem) {
+        guard let playlist = activePlaylist?.id else { return }
+        carouselScreen.shown = CarouselScreen.Title(profile: activeProfile.id, playlist: playlist, identity: Self.carouselIdentity(item))
+    }
+
+    /// This title's page of the carousel was seen (`CarouselRotation.seenSeconds`), on the carousel's own day: the next
+    /// days' go by it, never the one on screen.
+    func carouselSeen(_ item: ShowcaseItem) {
         guard isReady else { return }
         let released = releaseDay(of: item)
-        let today = RecentReleases.today(now)
+        let today = carouselToday()
         carousels.update(activeProfile) {
             $0.seeing(Self.carouselIdentity(item), released: released, series: item.contentType == .series, today: today)
         }

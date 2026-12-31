@@ -134,7 +134,7 @@ final class ShowcaseTests: XCTestCase {
     }
 
     /// The carousel goes by release date, not by the day the provider added a title nor by what is being watched: the
-    /// recent releases, best first by TMDb's votes weighted by their number (the rule itself is tested in IPTVCore).
+    /// recent releases, in the day's draw (the rule itself is tested in IPTVCore).
     func testTheCarouselShowsTheBestRatedRecentReleases() async throws {
         let model = try await model()
         let road = try movie("Long Road", in: model)
@@ -148,10 +148,11 @@ final class ShowcaseTests: XCTestCase {
         release(.movie(bright), in: model, daysAgo: 2, votes: (7.8, 5_000))
         release(.movie(quiet), in: model, daysAgo: 5, votes: (8.0, 300))
         release(.series(harbor), in: model, daysAgo: 1, votes: (7.0, 100))
-        // Scores (rating for new titles + freshness): Bright Side 7.79 + 0.49, Quiet Water 7.79 + 0.47, Harbor 6.83 + 0.48.
-        XCTAssertEqual(model.heroItems(limit: 5), [.movie(bright), .series(harbor), .movie(quiet)],
-                       "by score, movies and series in turn; an old film, however well rated or being watched, stays out")
-        XCTAssertEqual(model.heroItems(limit: 2), [.movie(bright), .series(harbor)])
+        let carousel = model.heroItems(limit: 5)
+        XCTAssertEqual(carousel.count, 3)
+        XCTAssertEqual(Set(carousel), [.movie(bright), .series(harbor), .movie(quiet)],
+                       "an old film, however well rated or being watched, stays out")
+        XCTAssertEqual(model.heroItems(limit: 2), Array(carousel.prefix(2)))
     }
 
     /// The carousel leaves out what was watched, as the posters' check mark has it (`watchedKeys`): a movie finished or
@@ -167,8 +168,10 @@ final class ShowcaseTests: XCTestCase {
         release(.movie(bright), in: model, daysAgo: 2, votes: (7.8, 5_000))
         release(.movie(quiet), in: model, daysAgo: 5, votes: (8.0, 300))
         release(.series(harbor), in: model, daysAgo: 1, votes: (7.0, 100))
-        XCTAssertEqual(model.heroItems(limit: 5), [.movie(bright), .series(harbor), .movie(quiet)])
-        XCTAssertEqual(model.heroItems(limit: 1), [.movie(bright)])
+        let carousel = model.heroItems(limit: 5)
+        XCTAssertEqual(Set(carousel), [.movie(bright), .series(harbor), .movie(quiet)])
+        /// The day's carousel without some of its titles, the others in their places.
+        func without(_ gone: ShowcaseItem...) -> [ShowcaseItem] { carousel.filter { !gone.contains($0) } }
 
         // Bright Side watched to its end; Quiet Water halfway; one episode of Harbor's three.
         try await watch(model.downloadItem(for: bright), in: model, fraction: 0.99, duration: 6_000)
@@ -177,12 +180,12 @@ final class ShowcaseTests: XCTestCase {
         let episodes = details.seasons.flatMap(\.episodes)
         model.setWatched(true, episodes: Array(episodes.prefix(1)), in: harbor)
         XCTAssertFalse(model.settings.hideWatchedMovies)
-        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor), .movie(quiet)], "the watched movie out; those started since stay today")
-        XCTAssertEqual(model.heroItems(limit: 1), [.series(harbor)], "the next one takes its place")
+        XCTAssertEqual(model.heroItems(limit: 5), without(.movie(bright)), "the watched movie out; those started since stay today")
+        XCTAssertEqual(model.heroItems(limit: 1), Array(without(.movie(bright)).prefix(1)), "the next one takes its place")
         model.startCarouselDay(now: .now.addingTimeInterval(86_400))
         XCTAssertEqual(model.heroItems(limit: 5), [], "in progress: not chosen for another day")
         model.startCarouselDay()
-        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor), .movie(quiet)], "today's is still the one chosen")
+        XCTAssertEqual(model.heroItems(limit: 5), without(.movie(bright)), "today's is still the one chosen")
         // A new episode since Harbor was watched.
         release(.series(harbor), in: model, daysAgo: -1, votes: (7.0, 100))
         model.startCarouselDay(now: .now.addingTimeInterval(86_400))
@@ -218,11 +221,12 @@ final class ShowcaseTests: XCTestCase {
         }
         let evening = model.heroItems()
         XCTAssertEqual(evening.count, 5)
+        func seen() -> Int { model.carousels.memory(of: model.activeProfile).shown.filter { $0.days > 0 }.count }
         for item in evening.prefix(3) { model.carouselSeen(item) }
         model.tmdbMetadata.carouselRevision += 1
         XCTAssertEqual(model.heroItems(), evening, "the same all day")
         let main = model.activeProfile
-        XCTAssertEqual(Set(model.carousels.memory(of: main).shown.map(\.id)), Set(evening.prefix(3).map(AppModel.carouselIdentity)))
+        XCTAssertEqual(Set(model.carousels.memory(of: main).shown.filter { $0.days > 0 }.map(\.id)), Set(evening.prefix(3).map(AppModel.carouselIdentity)))
         // Read again as the next start reads it.
         model.carousels.flush()
         XCTAssertEqual(CarouselMemories(store: model.userStore).memory(of: main), model.carousels.memory(of: main))
@@ -231,18 +235,87 @@ final class ShowcaseTests: XCTestCase {
         model.startCarouselDay(now: .now.addingTimeInterval(86_400))
         let morning = model.heroItems()
         XCTAssertEqual(morning.count, 5)
-        XCTAssertTrue(Set(morning).isDisjoint(with: evening.prefix(3)), "the titles never seen first")
+        XCTAssertTrue(Set(morning).isDisjoint(with: evening), "the titles never shown first")
+        XCTAssertEqual(seen(), 3)
 
         let sam = model.addProfile(name: "Sam", colorIndex: 1, symbol: "initial", isKids: false, pin: nil)
         model.switchProfile(to: sam)
         XCTAssertEqual(model.heroItems().count, 5)
-        XCTAssertTrue(model.carousels.memory(of: sam).shown.isEmpty, "another profile has seen nothing")
+        XCTAssertEqual(seen(), 0, "another profile has seen nothing")
         model.carousels.flush()
         XCTAssertNotNil(model.userStore.load(CarouselMemory.self, name: CarouselMemories.document(sam)))
         model.deleteProfile(sam)
         model.carousels.flush()
         XCTAssertNil(model.userStore.load(CarouselMemory.self, name: CarouselMemories.document(sam)), "gone with the profile")
-        XCTAssertEqual(model.carousels.memory(of: main).shown.count, 3)
+        XCTAssertEqual(model.carousels.memory(of: main).shown.filter { $0.days > 0 }.count, 3)
+    }
+
+    /// Forty films released lately, enough for another carousel each day.
+    private func modelWithFortyReleases() async throws -> AppModel {
+        let films: String = (1...40).map { "#EXTINF:6000 group-title=\"Movies | Drama\",New Film \($0) (\(Self.thisYear))\nhttp://127.0.0.1:9/n\($0).mp4" }
+            .joined(separator: "\n")
+        let model = try await model(with: "#EXTM3U\n" + films)
+        for (index, movie) in model.content.movies.enumerated() {
+            release(.movie(movie), in: model, daysAgo: 1 + index % 10, votes: (6.5 + Double(index % 20) / 10, 500))
+        }
+        return model
+    }
+
+    /// Whatever was looked at the day before (nothing, one page, three), the carousel shows other titles the next day.
+    /// Android: `CarouselDaysTest.eachDayOpensOnOtherTitlesWhichStay`.
+    func testEachDayOpensOnOtherTitles() async throws {
+        let model = try await modelWithFortyReleases()
+        var before = model.heroItems()
+        for (index, pages) in [0, 1, 3, 0].enumerated() {
+            for item in before.prefix(pages) { model.carouselSeen(item) }
+            model.startCarouselDay(now: .now.addingTimeInterval(Double(index + 1) * 86_400))
+            let now = model.heroItems()
+            XCTAssertEqual(now.count, 5)
+            XCTAssertTrue(Set(now).isDisjoint(with: before), "\(pages) seen")
+            before = now
+        }
+    }
+
+    /// Back from a film after midnight: the new day's carousel opens on the title that was on screen, for that profile
+    /// only. Android: `CarouselDaysTest.backFromAFilmPastMidnightTheTitleOnScreenStays`.
+    func testBackFromAFilmPastMidnightTheTitleOnScreenStays() async throws {
+        let model = try await modelWithFortyReleases()
+        let evening = model.heroItems()
+        model.carouselShown(evening[3])
+        model.startCarouselDay(now: .now.addingTimeInterval(86_400), uncovered: true)
+        let night = model.heroItems()
+        XCTAssertEqual(night.first, evening[3], "it stays, first")
+        XCTAssertTrue(Set(night.dropFirst()).isDisjoint(with: evening), "the others are the new day's")
+        model.startCarouselDay(now: .now.addingTimeInterval(2 * 86_400))
+        XCTAssertTrue(Set(model.heroItems()).isDisjoint(with: night), "no film meanwhile: nothing is held")
+    }
+
+    /// The device's clock wrong as Ondo starts, then set right: the carousel is the right day's, what was seen is kept.
+    /// Android: `CarouselDaysTest.aClockSetAfterTheStartChoosesTheDaysCarousel`.
+    func testAClockSetAfterTheStartChoosesTheDaysCarousel() async throws {
+        let model = try await modelWithFortyReleases()
+        let carousel = model.heroItems()
+        for item in carousel.prefix(2) { model.carouselSeen(item) }
+        let memory = model.carousels.memory(of: model.activeProfile)
+        let start = ContinuousClock.now
+        // Years behind: the last day known is kept, nothing is chosen under the wrong date.
+        model.startCarouselDay(now: Date(timeIntervalSince1970: 86_400 * 365), instant: start)
+        XCTAssertEqual(model.heroItems(), carousel)
+        XCTAssertEqual(model.carousels.memory(of: model.activeProfile), memory)
+        model.carouselClockChanged(now: .now, instant: start.advanced(by: .seconds(60)))
+        XCTAssertEqual(model.carouselDay, RecentReleases.today(.now))
+        XCTAssertEqual(model.heroItems(), carousel)
+        // Far ahead, no release is recent; right again, all is there.
+        model.startCarouselDay(now: .now.addingTimeInterval(900 * 86_400), instant: start)
+        XCTAssertTrue(model.heroItems().isEmpty)
+        model.carouselClockChanged(now: .now, instant: start.advanced(by: .seconds(60)))
+        XCTAssertEqual(model.heroItems(), carousel)
+        XCTAssertEqual(model.carousels.memory(of: model.activeProfile), memory)
+        // Midnight passing is no clock set: nothing moves under the viewer.
+        let day = model.carouselDay
+        model.startCarouselDay(now: .now, instant: start)
+        model.carouselClockChanged(now: .now.addingTimeInterval(86_400), instant: start.advanced(by: .seconds(86_400)))
+        XCTAssertEqual(model.carouselDay, day)
     }
 
     /// One series, one card: listed again under other categories ("|FR| Harbor", "Harbor 4K"), each copy released

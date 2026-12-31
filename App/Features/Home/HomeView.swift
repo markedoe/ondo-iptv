@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import IPTVCore
 
@@ -42,6 +43,12 @@ struct HomeView: View {
         }
         .background(Color.appBackground)
         .onAppear { model.startCarouselDay() }
+        .onChange(of: isCovered) { _, covered in
+            if !covered { model.startCarouselDay(uncovered: true) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: DispatchQueue.main)) { _ in
+            model.carouselClockChanged()
+        }
         .refreshable { await model.refreshActivePlaylist() }
         .modifier(TrendingLoader())
         // The carousel's release dates: what the store kept at once, then (with a TMDb token) those it lacks, in the

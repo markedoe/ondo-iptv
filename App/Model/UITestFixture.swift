@@ -279,6 +279,9 @@ enum UITestFixture {
     /// (`TMDbMetadata.titles`), not in the provider's details: a page shows the provider's year as before.
     static let releasedDaysAgo = ["Harbor Lights": 1, "Glass City": 2, "Northern Lights": 3, "The Last Signal": 4, "Iron Tide": 5, "Blue Horizon": 6]
 
+    /// Home's carousel as the screenshots show it, whatever the day's draw (`CarouselRotation`).
+    private static let carouselTitles = ["Harbor Lights", "Glass City", "Blue Horizon", "Northern Lights", "The Last Signal", "Iron Tide"]
+
     private static func releaseDate(daysAgo: Int) -> String {
         RecentReleases.dayString(RecentReleases.today(.now) - daysAgo)
     }
@@ -296,6 +299,13 @@ enum UITestFixture {
                     model.tmdbMetadata.titles[key] = TitleMetadata(key: key, kind: MetadataKey.kind(item.contentType), voteAverage: rating,
                                                                    voteCount: rating.map { Int($0 * 160) }, fetchedAt: .now,
                                                                    releaseDate: releaseDate(daysAgo: days))
+                }
+            }
+            if let playlist = model.activePlaylist {
+                let picked: [String] = carouselTitles.compactMap { title in items.first { $0.title == title }.map(AppModel.carouselIdentity) }
+                let today = model.carouselToday()
+                model.carousels.update(model.activeProfile) { _ in
+                    CarouselMemory().planning(playlist: playlist.id.uuidString, today: today, picked: picked)
                 }
             }
             model.tmdbMetadata.carouselRevision += 1
