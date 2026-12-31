@@ -149,6 +149,26 @@ final class StreamSpecsAppTests: XCTestCase {
         XCTAssertEqual(second.specBadges(for: again, among: versions).badges, second.specBadges(for: plain, among: versions).badges)
     }
 
+    /// The provider's HDR10 leaves a name its Dolby Vision; the same HDR10 measured does not, once read from the device: the
+    /// card, the chip and the facts line change together. The chips made before it was read were kept.
+    func testAMeasureReadLaterOverrulesTheNameEverywhere() async throws {
+        let model = try await model()
+        let (_, _, dv) = try movies(model)
+        let playlist = try XCTUnwrap(model.activePlaylist).id
+        let versions = model.visibleVersions(of: dv)
+        let entry = HistoryEntry(reference: MediaReference(playlistID: playlist, type: .movie, itemID: dv.id), title: "Sand Harbor", position: 1_800, duration: 6_000)
+        var hdr10 = StreamSpecs(width: 3840, height: 2160, range: .hdr10, videoCodec: "HEVC")
+        model.movieDetailsCache[dv.id] = MediaDetails(title: "Sand Harbor", streamSpecs: hdr10)
+        func said() -> [String?] {
+            [model.versionLabel(for: entry), model.versionChoices(versions).first { $0.contains(dv.id) }?.label,
+             model.specBadges(for: dv, among: versions).badges.prefix(2).joined(separator: " ")]
+        }
+        XCTAssertEqual(said(), Array(repeating: "4K Dolby Vision", count: 3))
+        hdr10.source = .measured
+        model.measuredSpecs.record(MeasuredSpecs.key(playlistID: playlist.uuidString, streamID: dv.id), hdr10)
+        XCTAssertEqual(said(), Array(repeating: "4K HDR10", count: 3))
+    }
+
     /// The chips are known by their first stream: a chip that splits as specs arrive changes no other chip's identity, so
     /// the one under the focus stays where it is. The same as Android's `versionKeys`.
     func testChipsKeepTheirIdentityWhenAnotherSplits() async throws {

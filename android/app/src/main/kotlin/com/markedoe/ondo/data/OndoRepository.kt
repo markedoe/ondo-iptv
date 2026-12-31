@@ -469,6 +469,7 @@ class OndoRepository(
                 // A catalogue taken off the screen meanwhile (another playlist opened, one deleted) is not brought back.
                 if (current && state.content === before) state.copy(content = renamed, seriesDetails = details) else state.copy(seriesDetails = details)
             }
+            if (current) UiMappers.keepOnly(_state.value.content)
         }
     }
 
@@ -482,6 +483,7 @@ class OndoRepository(
             // Every document in one go off the main thread, which is drawing the first screen meanwhile: each read on
             // its own came back through it before the next one started.
             val read = withContext(io) { readStored() }
+            restoreHeldSince(read.heldSince)
             val storedSettings = read.settings
             val playlists = read.playlists
             val unstamped = read.profiles
@@ -574,6 +576,8 @@ class OndoRepository(
         val others: Map<String, LibraryState>,
         val lastCrash: LastCrash?,
         val household: LibraryState,
+        /** Since when a refresh put off by the player waits ([heldSince]). */
+        val heldSince: Long?,
         private var catalogue: Pair<String, Deferred<PlaylistContent?>>?,
     ) {
         /**
@@ -603,10 +607,11 @@ class OndoRepository(
         store.forgetUnusedImports(playlists)
         val lastCrash = store.loadLastCrash()
         val household = store.loadLibrary(AppStore.HOUSEHOLD)
+        val heldSince = store.loadHeldSince()
         // Last, once every other document is read: the store reads one document at a time, and the catalogue is the long one.
         val active = (playlists.firstOrNull { it.id == settings.activePlaylistId } ?: playlists.firstOrNull())?.id
         val catalogue = active?.let { id -> id to scope.async(io) { store.loadContent(id) } }
-        return Stored(settings, playlists, profiles, launch, opened, library, others, lastCrash, household, catalogue)
+        return Stored(settings, playlists, profiles, launch, opened, library, others, lastCrash, household, heldSince, catalogue)
     }
 
     private var awardsJob: Job? = null
@@ -1118,6 +1123,9 @@ class OndoRepository(
     /** Whether the player plays something (a channel too): sync then reloads no catalogue until it stops. */
     private var inPlayback = false
 
+    /** Which player plays it, as in [openPlayers]: another one that closes late does not end its playback. Main thread. */
+    private var playbackBy: Any? = null
+
     /** What the player plays now ([WatchEntry.key]): sync leaves its entry alone until playback ends. Main thread. */
     private var playingKey: String? = null
 
@@ -1134,9 +1142,10 @@ class OndoRepository(
     private var contentBeforeSync: SavedPlaylist? = null
     private var contentFollowsSync = false
 
-    /** The player started [key] (null: something not resumable, a channel). Main thread. */
-    fun playbackStarted(key: String?) {
-        playerOpened()
+    /** The player [by] started [key] (null: something not resumable, a channel). Main thread. */
+    fun playbackStarted(key: String?, by: Any = this) {
+        playerOpened(by)
+        playbackBy = by
         if (inPlayback && key == playingKey) return
         applyParked()
         inPlayback = true
@@ -1151,8 +1160,24 @@ class OndoRepository(
      * False once its session failed, or has played nothing for [IDLE_PLAYER_MS] in a row ([letGo]), until it plays again.
      */
     private var playerOpen = false
+        set(value) {
+            field = value
+            _playerOpenNow.value = value
+        }
 
-    /** Counts [IDLE_PLAYER_MS] while the open player plays nothing. */
+    private val _playerOpenNow = MutableStateFlow(false)
+
+    /** Whether the player is open and playing, or was a while ago (see [playerOpened]): the screens behind it rest. */
+    val playerOpenNow: StateFlow<Boolean> = _playerOpenNow.asStateFlow()
+
+    /**
+     * The players open, by the token each gives for itself, and those of them that play. Android may destroy a player's screen
+     * well after the next one opened: the hold ends with the last one that has not failed, not with the first to close.
+     */
+    private val openPlayers = HashSet<Any>()
+    private val playingPlayers = HashSet<Any>()
+
+    /** Counts [IDLE_PLAYER_MS] while the open players play nothing. */
     private var idleJob: Job? = null
 
     private val _quiet = MutableStateFlow(true)
@@ -1193,8 +1218,25 @@ class OndoRepository(
         }
     private var heldJob: Job? = null
 
-    /** Since when something waits, stopped again included, until it ran to its end ([heldRan]); null: nothing does. */
+    /**
+     * Since when something waits, stopped again included, until it ran to its end ([heldRan]); null: nothing does. Kept
+     * between two starts: a TV whose app is stopped after each film would otherwise never count a day.
+     */
     private var heldSince: Long? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (heldSinceRead) persist { saveHeldSince(value) }
+        }
+
+    /** Whether the one kept was read: before, saving would put this start's over it. */
+    private var heldSinceRead = false
+
+    private fun restoreHeldSince(kept: Long?) {
+        val since = listOfNotNull(kept?.coerceAtMost(now()), heldSince).minOrNull()
+        heldSinceRead = true
+        heldSince = since
+    }
 
     private fun noteHeld() {
         if (heldSince == null && holdsRefresh) heldSince = now()
@@ -1214,17 +1256,22 @@ class OndoRepository(
     internal val holdsRefresh: Boolean get() = heldLoad != null || heldGuide != null || heldTrending || heldAwards
 
     /**
-     * The player opens: whatever asked for them, no playlist, guide, trending titles or awards are downloaded,
+     * The player [by] opens: whatever asked for them, no playlist, guide, trending titles or awards are downloaded,
      * read or worked out under it: they share the provider, the network and the memory of the stream. Those running stop
      * now, before it fills its buffer; the documents they were writing stay as they were ([AppStore]). What was put off or
      * stopped runs once after it ([scheduleHeld]). Main thread.
      */
-    fun playerOpened() {
+    fun playerOpened(by: Any = this) {
+        val another = openPlayers.add(by)
         // What was put off stays put off: another title, or the next episode, starts nothing in between.
         heldJob?.cancel()
         heldJob = null
-        if (playerOpen) return
+        if (playerOpen) {
+            if (another && playingPlayers.isEmpty()) countIdle()
+            return
+        }
         playerOpen = true
+        UiMappers.playerOpens()
         countIdle()
         _quiet.value = false
         runningLoad?.let { running ->
@@ -1249,19 +1296,35 @@ class OndoRepository(
         }
     }
 
-    /** The open player plays, or no longer does (paused, waiting, at its end). Main thread. */
-    fun playerPlaying(playing: Boolean) {
+    /** The open player [by] plays, or no longer does (paused, waiting, at its end). Main thread. */
+    fun playerPlaying(playing: Boolean, by: Any = this) {
         if (playing) {
-            playerOpened()
+            playingPlayers += by
+            playerOpened(by)
             idleJob?.cancel()
             idleJob = null
-        } else if (playerOpen && idleJob == null) {
-            countIdle()
+        } else {
+            playingPlayers -= by
+            countIdleIfNonePlays()
         }
     }
 
-    /** The open player gave up on its title (the error is on screen): nothing plays, what it put off runs. Main thread. */
-    fun playerFailed() = letGo()
+    /** Whether the open player plays nothing, and its half hour is counted (tests). */
+    internal val countsIdlePlayer: Boolean get() = idleJob?.isActive == true
+
+    private fun countIdleIfNonePlays() {
+        if (playerOpen && playingPlayers.isEmpty() && idleJob == null) countIdle()
+    }
+
+    /** The open player [by] gave up on its title (the error is on screen): it plays nothing, what it put off runs. Main thread. */
+    fun playerFailed(by: Any = this) = noLongerHolds(by)
+
+    /** [by] failed or closed: the hold ends, unless another player is open. */
+    private fun noLongerHolds(by: Any) {
+        openPlayers -= by
+        playingPlayers -= by
+        if (openPlayers.isEmpty()) letGo() else countIdleIfNonePlays()
+    }
 
     private fun countIdle() {
         idleJob?.cancel()
@@ -1275,6 +1338,8 @@ class OndoRepository(
     private fun letGo() {
         idleJob?.cancel()
         idleJob = null
+        openPlayers.clear()
+        playingPlayers.clear()
         if (!playerOpen) return
         playerOpen = false
         if (channelGuide) {
@@ -1300,6 +1365,8 @@ class OndoRepository(
         val wait = if (tooLong || (heldLoad != null && _state.value.content.isEmpty)) 0 else REFRESH_AFTER_PLAYBACK_MS
         heldJob = scope.launch {
             delay(wait)
+            // The viewer asked for a refresh meanwhile: one after the other, and the player can still stop each.
+            while (refreshJob?.isActive == true) refreshJob?.join()
             heldJob = null
             _quiet.value = true
             runHeld()
@@ -1370,20 +1437,21 @@ class OndoRepository(
     private var channelGuide = false
 
     /**
-     * Playback stopped (the player closed, or left the screen): what another device sent meanwhile for its item applies
+     * Playback stopped (the player [by] closed, or left the screen): what another device sent meanwhile for its item applies
      * now, if it is the later. Main thread.
      */
-    fun playbackEnded() {
-        if (!inPlayback) return
+    fun playbackEnded(by: Any = this) {
+        if (!inPlayback || playbackBy !== by) return
         applyParked()
         inPlayback = false
         playingKey = null
+        playbackBy = null
     }
 
-    /** The player closed for good: what it put off runs in a while, and a catalogue sync changed meanwhile follows. Main thread. */
-    fun playerClosed() {
-        playbackEnded()
-        letGo()
+    /** The player [by] closed for good: what it put off runs in a while, and a catalogue sync changed meanwhile follows. Main thread. */
+    fun playerClosed(by: Any = this) {
+        playbackEnded(by)
+        noLongerHolds(by)
     }
 
     private fun applyParked() {
@@ -1927,6 +1995,7 @@ class OndoRepository(
         } else {
             val shown = shown(content)
             _state.update { it.copy(content = shown, checked = null, isLoading = false) }
+            UiMappers.keepOnly(shown)
         }
         running.shown = true
         record?.step("names")

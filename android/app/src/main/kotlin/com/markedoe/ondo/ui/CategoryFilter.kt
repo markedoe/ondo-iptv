@@ -72,6 +72,13 @@ object CategoryFilter {
         return TagIndex(content).also { cached = content to it }
     }
 
+    internal fun keepOnly(content: PlaylistContent) {
+        if (cached?.first !== content) cached = null
+        if (hiddenChannels?.first !== content) hiddenChannels = null
+        if (hiddenTitles?.first !== content) hiddenTitles = null
+        if (plotLanguages?.first !== content) plotLanguages = null
+    }
+
     internal fun forget() {
         cached = null
         hiddenChannels = null

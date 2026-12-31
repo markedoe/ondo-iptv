@@ -78,6 +78,14 @@ object SelectionRows {
 
     private const val CACHED = 3
 
+    internal fun keepOnly(content: PlaylistContent) {
+        cached = cached.filter { it.first.content === content }
+    }
+
+    internal fun forget() {
+        cached = emptyList()
+    }
+
     /** The tags of the catalogue's titles; worked out again only when the catalogue or what is known of it changes. */
     fun tagged(state: OndoState, kept: Map<String, TitleMetadata>): Tagged {
         cached.firstOrNull { it.first.isFor(state, kept) }?.let { return it.second }

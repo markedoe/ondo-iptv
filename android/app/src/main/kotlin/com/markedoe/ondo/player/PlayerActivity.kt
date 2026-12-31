@@ -193,6 +193,9 @@ class PlayerActivity : ComponentActivity() {
     /** The player of what plays now (a new one for each channel): the controls follow it. */
     private var player: ExoPlayer? by mutableStateOf(null)
     private var session: MediaSession? = null
+
+    /** What this player holds the refreshes by (`OndoRepository.playerOpened`): not another one's, opened before it is destroyed. */
+    private val holder = Any()
     private val requestState = mutableStateOf<PlayRequest?>(null)
     private var request: PlayRequest
         get() = requireNotNull(requestState.value)
@@ -549,7 +552,7 @@ class PlayerActivity : ComponentActivity() {
         // stopped the app in the background).
         repository.bootstrap()
         // Before the stream opens: a refresh running stops, and its memory is free as the buffer fills.
-        repository.playerOpened()
+        repository.playerOpened(holder)
         onBackPressedDispatcher.addCallback(this, hideControlsOnBack)
         onBackPressedDispatcher.addCallback(this, declineUpNextOnBack)
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
@@ -1301,8 +1304,7 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         reporter.isPlaying(isPlaying)
-                        // Not a player let go meanwhile (another title's took its place).
-                        if (player === exoPlayer) (application as OndoApplication).repository.playerPlaying(isPlaying)
+                        sayWhetherItPlays(exoPlayer)
                         if (isPlaying) savePlayingNow()
                         playerView?.keepScreenOn = isPlaying
                         updatePictureInPictureParams()
@@ -1310,6 +1312,7 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         reporter.playWhenReady(playWhenReady)
+                        sayWhetherItPlays(exoPlayer)
                         // Paused (by the viewer, the system, or onStop): playback stopped as it should. Not the
                         // player's own pause while the screen switches its frame rate.
                         if (!playWhenReady && frameRateSwitch !== exoPlayer) clearPlayingNow()
@@ -1333,7 +1336,7 @@ class PlayerActivity : ComponentActivity() {
                         // Play pressed during a channel's wait prepared what the player held: the address planned opens.
                         if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
                         // Resumed after a long pause, or tried again: the refreshes let go meanwhile stop before it plays.
-                        if (state == Player.STATE_BUFFERING && player === exoPlayer && exoPlayer.playWhenReady) (application as OndoApplication).repository.playerOpened()
+                        sayWhetherItPlays(exoPlayer)
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1521,7 +1524,7 @@ class PlayerActivity : ComponentActivity() {
         val url = playingUrls.getOrNull(index) ?: return
         restoreSubtitleOffset()
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
-        (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
+        (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // A stream that starts (another title, or another address after an error): an earlier error is over.
         (application as OndoApplication).ratePrompt.playbackStarted()
         reporter.attempt(index, url)
@@ -1623,7 +1626,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
+        if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // What recovery was waiting to open when the app left the screen.
         recovery?.resume()
         behindApp = false
@@ -2135,12 +2138,23 @@ class PlayerActivity : ComponentActivity() {
         showError(getString(message))
     }
 
+    /**
+     * Whether the player holds the refreshes for as long as it goes on (docs/PLAYBACK-RECOVERY.md): it plays, or waits for the
+     * network or a reconnection to, until its error; not paused, nor at the end of its film.
+     */
+    private fun sayWhetherItPlays(from: ExoPlayer) {
+        // Not a player let go meanwhile (another title's took its place).
+        if (player !== from) return
+        val plays = from.isPlaying || (from.playWhenReady && from.playbackState != Player.STATE_ENDED && errorMessage == null)
+        (application as OndoApplication).repository.playerPlaying(plays, holder)
+    }
+
     /** The error and Try Again, alone on screen: the controls go. */
     private fun showError(message: String) {
         cancelLiveReconnection()
         controls.hide()
         errorMessage = message
-        (application as OndoApplication).repository.playerFailed()
+        (application as OndoApplication).repository.playerFailed(holder)
     }
 
     /** A new title: its freezes and counters start from nothing. */
@@ -2507,7 +2521,7 @@ class PlayerActivity : ComponentActivity() {
             behindApp = true
             liveReconnection?.cancel()
             player?.pause()
-            (application as OndoApplication).repository.playbackEnded()
+            (application as OndoApplication).repository.playbackEnded(holder)
         }
         if (television) {
             session?.release()
@@ -2527,7 +2541,7 @@ class PlayerActivity : ComponentActivity() {
         stopUiRecorder()
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
-        (application as OndoApplication).repository.playerClosed()
+        (application as OndoApplication).repository.playerClosed(holder)
         playerView?.player = null
         playerView = null
         raisedSubtitles = null

@@ -77,12 +77,12 @@ class HeldUnderThePlayerTest {
         }
     }
 
-    private fun TestScope.device(http: Http, awards: Boolean = false): OndoRepository {
+    private fun TestScope.device(http: Http, awards: Boolean = false, playerFirst: Boolean = false): OndoRepository {
         val test = StandardTestDispatcher(testScheduler)
         return OndoRepository(
             store, http, backgroundScope, now = { time }, io = test, parsing = test, guideWork = test, guideFiles = test, matching = test,
             awardsDownload = if (awards) AwardsDownload(awardsUrl, folder.root.resolve("awards.json")) else null,
-        ).also { it.bootstrap(); testScheduler.runCurrent() }
+        ).also { it.bootstrap(); if (playerFirst) it.playerOpened(); testScheduler.runCurrent() }
     }
 
     private suspend fun TestScope.withPlaylist(http: Http): OndoRepository {
@@ -369,5 +369,89 @@ class HeldUnderThePlayerTest {
         assertEquals("held for a moment only", 2, http.count(list))
         pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
         assertEquals(3, http.count(list))
+    }
+
+    /** The viewer refreshes just after a film: the work put off waits for that refresh, which another film still stops. */
+    @Test
+    fun aRefreshAskedJustAfterThePlayerIsNotReplacedByTheHeldWork() = runTest {
+        store.saveSettings(AppSettings(serviceKeys = listOf(SyncKey(SyncKey.TMDB, "example-token", 1))))
+        val http = Http()
+        val tv = withPlaylist(http)
+        tv.playbackStarted("film")
+        tv.loadTrending(force = true)
+        tv.playerClosed()
+        http.asked.clear()
+        http.slow = list
+        tv.refresh()
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS * 2)
+        assertEquals("nothing beside it", listOf(list), http.asked)
+        assertTrue(tv.state.value.isLoading)
+
+        http.films = arrayOf("Quiet Water", "Harbor Lights")
+        tv.playbackStarted("another")
+        tv.playerPlaying(true)
+        assertFalse("still the one the player stops", tv.state.value.isLoading)
+        http.answer.complete(Unit)
+        http.slow = null
+        pass(OndoRepository.HOUR_MS)
+        assertEquals("nothing goes on under the film", 1, tv.state.value.content.movies.size)
+        assertEquals(1, http.asked.size)
+        tv.playerClosed()
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
+        pass(60_000)
+        assertEquals(2, tv.state.value.content.movies.size)
+        assertFalse(tv.holdsRefresh)
+    }
+
+    /** Android destroys a player's screen after the next one opened: the new one still holds, and its playback goes on. */
+    @Test
+    fun aPlayerThatClosesLateDoesNotEndTheHoldOfTheNextOne() = runTest {
+        val http = Http()
+        val tv = withPlaylist(http)
+        http.asked.clear()
+        val first = Any()
+        val second = Any()
+        tv.playbackStarted("film", first)
+        tv.playerPlaying(true, first)
+        tv.refresh()
+        tv.playbackStarted("another", second)
+        tv.playerPlaying(true, second)
+        tv.playerPlaying(false, first)
+        tv.playbackEnded(first)
+        tv.playerClosed(first)
+        pass(OndoRepository.HOUR_MS)
+        assertEquals(0, http.asked.size)
+        assertTrue(tv.isPlaying)
+        // A failure of the first, late too.
+        tv.playerOpened(first)
+        tv.playerFailed(first)
+        pass(OndoRepository.HOUR_MS)
+        assertEquals(0, http.asked.size)
+
+        tv.playerClosed(second)
+        assertFalse(tv.isPlaying)
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
+        assertEquals(1, http.count(list))
+    }
+
+    /** Android stops the app between two films: the day a refresh has waited counts on from one start to the next. */
+    @Test
+    fun theDayCountsFromOneStartToTheNext() = runTest {
+        val first = withPlaylist(Http())
+        first.playbackStarted("film")
+        first.refresh()
+        pass(1_000)
+        time += 25 * OndoRepository.HOUR_MS
+        val http = Http()
+        val tv = device(http, playerFirst = true)
+        pass(1_000)
+        assertTrue(tv.holdsRefresh)
+        assertEquals(0, http.asked.size)
+        tv.playerClosed()
+        testScheduler.runCurrent()
+        assertEquals("at once", 1, http.count(list))
+        pass(60_000)
+        assertFalse(tv.holdsRefresh)
+        assertNull("nothing waits any more", store.loadHeldSince())
     }
 }

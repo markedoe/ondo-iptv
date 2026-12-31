@@ -411,6 +411,24 @@ final class LiveReconnectsTests: XCTestCase {
         XCTAssertTrue(controller.playsWhenReady)
     }
 
+    /// AVPlayer tells a rate late: the play of the opening that failed, heard once the error shows, was taken for the
+    /// viewer's Play in the window. It tried again from nothing each time, so the channel could open for ever.
+    func testALateRateOverTheErrorIsNoTryAgain() async throws {
+        let controller = player(jitter: 1_000, used: LiveReconnects.limit)
+        controller.showsElsewhereForTests = true
+        controller.lateRateSeconds = 3_600
+        try await playSilence(controller, live: true)
+        XCTAssertNil(controller.reconnectLive(), "given up")
+        XCTAssertTrue(controller.isFailed)
+        let told = expectation(forNotification: AVPlayer.rateDidChangeNotification, object: controller.player)
+        told.assertForOverFulfill = false
+        controller.player.play()
+        await fulfillment(of: [told], timeout: 10)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(controller.isFailed, "the error stays")
+        XCTAssertFalse(controller.log.entries.contains { $0.event == "reconnect" })
+    }
+
     /// Before the fix a film that gave up in picture in picture kept its error, and saved no progress, when Play in the
     /// window played the item held there.
     func testPlayInPictureInPictureAfterGivingUpTriesAgain() async throws {
@@ -443,6 +461,8 @@ final class LiveReconnectsTests: XCTestCase {
     /// AVPlayer plays, to the error.
     func testReconnectionsShownElsewherePassOverTheAddressesOfVLC() async throws {
         let controller = player(jitter: 0.001)
+        // However slow the machine, the rate of an opening that failed is not the viewer's Play.
+        controller.lateRateSeconds = 3_600
         var item = channel()
         item.streamURL = URL(string: "http://127.0.0.1:9/news.ts")!
         item.fallbackURLs = [URL(string: "http://127.0.0.1:9/news.m3u8")!]
@@ -458,7 +478,9 @@ final class LiveReconnectsTests: XCTestCase {
             fail(controller)
             try await Task.sleep(for: .milliseconds(10))
         }
-        guard case .failed = controller.state else { return XCTFail("still reconnecting: \(controller.state)") }
+        let log = controller.log.entries.map(\.event)
+        guard case .failed = controller.state else { return XCTFail("still reconnecting: \(controller.state), \(log.suffix(40))") }
+        XCTAssertFalse(log.contains("reconnect"), "nobody pressed Try Again")
         XCTAssertEqual(controller.activeEngine, .apple)
         XCTAssertNotNil(controller.player.currentItem)
         XCTAssertEqual(controller.liveReconnects.count, LiveReconnects.limit)

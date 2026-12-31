@@ -48,6 +48,10 @@ object CatalogueTitles {
             }
         }
 
+        fun keepOnly(list: List<T>) {
+            entry?.let { if (it.list !== list) entry = null }
+        }
+
         fun forget() {
             entry = null
         }
@@ -120,6 +124,12 @@ object CatalogueTitles {
         if (files != null && numbers != null) files.write(kind, sum, numbers, keys, ticket, name)
         Diag.built(said, started, atLaunch = true)
         return Entry(list, versions, keys.matches)
+    }
+
+    /** What was found in other lists goes: they left the screen, and a TV's memory does not hold two catalogues. */
+    fun keepOnly(movies: List<Movie>, series: List<Series>) {
+        films.keepOnly(movies)
+        shows.keepOnly(series)
     }
 
     fun forget() {
