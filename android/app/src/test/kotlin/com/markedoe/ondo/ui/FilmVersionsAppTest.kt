@@ -4,6 +4,8 @@ import com.markedoe.ondo.FiledTwice
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.PictureSupport
+import com.markedoe.ondo.core.library.TmdbItem
+import com.markedoe.ondo.core.library.TrendingMatch
 import com.markedoe.ondo.core.model.ContentType
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.Movie
@@ -63,6 +65,8 @@ class FilmVersionsAppTest {
             "4K row" to vod.rows.firstOrNull { it.category.id == uhdFilms.id }?.items.orEmpty().map { it.key.removePrefix("m-") },
             "year" to UiMappers.browse(state, BrowseKind.YEAR, "2024").movies.map { it.key.removePrefix("m-") },
             "search" to UiMappers.search(index, "glass", state, Fixtures.NOW).movies.map { it.key.removePrefix("m-") },
+            "person" to UiMappers.person(state, "Ann Example", state.content.movies.filter { it.id in glass }.map { TrendingMatch.MovieMatch(it, TmdbItem(0, TmdbItem.MediaType.MOVIE, it.name)) })
+                .movies.map { it.key.removePrefix("m-") },
             "new" to UiMappers.home(state, labels, Fixtures.NOW).newMovies.map { it.key.removePrefix("m-") },
         )
     }
@@ -130,6 +134,28 @@ class FilmVersionsAppTest {
         assertEquals(listOf(heritage.id), UiMappers.search(index, "heritage", state, Fixtures.NOW).movies.map { it.key.removePrefix("m-") })
         val byYear = UiMappers.search(index, "glass", state, Fixtures.NOW, com.markedoe.ondo.ui.screens.SearchFilters(fromYear = 2024, toYear = 2024))
         assertEquals("one card for the film", 1, byYear.movies.count { it.key.removePrefix("m-") in glass + heritage.id })
+    }
+
+    /**
+     * A film the provider lists once per language, each under its own title: the grouping by title keeps them apart, and
+     * TMDb's credits say they are one, on a person's page.
+     */
+    @Test
+    fun aPersonsPageShowsAFilmOnceWhateverTheLanguageOfItsTitle() {
+        val english = version("l-en", "EN - The Hidden Shore", Fixtures.sciFi, null)
+        val french = version("l-fr", "FR - Le Rivage caché", Fixtures.sciFi, null)
+        val englishShow = Fixtures.harborLights.copy(id = "l-s-en", name = "EN - The Long Tide", cast = null)
+        val frenchShow = Fixtures.harborLights.copy(id = "l-s-fr", name = "FR - La Longue Marée", cast = null)
+        val listed = content.copy(movies = content.movies + listOf(english, french), series = content.series + listOf(englishShow, frenchShow))
+        val works = listOf(french, english).map { TrendingMatch.MovieMatch(it, TmdbItem(41, TmdbItem.MediaType.MOVIE, it.name)) } +
+            listOf(frenchShow, englishShow).map { TrendingMatch.SeriesMatch(it, TmdbItem(42, TmdbItem.MediaType.TV, it.name)) }
+        fun page(grouped: Boolean, online: List<TrendingMatch>?, kept: List<TrendingMatch>) =
+            UiMappers.person(Fixtures.state(content = listed, settings = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, groupVersions = grouped)), "Ann Example", online, kept)
+                .let { page -> page.movies.map { it.key } to page.series.map { it.key } }
+        assertEquals("in the viewer's language", listOf("m-l-fr") to listOf("s-l-s-fr"), page(true, works, emptyList()))
+        assertEquals("from what the device kept", listOf("m-l-fr") to listOf("s-l-s-fr"), page(true, null, works))
+        val off = page(false, works, emptyList())
+        assertEquals("Group versions off: the playlist as it is", setOf("m-l-fr", "m-l-en") to setOf("s-l-s-fr", "s-l-s-en"), off.first.toSet() to off.second.toSet())
     }
 
     @Test

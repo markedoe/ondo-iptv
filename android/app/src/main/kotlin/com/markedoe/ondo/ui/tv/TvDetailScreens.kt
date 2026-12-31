@@ -428,17 +428,17 @@ internal fun TvArtwork(
     }
 }
 
-/** The movie's first award above its title, in gold when it won. */
+/** The first award of a movie or a series above its title: whether it won or was only nominated, in gold when it won. */
 @Composable
 private fun AwardLine(award: AwardRow) {
-    val gold = Color(0xFFE6B422)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(if (award.won) Icons.Rounded.EmojiEvents else Icons.Rounded.WorkspacePremium, contentDescription = null, tint = gold, modifier = Modifier.size(20.dp))
+    val color = if (award.won) Color(0xFFE6B422) else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("headerAward")) {
+        Icon(if (award.won) Icons.Rounded.EmojiEvents else Icons.Rounded.WorkspacePremium, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Text(
-            award.name + " · " + award.year,
+            award.name + " · " + stringResource(award.status, award.year.toString()),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = gold,
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -738,13 +738,8 @@ private fun LazyListScope.awardsShelf(awards: List<AwardRow>, actions: DetailAct
                     modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(awards, key = { "${it.awardId}:${it.year}:${it.name}" }) { award ->
-                        val status = when {
-                            award.won -> R.string.award_winner
-                            award.festival -> R.string.award_in_competition
-                            else -> R.string.award_nominated
-                        }
                         TvChip(
-                            text = award.name + " · " + stringResource(status, award.year.toString()),
+                            text = award.name + " · " + stringResource(award.status, award.year.toString()),
                             onClick = { actions.onBrowse(BrowseKind.AWARD, award.awardId) },
                             icon = if (award.won) Icons.Rounded.EmojiEvents else Icons.Rounded.WorkspacePremium,
                             iconTint = if (award.won) gold else null,

@@ -74,6 +74,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.data.RatePrompter
 import com.markedoe.ondo.data.canOpenStoreListing
 import com.markedoe.ondo.data.openStoreListing
@@ -178,6 +179,7 @@ import com.markedoe.ondo.ui.tv.rememberFocusMemory
 import com.markedoe.ondo.ui.tv.tvSafeArea
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -1042,22 +1044,42 @@ private fun BrowseDestination(viewModel: OndoViewModel, navController: NavHostCo
     )
 }
 
+/**
+ * A person's page as it is found out: the pages opened that name them at once, then as each comes, whichever is first, the
+ * titles the device kept ([kept]), the series whose list entry names them ([listed], the whole list read once) and TMDb's
+ * answer ([online]). None waits for another, nor is looked for again when another comes.
+ */
+@Composable
+internal fun personPage(
+    state: OndoState,
+    name: String,
+    online: suspend (String) -> List<TrendingMatch>?,
+    kept: suspend (String) -> List<TrendingMatch>,
+    listed: suspend (PlaylistContent, String) -> Set<String> = { content, person ->
+        withContext(Dispatchers.Default) { UiMappers.seriesListing(content, person) { ensureActive() } }
+    },
+): PersonUiState {
+    // With the viewer's TMDb token, the person's credits on TMDb (asked once per name and token).
+    val token = state.settings.tmdbToken
+    val asked by produceKept<Pair<Boolean, List<TrendingMatch>?>>("tmdb", false to null, name, token, again = false) {
+        true to (if (token == null) null else online(name))
+    }
+    // The titles kept on the device that credit the person, token or not.
+    val local by produceKept<List<TrendingMatch>?>("kept", null, name, state.content) { kept(name) }
+    val series by produceKept<Set<String>?>("listed", null, name, state.content) { listed(state.content, name) }
+    // Off the main thread: it looks through the whole catalogue.
+    // Searching from the first frame: the page shows it is looking, never "nothing found" before it has looked.
+    val works by produceKept("works", PersonUiState(name, searching = true), state, name, asked, local, series) {
+        val looking = local == null || series == null || (token != null && !asked.first)
+        withContext(Dispatchers.Default) { UiMappers.person(state, name, asked.second, local.orEmpty(), series.orEmpty()).copy(searching = looking) }
+    }
+    return works
+}
+
 @Composable
 private fun PersonDestination(viewModel: OndoViewModel, navController: NavHostController, name: String) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // With the viewer's TMDb token, the person's credits on TMDb (asked once per name and token).
-    val token = state.settings.tmdbToken
-    val online by produceKept<Pair<Boolean, List<TrendingMatch>?>>("tmdb", false to null, name, token, again = false) {
-        true to (if (token == null) null else viewModel.tmdbWorks(name))
-    }
-    // The titles kept on the device that credit the person (their pages opened before), token or not.
-    val kept by produceKept<List<TrendingMatch>>("kept", emptyList(), name, state.content) { viewModel.localWorks(name) }
-    // Off the main thread: it looks through the whole catalogue.
-    // Searching from the first frame: the page shows it is looking, never "nothing found" before it has looked.
-    val works by produceKept("works", PersonUiState(name, searching = true), state, name, online, kept) {
-        val (asked, matches) = online
-        withContext(Dispatchers.Default) { UiMappers.person(state, name, matches, kept).copy(searching = token != null && !asked) }
-    }
+    val works = personPage(state, name, online = viewModel::tmdbWorks, kept = viewModel::localWorks)
     // The photo kept on the device for the person (from a title that credits them), when the pages opened gave none.
     val photo by produceKept<String?>("photo", null, name) { viewModel.personPhoto(name) }
     // My List and the collections follow the library at once (the titles above take a moment to be looked up).

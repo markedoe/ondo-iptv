@@ -58,7 +58,8 @@ grouped).
 
 - **Lists** (rows, grids, search, a person's, a genre's, a year's or an award's page, Home, My List, More Like This): each
   film once. In a category, the first of its versions in that category stands for it, so a film is in every category one
-  of its versions is in.
+  of its versions is in. A person's page goes further: copies whose titles are in two languages, which these rules keep
+  apart, show once there when TMDb's credits say they are one work (`CreditedTitles`), in the viewer's language if there.
 - **A film's page**: its versions as chips (focusable on a TV). Each chip says in words, in the app's language, what
   sets its version apart from the others (`FilmVersions.choices`, the same rules and table on both apps:
   `fixtures/film-versions/labels.json`). The tags are read from the stream's name and its category's name:

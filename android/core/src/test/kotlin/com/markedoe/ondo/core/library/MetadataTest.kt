@@ -101,4 +101,30 @@ class MetadataTest {
         assertEquals(listOf("s-s"), titles.match(listOf("series:coppervalley:2008", "series:coppervalley:")).map { it.id }, "each once")
         assertTrue(titles.match(listOf("movie:603", "nonsense")).isEmpty())
     }
+
+    /** A film listed once per language has two titles, both of TMDb's one work; a year or two works in doubt say none. */
+    @Test
+    fun aPersonsWorksAreToldOfTheCataloguesTitles() {
+        fun movie(id: String, name: String, year: Int?) = Movie(id = id, name = name, categoryId = "c", streamUrl = "http://example.com/$id.mp4", year = year)
+        val titles = MetadataTitles(
+            listOf(
+                movie("en", "EN - The Hidden Shore", 2023), movie("fr", "FR - Le Rivage caché", 2023),
+                movie("old", "Sandstorm", 1990), movie("new", "Sandstorm", 2021), movie("undated", "Sandstorm", null),
+            ),
+            listOf(Series(id = "s", name = "Copper Valley", categoryId = "c", year = 2008), Series(id = "remake", name = "Copper Valley", categoryId = "c", year = 2024)),
+        )
+        val works = listOf(
+            RelatedTitle(false, 7, "Le Rivage caché", 2023), RelatedTitle(false, 7, "The Hidden Shore", 2023),
+            RelatedTitle(false, 8, "Sandstorm", 1990), RelatedTitle(false, 9, "Sandstorm", 2021),
+            RelatedTitle(true, 10, "Copper Valley", 2008),
+        ).map { it.tmdbId to it.keys }
+        assertEquals(
+            listOf("m-fr" to 7, "m-en" to 7, "m-old" to 8, "m-undated" to 0, "m-new" to 9, "s-s" to 10, "s-remake" to 0),
+            titles.matchWorks(works).map { it.id to it.trending.id },
+        )
+        // A title kept without its TMDb id is found, and does not cast doubt on what another says of it.
+        val kept = listOf(0 to listOf("movie:thehiddenshore:2023"), 7 to listOf("movie:thehiddenshore:2023"), 0 to listOf("movie:thehiddenshore:2023"))
+        assertEquals(listOf("m-en" to 7), titles.matchWorks(kept).map { it.id to it.trending.id })
+        assertEquals(listOf("m-en" to 0), titles.matchWorks(kept.take(1)).map { it.id to it.trending.id })
+    }
 }

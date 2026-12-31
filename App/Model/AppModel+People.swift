@@ -180,14 +180,18 @@ extension AppModel {
                 break
             }
         }
-        return sorted(works)
+        return sorted(works, credits: credits)
     }
 
-    private func sorted(_ works: PersonWorks) -> PersonWorks {
+    private func sorted(_ works: PersonWorks, credits: [TMDbItem] = []) -> PersonWorks {
         var works = works
-        // Each film once, whatever its versions.
+        // Each film once, whatever its versions, and whatever the language of its title when TMDb says so.
+        let films = self.films
+        let shows = self.shows
         works.movies = films.distinct(works.movies)
         works.series = shows.distinct(works.series)
+        if films.isGrouped { works.movies = CreditedTitles.oncePerWork(works.movies, credits: credits, versions: { films.versions(of: $0) }) }
+        if shows.isGrouped { works.series = CreditedTitles.oncePerWork(works.series, credits: credits, versions: { shows.versions(of: $0) }) }
         works.movies.sort { Self.releasedFirst(($0.year, $0.addedAt, $0.name), ($1.year, $1.addedAt, $1.name)) }
         works.series.sort { Self.releasedFirst(($0.year, $0.addedAt, $0.name), ($1.year, $1.addedAt, $1.name)) }
         return works

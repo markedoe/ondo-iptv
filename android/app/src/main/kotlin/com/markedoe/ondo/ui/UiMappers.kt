@@ -6,6 +6,7 @@ import com.markedoe.ondo.core.library.AwardsCatalogue
 import com.markedoe.ondo.core.library.CategoryTags
 import com.markedoe.ondo.core.library.DefaultReason
 import com.markedoe.ondo.core.library.EpisodeTitles
+import com.markedoe.ondo.core.library.CreditedTitles
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.MeasuredSpecs
 import com.markedoe.ondo.core.library.PictureSupport
@@ -1644,12 +1645,20 @@ object UiMappers {
 
     /**
      * The movies and series whose opened page names this person (cast or director), and the series whose list entry
-     * does (series lists name their cast; movie lists do not), newest first.
+     * does (series lists name their cast; movie lists do not), newest first; each once, one title per language included
+     * ([CreditedTitles]). [listed]: the series whose list entry names the person ([seriesListing]), when read already.
      */
-    fun person(state: OndoState, name: String, online: List<TrendingMatch>? = null, kept: List<TrendingMatch> = emptyList()): PersonUiState {
+    fun person(
+        state: OndoState,
+        name: String,
+        online: List<TrendingMatch>? = null,
+        kept: List<TrendingMatch> = emptyList(),
+        listed: Set<String> = seriesListing(state.content, name),
+    ): PersonUiState {
         val hidden = hiddenCategoryIds(state)
         val byName = CategoryFilter.hiddenTitles(state)
-        fun names(details: MediaDetails) = People.mentions(details.cast, name) || People.mentions(details.director, name)
+        val person = People.Person(name)
+        fun names(details: MediaDetails) = person.isIn(details.cast) || person.isIn(details.director)
         val movieIds = state.movieDetails.filterValues(::names).keys
         val seriesIds = state.seriesDetails.filterValues { names(it.info) }.keys
         val watched = hiddenMovieIds(state)
@@ -1658,15 +1667,28 @@ object UiMappers {
         val credited = online.orEmpty() + kept
         val onlineMovies = credited.mapNotNullTo(HashSet()) { (it as? TrendingMatch.MovieMatch)?.movie?.id }
         val onlineSeries = credited.mapNotNullTo(HashSet()) { (it as? TrendingMatch.SeriesMatch)?.series?.id }
+        val movieWorks = LinkedHashMap<String, Int>()
+        val seriesWorks = LinkedHashMap<String, Int>()
+        for (match in credited) when (match) {
+            is TrendingMatch.MovieMatch -> movieWorks.credit(match.movie.id, match.trending.id)
+            is TrendingMatch.SeriesMatch -> seriesWorks.credit(match.series.id, match.trending.id)
+        }
+        val films = films(state)
+        val shows = shows(state)
         val movies = state.content.movies
             .filter { (it.id in movieIds || it.id in onlineMovies) && it.categoryId !in hidden && it.id !in watched && it.id !in byName.movies }
             .distinctBy { it.id }
-            .let(films(state)::distinct)
+            .let(films::distinct)
+            .let { if (films.isGrouped) CreditedTitles.oncePerWork(it, films::versions, Movie::id, Movie::tmdbId, movieWorks) else it }
             .map { ShowcaseItem.MovieItem(it) }
         val series = state.content.series.filter { show ->
             show.categoryId !in hidden && show.id !in byName.series &&
-                (show.id in seriesIds || show.id in onlineSeries || People.mentions(show.cast, name) || People.mentions(show.director, name))
-        }.distinctBy { it.id }.let(shows(state)::distinct).map { ShowcaseItem.SeriesItem(it) }
+                (show.id in seriesIds || show.id in onlineSeries || show.id in listed)
+        }
+            .distinctBy { it.id }
+            .let(shows::distinct)
+            .let { if (shows.isGrouped) CreditedTitles.oncePerWork(it, shows::versions, Series::id, Series::tmdbId, seriesWorks) else it }
+            .map { ShowcaseItem.SeriesItem(it) }
         val keptPerson = state.library.favorites.firstOrNull { it.kind == ItemKind.PERSON && it.itemId == name.trim() }
         val face = TextNormalizer.normalize(name)
         return PersonUiState(
@@ -1679,6 +1701,25 @@ object UiMappers {
             inMyList = keptPerson != null,
             collections = collectionChoices(state, ItemKind.PERSON, name.trim()),
         )
+    }
+
+    /** The first work known of a title is kept: TMDb's answer comes before what the device kept. */
+    private fun LinkedHashMap<String, Int>.credit(id: String, work: Int) {
+        if ((this[id] ?: 0) == 0) this[id] = work
+    }
+
+    /**
+     * The series whose list entry names this person (cast or director): the whole list is read, a moment on a large
+     * catalogue. A person's page reads it once and shows the rest meanwhile ([personPage]).
+     */
+    fun seriesListing(content: PlaylistContent, name: String, checkActive: () -> Unit = {}): Set<String> {
+        val person = People.Person(name)
+        val found = HashSet<String>()
+        content.series.forEachIndexed { row, show ->
+            if (row and 255 == 0) checkActive()
+            if (person.isIn(show.cast) || person.isIn(show.director)) found += show.id
+        }
+        return found
     }
 
     /** Normalised titles, built once per catalogue (see [of]). */
