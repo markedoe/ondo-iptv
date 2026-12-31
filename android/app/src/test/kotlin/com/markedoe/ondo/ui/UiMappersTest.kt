@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui
 
+import com.markedoe.ondo.core.library.CarouselMemory
+import com.markedoe.ondo.core.library.RecentReleases
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.sync.SyncSelection
 import com.markedoe.ondo.core.library.Selections
@@ -24,6 +26,7 @@ import com.markedoe.ondo.core.model.SeriesDetails
 import com.markedoe.ondo.core.sync.SyncHidden
 import com.markedoe.ondo.core.sync.SyncMerge
 import com.markedoe.ondo.core.sync.SyncSnapshot
+import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.Favorite
@@ -34,6 +37,7 @@ import com.markedoe.ondo.data.Reminder
 import com.markedoe.ondo.data.SyncData
 import com.markedoe.ondo.data.SyncKeys
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.data.identity
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.PosterFacts
 import com.markedoe.ondo.ui.model.ShowcaseItem
@@ -378,13 +382,25 @@ class UiMappersTest {
         val halfway = entry(ItemKind.MOVIE, Fixtures.northernLights.id).copy(lastWatchedAt = 20)
         library = library.recordStart(halfway).updateProgress(halfway.key, 3_000.0, 6_000.0, now = 21)
             .markingWatched(entry(ItemKind.SERIES, Fixtures.blueHorizon.id, Fixtures.blueHorizon.episodes.first().id), now = 22)
-        fun hero(library: LibraryState) = UiMappers.home(Fixtures.state(library), labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title }
+        // Chosen today, before anything was watched: a title of it that is started stays in it for the day.
+        val today = RecentReleases.epochDay(Fixtures.releasedDaysAgo(0))!!
+        val chosen = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.identity }
+        val day = CarouselDay(Fixtures.NOW, memory = CarouselMemory().planning(Fixtures.PLAYLIST_ID, today, chosen))
+        fun hero(library: LibraryState, day: CarouselDay = CarouselDay(Fixtures.NOW)) =
+            UiMappers.home(Fixtures.state(library), labels, Fixtures.NOW, Fixtures.kept(), day = day).hero.map { it.item.title }
         assertEquals(listOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"), hero(LibraryState()))
         assertEquals(
             "the watched movie and series out, those in progress and the unwatched ones as before",
             listOf("The Last Signal", "Blue Horizon", "Northern Lights", "Silent Harbor"),
+            hero(library, day),
+        )
+        assertEquals(
+            "chosen since: without the movie in progress; the series has a new episode since it was watched",
+            listOf("The Last Signal", "Blue Horizon", "Silent Harbor"),
             hero(library),
         )
+        val sinceThen = library.copy(history = library.history.map { if (it.itemId == Fixtures.blueHorizon.id) it.copy(lastWatchedAt = Fixtures.NOW) else it })
+        assertFalse("watched since its latest episode: in Continue Watching only", "Blue Horizon" in hero(sinceThen))
         // The same as the badge.
         val keys = UiMappers.watchedKeys(Fixtures.state(library))
         assertTrue("m-${Fixtures.glassCity.id}" in keys && "s-${Fixtures.harborLights.id}" in keys)

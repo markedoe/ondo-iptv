@@ -73,8 +73,9 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   gardées quand même, et aucune place n'est réservée à un carrousel au démarrage suivant ; avec un jeton TMDb,
   seulement une fois demandées les dates de sortie qui pourraient en amener un ; le carrousel recalculé sous celui à
   l'écran reste sur le titre affiché s'il l'a encore, sinon sur son premier, Lire gardant le focus) ; un autre jour aussi (le
-  carrousel et les rangées des sélections sont un nouveau choix chaque jour : le premier démarrage d'une journée montre
-  celui de la veille jusqu'à ce que celui du jour soit calculé, jamais une roue), pour la même playlist et le même profil, avec
+  premier démarrage d'une journée montre les rangées de la veille jusqu'à ce que celles du jour soient calculées, jamais une
+  roue, et le carrousel de ce jour-là : l'Accueil garde aussi celui du lendemain, sa première image chargée d'avance,
+  `HomeSnapshot.nextHero` ; celui du jour, recalculé, laisse ensuite en premier le titre à l'écran), pour la même playlist et le même profil, avec
   les mêmes catégories, langues et mots masqués, le même ordre des rangées, les mêmes réglages et la même langue de
   l'app : tout changement le laisse de côté. Ses titres en cours
   et Ma liste s'affichent comme la bibliothèque du profil les a à ce démarrage (ce qui a été regardé depuis, dans le
@@ -240,11 +241,22 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   (`(v·R + 50·6,5)/(v+50)`, `carouselRating` ; les nouveautés ont des dizaines ou des centaines de votes, la moyenne a
   priori pèse donc comme 50 votes et non 200), 5 votes au moins, plus un bonus de fraîcheur de 0,5 le jour de la
   sortie qui décroît régulièrement jusqu'à 0 à la fin de la fenêtre (`freshness`) ; les titres avec moins de votes
-  après eux, par date ; égalité au plus récent puis au titre ; films et séries en alternance, la sorte du premier
-  d'abord ; moins de 15 : ceux qu'il y a ; rien de sorti récemment, pas de carrousel (jamais de titres plus anciens). Une image est requise (affiche ou image de fond) ; catégories, langues et mots masqués
+  après eux, par date ; égalité au plus récent puis au titre. Parmi eux, le carrousel montre un autre choix chaque jour
+  (`CarouselRotation`, le même sur Apple, avec des vecteurs communs dans `fixtures/carousel`) : d'abord les sorties notées que le profil n'y a
+  jamais vues, les meilleures en tête ; puis celles qu'il a vues, selon un tirage du jour (leur score plus 2 points au plus tirés du
+  profil, du jour et du titre, si bien que chaque démarrage de la journée donne le même), celles vues la veille en dernier ; puis les
+  sorties avec trop peu de votes, de même. Un titre vu (sa page à l'écran 2 secondes, Ondo au premier plan, sur une TV
+  tant que les rangées n'ont pas le focus) 2 jours se repose 14 jours, et ne revient plus tôt que s'il n'y en a pas assez d'autres (celui vu il y a
+  le plus longtemps d'abord) ou pour un nouvel épisode d'une série. Un titre noté sous 5,5 par 20 votes ou plus ne vient que
+  s'il n'y a rien d'autre. Films et séries en alternance, deux titres du même genre principal séparés quand le choix le permet. Choisi une
+  fois par jour : les titres gardent leur place jusqu'à ce que l'Accueil revienne à l'écran un autre jour (jamais à minuit sous les yeux) ;
+  un titre qui part (vu, masqué) est remplacé à la fin. Ce qu'un profil a vu (500 titres au plus, aucun de plus de 90 jours) et le
+  choix du jour sont dans `carousel-<bibliothèque>.json`, sur cet appareil seulement, jamais synchronisés, supprimés avec
+  le profil. Moins de 15 : ceux qu'il y a ; rien de sorti récemment, pas de carrousel (jamais de titres plus anciens). Une image est requise (affiche ou image de fond) ; catégories, langues et mots masqués
   et limites du profil s'appliquent ; un titre vu (un film, une série vue jusqu'à son dernier épisode, comme le dit la
   coche de son affiche) n'y est jamais, quels que soient les réglages, les sorties suivantes prenant sa place ; un titre
-  en cours y reste. Les dates arrivent sans rafale sur l'accueil : avec le jeton de
+  en cours n'est pas choisi, sauf une série dont un épisode est sorti depuis qu'elle a été regardée (lancé depuis le
+  carrousel, un titre y reste ce jour-là). Les dates arrivent sans rafale sur l'accueil : avec le jeton de
   l'utilisateur, tant qu'Ondo est à l'écran, les titres peut-être récents (sortis cette année ou l'an dernier, ou
   modifiés par le fournisseur ces 90 derniers jours, comme une série avec un nouvel épisode) dont l'appareil ne
   connaît pas la date, ou que le fournisseur a modifiés depuis la question à TMDb, sont demandés en arrière-plan,

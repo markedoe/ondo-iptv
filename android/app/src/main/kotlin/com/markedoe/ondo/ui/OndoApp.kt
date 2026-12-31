@@ -734,6 +734,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             },
             onDismissSuggestion = viewModel::dismissTagSuggestion,
             onRowOrder = { navController.navigate(Routes.RowOrder) },
+            onCarouselSeen = viewModel::carouselSeen,
             onShowBackdrop = viewModel::wantBackdrop,
             onBackdropFailed = viewModel::backdropFailed,
         )

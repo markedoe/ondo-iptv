@@ -62,9 +62,10 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   release dates that could bring one were asked). The carousel worked out anew under the one on screen stays on the
   title shown when it still has it, else on its first, Play keeping the focus. At the next start that Home
   shows at once, the splash screen gone, while the saved catalogue
-  is read and until Home is worked out anew with it; on a later day too (the carousel and the selections' rows are a
-  new pick each day: the first start of a day shows yesterday's until today's is worked out, never a wheel), for the
-  same playlist and profile, with the same hidden categories, languages and words, row order, settings and app language:
+  is read and until Home is worked out anew with it; on a later day too (the
+  first start of a day shows yesterday's rows until today's are worked out, never a wheel, and that day's own carousel:
+  Home keeps the next day's too, its first picture fetched ahead, `HomeSnapshot.nextHero`; today's, worked out anew, then keeps the title
+  on screen first), for the same playlist and profile, with the same hidden categories, languages and words, row order, settings and app language:
   any change leaves it unused. Its titles in
   progress and My List show as the profile's library has them at that start (what was watched since, in the player,
   where it is now; what is no longer there, gone), so nothing another profile watched or kept ever shows. Play, Resume
@@ -207,10 +208,21 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   vote weighted for new titles (`(v·R + 50·6.5)/(v+50)`, `carouselRating`; new releases have tens or hundreds of votes,
   so the prior weighs as 50 votes, not 200), 5 votes at least, plus a freshness bonus of 0.5 on the release day falling
   evenly to 0 at the end of the window (`freshness`); the titles with fewer votes after them, by date; ties to the
-  newest then the title; movies and series in turn, the kind of the first one first; fewer than 15: those there are;
-  nothing released lately, no carousel (never older titles). Artwork required (a poster or a backdrop); hidden categories, languages, words
+  newest then the title. Of them, the carousel shows another choice each day (`CarouselRotation`, the same on Apple, with
+  shared vectors in `fixtures/carousel`): first the rated releases the profile never saw in it, best first; then those it saw, in a
+  draw of the day (their score plus up to 2 points drawn from the profile, the day and the title, so any start of the day gives
+  the same), with those seen the day before at the end; then the releases with too few votes, likewise. A title seen (its page on
+  screen 2 seconds, Ondo in front, on a TV while the rows do not have the focus) on 2 days rests for 14 days, and comes back sooner only when
+  there are not enough others (the one seen longest ago first) or for a series' new episode. One rated under 5.5 by 20 votes or more
+  comes only when there is nothing else. Movies and series take turns, two titles of the same main genre apart when the choice allows.
+  Chosen once a day: the titles keep their places until Home comes on screen another day (never at midnight under the viewer);
+  one that leaves (watched, hidden) is replaced at the end. What a profile saw (500 titles at most, none older than 90 days) and
+  the day's choice are in `carousel-<library>.json`, on this device only, never synced, deleted with the profile. Fewer than
+  15: those there are; nothing released lately, no carousel (never older titles). Artwork required (a poster or a backdrop); hidden categories, languages, words
   and the profile's limits apply; a title watched (a movie, a series watched to its last episode, as its poster's check
-  mark says) is never in it, whatever Settings says, the next releases taking its place; one in progress stays. The dates come without a burst on Home: with the viewer's token,
+  mark says) is never in it, whatever Settings says, the next releases taking its place; one in Continue
+  Watching is not chosen, unless it is a series with an episode out since it was last watched (started from the
+  carousel, a title stays in it that day). The dates come without a burst on Home: with the viewer's token,
   while Ondo is on screen, the titles that may be recent (released this year or last, or changed by the provider in
   the last 90 days, as a series with a new episode) whose date the device does not know, or that the provider
   changed since TMDb was asked, are asked in the background, 100 at most per catalogue, two at a time at the pace of

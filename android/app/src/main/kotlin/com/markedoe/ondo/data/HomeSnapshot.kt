@@ -20,10 +20,12 @@ data class HomeSnapshot(
     val fingerprint: String,
     /** When the catalogue it was made from was downloaded. */
     val fetchedAt: Long,
-    /** The device's date it was made on ("2026-11-13"): the carousel and the selections' rows are a new pick each day. */
+    /** The device's date its carousel is of ("2026-11-13"): another one each day ([nextHero]). */
     val day: String = "",
     val playlistName: String,
     val hero: List<Hero> = emptyList(),
+    /** The next day's carousel ([Showcase.nextHeroItems]): the first start of another day shows it in place of [hero]. */
+    val nextHero: List<Hero> = emptyList(),
     val continueWatching: List<Resume> = emptyList(),
     val myList: List<Title> = emptyList(),
     val newMovies: List<Title> = emptyList(),
@@ -57,6 +59,7 @@ data class HomeSnapshot(
         val resumable: Boolean,
         val backdropUrl: String? = null,
         val plot: String? = null,
+        val released: Long? = null,
     )
 
     /**

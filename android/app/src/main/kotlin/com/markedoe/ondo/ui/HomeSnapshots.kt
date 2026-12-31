@@ -24,8 +24,11 @@ import java.security.MessageDigest
  * (in the player, on a title's page) never brings back what is gone, and nothing of another profile ever shows.
  */
 object HomeSnapshots {
-    /** [scores]: TMDb's score of Home's titles ([keys]), formatted (`UiMappers.posterScores`), kept with it. */
-    fun of(home: HomeUiState, state: OndoState, labels: Labels, scores: Map<String, String> = emptyMap()): HomeSnapshot? {
+    /**
+     * [scores]: TMDb's score of Home's titles ([keys]), formatted (`UiMappers.posterScores`), kept with it, as is the next
+     * day's carousel ([nextHero]). [heroAt]: the time of its carousel's day.
+     */
+    fun of(home: HomeUiState, state: OndoState, labels: Labels, scores: Map<String, String> = emptyMap(), nextHero: List<HeroPage> = emptyList(), heroAt: Long = home.now): HomeSnapshot? {
         val playlistId = state.activePlaylistId ?: return null
         // Each card's entry of the history: the latest of its title, as Continue watching takes them.
         val entries = state.library.continueWatching(playlistId).associateBy { "${it.kind}|${it.itemId}" }
@@ -34,9 +37,10 @@ object HomeSnapshots {
             profileId = state.activeProfile.id,
             fingerprint = fingerprint(state, labels),
             fetchedAt = state.content.fetchedAt,
-            day = SelectionRows.day(home.now),
+            day = SelectionRows.day(heroAt),
             playlistName = home.playlistName,
-            hero = home.hero.map { HomeSnapshot.Hero(listed(it.item, state), it.meta, it.inMyList, it.resumable, it.backdropUrl, it.plot) },
+            hero = home.hero.map { hero(it, state) },
+            nextHero = nextHero.map { hero(it, state) },
             continueWatching = home.continueWatching.mapNotNull { card ->
                 val entry = WatchEntry.ofKey(card.key)?.let { entries["${it.kind}|${it.itemId}"] } ?: return@mapNotNull null
                 HomeSnapshot.Resume(
@@ -58,6 +62,12 @@ object HomeSnapshots {
         )
     }
 
+    private fun hero(page: HeroPage, state: OndoState) =
+        HomeSnapshot.Hero(listed(page.item, state), page.meta, page.inMyList, page.resumable, page.backdropUrl, page.plot, page.released)
+
+    /** Whether [snapshot] shows the next day's carousel at [now]: another day than its own. */
+    fun showsNextHero(snapshot: HomeSnapshot, now: Long): Boolean = snapshot.nextHero.isNotEmpty() && snapshot.day != SelectionRows.day(now)
+
     /** The poster keys of every title [home] shows: its carousel, its cards to continue watching and its rows. */
     fun keys(home: HomeUiState): Set<String> {
         val keys = HashSet<String>()
@@ -70,8 +80,9 @@ object HomeSnapshots {
 
     /**
      * Whether [snapshot] is Home as [state] would show it, its catalogue and the profile's lists aside. Whatever day it
-     * was made on: the carousel and the selections' rows are a new pick each day, and the first start of a day shows
-     * yesterday's while the catalogue is read rather than a wheel; Home worked out anew then takes its place.
+     * was made on: the selections' rows are a new pick each day, and the first start of a day shows yesterday's while the
+     * catalogue is read rather than a wheel; the carousel is that day's own, prepared the day before ([showsNextHero]).
+     * Home worked out anew then takes its place.
      */
     fun matches(snapshot: HomeSnapshot, state: OndoState, labels: Labels): Boolean =
         snapshot.version == HomeSnapshot.VERSION &&
@@ -100,8 +111,8 @@ object HomeSnapshots {
         // The carousel hidden since (the fingerprint then differs, but a Home kept while it was hidden has none either):
         // no title of it, no place kept for it.
         val noCarousel = UiMappers.carouselHidden(state)
-        val hero = if (noCarousel) emptyList() else snapshot.hero.filterNot { isWatched(it.title, watched, latest, state) }
-            .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot) } }
+        val hero = if (noCarousel) emptyList() else (if (showsNextHero(snapshot, now)) snapshot.nextHero else snapshot.hero).filterNot { isWatched(it.title, watched, latest, state) }
+            .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot, page.released) } }
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,
             updatedAt = snapshot.fetchedAt.takeIf { it > 0 },

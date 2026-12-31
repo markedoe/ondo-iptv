@@ -21,6 +21,8 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.markedoe.ondo.core.library.PlaceholderNames
 import com.markedoe.ondo.core.library.VersionWords
@@ -241,6 +243,11 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
      * of the app's share, a tenth on a low-memory device (an entry-level TV stick: Google's limits, TV-ME).
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader = context.artworkLoader(imageHttp)
+
+    /** Fetches the picture at [url] unless it is already on the device, for a page that will show it later; not kept in memory. */
+    fun keepPicture(url: String) {
+        SingletonImageLoader.get(this).enqueue(ImageRequest.Builder(this).data(url).size(1).memoryCachePolicy(CachePolicy.DISABLED).build())
+    }
 
 }
 

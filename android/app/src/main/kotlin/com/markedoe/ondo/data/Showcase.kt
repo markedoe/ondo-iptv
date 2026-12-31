@@ -1,5 +1,7 @@
 package com.markedoe.ondo.data
 
+import com.markedoe.ondo.core.library.CarouselMemory
+import com.markedoe.ondo.core.library.CarouselRotation
 import com.markedoe.ondo.core.library.CatalogueMatcher
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.RecentReleases
@@ -52,6 +54,8 @@ class Showcase(
     private val watchedTitles: Set<String> = emptySet(),
     /** The versions of the catalogue's series: each series once in every list, as a film. */
     private val shows: SeriesVersions = SeriesVersions.NONE,
+    /** A title's main genre ([com.markedoe.ondo.core.library.Genres]' key), when known: the carousel keeps two of one apart. */
+    private val mainGenre: (ShowcaseItem) -> String? = { null },
 ) {
     /** [items] with each film once and each series once: the first of its versions stands for it. */
     private fun distinctItems(items: List<ShowcaseItem>): List<ShowcaseItem> = films.distinctItems(items, shows)
@@ -215,40 +219,87 @@ class Showcase(
      * carousel needs ([releasesToAsk]), the new movies and series and the trending ones, each once, up to [limit].
      * Without the carousel ([carousel] false: the viewer hid it), neither its titles nor those it needs are picked.
      */
-    fun aheadTitles(now: Long, limit: Int, carousel: Boolean = true): List<ShowcaseItem> =
-        ((if (carousel) heroItems(now) + releasesToAsk(now).take(limit) else emptyList()) + newReleases(now, limit) + trending())
+    fun aheadTitles(now: Long, limit: Int, carousel: Boolean = true, day: CarouselDay = CarouselDay(now)): List<ShowcaseItem> =
+        ((if (carousel) heroItems(day) + releasesToAsk(now).take(limit) else emptyList()) + newReleases(now, limit) + trending())
             .distinctBy { it.key }
             .take(limit)
 
     /** What a title is for the carousel, whatever the provider's entry ([RecentReleases.identity]). */
-    private fun identity(item: ShowcaseItem): String = RecentReleases.identity(item.title, item is ShowcaseItem.SeriesItem, item.year)
+    private fun identity(item: ShowcaseItem): String = item.identity
 
-    /**
-     * Up to [limit] titles for the carousel, by release date and not by the day the provider added them
-     * ([RecentReleases.pick]): the movies released in the last 90 days and the series with an episode in the last 30,
-     * best first by their rating for new titles plus freshness, those not rated enough after them by date, movies and
-     * series in turn; with no recent release, none (the carousel hides). Only titles
-     * with artwork, never one of a hidden category, hidden by name, or watched ([watchedTitles]: a movie, a series watched
-     * to its last episode; the next titles take their place); each film, and each series, once.
-     */
-    fun heroItems(now: Long, limit: Int = HERO_TITLES): List<ShowcaseItem> {
-        val today = today(now)
+    /** The titles that may show in the carousel on the day of [now] or the next one, read from the catalogue once. */
+    private class CarouselPool(val today: Long, val candidates: List<RecentReleases.Candidate>, val byKey: Map<String, ShowcaseItem>)
+
+    private var carouselPool: CarouselPool? = null
+
+    private fun carouselPool(today: Long): CarouselPool {
+        carouselPool?.takeIf { it.today == today }?.let { return it }
         val dated = HashMap<String, Long>()
         val shown = (browsableMovies.map { ShowcaseItem.MovieItem(it) } + series.map { ShowcaseItem.SeriesItem(it) }).filter { item ->
             if (item.key in watchedTitles) return@filter false
             val day = releaseDay(item) ?: return@filter false
             dated[item.key] = day
-            today - day in 0 until RecentReleases.WIDEST
+            today - day in -1 until RecentReleases.WIDEST
         }
+        val inProgress = inProgress()
         val byKey = HashMap<String, ShowcaseItem>()
         // One card per title ([RecentReleases.identity]): a series listed once per new episode or under other categories.
         val candidates = distinctItems(shown)
             .map { item ->
                 byKey[item.key] = item
                 val rating = votes[item.key] ?: kept[item.key]?.rating
-                RecentReleases.Candidate(item.key, item.title, dated[item.key], rating?.average, rating?.votes ?: 0, categoryOf(item), hasArtwork(item), identity(item), item is ShowcaseItem.SeriesItem)
+                val isSeries = item is ShowcaseItem.SeriesItem
+                val released = dated[item.key]
+                val identity = identity(item)
+                RecentReleases.Candidate(
+                    item.key, item.title, released, rating?.average, rating?.votes ?: 0, categoryOf(item), hasArtwork(item), identity, isSeries, mainGenre(item),
+                    inProgress = inProgress[identity]?.let { CarouselRotation.leavesOutInProgress(isSeries, released, watched = today(it)) } == true,
+                )
             }
-        return RecentReleases.pick(candidates, today, limit, excludedCategoryIds).mapNotNull { byKey[it.id] }
+        return CarouselPool(today, candidates, byKey).also { carouselPool = it }
+    }
+
+    /** What is in Continue Watching, in any of its versions ([RecentReleases.identity]), and when it was last watched. */
+    private fun inProgress(): Map<String, Long> {
+        val result = HashMap<String, Long>()
+        for (entry in library.continueWatching(playlistId)) {
+            val versions: List<ShowcaseItem> = when (entry.kind) {
+                ItemKind.MOVIE -> moviesById[entry.itemId]?.let { movie -> (films.versions(movie) + movie).map { ShowcaseItem.MovieItem(it) } }
+                ItemKind.SERIES -> seriesById[entry.itemId]?.let { show -> (shows.versions(show) + show).map { ShowcaseItem.SeriesItem(it) } }
+                ItemKind.CHANNEL, ItemKind.PERSON -> null
+            }.orEmpty()
+            // The latest comes first.
+            versions.forEach { result.putIfAbsent(identity(it), entry.lastWatchedAt) }
+        }
+        return result
+    }
+
+    /**
+     * Up to [limit] titles for the carousel, by release date and not by the day the provider added them: of the movies
+     * released in the last 90 days and the series with an episode in the last 30 ([RecentReleases]), the choice of the [day]
+     * ([CarouselRotation.pick]: never seen first, another each day, a title seen on two days at rest); with no recent
+     * release, none (the carousel hides). Only titles with artwork, never one of a hidden category, hidden by name, or
+     * watched ([watchedTitles]: a movie, a series watched to its last episode; other titles take their place); one in
+     * Continue Watching is not chosen, unless a new episode came out since; each film, and each series, once.
+     */
+    fun heroItems(day: CarouselDay, limit: Int = HERO_TITLES): List<ShowcaseItem> {
+        val today = today(day.now)
+        val pool = carouselPool(today)
+        return CarouselRotation.pick(pool.candidates, today, limit, day.profileId, day.memory, day.memory.planned(playlistId, today), day.lead, excludedCategoryIds)
+            .mapNotNull { pool.byKey[it.id] }
+    }
+
+    fun heroItems(now: Long, limit: Int = HERO_TITLES): List<ShowcaseItem> = heroItems(CarouselDay(now), limit)
+
+    /**
+     * The carousel the day after [day]'s, once [shown] was seen that day: Home kept for the next start has it, so that the
+     * first start of a day opens on other titles.
+     */
+    fun nextHeroItems(day: CarouselDay, shown: List<ShowcaseItem>, limit: Int = HERO_TITLES): List<ShowcaseItem> {
+        val today = today(day.now)
+        val pool = carouselPool(today)
+        val memory = shown.fold(day.memory) { memory, item -> memory.seeing(identity(item), releaseDay(item), item is ShowcaseItem.SeriesItem, today) }
+        return CarouselRotation.pick(pool.candidates, today + 1, limit, day.profileId, memory, hidden = excludedCategoryIds).mapNotNull { pool.byKey[it.id] }
     }
 
     /**
@@ -357,6 +408,15 @@ class Showcase(
         return episode to season
     }
 }
+
+/**
+ * What a day's carousel goes by besides the catalogue: the day ([now], epoch ms), whose it is, what that profile saw of
+ * it ([memory]) and the title already on screen as it is first chosen ([lead], its [identity]).
+ */
+class CarouselDay(val now: Long, val profileId: String = "", val memory: CarouselMemory = CarouselMemory(), val lead: String? = null)
+
+/** What a title is for the carousel, whatever the provider's entry ([RecentReleases.identity]). */
+val ShowcaseItem.identity: String get() = RecentReleases.identity(title, this is ShowcaseItem.SeriesItem, year)
 
 /** How many titles the carousel shows at most. */
 const val HERO_TITLES = 15

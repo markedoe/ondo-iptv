@@ -38,6 +38,7 @@ import com.markedoe.ondo.data.Favorite
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.PosterSort
+import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.Showcase
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
@@ -136,7 +137,17 @@ object UiMappers {
             hasBackdrop = { item -> backdrop(state, item) != null },
             watchedTitles = watched,
             shows = shows,
+            mainGenre = { item -> mainGenre(state, item, kept[item.key]) },
         )
+    }
+
+    /** The first genre TMDb gives [item], else the provider's, by its key whatever the language it is written in ([Genres]). */
+    private fun mainGenre(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): String? {
+        val provider = when (item) {
+            is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]?.genre
+            is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info?.genre ?: item.series.genre
+        }
+        return Genres.keys(kept?.genres?.firstOrNull()?.name ?: provider).firstOrNull()
     }
 
     /**
@@ -640,8 +651,20 @@ object UiMappers {
      */
     fun carouselHidden(state: OndoState): Boolean = RowOrder.carouselHidden(state.library.rowOrder(RowOrder.HOME)?.hidden)
 
-    /** [keptRead]: [kept] was read for this catalogue; before that, a selection may still get its titles ([homeRowsToCome]). */
-    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true, plots: TitlePlots = TitlePlots()): HomeUiState {
+    /**
+     * [keptRead]: [kept] was read for this catalogue; before that, a selection may still get its titles ([homeRowsToCome]).
+     * [day]: what the carousel goes by; [onNextHero] is given the next day's, for Home kept for the next start.
+     */
+    fun home(
+        state: OndoState,
+        labels: Labels,
+        now: Long,
+        kept: Map<String, TitleMetadata> = emptyMap(),
+        keptRead: Boolean = true,
+        plots: TitlePlots = TitlePlots(),
+        day: CarouselDay = CarouselDay(now),
+        onNextHero: ((List<HeroPage>) -> Unit)? = null,
+    ): HomeUiState {
         // The carousel leaves out the titles watched, as their check mark has them (off the main thread: Home's flow).
         val watched = watchedKeys(state)
         val showcase = showcase(state, kept, watched = watched)
@@ -649,10 +672,14 @@ object UiMappers {
         val hidden = hiddenCategoryIds(state)
         val noCarousel = carouselHidden(state)
         // Hidden: no title is picked for it.
-        val hero = (if (noCarousel) emptyList() else showcase.heroItems(now)).map { item ->
+        val heroItems = if (noCarousel) emptyList() else showcase.heroItems(day)
+        fun page(item: ShowcaseItem, plot: String?): HeroPage {
             val resumable = (item as? ShowcaseItem.MovieItem)?.let { showcase.progress(defaultVersion(state, it.movie))?.isResumable } == true
-            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, plots.of(state, item, labels.locale))
+            val released = showcase.releaseDay(item)
+            return HeroPage(item, heroMeta(item, state, labels, released, kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, plot, released)
         }
+        val hero = heroItems.map { page(it, plots.of(state, it, labels.locale)) }
+        if (onNextHero != null && heroItems.isNotEmpty()) onNextHero(showcase.nextHeroItems(day, heroItems).map { page(it, plot = null) })
         val channelsById = visibleChannels(state, hidden).associateBy { it.id }
         val favoriteChannels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }
         val recentChannels = state.library.recentChannels(playlistId).mapNotNull { channelsById[it.itemId] }

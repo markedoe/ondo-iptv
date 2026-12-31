@@ -5,17 +5,17 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 /**
- * The home carousel: the titles released lately, best first by rating and freshness. A title counts from its release
- * date, never from the day the provider added it: a movie released in the last [MOVIE_DAYS] days (TMDb's release date),
- * a series with an episode aired in the last [SERIES_DAYS] days (its latest episode or season: a series from 2014 with a
+ * The home carousel's titles: those released lately, and how they rank by rating and freshness. A title counts from its
+ * release date, never from the day the provider added it: a movie released in the last [MOVIE_DAYS] days (TMDb's
+ * release date), a series with an episode aired in the last [SERIES_DAYS] days (its latest episode or season: a series from 2014 with a
  * new episode this week is in; one with nothing new is not). The same rule, constants and tests as the Apple core
  * (`RecentReleases.swift`).
  *
  * Each title's score is its weighted rating for new titles ([carouselRating]: few votes, a small prior) plus a
  * freshness bonus that falls from [FRESHNESS] on its release day to 0 at the end of its window ([freshness]). The
- * titles with at least [CAROUSEL_MINIMUM_VOTES] votes come first by score, the others after them by date; movies and
- * series take turns. Fewer titles than the carousel holds: those there are; none: the carousel is empty, never filled
- * with older titles.
+ * titles with at least [CAROUSEL_MINIMUM_VOTES] votes come first by score, the others after them by date ([rank]). Which
+ * of them show today is [CarouselRotation]'s choice, another each day. Fewer titles than the carousel holds: those there
+ * are; none: the carousel is empty, never filled with older titles.
  */
 object RecentReleases {
     /** A movie is in the carousel this many days from its release (today included). */
@@ -64,6 +64,10 @@ object RecentReleases {
         val identity: String = id,
         /** A series: its window is [SERIES_DAYS], and the carousel alternates movies and series. */
         val series: Boolean = false,
+        /** Its main genre's key ([Genres]), when known: two in a row are avoided. */
+        val genre: String? = null,
+        /** In Continue Watching, without a new episode since: left out of a day's choice ([CarouselRotation.leavesOutInProgress]). */
+        val inProgress: Boolean = false,
     )
 
     /** How many days a title of this kind stays in the carousel. */
@@ -163,21 +167,17 @@ object RecentReleases {
     }
 
     /**
-     * Up to [size] titles for the carousel at [today] (an epoch day): those released inside their window ([window]), the
-     * rated ones by [score], then the others by date, then the title and the id; movies and series take turns, the
-     * kind of the first one first. Never a title released after [today], without artwork, of a [hidden] category or
-     * without a full release date; one title once ([distinctTitles]).
+     * The titles the carousel of [today] (an epoch day) may show: those released inside their window ([window]). Never a
+     * title released after [today], without artwork, of a [hidden] category or without a full release date; one title once
+     * ([distinctTitles]).
      */
-    fun pick(candidates: List<Candidate>, today: Long, size: Int, hidden: Set<String> = emptySet()): List<Candidate> {
-        if (size <= 0) return emptyList()
-        val released = candidates.filter { candidate ->
+    fun eligible(candidates: List<Candidate>, today: Long, hidden: Set<String> = emptySet()): List<Candidate> =
+        candidates.filter { candidate ->
             val day = candidate.released
             day != null && day <= today && today - day < window(candidate.series) && candidate.hasArtwork && candidate.categoryId !in hidden
         }.distinctBy { it.id }.let(::distinctTitles)
-        return alternate(rank(released, today)).take(size)
-    }
 
-    /** [candidates] in the carousel's order before movies and series take turns: by [score], then by date. */
+    /** [candidates] best first: the rated ones by [score], the others after them by date, then the title and the id. */
     fun rank(candidates: List<Candidate>, today: Long): List<Candidate> {
         class Keyed(val candidate: Candidate, val score: Double?)
         val order = Comparator<Keyed> { a, b ->
@@ -192,18 +192,5 @@ object RecentReleases {
             String.CASE_INSENSITIVE_ORDER.compare(a.candidate.title, b.candidate.title).takeIf { it != 0 } ?: a.candidate.id.compareTo(b.candidate.id)
         }
         return candidates.map { Keyed(it, score(it, today)) }.sortedWith(order).map { it.candidate }
-    }
-
-    /** Movies and series in turn, each kind in its order, the kind of the first one first; the rest of one kind at the end. */
-    fun alternate(ranked: List<Candidate>): List<Candidate> {
-        val first = ranked.firstOrNull() ?: return emptyList()
-        val leading = ranked.filter { it.series == first.series }
-        val other = ranked.filter { it.series != first.series }
-        val result = ArrayList<Candidate>(ranked.size)
-        for (index in 0 until maxOf(leading.size, other.size)) {
-            leading.getOrNull(index)?.let(result::add)
-            other.getOrNull(index)?.let(result::add)
-        }
-        return result
     }
 }

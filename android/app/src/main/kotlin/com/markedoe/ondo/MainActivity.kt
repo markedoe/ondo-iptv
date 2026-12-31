@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                         getString(R.string.kind_movie), getString(R.string.kind_series), getString(R.string.hero_new_episode),
                         resources.configuration.locales[0], resources.versionWords(),
                     ),
+                    keepPicture = (application as OndoApplication)::keepPicture,
                 )
             }
             SideEffect { model = viewModel }

@@ -21,7 +21,7 @@ class RecentReleasesTest {
         RecentReleases.Candidate(name, name, daysAgo?.let { today - it }, average, votes, category, artwork, series = series)
 
     private fun pick(vararg titles: RecentReleases.Candidate, size: Int = 5, hidden: Set<String> = emptySet()) =
-        RecentReleases.pick(titles.toList(), today, size, hidden).map { it.title }
+        CarouselRotation.pick(titles.toList(), today, size, hidden = hidden).map { it.title }
 
     @Test
     fun onlyAFullDateCounts() {
@@ -185,7 +185,7 @@ class RecentReleasesTest {
             candidate("e8", "Harbor S01E08", 6), candidate("e9", "Harbor S01E09", 3), candidate("e10", "Harbor S01E10", 1),
             candidate("fr", "|FR| Harbor", 2), candidate("4k", "Harbor 4K", 4), candidate("other", "Quiet Valley", 2),
         )
-        assertEquals(listOf("e10", "other"), RecentReleases.pick(candidates, today, 10).map { it.id })
+        assertEquals(listOf("e10", "other"), CarouselRotation.pick(candidates, today, 10).map { it.id })
         // The same day: more votes, then the smaller id.
         val tied = listOf(candidate("b", "Harbor S01E01", 1, votes = 900), candidate("a", "Harbor S01E02", 1, votes = 900), candidate("c", "Harbor", 1, votes = 50))
         assertEquals(listOf("a"), RecentReleases.distinctTitles(tied).map { it.id })

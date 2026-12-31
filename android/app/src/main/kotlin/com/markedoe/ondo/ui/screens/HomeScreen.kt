@@ -192,6 +192,8 @@ class HomeActions(
     val onDismissSuggestion: () -> Unit = {},
     /** Settings → Row order, from the message of a Home with everything hidden. */
     val onRowOrder: () -> Unit = {},
+    /** This page of the carousel was seen ([com.markedoe.ondo.ui.components.CarouselPageSeen]). */
+    val onCarouselSeen: (HeroPage) -> Unit = {},
     /** The carousel shows this title's wide picture (a TV): TMDb's is looked for when it has none that loads. */
     val onShowBackdrop: (ShowcaseItem) -> Unit = {},
     /** The backdrop at this address of the title did not load. */
@@ -225,6 +227,7 @@ fun HomeScreen(
                     onToggleMyList = actions.onToggleMyList,
                     autoAdvance = autoAdvance,
                     preparingKey = preparingKey,
+                    onSeen = actions.onCarouselSeen,
                     topBar = { HomeTopBar(state, actions) },
                 )
             } else {

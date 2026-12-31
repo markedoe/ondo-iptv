@@ -2,6 +2,7 @@ package com.markedoe.ondo.ui.tv
 
 import com.markedoe.ondo.diagnostics.PageMark
 import com.markedoe.ondo.diagnostics.PageState
+import com.markedoe.ondo.ui.components.CarouselPageSeen
 import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import android.icu.text.ListFormatter
@@ -546,6 +547,8 @@ private fun TvHero(
         delay(HERO_ADVANCE_MS)
         onIndex((current + 1) % pages.size)
     }
+    // The rows with the focus: the frame shows their poster, not the carousel.
+    CarouselPageSeen(page.takeIf { !rowsHaveFocus }, actions.onCarouselSeen)
     val compact = rowsHaveFocus
     // Past the last button (Right, Left where the buttons run from the right): the next title. Before the first
     // one: the title before. Both wrap around, and the focus stays on the button.

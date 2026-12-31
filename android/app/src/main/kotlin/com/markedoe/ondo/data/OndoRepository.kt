@@ -1,6 +1,7 @@
 package com.markedoe.ondo.data
 
 import com.markedoe.ondo.core.TextNormalizer
+import com.markedoe.ondo.core.library.CarouselMemory
 import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.RefreshRecord
 import com.markedoe.ondo.ui.model.PersonRow
@@ -643,6 +644,37 @@ class OndoRepository(
 
     /** Saves in order, off the main thread; the job ends once saved. A failed save (disk full) keeps the app running. */
     private fun persist(save: AppStore.() -> Unit): Job = scope.launch(writer) { runCatching { store.save() } }
+
+    /** What each profile saw of Home's carousel, by its id: read once, then as it is now. */
+    private val carousels = HashMap<String, CarouselMemory>()
+
+    /** What [profileId] saw of Home's carousel ([CarouselMemory]); read from the device the first time: off the main thread. */
+    fun carouselMemory(profileId: String): CarouselMemory = synchronized(carousels) {
+        carousels.getOrPut(profileId) { carouselDocument(profileId)?.let { runCatching { store.loadCarousel(it) }.getOrNull() } ?: CarouselMemory() }
+    }
+
+    /** [change]s what [profileId] saw of the carousel, at once, and keeps it when it is something new. Off the main thread. */
+    fun updateCarousel(profileId: String, change: (CarouselMemory) -> CarouselMemory) {
+        synchronized(carousels) {
+            val before = carouselMemory(profileId)
+            val after = change(before)
+            if (after === before) return
+            carousels[profileId] = after
+        }
+        // As it is once written; not for a profile deleted meanwhile.
+        persist { carouselDocument(profileId)?.let { saveCarousel(it, carouselMemory(profileId)) } }
+    }
+
+    private fun carouselDocument(profileId: String): String? {
+        val state = _state.value
+        return (state.profiles + state.activeProfile).firstOrNull { it.id == profileId }?.libraryDocumentName
+    }
+
+    /** The carousel's [title] ([ShowcaseItem.identity]), released on [released], was seen on the epoch day [today] by the profile in use. */
+    fun carouselSeen(title: String, released: Long?, series: Boolean, today: Long) {
+        val profileId = _state.value.activeProfile.id
+        scope.launch(io) { updateCarousel(profileId) { it.seeing(title, released, series, today) } }
+    }
 
     /** Home as last drawn for [playlistId] ([HomeSnapshot]), read off the main thread; null without one. */
     suspend fun homeSnapshot(playlistId: String): HomeSnapshot? = withContext(io) { runCatching { store.loadHomeSnapshot(playlistId) }.getOrNull() }
