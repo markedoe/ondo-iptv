@@ -297,7 +297,8 @@ class DiagnosticsPrivacyTest {
         assertTrue("titles are sent", all.contains(title) && all.contains("Quiet Harbor (2019) 4K"))
         // Every kind of event the app makes, made by the part of the app that makes it, is in the batches.
         val made = sent.flatMap { batch -> Json.parseToJsonElement(batch).jsonObject["events"]!!.jsonArray }
-            .filter { it.jsonObject["text"] == null }
+            // Not those of the loop above, the only ones with a "password" ("text" is also playback.match's subtitle tracks).
+            .filter { it.jsonObject["password"] == null }
             .map { it.jsonObject["type"]!!.jsonPrimitive.content }
             .toSet()
         for (type in DiagEvent.entries) assertTrue("${type.wire} is made and sent", type.wire in made)

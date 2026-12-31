@@ -143,6 +143,6 @@ internal object PlaybackMatch {
     )
 
     /** The tracks of a type that are listed, and how much of a track's name: an event holds 4 KiB. */
-    private const val LISTED = 12
+    private const val LISTED = 10
     private const val NAME_LENGTH = 30
 }
