@@ -471,9 +471,14 @@ private fun RowScope.ButtonLabel(icon: ImageVector, text: String) {
 @Composable
 private fun WatchedButton(watched: Boolean, onClick: () -> Unit) {
     val state = stringResource(if (watched) R.string.watched else R.string.not_watched)
-    TvActionButton(onClick = onClick, modifier = Modifier.onAWrappedLine().focusMemory("detail-watched").semantics { stateDescription = state }.testTag("detailWatched")) {
-        ButtonLabel(if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline, stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched))
-    }
+    // Round, its words beneath it: beside Resume and From Start, long words on a button of their own would send the last
+    // button to a line of its own in most languages.
+    TvCircleAction(
+        if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+        stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched),
+        onClick = onClick,
+        modifier = Modifier.onAWrappedLine().focusMemory("detail-watched").semantics { stateDescription = state }.testTag("detailWatched"),
+    )
 }
 
 /** The provider's trailer, in the YouTube app. */
