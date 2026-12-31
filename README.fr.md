@@ -97,7 +97,7 @@ chaque changement de l'interface.
 - **Un film ou un épisode qui s'arrête** est rouvert là où il en était (image figée, connexion coupée, retour du
   réseau), avec une petite ligne « Reconnexion… » ; une autre version n'est lue que si vous dites oui, le changement
   est affiché et peut être annulé ; une source qui reste trop lente n'est pas rouverte sans fin : Ondo demande s'il faut
-  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide non demandées attendent la fin
+  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide attendent la fin
   ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
 - **Diffusion** : **AirPlay** (iPhone, iPad, Mac : la vidéo part vers la TV, pas seulement le son) et
   **Chromecast** (iPhone, iPad).

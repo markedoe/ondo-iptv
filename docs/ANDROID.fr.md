@@ -27,8 +27,9 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
 - **Versions** ([VERSIONS.fr.md](VERSIONS.fr.md)) : les versions d'un film ou d'une série font une seule carte, ses
   versions sur sa fiche.
 - **Reprise après une panne** ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)) : un film ou un épisode qui
-  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable ; une actualisation
-  non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
+  s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable.
+  Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
+  soit son origine.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
@@ -63,7 +64,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   les 6 heures, Toutes les 12 heures, Chaque jour (par défaut), Chaque semaine), vérifiée à l'ouverture d'Ondo et
   quand il revient au premier plan (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). Un seul réglage pour
   toutes les playlists sur Android (Apple en a un par playlist). Actualiser dans les Réglages affiche un indicateur
-  et « Mise à jour de la playlist… ».
+  et « Mise à jour de la playlist… », ou indique qu'elle attend tant que le lecteur est ouvert.
 - **L'Accueil tout de suite au lancement** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`) : chaque fois que l'Accueil
   est calculé avec son catalogue et son carrousel, ses titres à la une et les premiers titres de chaque rangée sont
   gardés (`home-<playlist>.json`, à côté du catalogue). Au démarrage suivant, cet Accueil s'affiche aussitôt, l'écran de

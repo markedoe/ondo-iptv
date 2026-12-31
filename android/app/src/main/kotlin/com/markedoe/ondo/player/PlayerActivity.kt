@@ -518,6 +518,8 @@ class PlayerActivity : ComponentActivity() {
         // The channel list for the remote's channel keys, when the player was opened again alone (after Android
         // stopped the app in the background).
         repository.bootstrap()
+        // Before the stream opens: a refresh running stops, and its memory is free as the buffer fills.
+        repository.playerOpened()
         onBackPressedDispatcher.addCallback(this, hideControlsOnBack)
         onBackPressedDispatcher.addCallback(this, declineUpNextOnBack)
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
@@ -2335,7 +2337,7 @@ class PlayerActivity : ComponentActivity() {
         stopUiRecorder()
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
-        (application as OndoApplication).repository.playbackEnded()
+        (application as OndoApplication).repository.playerClosed()
         playerView?.player = null
         playerView = null
         session?.release()

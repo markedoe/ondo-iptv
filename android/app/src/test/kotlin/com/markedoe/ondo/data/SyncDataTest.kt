@@ -452,7 +452,7 @@ class SyncDataTest {
         // The player's next report, later than the phone's, is the one kept when playback ends, on both devices.
         time += 1_000
         tv.recordProgress(key, 610.0, 5_400.0)
-        tv.playbackEnded()
+        tv.playerClosed()
         assertEquals(610.0, tv.state.value.library.progress(key)!!.position, 0.0)
         session(phone, tv)
         assertEquals(610.0, phone.state.value.library.progress(phoneKey)!!.position, 0.0)
@@ -463,7 +463,7 @@ class SyncDataTest {
         phone.recordProgress(phoneKey, 2_400.0, 5_400.0)
         session(phone, tv)
         assertEquals(610.0, tv.state.value.library.progress(key)!!.position, 0.0)
-        tv.playbackEnded()
+        tv.playerClosed()
         assertEquals(2_400.0, tv.state.value.library.progress(key)!!.position, 0.0)
     }
 
@@ -588,7 +588,7 @@ class SyncDataTest {
             assertTrue("minute $minute", round().isProbe)
         }
         // Playback ends: the position goes to the TV.
-        phone.playbackEnded()
+        phone.playerClosed()
         assertFalse(round().isProbe)
         assertEquals(780.0, tv.state.value.library.progress(key)!!.position, 0.0)
     }
@@ -679,7 +679,7 @@ class SyncDataTest {
         assertEquals(replacement, tv.state.value.activePlaylistId)
         runCurrent()
         assertTrue("the catalogue stays under the player", tv.state.value.content.movies.isNotEmpty())
-        tv.playbackEnded()
+        tv.playerClosed()
         tv.state.first { !it.isLoading && it.content.movies.isNotEmpty() }
         assertEquals(downloads, tvHttp.requests.count { it.first == list })
         assertTrue(own != replacement)

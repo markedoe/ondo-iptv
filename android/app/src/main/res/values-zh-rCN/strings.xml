@@ -55,6 +55,7 @@
     <string name="add">添加</string>
     <string name="refresh">刷新</string>
     <string name="refreshing_playlist">正在更新播放列表…</string>
+    <string name="refresh_waits">播放结束后才会更新。</string>
     <string name="activity_downloading_playlist">正在下载播放列表…</string>
     <string name="activity_reading_playlist">正在读取播放列表…</string>
     <string name="activity_sorting_titles">正在整理电影和剧集…</string>

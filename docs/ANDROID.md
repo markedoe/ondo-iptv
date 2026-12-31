@@ -24,8 +24,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Profiles** ([PROFILES.md](PROFILES.md)): "Who's watching?", profile PIN, Kids profiles, shared collections.
 - **Versions** ([VERSIONS.md](VERSIONS.md)): a film's or a series' versions show as one card, its versions on its page.
 - **Playback recovery** ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)): a film or an episode that stops is opened
-  again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
-  Channels and replays are unchanged.
+  again where it was; another version is asked, shown and can be undone.
+  Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
   six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
@@ -54,7 +54,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Automatic refresh** (Settings → Playlists → Automatic refresh: Only when I ask, Every 6 hours, Every 12 hours,
   Every day (default), Every week), checked when Ondo opens and when it comes back to the front
   (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). One setting for all the playlists on Android (Apple has
-  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…".
+  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…", or that it waits while the player is open.
 - **Home at once at launch** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`): each time Home is worked out with its
   catalogue, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
   next to the catalogue), with or without a carousel (a playlist whose titles were not released lately has none: its

@@ -6,7 +6,11 @@ import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.diagnostics.Diag
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterInputStream
+import java.io.FilterOutputStream
 import java.io.InputStream
+import java.io.OutputStream
+import kotlin.coroutines.cancellation.CancellationException
 import java.net.URI
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -95,16 +99,30 @@ class AppStore(
 
     /** Catalogues can be downloaded again: no previous version is kept, and one that cannot be read is deleted. */
     fun loadContent(playlistId: String): PlaylistContent? = read("content-$playlistId.json", PlaylistContent.serializer(), disposable = true)
-    fun saveContent(playlistId: String, content: PlaylistContent) =
-        write("content-$playlistId.json", PlaylistContent.serializer(), content, keepPrevious = false)
+
+    /** [checkActive] throws to stop the write part of the way (a film starts): the catalogue saved before stays whole. */
+    fun saveContent(playlistId: String, content: PlaylistContent, checkActive: () -> Unit = {}) {
+        write("content-$playlistId.json", PlaylistContent.serializer(), content, keepPrevious = false, checkActive)
+        contentWrites.incrementAndGet()
+    }
     fun deleteContent(playlistId: String) {
         File(directory, "content-$playlistId.json").delete()
+        File(directory, "checked-$playlistId.json").delete()
     }
 
+    /** How many catalogues were written whole (the tests: none for one downloaded again unchanged). */
+    internal val contentWrites = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The last download that brought the saved catalogue again ([CheckedContent]): a few bytes, the catalogue is not written again. */
+    fun loadChecked(playlistId: String): CheckedContent? = read("checked-$playlistId.json", CheckedContent.serializer(), disposable = true)
+    fun saveChecked(playlistId: String, checked: CheckedContent) =
+        write("checked-$playlistId.json", CheckedContent.serializer(), checked, keepPrevious = false)
+
     /** A playlist's guide as it was last downloaded ([StoredGuide]); it can be downloaded again: no previous version is kept. */
-    fun loadGuide(playlistId: String): StoredGuide? = read("guide-$playlistId.json", StoredGuide.serializer(), disposable = true)
-    fun saveGuide(playlistId: String, guide: StoredGuide) =
-        write("guide-$playlistId.json", StoredGuide.serializer(), guide, keepPrevious = false)
+    fun loadGuide(playlistId: String, checkActive: () -> Unit = {}): StoredGuide? =
+        read("guide-$playlistId.json", StoredGuide.serializer(), disposable = true, checkActive)
+    fun saveGuide(playlistId: String, guide: StoredGuide, checkActive: () -> Unit = {}) =
+        write("guide-$playlistId.json", StoredGuide.serializer(), guide, keepPrevious = false, checkActive)
     fun deleteGuide(playlistId: String) {
         File(directory, "guide-$playlistId.json").delete()
     }
@@ -114,7 +132,7 @@ class AppStore(
      * ID): nothing is downloaded again. What [to] already has stays; [from]'s is then deleted.
      */
     fun movePlaylistData(from: String, to: String) {
-        for (prefix in listOf("content", "guide", "details")) {
+        for (prefix in listOf("content", "checked", "guide", "details")) {
             val source = File(directory, "$prefix-$from.json")
             val target = File(directory, "$prefix-$to.json")
             if (!source.exists()) continue
@@ -186,10 +204,11 @@ class AppStore(
      * keeps the version read as the previous one. With no other version to read, it stays where it is.
      */
     @Synchronized
-    private fun <T> read(name: String, serializer: KSerializer<T>, disposable: Boolean = false): T? = readFile(name, serializer, disposable)
+    private fun <T> read(name: String, serializer: KSerializer<T>, disposable: Boolean = false, checkActive: () -> Unit = {}): T? =
+        readFile(name, serializer, disposable, checkActive)
 
-    private fun <T> readFile(name: String, serializer: KSerializer<T>, disposable: Boolean): T? =
-        timed(name, "readDocument") { readDocument(name, serializer, disposable) }
+    private fun <T> readFile(name: String, serializer: KSerializer<T>, disposable: Boolean, checkActive: () -> Unit = {}): T? =
+        timed(name, "readDocument") { readDocument(name, serializer, disposable, checkActive) }
 
     /** [block], said to Live diagnostics when it is slow: by the document's kind ("content", "library"), never its name. */
     private inline fun <T> timed(name: String, action: String, block: () -> T): T {
@@ -197,13 +216,15 @@ class AppStore(
         return block().also { if (Diag.keeps) Diag.stored(name.substringBefore('.').substringBefore('-'), started, action, File(directory, name).length()) }
     }
 
-    private fun <T> readDocument(name: String, serializer: KSerializer<T>, disposable: Boolean): T? {
+    private fun <T> readDocument(name: String, serializer: KSerializer<T>, disposable: Boolean, checkActive: () -> Unit): T? {
         val document = File(directory, name)
         var tooLarge = false
         for (file in listOf(document, File(directory, "$name.bak"))) {
             if (!file.exists()) continue
             val value = try {
-                open(file).buffered().use { json.decodeFromStream(serializer, it) }
+                open(file).checked(checkActive).buffered().use { json.decodeFromStream(serializer, it) }
+            } catch (stopped: CancellationException) {
+                throw stopped // nothing is wrong with the document
             } catch (_: OutOfMemoryError) {
                 if (file != document) return null
                 tooLarge = true
@@ -221,21 +242,29 @@ class AppStore(
     }
 
     @Synchronized
-    private fun <T> write(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) = writeFile(name, serializer, value, keepPrevious)
+    private fun <T> write(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean, checkActive: () -> Unit = {}) =
+        writeFile(name, serializer, value, keepPrevious, checkActive)
 
-    private fun <T> writeFile(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) =
-        timed(name, "writeDocument") { writeDocument(name, serializer, value, keepPrevious) }
+    private fun <T> writeFile(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean, checkActive: () -> Unit = {}) =
+        timed(name, "writeDocument") { writeDocument(name, serializer, value, keepPrevious, checkActive) }
 
-    private fun <T> writeDocument(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean) {
+    private fun <T> writeDocument(name: String, serializer: KSerializer<T>, value: T, keepPrevious: Boolean, checkActive: () -> Unit) {
         directory.mkdirs() // the folder can be removed while the app runs (storage cleared)
         val target = File(directory, name)
         val temporary = File(directory, "$name.tmp")
-        FileOutputStream(temporary).use { stream ->
-            stream.buffered().let { buffered ->
-                json.encodeToStream(serializer, value, buffered)
-                buffered.flush()
+        try {
+            FileOutputStream(temporary).use { stream ->
+                stream.checked(checkActive).buffered().let { buffered ->
+                    json.encodeToStream(serializer, value, buffered)
+                    buffered.flush()
+                }
+                checkActive()
+                stream.fd.sync()
             }
-            stream.fd.sync()
+        } catch (stopped: CancellationException) {
+            // Stopped part of the way: the document stays as it was.
+            temporary.delete()
+            throw stopped
         }
         if (keepPrevious && target.exists()) {
             val previous = File(directory, "$name.bak")
@@ -245,6 +274,26 @@ class AppStore(
         if (!temporary.renameTo(target)) {
             target.delete()
             temporary.renameTo(target)
+        }
+    }
+
+    /** [checkActive] runs before each piece read, and throws to stop. */
+    private fun InputStream.checked(checkActive: () -> Unit): InputStream = object : FilterInputStream(this) {
+        override fun read(): Int {
+            checkActive()
+            return super.read()
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            checkActive()
+            return super.read(b, off, len)
+        }
+    }
+
+    private fun OutputStream.checked(checkActive: () -> Unit): OutputStream = object : FilterOutputStream(this) {
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            checkActive()
+            out.write(b, off, len)
         }
     }
 

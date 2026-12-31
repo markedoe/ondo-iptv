@@ -57,6 +57,7 @@
     <string name="add">Add</string>
     <string name="refresh">Refresh</string>
     <string name="refreshing_playlist">Updating the playlist…</string>
+    <string name="refresh_waits">Updates wait until playback ends.</string>
     <string name="activity_downloading_playlist">Downloading the playlist…</string>
     <string name="activity_reading_playlist">Reading the playlist…</string>
     <string name="activity_sorting_titles">Sorting movies and series…</string>

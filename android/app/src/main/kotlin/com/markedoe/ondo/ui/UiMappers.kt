@@ -715,7 +715,7 @@ object UiMappers {
             .filter { !it.hidden }.map { it.key }
         return HomeUiState(
             playlistName = state.activePlaylist?.name.orEmpty(),
-            updatedAt = state.content.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
+            updatedAt = state.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
             now = now,
             hero = hero,
             // Never a title watched, as the carousel ([Showcase.continueWatching]).
@@ -1454,7 +1454,8 @@ object UiMappers {
             val active = playlist.id == state.activePlaylistId
             PlaylistSummary(
                 playlist.id, playlist.name, listOfNotNull(kindLabel(playlist.isXtream), host).joinToString(" · "), active, playlist.isXtream,
-                updatedAt = state.content.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                updatedAt = state.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                refreshWaits = active && state.refreshWaits,
             )
         },
         showAdultCategories = state.settings.showAdultCategories,

@@ -144,7 +144,7 @@ class RatePrompterTest {
         repository.recordProgress(key, 5990.0, 6000.0)
         repository.recordProgress(key, 6000.0, 6000.0)
         assertEquals(listOf(false), told)
-        repository.playbackEnded()
+        repository.playerClosed()
 
         // In a Kids profile: told so, and the prompter leaves it out.
         val kids = requireNotNull(repository.addProfile("Kids", 4, "pawprint.fill", isKids = true, pin = null))
