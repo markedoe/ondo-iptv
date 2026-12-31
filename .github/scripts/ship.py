@@ -38,9 +38,9 @@ Catch-up, when the version at S is exactly the highest tag (tagged, but a platfo
 history and its commit carries that version, the tag passed gates c and d against the tag before it (a baseline tag,
 with none before it, never does), the platform's long tests passed on the tag's commit and the queues are idle. Then,
 on that existing tag, no new tag:
-  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one passed: nothing), Apple's gates
-    hold and App Store Connect has no version of that number past preparation (in review, approved, live, rejected or
-    withdrawn: a human);
+  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one passed: nothing to start, but
+    a version Apple rejected since raises the alarm), Apple's gates hold and App Store Connect has no version of that
+    number past preparation (in review, approved, live, rejected or withdrawn: a human);
   - Android: Release Android (internal, listing), when Google Play holds no bundle of the version code a run on the tag
     built (1000 + its run number, release-android.yml), once more at most after a green run that delivered nothing
     (KEEP_PLAY_REVIEW swallows a refusal during a review), and only when Google Play shows no review waiting (above).
@@ -55,6 +55,8 @@ on that existing tag, no new tag:
 A warning (the run stays green) when main changes shipped files after the commit that carries or gets the tag, under
 that same version: those changes never reach a store, and Google Play's testers get the tag's older code under a higher
 version code than main's build. The fix: bump the version and rewrite the release notes in every language.
+
+    ship.py train   says whether Apple closed the version of the checked out commit (read only; deliver.yml).
 
 Never bumps a version, never commits, never touches Google Play production. Prints no secret.
 """
@@ -86,7 +88,7 @@ play_status = play_catchup.play_status
 # What the apps ship, as deliver.yml's step "Send the push's builds" gives it to git diff (tests left out). Copied byte
 # for byte from deliver.yml: test_ship.py checks it, so the two never drift apart.
 DELIVER_PATHS = {
-    "apple": "App Packages :(exclude)Packages/*/Tests/* project.yml fastlane/Fastfile Gemfile Gemfile.lock",
+    "apple": rerun_unacquired.APPLE_PATHS,
     "android": "android :(exclude)android/*/src/test/*",
 }
 APPLE_METADATA = "fastlane/metadata"
@@ -119,6 +121,11 @@ SETTLED = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "PREPARE_FOR_SUBMISSION",
 # A version the release lane can still fill: the one this ship's version may already have on App Store Connect.
 OPEN = {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED"}
 APPLE_PLATFORMS = ("IOS", "MAC_OS")
+# States of a version Apple approved: it takes no build of that version, or of a lower one, any more (upload errors
+# 90062 and 90186, "train version is closed for new build submissions").
+CLOSED = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE",
+          "PROCESSING_FOR_APP_STORE", "PROCESSING_FOR_DISTRIBUTION", "PREORDER_READY_FOR_SALE",
+          "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE"}
 # Review submissions under way (UNRESOLVED_ISSUES: Apple rejected it, a human answers).
 SUBMISSION_UNDER_WAY = asset_library.SUBMISSION_IN_REVIEW
 
@@ -283,6 +290,19 @@ def apple_blockers(versions, submissions, version: str) -> list:
         if attributes.get("state") in SUBMISSION_UNDER_WAY or not attributes.get("state"):
             blockers.append(f"review submission {attributes.get('platform')} {attributes.get('state')}")
     return blockers
+
+
+def closed_trains(versions, version: str) -> list:
+    """The versions Apple approved at or above [version], in App Store Connect's [versions]: a build of [version] would be
+    refused on their platform. Empty when nothing is known: only a certainty holds a delivery back."""
+    closed = []
+    for item in versions or []:
+        attributes = item.get("attributes") or {}
+        approved = parse_version(attributes.get("versionString") or "")
+        if attributes.get("platform") in APPLE_PLATFORMS and approved and approved >= parse_version(version) and \
+                CLOSED & {attributes.get("appStoreState"), attributes.get("appVersionState")}:
+            closed.append(f"{attributes['platform']} {attributes['versionString']}")
+    return sorted(closed)
 
 
 def apple_catchup_blockers(versions, submissions, version: str) -> list:
@@ -586,6 +606,20 @@ def read_apple():
             client.close()
 
 
+def main_train():
+    """Why no TestFlight delivery of the checked out commit can succeed (its version is closed by Apple), or None."""
+    found = APPLE_VERSION.search((SCRIPTS.parents[1] / PROJECT_YML).read_text(encoding="utf-8"))
+    if not found or parse_version(found.group(1)) is None:
+        return None
+    versions, _ = read_apple()
+    closed = closed_trains(versions, found.group(1))
+    if not closed:
+        return None
+    return (f"No TestFlight delivery: main carries version {found.group(1)}, and Apple has approved {', '.join(closed)}: it "
+            "refuses any new build of that version. Bump the version (MARKETING_VERSION in project.yml and versionName "
+            "in android/app/build.gradle.kts) and rewrite the release notes in every language.")
+
+
 def read_play():
     """(tracks, version codes of the bundles) from Google Play, inside an edit that is always deleted, never committed
     (as play_catchup.py reads); (None, None) on any failure."""
@@ -682,6 +716,18 @@ def retry_failed(api, text_api, repository: str, workflow: str, run: dict) -> tu
 REJECTED = {"REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
 
 
+def rejection(versions, tag: str) -> dict:
+    """The version of [tag] that Apple rejected, in App Store Connect's [versions], as unanswered gives it; else {}."""
+    found = {}
+    for item in versions or []:
+        attributes = item.get("attributes") or {}
+        states = {attributes.get("appStoreState"), attributes.get("appVersionState")}
+        if attributes.get("platform") in APPLE_PLATFORMS and states & REJECTED and \
+                parse_version(attributes.get("versionString") or "") == parse_version(tag[1:]):
+            found["apple"] = f"Apple rejected {attributes.get('platform')} {tag[1:]} ({', '.join(sorted(states & REJECTED))})"
+    return found
+
+
 def unanswered(api, repository: str, run_git, tag: str, versions=None) -> dict:
     """What a human must answer on [tag], by platform: a release run on it that failed, or (with App Store Connect's
     [versions]) its version rejected. Unreadable runs count as nothing here: the next Ship reads them again."""
@@ -697,12 +743,7 @@ def unanswered(api, repository: str, run_git, tag: str, versions=None) -> dict:
             continue
         if state == "failed":
             found[platform] = f"a {'Release' if platform == 'apple' else 'Release Android'} run on {tag} failed"
-    for item in versions or []:
-        attributes = item.get("attributes") or {}
-        states = {attributes.get("appStoreState"), attributes.get("appVersionState")}
-        if attributes.get("platform") in APPLE_PLATFORMS and states & REJECTED and \
-                parse_version(attributes.get("versionString") or "") == parse_version(tag[1:]):
-            found["apple"] = f"Apple rejected {attributes.get('platform')} {tag[1:]} ({', '.join(sorted(states & REJECTED))})"
+    found.update(rejection(versions, tag))
     return found
 
 
@@ -727,9 +768,8 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
                      f"No catch-up of {tag}.")
         decision["platforms"] = []
         # Its failed or rejected release keeps its alarm until a newer tag's release passes on that platform: the newer
-        # version may never ship.
-        versions, _ = apple()
-        alarm(decision, unanswered(api, repository, run_git, tag, versions), f"until a release above {tag} passes")
+        # version may never ship (a rejected one: evaluate).
+        alarm(decision, unanswered(api, repository, run_git, tag), f"until a release above {tag} passes")
         return decision
     try:
         tag_sha = run_git("rev-parse", f"{tag}^{{commit}}").strip()
@@ -737,6 +777,7 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     except subprocess.CalledProcessError:
         return stop(f"{tag} is not on the history of {sha}")
     decision["sha"] = tag_sha
+    versions, submissions = apple()
     tagged, why = apps_version(show(run_git, tag_sha, PROJECT_YML), show(run_git, tag_sha, GRADLE))
     if why or tagged != version:
         return stop(f"the apps' version at {tag} is not {version} ({why or tagged})")
@@ -778,7 +819,6 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
                 decision["human"] = True
                 continue
             if platform == "apple":
-                versions, submissions = apple()
                 blockers = apple_catchup_blockers(versions, submissions, version)
             else:
                 tracks, _ = play()
@@ -794,7 +834,6 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
             platforms.append(platform)
             continue
         if platform == "apple":
-            versions, submissions = apple() if state == "none" else (None, None)
             go, more, human = apple_catchup(state, apple_catchup_blockers(versions, submissions, version), tag)
         else:
             tracks, bundles = play()
@@ -806,7 +845,7 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     decision["platforms"] = platforms
     decision["reruns"] = reruns
     # The tag before: its failed release keeps its alarm on each platform this tag's release has not passed yet.
-    older = {platform: reason for platform, reason in unanswered(api, repository, run_git, previous).items()
+    older = {platform: reason for platform, reason in unanswered(api, repository, run_git, previous, versions).items()
              if platform not in passed}
     alarm(decision, older, f"until {tag}'s release passes on that platform")
     return decision
@@ -849,6 +888,16 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
         lines.extend(more)
         return decision
 
+    # First, whatever stops the rest: a Release run that passed only submitted the last tag's version, and Apple may have
+    # rejected it since. Read once.
+    tags = run_git("tag", "--list", "v*").split()
+    tag, no_tag = latest_tag(tags)
+    versions, submissions = apple()
+    if tag:
+        if versions is None:
+            lines.append(f"App Store Connect could not be read: whether Apple rejected {tag[1:]} is not known today")
+        alarm(decision, rejection(versions, tag), f"until a release above {tag} passes")
+
     try:
         sha, why = night_sha(scheduled_runs(api, repository, "ci.yml"), scheduled_runs(api, repository, "android.yml"))
     except Exception as error:  # noqa: BLE001
@@ -868,10 +917,8 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
         if production(workflow, sha) != 0:
             return stop(f"ci_scope.py production {workflow} refused {sha}")
 
-    tags = run_git("tag", "--list", "v*").split()
-    tag, why = latest_tag(tags)
-    if why:
-        return stop(why)
+    if no_tag:
+        return stop(no_tag)
     version, why = apps_version(show(run_git, sha, PROJECT_YML), show(run_git, sha, GRADLE))
     if why:
         return stop(why)
@@ -879,15 +926,15 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     lines.append(f"Version {version} at {sha}; last tag {tag}.")
     # The tag names this very version (the same string, as release.yml and release-android.yml compare it).
     if tag == f"v{version}":
-        return catchup(decision, stop, repository, run_git, api, apple, play, production, tags, tag, sha, version,
-                       head, text_api)
+        return catchup(decision, stop, repository, run_git, api, lambda: (versions, submissions), play, production,
+                       tags, tag, sha, version, head, text_api)
     if not newer(version, tag):
         return stop(f"version {version} is not above {tag}: the owner bumps it with the work (the workflow never does)")
     if run_git("tag", "--list", decision["tag"]).strip():
         return stop(f"tag {decision['tag']} already exists")
 
     # The last tag's failed release keeps its alarm until the release of a newer tag passes on that platform (not
-    # tagged yet: today at best). Its rejected version is read with App Store Connect below.
+    # tagged yet: today at best).
     alarm(decision, unanswered(api, repository, run_git, tag), f"until a release above {tag} passes")
 
     why = content_gates(run_git, tag, sha, lines)
@@ -898,10 +945,6 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     if busy:
         return stop(f"a release queue is busy ({', '.join(busy)}): nothing waiting is pushed out; the next Ship tries again")
 
-    versions, submissions = apple()
-    rejected = {platform: reason for platform, reason in unanswered(api, repository, run_git, tag, versions).items()
-                if platform == "apple" and reason.startswith("Apple rejected")}
-    alarm(decision, rejected, f"until a release above {tag} passes")
     tracks, _ = play()
     platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(tracks))
     decision["platforms"] = platforms
@@ -914,6 +957,10 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
 
 
 def main() -> int:
+    if sys.argv[1:] == ["train"]:  # deliver.yml: 3 when Apple closed the version, anything else lets the delivery go.
+        closed = main_train()
+        print(f"::warning::{closed}" if closed else "Apple is not known to have closed main's version.")
+        return 3 if closed else 0
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     dry_run = os.environ.get("DRY_RUN", "true")
     ref = os.environ.get("GITHUB_REF", "")
@@ -967,7 +1014,7 @@ def main() -> int:
                 print(f"::warning::{tag} did not go to {'Apple' if platform == 'apple' else 'Google Play'}: Ship catches up "
                       f"after a later green night; by hand: {recovery(tag, repository, [platform])}")
     if decision.get("human"):
-        print(f"::warning::{tag} needs a human (see above): Ship does not start that release again.")
+        print(f"::warning::{tag or 'The last release'} needs a human (see above): Ship does not start that release again.")
         return 1
     return 0
 

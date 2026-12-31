@@ -177,7 +177,8 @@ réseau, fichiers choisis par l'utilisateur).
      même version encore en attente de review est d'abord retirée : le nouveau build la remplace. Le Mac part même
      si iOS échoue (deux versions indépendantes). Ensuite l'édition TestFlight du tag est reconstruite pour les
      testeurs, sauf si un autre lancement de *Release* attend déjà (celui d'un tag plus récent, les builds d'un
-     push) : il n'est pas remplacé. Le même tag envoie Android en test fermé (RELEASE-ANDROID.fr.md).
+     push) : il n'est pas remplacé, et *Runner not given* lance cette édition une fois la file vide si aucun ne l'a
+     livrée ([CI.fr.md](CI.fr.md)). Le même tag envoie Android en test fermé (RELEASE-ANDROID.fr.md).
    - **Ship, après chaque nuit au vert : le go permanent** (CLAUDE.md). Le workflow *Ship* (`ship.yml`, chaque jour
      à 13 h 17 et 19 h 17 UTC, quelques heures après les runs de la nuit ; `.github/scripts/ship.py`) fait de lui-même ce que
      fait le push d'un tag quand toutes les conditions sont réunies ; sinon il n'envoie rien et dit pourquoi dans son
@@ -214,7 +215,8 @@ réseau, fichiers choisis par l'utilisateur).
      base ne les passe jamais, donc *Ship* ne le publie jamais), si les tests longs de la plateforme ont réussi sur
      son commit et si les files sont libres :
      - Apple : seulement si **aucun run de *Release* n'a jamais tourné sur le tag** (un en cours : *Ship* attend ; un
-       réussi : rien à faire ; un en échec : voir plus bas), si les conditions d'Apple sont réunies et si App Store Connect n'a, ni sur iOS ni sur macOS, aucune
+       réussi : rien à lancer, mais App Store Connect est lu quand même et une version refusée depuis par Apple met le
+       run *Ship* au rouge ; un en échec : voir plus bas), si les conditions d'Apple sont réunies et si App Store Connect n'a, ni sur iOS ni sur macOS, aucune
        version de ce numéro au-delà de la préparation (en attente, en review, approuvée, en vente, refusée ou retirée :
        un humain). À la main : `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true` ;
      - Google Play : quand Google Play ne détient aucun bundle du version code construit par un run de *Release
