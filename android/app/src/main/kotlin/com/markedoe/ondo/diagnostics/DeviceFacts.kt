@@ -10,6 +10,11 @@ import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.ui.tv.isTelevision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What Live diagnostics says of the device: never its name, its owner, its addresses or anything of the viewer's. */
 object DeviceFacts {
@@ -43,7 +48,7 @@ object DeviceFacts {
     private fun collections(name: String): Long? = runCatching { Debug.getRuntimeStat("art.gc.$name")?.toLongOrNull() }.getOrNull()
 
     /** Android asks the app for memory (`ComponentCallbacks2`'s level; 80: low, the app may be stopped). */
-    fun trimMemory(level: Int) = Diag.event(DiagEvent.MEMORY_TRIM, "level" to level)
+    fun trimMemory(level: Int) = Diag.kept(DiagEvent.MEMORY_TRIM, "level" to level)
 
     /** The device's heat (`PowerManager`'s status: 0 none to 6 shutdown), now and at each change; Android 10 and later. */
     fun watchHeat(context: Context, sink: DiagnosticsSink): () -> Unit {
@@ -87,6 +92,31 @@ object DeviceFacts {
             val stop: () -> Unit = { runCatching { connectivity.unregisterNetworkCallback(callback) } }
             stop
         }.getOrDefault({})
+    }
+
+    /** While the player is open ([scope]) and no session runs: the network and the memory, which a session says itself, are kept too. */
+    fun keepWhilePlaying(context: Context, scope: CoroutineScope, record: PlaybackRecord) {
+        val between = object : DiagnosticsSink {
+            override val isOn: Boolean get() = !Diag.isOn
+
+            override fun event(type: DiagEvent, vararg fields: Pair<String, Any?>) {
+                if (isOn) record.event(type, *fields)
+            }
+        }
+        scope.launch {
+            val stop = watchNetwork(context, between)
+            try {
+                awaitCancellation()
+            } finally {
+                stop()
+            }
+        }
+        scope.launch(Dispatchers.Default) {
+            while (true) {
+                if (between.isOn) between.event(DiagEvent.MEMORY, *memory())
+                delay(DiagnosticsSession.MEMORY_PERIOD_MS)
+            }
+        }
     }
 
     /** What the default network's changes tell [sink]: its kind, whether it reaches the internet, its speed. */

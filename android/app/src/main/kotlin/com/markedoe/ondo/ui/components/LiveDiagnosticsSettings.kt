@@ -70,7 +70,7 @@ fun stopMessage(reason: StopReason?): Int? = when (reason) {
     StopReason.APP_LEFT -> R.string.live_diagnostics_stopped_left
     StopReason.SESSION_REFUSED -> R.string.live_diagnostics_stopped_refused
     StopReason.RELAY_FULL -> R.string.live_diagnostics_stopped_full
-    StopReason.TURNED_OFF, null -> null
+    StopReason.TURNED_OFF, StopReason.TIME_OVER, null -> null
 }
 
 /**

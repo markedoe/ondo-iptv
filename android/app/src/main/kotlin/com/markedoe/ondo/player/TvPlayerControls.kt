@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Language
@@ -500,6 +501,10 @@ private fun ButtonRow(
         ) {
             if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else player.play()
             controls.touch()
+        }
+        // Always one press from Play/Pause, whatever the stream lets the player do.
+        LocalPlaybackReport.current?.let { report ->
+            RoundButton(Icons.Rounded.Flag, stringResource(R.string.report_playback), tag = "reportPlayback", onClick = report)
         }
         if (transport) {
             RoundButton(Icons.Rounded.Forward10, stringResource(R.string.skip_forward_10), tag = "tvSkipForward") {

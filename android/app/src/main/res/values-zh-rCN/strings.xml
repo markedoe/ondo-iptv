@@ -210,7 +210,7 @@
     <string name="help_playback_body">Ondo 会说明问题出在服务商、网络还是格式。\n\n如果服务商拒绝播放，可能是订阅已过期，或同时观看的设备太多：大多数服务商一次只允许一到两个流。\n\n如果无法连接服务器，请检查网络连接后重试。\n\n如果画面时不时卡住，“更多”&gt;“流统计信息”会显示收到的数据、视频所需的数据，以及卡顿来自网络或服务商，还是来自播放器。\n\n缓冲更长时（“设置”&gt;“直播缓冲”和“电影和剧集缓冲”），服务商较长的中断不会显现，但画面出现所需的时间更长。\n\n在播放器中，“更多”&gt;“报告问题…”会显示本次播放的报告（启动和跳转时间、卡顿、统计信息；不含地址、登录信息或标题），可通过邮件或消息发送，或提交到 GitHub 问题中。</string>
     <string name="help_privacy_title">隐私</string>
     <string name="help_privacy_body">Ondo 没有账户、没有广告，也没有自己的统计分析。你的播放列表、观看记录和设置都保存在你的设备上，并且不会包含在设备备份中。你打开过的电影和剧集页面及海报也保存在设备上，因此可以立即显示，即使服务商无法连接也能打开。开启“在此网络上同步”后，你的播放列表（包括其地址和登录信息）、个人资料（绝不包括其 PIN）、我的片单、合集、播放进度、行顺序、精选、隐藏的分类、TMDb 令牌和字幕服务密钥（如果你填写过 OpenSubtitles 登录信息，也包括在内）也会发送到同一网络中的其他 Ondo 设备，绝不经过互联网。\n\nOndo 会连接你添加的服务器，并每周连接一次 GitHub，获取最新的奖项和电影节入选信息（不会发送任何关于你的信息；可在“设置”中关闭“自动更新获奖信息”）。使用你的 TMDb 令牌时，Ondo 还会向 TMDb 获取热门内容、背景图和影人作品（只发送标题、年份和人名）。</string>
-    <string name="help_privacy_diagnostics">实时诊断（设置 > 诊断）默认关闭，需用诊断码开启。开启期间，且仅在 Ondo 显示在屏幕上时，它会将播放事件（播放器状态、缓冲、错误、恢复步骤、播放位置、带宽估算、流的格式和统计数据）、应用的速度（绘制的帧、遥控器按键的响应时间、卡顿、所打开页面的类型、刷新及获得的标题数量）、播放列表中的标题和类别及 Ondo 对它们的整理方式、您观看和搜索的内容，以及内存使用情况、网络类型、应用版本、设备型号和 Android 版本发送到 Ondo 在 Cloudflare 上的诊断中继，绝不发送流或播放列表的地址，也不发送登录信息。这些数据保留 24 小时后删除。在画中画模式下会继续发送；离开 Ondo 或将其关闭时即停止。</string>
+    <string name="help_privacy_diagnostics">实时诊断（设置 > 诊断）默认关闭，需用诊断码开启，或在播放器中按“报告播放故障”；后者还会发送此前保存在内存中的最近几分钟播放记录，并最多持续 30 分钟。开启期间，且仅在 Ondo 显示在屏幕上时，它会将播放事件（播放器状态、缓冲、错误、恢复步骤、播放位置、带宽估算、流的格式和统计数据）、应用的速度（绘制的帧、遥控器按键的响应时间、卡顿、所打开页面的类型、刷新及获得的标题数量）、播放列表中的标题和类别及 Ondo 对它们的整理方式、您观看和搜索的内容，以及内存使用情况、网络类型、应用版本、设备型号和 Android 版本发送到 Ondo 在 Cloudflare 上的诊断中继，绝不发送流或播放列表的地址，也不发送登录信息。这些数据保留 24 小时后删除。在画中画模式下会继续发送；离开 Ondo 或将其关闭时即停止。</string>
     <string name="error_load_denied">服务商拒绝了访问（HTTP %1$d）。请检查用户名、密码和你的订阅。</string>
     <string name="error_load_provider">服务商没有发送播放列表。请检查地址和你的订阅。</string>
     <string name="error_load_format">这不是 Ondo 能读取的播放列表（M3U、Xtream Codes、XSPF 或 JSON）。</string>
@@ -668,7 +668,7 @@
     <string name="switch_reason_back">已返回</string>
     <string name="diagnostics_section">诊断</string>
     <string name="live_diagnostics">实时诊断</string>
-    <string name="live_diagnostics_hint">开启期间将播放器事件、应用的速度、您的标题和类别以及您观看的内容发送到 Ondo 的诊断中继，以查明流为何停止或循环、应用为何缓慢，或标题为何分类有误。默认关闭，需用诊断码开启；Ondo 一离开屏幕便自动关闭。</string>
+    <string name="live_diagnostics_hint">开启期间将播放器事件、应用的速度、您的标题和类别以及您观看的内容发送到 Ondo 的诊断中继，以查明流为何停止或循环、应用为何缓慢，或标题为何分类有误。默认关闭，需用诊断码开启，或在播放器中按“报告播放故障”；Ondo 一离开屏幕便自动关闭。</string>
     <string name="live_diagnostics_code">诊断码</string>
     <string name="live_diagnostics_code_help">请索取诊断码；它只能使用一次，有效期 10 分钟。</string>
     <string name="live_diagnostics_start">开始</string>
@@ -684,4 +684,9 @@
     <string name="live_diagnostics_stopped_full">实时诊断已停止：中继无法再为此会话保存更多内容。</string>
     <string name="live_diagnostics_stopped_left">Ondo 离开屏幕时，实时诊断已自动关闭。</string>
     <string name="live_diagnostics_privacy">开启期间会发送标题、类别、搜索内容和您观看的内容。绝不发送地址和登录信息。</string>
+    <string name="report_playback">报告播放故障</string>
+    <string name="report_playback_sending">正在发送报告…</string>
+    <string name="report_playback_sent">报告已发送 · %1$s</string>
+    <string name="report_playback_marked">已在报告中标记此刻 · %1$s</string>
+    <string name="report_playback_later">报告暂时无法发送。Ondo 打开期间会继续尝试。</string>
 </resources>

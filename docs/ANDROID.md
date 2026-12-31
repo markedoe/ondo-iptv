@@ -27,7 +27,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
   Channels and replays are unchanged.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
-  six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
+  six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
   (`tools/diagnostics-relay`), kept 24 hours, never an address or a login. Only in a build made on purpose for internal testing, never in a push's or a tag's.
 - **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.

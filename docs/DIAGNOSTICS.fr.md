@@ -42,11 +42,41 @@ quand il n'est pas visible. La session s'arrête :
 - quand le relais refuse le jeton (401) ou est plein pour la session (429 avec sa raison), avec un message sous
   l'interrupteur.
 
-Une session qui s'arrête pendant que le lecteur est ouvert le libère aussitôt (son écouteur retiré) ; une nouvelle
-session est prise par le prochain lecteur ouvert.
+Une session qui s'arrête pendant que le lecteur est ouvert n'envoie plus rien ; ce qui est lu est de nouveau gardé en
+mémoire ([plus bas](#signaler-un-problème-de-lecture-android)), et une nouvelle session continue avec le même lecteur.
 
 L'app interroge le relais avec son propre client : aucune redirection n'est suivie (le jeton ne va qu'au relais ; un
 30x vaut « injoignable »), et son User-Agent est `Ondo/<version> diagnostics`, jamais celui du lecteur.
+
+### Signaler un problème de lecture (Android)
+
+Un film tourne mal à un moment que personne n'a choisi : un build de diagnostic garde donc en mémoire, tout le temps, les
+dernières minutes de lecture (`PlaybackRecord`) : chaque événement de lecture ci-dessous, le réseau et la mémoire ; 3 000
+événements et 1 Mio au plus, les plus anciens partent, jamais rien sur le disque. C'est plus de 5 minutes d'un film qui se
+rouvre toutes les 2 secondes, et environ une demi-heure d'un film qui passe bien ; ce qui dit quel flux est lu (`stream.open`,
+`tracks`, les formats, les décodeurs) reste, même ancien.
+
+Le lecteur a alors un bouton, **Signaler un problème de lecture** (un drapeau), pour les films, les épisodes et les chaînes : à
+côté de Lecture/Pause dans les commandes d'un téléviseur (une touche à droite), premier de la rangée du bas sur un téléphone, à
+côté de Réessayer sur l'erreur et, sur un téléviseur, dans la question sur une autre source. Il ne met jamais en pause, ne
+déplace pas la lecture et ne change pas ce qui est lu. Un appui, sans code :
+
+- ouvre une session (`POST /v1/report`) qui reçoit d'abord `viewer.report` (la position), puis ce qui était gardé, puis la suite
+  en direct, jusqu'à ce qu'Ondo quitte l'écran ou pendant 30 minutes ; « Signalement envoyé » et les 8 caractères de la session
+  s'affichent une fois que le relais a ce qui était gardé ;
+- si l'envoi est impossible, le dit et redemande au relais après 5 secondes, puis de moins en moins souvent (chaque
+  minute), tant qu'Ondo est à l'écran ; ce qui était gardé attend, et la suite est gardée aussi. Ondo quitté, l'appui suivant l'envoie ;
+- pendant une session, de signalement ou avec un code, ajoute seulement un événement `viewer.report`, et le dit.
+
+« Signaler un problème… », dans le menu Plus du lecteur, est autre chose et reste : un texte lisible que l'utilisateur envoie
+lui-même.
+
+Le bouton sert à trouver un problème de lecture et partira avec lui. Ses endroits : `player/PlaybackReport.kt` (le bouton
+sur l'erreur, le message), ses usages dans `PlayerActivity`, `TvPlayerControls`, `PhonePlayerControls` et `SourceSwitchViews`
+(`LocalPlaybackReport`), `LiveDiagnostics.report` et `StopReason.TIME_OVER`, `RelayClient.report`, `DiagEvent.VIEWER_REPORT`, les
+textes `report_playback*` et les phrases qui nomment le bouton dans `live_diagnostics_hint` et `help_privacy_diagnostics` (sept
+langues), `/v1/report` dans le relais, `PlaybackReportButtonTest`, cette section et la phrase de la page de confidentialité.
+`PlaybackRecord` peut rester : une session avec un code commence aussi par lui.
 
 ## Ce qui est envoyé
 
@@ -60,8 +90,8 @@ continue.
 Chaque événement est `{"t": <ms depuis le début de la session>, "type": …, …champs}` ; le relais ajoute `seq` et `rx`
 (l'heure de réception). Sur Android, le lancement et les
 actualisations ont lieu avant la saisie du code : un build de diagnostic garde en mémoire, jamais sur le disque, les 30
-premiers événements de son lancement et les 60 derniers autres (`startup`, `refresh.*`, `rows.built`, les lectures lentes),
-et une session commence par eux, avec un `t` négatif.
+premiers événements de son lancement, les 60 derniers autres (`startup`, `refresh.*`, `rows.built`, les lectures lentes) et
+[les dernières minutes de lecture](#signaler-un-problème-de-lecture-android), et une session commence par eux, avec un `t` négatif.
 
 « Tous », c'est Android, iPhone, iPad et Mac. Les champs sont ceux d'Android ; [ce qui diffère chez
 Apple](#iphone-ipad-et-mac) est plus bas.
@@ -115,6 +145,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `content.apart` | Android | deux groupes d'un même titre qui n'en font peut-être qu'un : pourquoi (undated, sameYear), puis la première version de chacun, comme ci-dessus |
 | `content.titles` | Android | autant de titres qu'il en tient, ceux à plusieurs versions d'abord : le nom affiché par l'app (vide quand c'est celui du fournisseur), puis pour chaque version son nom, ses étiquettes et la place de sa catégorie ; à la fin, `several`, `sent`, `of` |
 | `playback.match` (10 s après le début de chaque flux) | Android | ce que l'app disait : `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` et `firstWhy` (si c'est la version proposée d'abord, et pourquoi), `shown` (les badges) et `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched` ; ce que le flux contient : `found` (taille, plage dynamique, codec, son), `audio` et `text` (10 pistes au plus : langue, codec, canaux, selected / unsupported / default / forced, nom), `tracksWhy` (stream, remembered, setting, viewer) ; `mismatch` : quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
+| `viewer.report` | Android | l'utilisateur a appuyé sur Signaler un problème de lecture : `positionMs`, `state`, `playWhenReady`, `shown` (player, question, error) |
 | `queue.dropped` | tous | `events` perdus parce que la file était pleine |
 | `batch.rejected` | tous | `events` abandonnés parce que le relais a refusé leur requête, `reason` (tooLarge, bad) |
 
@@ -167,11 +198,12 @@ titre et d'une erreur qui les contient, et n'en retrouve aucun dans les lots.
 
 ## Coût (Android)
 
-Désactivé (par défaut), rien n'est créé : aucune session, aucun écouteur sur le lecteur, aucun minuteur, rien de
-lu au lancement. Dans un build ordinaire, `Diag` ne garde rien non plus ; dans un build de diagnostic, seulement la courte
-liste de son lancement et de ses actualisations. `RecoveryDriver`, `StreamLoadErrorPolicy` et `SourceSwitching` gardent
+Dans un build ordinaire, rien n'est créé : aucune session, aucun écouteur sur le lecteur, aucun minuteur, rien de lu au
+lancement, et `Diag` ne garde rien. Dans un build de diagnostic, désactivé, la courte liste du lancement et des actualisations
+est gardée et, tant que le lecteur est ouvert, ce qu'il fait (`PlaybackRecord`) : un petit objet par seconde pour un film qui
+passe bien, ni sérialisé, ni haché de nouveau, ni envoyé (`PlaybackRecordTest` les compte). `RecoveryDriver`, `StreamLoadErrorPolicy` et `SourceSwitching` gardent
 `DiagnosticsSink.None`, dont `isOn` est faux : ils ne construisent aucun événement. `PlayerDiagnosticsTest` vérifie
-qu'un lecteur ouvert sans lui ne crée aucun collecteur et n'est pas écouté. Activé, chaque événement est un petit
+que le lecteur d'un build ordinaire ne crée aucun collecteur et n'est pas écouté. Activé, chaque événement est un petit
 objet dans une file synchronisée ; la sérialisation et le réseau tournent sur `Dispatchers.IO` toutes les 2 secondes.
 
 Les images viennent de la mesure d'Android, `FrameMetrics`, sur un fil de l'enregistreur, où elles sont seulement
@@ -197,8 +229,9 @@ un `ContentReport.BUDGET` plus grand.
 pour un lot toutes les 2 secondes). Son [README](../tools/diagnostics-relay/README.fr.md) explique comment le
 déployer, définir sa clé de lecture, créer un code avec `code.sh` et lire une session avec `curl`, `tail.sh` ou sa page
 de visualisation. Un code est créé avec la clé de lecture, valable 10 minutes et utilisable une fois ; le relais ne
-garde que le SHA-256 du jeton de chaque session, et un jeton n'écrit que dans sa propre session. La seule limite sur
-les codes porte sur le trafic : 20 saisies par heure au total, justes ou fausses. Les données sont effacées 24 heures
+garde que le SHA-256 du jeton de chaque session, et un jeton n'écrit que dans sa propre session. Les seules
+limites portent sur le trafic : 20 saisies de code par heure au total, justes ou fausses, et 20 sessions par heure ouvertes sans
+code par [Signaler un problème de lecture](#signaler-un-problème-de-lecture-android), marquées `report` dans la liste des sessions. Les données sont effacées 24 heures
 après le début d'une session, et la liste des sessions récentes l'oublie alors aussi ; une session garde 8 Mio au
 plus, une requête 64 Kio et 200 événements.
 
@@ -235,12 +268,12 @@ bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien 
 ## Code
 
 - `android/app/src/main/kotlin/com/markedoe/ondo/diagnostics/` : `LiveDiagnostics` (le code, l'interrupteur,
-  sessions), `DiagnosticsSession` (file, lots), `DiagnosticsData` (`Anonymizer`,
+  sessions, signalements), `DiagnosticsSession` (file, lots), `PlaybackRecord` (les dernières minutes de lecture), `DiagnosticsData` (`Anonymizer`,
   `DiagnosticsJson`, `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink` ;
   `Diag` (ce que le reste de l'app appelle, `EarlyEvents`, `Durations`), `UiRecorder` (images, touches, blocages),
   `PageWatch`, `RefreshRecord`, `ImageStats`, `ContentReport` (le catalogue).
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt` : l'`AnalyticsListener` et la ligne de
-  statistiques, créés par `PlayerActivity` seulement pendant une session ; à côté, `PlaybackMatch.kt` : ce qui était dit
+  statistiques, créés par `PlayerActivity` seulement dans un build de diagnostic ; `PlaybackReport.kt` : son bouton ; à côté, `PlaybackMatch.kt` : ce qui était dit
   d'un titre face à son flux.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt` : les réglages et
   l'indicateur.
