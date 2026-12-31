@@ -25,8 +25,8 @@ and `SourceSwitching` on Apple (`App/Player/`).
   The first time the same source is opened again; the next time the viewer is asked: about another source or, when there is none to offer,
   "This source is too slow: the video keeps stopping." with **Try Again** (the source opens again where the film is)
   and **Keep trying**. After Keep trying the source plays on as it is, slow but watchable, until Try Again, another
-  source or a seek outside what was loaded (the same after Keep trying to the question about another source); while the picture waits, a small line says "Slow source: waiting for the
-  video…". Without an answer, a minute of good playback closes the question and the source is watched again. A drip
+  source or a seek outside what was loaded (the same after Keep trying to the question about another source); once the picture has waited 2 seconds, a small line says
+  "Slow source: waiting for the video…". Without an answer, a minute of good playback closes the question and the source is watched again. A drip
   never leads to the error: only stops past the bounds above and errors do.
 - **An end far from the end**: the server closed the connection and the player took it for the end of the file. More
   than 30 seconds (or 2 % of the length) before the end is a fault, and the film is not marked as watched. A stream
@@ -61,7 +61,10 @@ Rules that hold at every step:
   working network all the same, after three minutes otherwise; the steps then go on to the question and the error,
   and the network said back later still tries the error again once.
 - **A minute of good playback** makes the ladder whole again. No more than 12 steps in five minutes, whatever
-  happens. Three faults within ten minutes still ask about another source (below), good minutes between them or not.
+  happens. Three faults within ten minutes still ask about another source (below), good minutes between them or not; a good minute after
+  that question closes it, and the next fault asks again.
+- **A pause stays a pause**: the film opened again, in a new player too, stays paused when the viewer or the sleep
+  timer paused it. Try Again and a change of source play it.
 - **Never only the spinner**: the picture does not stand still for more than 30 seconds without a question, a line
   saying what happens or the error on screen, whether the title has other sources or not.
 
@@ -72,7 +75,7 @@ A title often has several sources: the other streams of its chip, its other qual
 
 - **Asked.** The player never changes source by itself. After the second fault in a row, the third within ten minutes, or as soon as an answer of the server puts the source in question, it asks, over the video,
   which keeps being tried: "This source isn't responding. Switch to HD · French?" with **Switch** and **Keep
-  trying**. It shows as soon as it is due. On a TV the controls and their panels close for it and do not open over it until it is answered, and Up next waits behind it; on a phone it shows over the controls, which stay. The sleep timer, when its time is up, pauses the film and closes the question, which may come back once the film plays again. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
+  trying**. It shows as soon as it is due. On a TV the controls and their panels close for it and do not open over it until it is answered, and Up next waits behind it; Play/Pause, rewind and forward do nothing under it, but for Play on a film already paused; on a phone it shows over the controls, which stay, above the time bar and its buttons, and not while the screen is locked: it shows once unlocked. About a source too slow it says "This source is too slow. Switch to HD · English?". The other sources take a moment to be looked up: if the source plays well again meanwhile, or the sleep timer's time is up, nothing is asked. The sleep timer, when its time is up, pauses the film and closes the question, which may come back once the film plays again. On a TV, Keep trying has the focus (OK pressed on a frozen picture changes nothing) and Back keeps trying. A source refused is not asked about again for this
   title. Another language is said in the question ("HD · English (another language)") and comes after the same
   language. When every try failed, the error lists up to three other sources under Retry.
 - **Shown.** A change is said for eight seconds: "Switched: Full HD · French → HD · French". The title block then
@@ -85,7 +88,8 @@ A title often has several sources: the other streams of its chip, its other qual
   without any address.
 
 A source that failed every try is remembered for 30 minutes, per playlist, on the device only (never synced). It
-only changes the order of the offers: a source that failed is offered last. Once it plays a minute in a row again
+only changes the order of the offers: a source that failed is offered last. Nothing is held against a source while the
+device is offline. Once it plays a minute in a row again
 (not its first picture: a source that stutters and comes back for a moment stays marked), it is forgotten and offered
 in its own place.
 
@@ -111,7 +115,11 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - A refresh already running when a film starts goes on to its end.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
-  reconnected by itself at most 5 times in a row, after the waits of this ladder (1, 2, 4, 8, 16 s, with the jitter),
+  reconnected by itself at most 5 times in a row, at once the first time, then after 1, 2, 4 and 8 s (with the jitter),
   then shows the error with Retry (`LiveReconnects`); the count is forgotten after a minute of pictures moving in a
-  row, not when the stream opens. Over AirPlay or in picture in picture the player stays open, paused, during the
+  row, not when the stream opens. Android follows the same rule, counts and waits (`LiveReconnects` too) for a channel
+  its server closes and for one that fails after it played; one that never opened shows the error at once, a stall
+  waits for the player's own time limits, and the channel's other addresses are tried before the error: an address closed twice
+  gives way to the next, which has its own reconnections (10 at most in all). Once a channel has stopped, a minute
+  without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.

@@ -77,6 +77,12 @@ class RecoveryDriver(
          */
         fun playedWell()
 
+        /** The device has no network at all now, whatever the network callbacks said. */
+        fun isOffline(): Boolean = false
+
+        /** The source failed every try, the network not being the cause: it is asked about last for a while. */
+        fun sourceFailed() = Unit
+
         /** A line for the problem report. */
         fun note(text: String)
     }
@@ -97,6 +103,9 @@ class RecoveryDriver(
     /** What the network last said while [suspended]. */
     private var heardNetwork: Boolean? = null
 
+    /** The network was said lost, and not back since. */
+    private var networkLost = false
+
     /** Where the picture was at the first sample after an opening: the line goes once it moved on from there. */
     private var firstSampleMs: Long? = null
 
@@ -113,6 +122,13 @@ class RecoveryDriver(
 
     /** The source is too slow and the viewer has not answered: asked even when there is no other source to offer. */
     val asksSlow: Boolean get() = recovery.asksSlow
+
+    /**
+     * There is still evidence against the source, and it is still being tried: what a question is about. Checked again
+     * once the other sources were looked up, which takes a while (the source may play well again by then, the sleep timer
+     * may have fired).
+     */
+    val inQuestion: Boolean get() = recovery.offersAlternate && !gaveUp
 
     /** The viewer answered Keep trying. */
     fun keepTrying() = recovery.keepTrying()
@@ -190,6 +206,7 @@ class RecoveryDriver(
             heardNetwork = available
             return
         }
+        networkLost = !available
         val action = recovery.network(now(), available)
         if (action.retries) host.note("recovery: the network is back")
         perform(action)
@@ -297,6 +314,9 @@ class RecoveryDriver(
                 // Nothing stays open behind the error: the provider counts that connection too.
                 host.close()
                 host.note("recovery: gave up (${action.fault})")
+                // Without a network nothing is held against the source.
+                val offline = host.isOffline() || (networkLost && !host.hasNetwork())
+                if (!offline) host.sourceFailed()
                 host.gaveUp(action.fault ?: RecoveryFault.OTHER)
             }
             RecoveryAction.Kind.WAIT_FOR_NETWORK -> {

@@ -28,7 +28,7 @@ et `SourceSwitching` sur Apple (`App/Player/`).
   suivante le spectateur est interrogé : sur une autre source ou, quand il n'y en a pas à proposer, « Cette source est
   trop lente : la vidéo s'arrête sans cesse. » avec **Réessayer** (la source est rouverte là où en est le film) et
   **Continuer d'essayer**. Après Continuer d'essayer la source continue telle quelle, lente mais regardable, jusqu'à
-  Réessayer, une autre source ou un déplacement hors de ce qui était chargé (de même après Continuer d'essayer à la question sur une autre source) ; quand l'image attend, une petite ligne dit
+  Réessayer, une autre source ou un déplacement hors de ce qui était chargé (de même après Continuer d'essayer à la question sur une autre source) ; après 2 secondes d'attente de l'image, une petite ligne dit
   « Source lente : en attente de la vidéo… ». Sans réponse, une minute de bonne lecture ferme la question et la source
   est de nouveau surveillée. Un compte-gouttes ne mène jamais à
   l'erreur : seuls les arrêts au-delà des limites ci-dessus et les erreurs y mènent.
@@ -66,7 +66,10 @@ Des règles qui valent à chaque marche :
   réseau qui fonctionne, trois minutes sinon ; les marches reprennent alors jusqu'à la question et l'erreur, et le
   réseau annoncé de retour plus tard réessaie encore l'erreur une fois.
 - **Une minute de bonne lecture** rend l'échelle entière. Pas plus de 12 marches en cinq minutes, quoi qu'il arrive.
-  Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles.
+  Trois pannes en dix minutes font quand même demander une autre source (plus bas), avec ou sans bonnes minutes entre elles ;
+  une bonne minute après cette question la ferme, et la panne suivante la pose à nouveau.
+- **Une pause reste une pause** : le film rouvert, même dans un nouveau lecteur, reste en pause si le spectateur ou la
+  minuterie de sommeil l'y avait mis. Réessayer et un changement de source le lancent.
 - **Jamais l'indicateur d'attente seul** : l'image ne reste pas immobile plus de 30 secondes sans une question, une ligne
   qui dit ce qui se passe ou l'erreur à l'écran, que le titre ait d'autres sources ou non.
 
@@ -78,7 +81,7 @@ versions de la série.
 
 - **Demandée.** Le lecteur ne change jamais de source tout seul. Après la deuxième panne de suite, la troisième en dix minutes, ou dès qu'une réponse du serveur met la source en cause, il demande, par-dessus
   la vidéo, qui continue d'être essayée : « Cette source ne répond pas. Passer à HD · Français ? » avec **Changer** et
-  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due. Sur une TV les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse, et « À suivre » attend derrière elle ; sur un téléphone elle s'affiche par-dessus les commandes, qui restent. La minuterie de sommeil, à son terme, met le film en pause et ferme la question, qui peut revenir une fois la lecture reprise. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
+  **Continuer d'essayer**. Elle s'affiche dès qu'elle est due. Sur une TV les commandes et leurs panneaux se ferment pour elle et ne s'ouvrent pas par-dessus tant qu'elle n'a pas de réponse, et « À suivre » attend derrière elle ; Lecture/Pause, retour et avance rapides n'y font rien, sauf Lecture sur un film déjà en pause ; sur un téléphone elle s'affiche par-dessus les commandes, qui restent, au-dessus de la barre de temps et de ses boutons, et pas quand l'écran est verrouillé : elle s'affiche une fois déverrouillé. Pour une source trop lente elle dit « Cette source est trop lente. Passer à HD · Anglais ? ». Les autres sources mettent un moment à être trouvées : si la source se remet à bien jouer entre-temps, ou si la minuterie arrive à son terme, rien n'est demandé. La minuterie de sommeil, à son terme, met le film en pause et ferme la question, qui peut revenir une fois la lecture reprise. Sur une TV, Continuer d'essayer a le focus (OK pressé sur une image figée ne change rien) et Retour continue d'essayer. Une source refusée n'est plus
   proposée pour ce titre. Une autre langue est dite dans la question (« HD · Anglais (autre langue) ») et vient après
   la même langue. Quand tous les essais ont échoué, l'erreur liste jusqu'à trois autres sources sous Réessayer.
 - **Montrée.** Un changement est dit pendant huit secondes : « Changement : Full HD · Français → HD · Français ». Le bloc
@@ -91,7 +94,8 @@ versions de la série.
   rapport de problème, sans aucune adresse.
 
 Une source qui a échoué à tous les essais est retenue 30 minutes, par playlist, sur l'appareil seulement (jamais
-synchronisée). Elle ne change que l'ordre des propositions : une source qui a échoué est proposée en dernier. Dès
+synchronisée). Elle ne change que l'ordre des propositions : une source qui a échoué est proposée en dernier. Rien
+n'est retenu contre une source quand l'appareil est hors ligne. Dès
 qu'elle relit une minute d'affilée (pas à sa première image : une source qui saccade et revient un instant reste
 retenue), elle est oubliée et proposée à sa place.
 
@@ -118,7 +122,13 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
 - Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
 - Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
   playlist ne sont pas traitées. Sur Apple, une chaîne que le fournisseur ferme, qui se bloque ou qui échoue après
-  s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, après les attentes de cette échelle (1, 2, 4, 8,
-  16 s, avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
-  après une minute d'images qui avancent sans interruption, pas quand le flux s'ouvre. Sur AirPlay ou en image dans
+  s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, aussitôt la première fois, puis après 1, 2, 4
+  et 8 s (avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
+  après une minute d'images qui avancent sans interruption, pas quand le flux s'ouvre. Android suit la même règle,
+  les mêmes nombres et les mêmes attentes (`LiveReconnects` aussi) pour une chaîne que son serveur ferme et pour une
+  chaîne qui échoue après avoir joué ; une chaîne qui ne s'est jamais ouverte affiche l'erreur aussitôt, un blocage
+  attend les délais du lecteur lui-même, et les autres adresses de la chaîne sont essayées avant l'erreur : une adresse
+  fermée deux fois laisse la place à la suivante, qui a ses propres reconnexions (10 au plus en tout). Une fois la
+  chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
+  chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.

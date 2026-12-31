@@ -118,6 +118,7 @@
     <string name="error_network">Não foi possível acessar o servidor do provedor. Verifique sua conexão.</string>
     <string name="error_format">Este formato de stream não pode ser reproduzido neste dispositivo.</string>
     <string name="error_generic">Este stream não pode ser reproduzido agora.</string>
+    <string name="error_channel_keeps_stopping">Este canal para o tempo todo: o provedor pode tê-lo encerrado, ou o limite de conexões foi atingido.</string>
     <string name="error_playlist">Não foi possível carregar a playlist: %1$s</string>
     <plurals name="minutes_left">
         <item quantity="one">%d min restante</item>
@@ -679,6 +680,7 @@
     <string name="waiting_for_network">Aguardando a rede…</string>
     <string name="provider_busy_retry">O provedor está ocupado. Nova tentativa em %1$d s</string>
     <string name="switch_source_prompt">Esta fonte não está respondendo. Trocar para %1$s?</string>
+    <string name="slow_source_switch_prompt">Esta fonte está lenta demais. Trocar para %1$s?</string>
     <string name="switch_source">Trocar</string>
     <string name="keep_trying">Continuar tentando</string>
     <string name="slow_source_prompt">Esta fonte está lenta demais: o vídeo para o tempo todo.</string>

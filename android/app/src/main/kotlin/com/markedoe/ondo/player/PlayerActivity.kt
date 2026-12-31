@@ -192,7 +192,8 @@ class PlayerActivity : ComponentActivity() {
         }
     private var urlIndex = 0
     private var errorMessage by mutableStateOf<String?>(null)
-    private val liveRecovery = LiveRecovery()
+    @VisibleForTesting
+    internal val liveRecovery = LiveRecovery()
 
     /**
      * What a film or an episode does when it stops (docs/PLAYBACK-RECOVERY.md): watched for stalls, opened again after a
@@ -220,6 +221,8 @@ class PlayerActivity : ComponentActivity() {
 
             override fun play(source: PlaySource, positionMs: Long) {
                 errorMessage = null
+                // Chosen: it plays, even if the film was paused.
+                player?.play()
                 recovery?.reopen(positionMs)
                 showSwitchNotice()
             }
@@ -282,8 +285,6 @@ class PlayerActivity : ComponentActivity() {
         override fun finished() = playbackFinished()
 
         override fun gaveUp(fault: RecoveryFault) {
-            // Kept for this playlist a while: this source is asked about last when another title's stops.
-            repository.sourceFailed(request, switching.current?.id)
             val message = when (fault) {
                 RecoveryFault.HTTP_GONE, RecoveryFault.HTTP_REFUSED, RecoveryFault.HTTP_BUSY, RecoveryFault.HTTP_SERVER -> R.string.error_provider_refused
                 RecoveryFault.TIMEOUT, RecoveryFault.CONNECTION -> R.string.error_network
@@ -300,6 +301,13 @@ class PlayerActivity : ComponentActivity() {
         override fun sourceSuspect() = askAboutAnotherSource()
 
         override fun questionExpired() = switching.withdraw()
+
+        override fun isOffline(): Boolean = runCatching {
+            getSystemService(ConnectivityManager::class.java)?.let { it.activeNetwork == null } == true
+        }.getOrDefault(false)
+
+        // Kept for this playlist a while: this source is asked about last when another title's stops.
+        override fun sourceFailed() = repository.sourceFailed(request, switching.current?.id)
 
         override fun hasNetwork(): Boolean = runCatching {
             val connectivity = getSystemService(ConnectivityManager::class.java)
@@ -461,11 +469,9 @@ class PlayerActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun sleepTimeUp() {
         player?.pause()
-        if (switching.asks) {
-            switching.withdraw()
-            // Asked again if the source is still slow once the viewer is back.
-            recovery?.questionWithdrawn()
-        }
+        switching.withdraw()
+        // Asked again if the source is still slow once the viewer is back; not by a lookup still under way.
+        recovery?.questionWithdrawn()
         showControls()
     }
 
@@ -683,7 +689,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                     // Not over the Episodes row, which offers the next episode too.
                     // Nor under the question about another source, which has the remote.
-                    upNext?.takeIf { !controls.episodesShown && !switching.asks }?.let { offer ->
+                    upNext?.takeIf { !controls.episodesShown && !switching.asks && !controls.locked }?.let { offer ->
                         UpNextCard(
                             offer,
                             television = television,
@@ -739,13 +745,18 @@ class PlayerActivity : ComponentActivity() {
                         )
                     }
                     // What recovery is doing, said without taking the remote or stopping anything.
-                    recovery?.notice?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
-                        RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp))
+                    // A phone's controls stay in reach under it, and under the question below.
+                    val raised = !television && controls.shown
+                    (recovery?.notice ?: liveNotice)?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
+                        RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = if (raised) LineBelowTitle else 16.dp, end = 16.dp))
                     }
                     // The question shows as soon as it is due, over whatever is open ([offerAnotherSource] closed the controls).
-                    val asked = switching.prompt?.takeIf { !inPictureInPicture && errorMessage == null }
-                    val slow = switching.tooSlow && !inPictureInPicture && errorMessage == null
-                    val changed = switching.notice?.takeIf { !inPictureInPicture && errorMessage == null && !controls.shown }
+                    // Not while a phone's screen is locked: it shows once unlocked, if it is still due.
+                    val answerable = !inPictureInPicture && errorMessage == null && !controls.locked
+                    val questionBottom = if (raised) QuestionAboveControls else 24.dp
+                    val asked = switching.prompt?.takeIf { answerable }
+                    val slow = switching.tooSlow && answerable
+                    val changed = switching.notice?.takeIf { answerable && !controls.shown }
                     // On a TV, Back answers the question (Keep trying) or closes the notice.
                     LaunchedEffect(asked, slow, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || slow || changed != null) }
                     asked?.let { source ->
@@ -754,7 +765,8 @@ class PlayerActivity : ComponentActivity() {
                             television = television,
                             onSwitch = switching::accept,
                             onKeepTrying = switching::keepTrying,
-                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                            slow = switching.promptedSlow,
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 24.dp, end = 24.dp, bottom = questionBottom),
                         )
                     }
                     if (slow) {
@@ -762,7 +774,7 @@ class PlayerActivity : ComponentActivity() {
                             television = television,
                             onTryAgain = switching::tryAgain,
                             onKeepTrying = switching::keepTrying,
-                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 24.dp, end = 24.dp, bottom = questionBottom),
                         )
                     }
                     changed?.takeIf { asked == null && !slow }?.let { change ->
@@ -1079,6 +1091,12 @@ class PlayerActivity : ComponentActivity() {
         repository.playRequest(playing.series, episode)?.let(::switchTo)
     }
 
+    /** Up next as it shows near the end of an episode, until the next check of where the video is (tests). */
+    @VisibleForTesting
+    internal fun showUpNext(offer: UpNext) {
+        upNext = offer
+    }
+
     private fun declineUpNext() {
         upNextDeclined = true
         upNext = null
@@ -1197,6 +1215,8 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onPlaybackStateChanged(state: Int) {
                         reporter.playbackState(state, exoPlayer.playWhenReady)
+                        // Play pressed during a channel's wait prepared what the player held: the address planned opens.
+                        if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1289,17 +1309,34 @@ class PlayerActivity : ComponentActivity() {
         recovery = if (request.isLive || request.isReplay) null else RecoveryDriver(lifecycleScope, SystemClock::elapsedRealtime, recoveryHost, diagnostics = diagnosticsSink)
     }
 
-    /** A new player for the title playing (a decoder that no longer works): the controls follow it. */
-    private fun rebuildPlayer() {
+    /**
+     * A new player for the title playing (a decoder that no longer works): the controls follow it, and a film paused, by
+     * the viewer or the sleep timer, stays paused.
+     */
+    @VisibleForTesting
+    internal fun rebuildPlayer() {
+        // Paused a moment by the switch of the screen's frame rate, it is still meant to play.
+        val paused = player?.let { !it.playWhenReady && frameRateSwitch !== it } == true
         player?.release()
         session?.release()
         videoDecoderName = null
         audioDecoderName = null
         val exoPlayer = buildPlayer()
+        if (paused) exoPlayer.pause()
         player = exoPlayer
         playerView?.player = exoPlayer
         openSession(exoPlayer)
     }
+
+    /** The title's sources, looked up; tests answer in its place. */
+    @VisibleForTesting
+    internal var lookUpSources: suspend (PlayRequest) -> Pair<PlaySource, List<PlaySource>>? = { asked ->
+        repository.playSources(asked, resources.versionWords()) { label, number -> getString(R.string.version_stream_number, label, number) }
+    }
+
+    /** The recovery of the film or the episode playing (tests). */
+    @VisibleForTesting
+    internal val recoveryForTests: RecoveryDriver? get() = recovery
 
     /**
      * The source playing is not responding: the title's other sources are looked up (once), and the viewer is asked
@@ -1309,16 +1346,16 @@ class PlayerActivity : ComponentActivity() {
         val asked = request
         val pending = sourcesJob
         if (pending != null) {
-            if (pending.isCompleted && recovery?.gaveUp != true) offerAnotherSource()
+            if (pending.isCompleted && recovery?.inQuestion == true) offerAnotherSource()
             return
         }
         sourcesJob = lifecycleScope.launch {
-            val words = resources.versionWords()
-            val sources = repository.playSources(asked, words) { label, number -> getString(R.string.version_stream_number, label, number) }
+            val sources = lookUpSources(asked)
             if (request !== asked) return@launch
             sources?.let { switching.known(it.first, it.second) }
-            // Over the error, the sources are listed under Try Again instead.
-            if (recovery?.gaveUp != true) offerAnotherSource()
+            // Over the error, the sources are listed under Try Again instead. The lookup took a while: the source may
+            // play well again, or the sleep timer have fired; then nothing is asked.
+            if (recovery?.inQuestion == true) offerAnotherSource()
         }
     }
 
@@ -1401,12 +1438,15 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Plays [next] instead of what plays now (the progress of the current one is saved first). */
-    private fun switchTo(next: PlayRequest, ended: Boolean = false) {
+    @VisibleForTesting
+    internal fun switchTo(next: PlayRequest, ended: Boolean = false) {
         saveProgress(ended)
         request = next
         // The channel zapped to is the one to open again from the recent apps.
         setIntent(PlayerActivity.intent(this, next))
         urlIndex = 0
+        // Zapping never waits: the wait of the channel left goes with it.
+        cancelLiveReconnection()
         liveRecovery.reset()
         startRecovery()
         livePausedAt = null
@@ -1456,6 +1496,8 @@ class PlayerActivity : ComponentActivity() {
         if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
         // What recovery was waiting to open when the app left the screen.
         recovery?.resume()
+        behindApp = false
+        if (liveOpening != null) openLiveAgain()
         if (television && session == null) player?.let(::openSession)
     }
 
@@ -1496,6 +1538,13 @@ class PlayerActivity : ComponentActivity() {
         if (errorMessage != null && !changesChannel) return false
         // A key held down repeats: seeking goes on, the rest happens once per press (each channel builds a new player).
         val seeks = action == RemoteAction.SeekBack || action == RemoteAction.SeekForward
+        // Under a question, Play/Pause, rewind and forward neither pause nor move the film; Play resumes one paused before
+        // (not prepared here: a film being opened again is recovery's). The arrows, OK and Back answer the question.
+        if (television && switching.asks && RemoteKeys.heldByQuestion(action)) {
+            if (action == RemoteAction.Play || action == RemoteAction.TogglePlay) exoPlayer.play()
+            handledKeys += event.keyCode
+            return true
+        }
         if (event.repeatCount > 0 && !seeks) return true
         when (action) {
             RemoteAction.TogglePlay -> {
@@ -1675,22 +1724,32 @@ class PlayerActivity : ComponentActivity() {
     private fun retry() {
         errorMessage = null
         reporter.retry()
+        // It plays, even paused before (and a channel from now, not from where it was paused).
+        livePausedAt = null
+        player?.play()
         // A film or an episode: the same source again, where it was, its tries from nothing.
         recovery?.let {
             it.reopen(it.resumeMs)
             return
         }
         urlIndex = 0
+        cancelLiveReconnection()
         liveRecovery.reset()
         play(0, if (request.isLive) 0 else player?.currentPosition ?: 0)
     }
 
     private val hasNextAddress: Boolean get() = urlIndex + 1 < playingUrls.size
 
-    /** Another address of the title (format or version of the channel): its tries start again. */
+    /** Another address of the title (format or version of the channel). */
     private fun playNextAddress() {
+        if (behindApp && request.isLive) {
+            // Nothing is opened behind the app: onStart does.
+            player?.stop()
+            liveOpening = urlIndex + 1
+            return
+        }
         urlIndex += 1
-        liveRecovery.reset()
+        liveRecovery.addressChanged()
         play(urlIndex, player?.currentPosition ?: 0)
     }
 
@@ -1698,24 +1757,76 @@ class PlayerActivity : ComponentActivity() {
      * A live stream has no end: its server closed the connection ([LiveRecovery]). It is opened again from its address,
      * not sought in what the player kept: an HLS playlist that got an end mark would only replay its last segments.
      */
-    private fun reopenLive() {
-        when (liveRecovery.ended(SystemClock.elapsedRealtime(), hasNextAddress)) {
-            LiveRecovery.Step.OPEN_AGAIN -> {
-                reporter.note("live stream ended: opened again")
-                play(urlIndex, 0)
+    @VisibleForTesting
+    internal fun reopenLive() {
+        cancelLiveReconnection()
+        when (val step = liveRecovery.ended(hasNextAddress)) {
+            is LiveRecovery.Step.Reconnect -> {
+                reporter.note("live stream ended: reconnection ${liveRecovery.count} of ${LiveReconnects.LIMIT} in ${step.afterMs / 1_000.0} s")
+                reconnectLive(urlIndex, step.afterMs)
             }
-            LiveRecovery.Step.NEXT_ADDRESS -> {
+            LiveRecovery.Step.NextAddress -> {
                 reporter.note("live stream ended again: next address")
                 playNextAddress()
             }
             else -> {
                 reporter.note("live stream ended again: error shown")
-                showError(getString(R.string.error_generic))
+                player?.stop()
+                showError(getString(R.string.error_channel_keeps_stopping))
             }
         }
     }
 
-    private fun handleError(error: PlaybackException) {
+    /** The address a live channel opens again once its wait is over; null while none is waiting. */
+    private var liveOpening: Int? = null
+    private var liveReconnection: Job? = null
+
+    /** The line at the top while a live channel reconnects; it goes when the channel plays, or fails. */
+    private var liveNotice by mutableStateOf<RecoveryNotice?>(null)
+
+    /** The app is not on screen (nor in Picture-in-Picture): nothing is opened, a channel's reconnection waits for it. */
+    private var behindApp = false
+
+    /**
+     * A live channel that stopped opens again at its address [index]: at once, or in [afterMs] with a line that says so,
+     * its connection closed meanwhile.
+     */
+    private fun reconnectLive(index: Int, afterMs: Long) {
+        liveReconnection?.cancel()
+        if (afterMs <= 0 && !behindApp) {
+            liveOpening = index
+            openLiveAgain()
+            return
+        }
+        player?.stop()
+        liveOpening = index
+        liveNotice = RecoveryNotice.Reconnecting(liveRecovery.count, LiveReconnects.LIMIT)
+        if (behindApp) return
+        liveReconnection = lifecycleScope.launch {
+            delay(afterMs)
+            openLiveAgain()
+        }
+    }
+
+    private fun openLiveAgain() {
+        val index = liveOpening ?: return
+        liveReconnection?.cancel()
+        liveReconnection = null
+        liveOpening = null
+        urlIndex = index
+        liveRecovery.addressChanged()
+        play(index, 0)
+    }
+
+    private fun cancelLiveReconnection() {
+        liveReconnection?.cancel()
+        liveReconnection = null
+        liveOpening = null
+        liveNotice = null
+    }
+
+    @VisibleForTesting
+    internal fun handleError(error: PlaybackException) {
         // A film or an episode: the same source again after a wait, never another one by itself.
         recovery?.let {
             val (fault, retryAfter) = recoveryFault(error)
@@ -1725,7 +1836,7 @@ class PlayerActivity : ComponentActivity() {
         // A live stream fell behind its window: back to the live edge, a few times in a row at most.
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             when (liveRecovery.behindWindow(SystemClock.elapsedRealtime(), hasNextAddress)) {
-                LiveRecovery.Step.BACK_TO_LIVE_EDGE -> {
+                LiveRecovery.Step.BackToLiveEdge -> {
                     reporter.note("behind the live window: back to the live edge")
                     player?.apply {
                         seekToDefaultPosition()
@@ -1733,7 +1844,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                     return
                 }
-                LiveRecovery.Step.NEXT_ADDRESS -> {
+                LiveRecovery.Step.NextAddress -> {
                     reporter.note("behind the live window again: next address")
                     playNextAddress()
                     return
@@ -1743,6 +1854,15 @@ class PlayerActivity : ComponentActivity() {
                     showError(getString(R.string.error_generic))
                     return
                 }
+            }
+        }
+        // A channel that played and lost its connection: opened again after a wait, from its first address.
+        if (request.isLive) {
+            val step = liveRecovery.failed(hasNextAddress)
+            if (step is LiveRecovery.Step.Reconnect) {
+                reporter.note("live stream failed: reconnection ${liveRecovery.count} of ${LiveReconnects.LIMIT} in ${step.afterMs / 1_000.0} s")
+                reconnectLive(0, step.afterMs)
+                return
             }
         }
         // Another address (format or version of the channel) before giving up.
@@ -1765,6 +1885,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** The error and Try Again, alone on screen: the controls go. */
     private fun showError(message: String) {
+        cancelLiveReconnection()
         controls.hide()
         errorMessage = message
     }
@@ -1800,11 +1921,31 @@ class PlayerActivity : ComponentActivity() {
         // The watchdogs of a film or an episode: paused by the viewer or the system, none runs.
         val wantsToPlay = exoPlayer.playWhenReady && exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         recovery?.sample(exoPlayer.currentPosition, receivedBytes.get(), wantsToPlay)
+        if (request.isLive) sampleLive(exoPlayer, playing, wantsToPlay)
         bufferedToMs = exoPlayer.bufferedPosition
     }
 
     /** Where the player's buffer ended at the last sample ([sampleHealth]). */
-    private var bufferedToMs = 0L
+    @VisibleForTesting
+    internal var bufferedToMs = 0L
+
+    /** Where a live channel was at the last sample: its pictures moved since when it is further ([LiveRecovery.moved]). */
+    private var liveSeconds = 0.0
+
+    private fun sampleLive(exoPlayer: ExoPlayer, playing: Boolean, wantsToPlay: Boolean) {
+        val seconds = mediaSeconds(exoPlayer)
+        if (exoPlayer.playbackState == Player.STATE_READY) {
+            liveNotice = null
+            if (playing && seconds > liveSeconds) liveRecovery.moved(SystemClock.elapsedRealtime())
+        }
+        liveSeconds = seconds
+        // Each opening goes through the player's own retries and time limits: all of them together end here.
+        if (errorMessage == null && liveRecovery.tooLong(SystemClock.elapsedRealtime(), wantsToPlay)) {
+            reporter.note("live stream: nothing for ${LiveRecovery.STILL_MS / 1_000} s, error shown")
+            exoPlayer.stop()
+            showError(getString(R.string.error_channel_keeps_stopping))
+        }
+    }
 
     /**
      * The position in the stream itself, in seconds: a live channel's position in its window steps back each time
@@ -2091,6 +2232,8 @@ class PlayerActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.
             recovery?.suspend()
+            behindApp = true
+            liveReconnection?.cancel()
             player?.pause()
             (application as OndoApplication).repository.playbackEnded()
         }

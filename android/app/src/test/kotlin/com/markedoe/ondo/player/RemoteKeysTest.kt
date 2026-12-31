@@ -3,7 +3,9 @@ package com.markedoe.ondo.player
 import android.view.KeyEvent
 import com.markedoe.ondo.HangGuard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -86,6 +88,15 @@ class RemoteKeysTest {
         assertEquals(RemoteAction.Subtitles, shown(KeyEvent.KEYCODE_CAPTIONS, live = true))
         assertEquals(RemoteAction.Audio, hidden(KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK, live = true))
         assertEquals(RemoteAction.Audio, shown(KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK))
+    }
+
+    /** Rewind and forward drew the time bar under the question's card, Play/Pause paused with nothing on screen. */
+    @Test
+    fun theKeysOfTheControlsAreHeldByAQuestionAndTheOthersAreNot() {
+        for (key in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) {
+            assertTrue("key $key", RemoteKeys.heldByQuestion(requireNotNull(hidden(key))))
+        }
+        assertFalse(RemoteKeys.heldByQuestion(requireNotNull(hidden(KeyEvent.KEYCODE_CAPTIONS))))
     }
 
     @Test

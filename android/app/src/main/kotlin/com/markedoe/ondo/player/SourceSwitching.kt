@@ -87,6 +87,10 @@ class SourceSwitching(
     var prompt by mutableStateOf<PlaySource?>(null)
         private set
 
+    /** [prompt] is asked because the source is too slow: it answers, and the question says so. */
+    var promptedSlow by mutableStateOf(false)
+        private set
+
     /** The other question on screen: the source is too slow and there is no other one to offer. Keep trying, or again? */
     var tooSlow by mutableStateOf(false)
         private set
@@ -139,6 +143,7 @@ class SourceSwitching(
     fun offer(slow: Boolean = false) {
         if (asks || (notice != null && !slow)) return
         prompt = alternates.firstOrNull { it.id !in declined && it.kind != null }
+        promptedSlow = slow && prompt != null
         tooSlow = slow && prompt == null
         if (asks) notice = null
         if (asks && diagnostics.isOn) {

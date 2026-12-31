@@ -277,7 +277,7 @@
         { "do": "play", "from": 77, "to": 140, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": false } },
         { "do": "error", "t": 141, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": true } },
         { "do": "opened", "t": 142, "position": 130 },
-        { "do": "play", "from": 142, "to": 210, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": true } },
+        { "do": "play", "from": 142, "to": 210, "expect": { "kind": "NONE" }, "state": { "attempts": 0, "offers": false } },
         { "do": "restart" },
         { "do": "opened", "t": 212, "position": 190 },
         { "do": "error", "t": 213, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": false } }
@@ -426,7 +426,7 @@
       ]
     },
     {
-      "name": "the question for three faults lasts as long as the ten minutes behind it",
+      "name": "the question for three faults goes once the source plays well for a minute; the next fault asks again",
       "steps": [
         { "do": "opened", "t": 0 },
         { "do": "play", "from": 0, "to": 10, "expect": { "kind": "NONE" } },
@@ -438,8 +438,9 @@
         { "do": "play", "from": 77, "to": 140, "expect": { "kind": "NONE" } },
         { "do": "error", "t": 141, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": true } },
         { "do": "opened", "t": 142, "position": 130 },
-        { "do": "play", "from": 142, "to": 610, "expect": { "kind": "NONE" }, "state": { "offers": true, "attempts": 0 } },
-        { "do": "play", "from": 610.5, "to": 611, "expect": { "kind": "NONE" }, "state": { "offers": false, "attempts": 0 } }
+        { "do": "play", "from": 142, "to": 200, "expect": { "kind": "NONE" }, "state": { "offers": true } },
+        { "do": "play", "from": 200.5, "to": 203, "expect": { "kind": "NONE" }, "state": { "offers": false, "attempts": 0 } },
+        { "do": "error", "t": 204, "fault": "CONNECTION", "expect": { "kind": "RECONNECT", "after": 1, "attempt": 1, "of": 4, "fault": "CONNECTION" }, "state": { "offers": true } }
       ]
     },
     {
@@ -457,7 +458,8 @@
         { "do": "play", "from": 77, "to": 96.5, "moving": false, "expect": { "kind": "ASK", "fault": "STALLED", "at": 96.5 }, "state": { "asksSlow": true, "waitsOnSlowSource": true, "offers": true } },
         { "do": "keepTrying", "state": { "asksSlow": false, "waitsOnSlowSource": true } },
         { "do": "play", "from": 97, "to": 170, "expect": { "kind": "NONE" }, "state": { "offers": false, "waitsOnSlowSource": false } },
-        { "do": "play", "from": 170.5, "to": 190.0, "moving": false, "expect": { "kind": "NONE" } },
+        { "do": "play", "from": 170.5, "to": 171.5, "moving": false, "expect": { "kind": "NONE" }, "state": { "waitsOnSlowSource": false } },
+        { "do": "play", "from": 172, "to": 190.0, "moving": false, "expect": { "kind": "NONE" }, "state": { "waitsOnSlowSource": true } },
         { "do": "play", "from": 190.5, "to": 191.5, "expect": { "kind": "NONE" } },
         { "do": "play", "from": 192.0, "to": 211.5, "moving": false, "expect": { "kind": "NONE" }, "state": { "asksSlow": false, "waitsOnSlowSource": true, "offers": false } },
         { "do": "restart", "state": { "waitsOnSlowSource": false } },

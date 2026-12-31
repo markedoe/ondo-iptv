@@ -126,6 +126,8 @@ class PlaybackRecovery(
          */
         val starvedBound: Double = 40.0,
         val starvedWindow: Double = 90.0,
+        /** On a source known to be slow, a stop this long is said ([waitsOnSlowSource]). */
+        val slowNotice: Double = 2.0,
         val reconnects: Int = 3,
         val baseDelay: Double = 1.0,
         val maxDelay: Double = 30.0,
@@ -201,13 +203,16 @@ class PlaybackRecovery(
     /** The viewer answered Keep trying about this source: however slow, it is left alone, even once it plays well again. */
     private var kept = false
 
-    /** The picture stands still at the last sample, meant to play. */
+    /** The picture stood still for [Rules.slowNotice] at the last sample, meant to play. */
     private var waiting = false
 
     /** The source is too slow and the viewer has not answered yet: they are to be asked. */
     val asksSlow: Boolean get() = drips >= DRIPS_ASKED && !kept
 
-    /** The picture waits, on a source known to be slow: the app says so, whatever was answered, never a bare spinner. */
+    /**
+     * The picture has waited [Rules.slowNotice], on a source known to be slow: the app says so, whatever was answered,
+     * never a bare spinner for longer.
+     */
     val waitsOnSlowSource: Boolean get() = drips >= DRIPS_ASKED && waiting && phase == Phase.PLAYING
 
     /** The wait for the network ran out ([goOnWithoutNetwork]): tries are spent until the network is said back. */
@@ -288,16 +293,15 @@ class PlaybackRecovery(
                 playedWell = true
                 // Watched for drips again, unless the viewer chose to keep the source as it is.
                 if (!kept) drips = 0
-                // The question, too, lasts only as long as the faults behind it.
-                if (attempts > 0 || offersAlternate) {
-                    attempts = 0
-                    offersAlternate = troubled(now)
-                }
+                // The question goes too: the next fault asks again when it is one too many within [Rules.troubleWindow].
+                attempts = 0
+                offersAlternate = false
             }
             return RecoveryAction.NONE
         }
         if (previous == null) return RecoveryAction.NONE
-        waiting = true
+        // A short stop is an ordinary wait: a slow source is named only once it lasts.
+        waiting = now - lastMovedAt >= rules.slowNotice
         goodSince = null
         if (!started) {
             val bound = if (resuming) rules.resumeStartBound else rules.startBound
