@@ -220,7 +220,7 @@
     <string name="help_playback_title">When a stream does not play</string>
     <string name="help_playback_body">Ondo says whether the provider, the network or the format is at fault.\n\nIf the provider refuses the stream, the subscription may have expired or too many devices may be watching at once: most providers allow one or two streams at a time.\n\nIf the server cannot be reached, check your connection and try again.\n\nIf the picture freezes now and then, More, Stream Statistics shows what arrives, what the video needs and whether the freezes come from the network or the provider, or from the player.\n\nWith a longer buffer (Settings, Buffer for live TV and Buffer for movies &amp; series), the provider’s longer interruptions do not show, but the picture takes longer to appear.\n\nIn the player, More, Report a Problem… shows a report of the playback (start and seek times, freezes, statistics; no address, login or title) to send by mail or message, or in a GitHub issue.</string>
     <string name="help_privacy_title">Privacy</string>
-    <string name="help_privacy_body">Ondo has no account, no ads and no analytics of its own. Your playlists, history and settings stay on your device and are left out of device backups. Posters and the movie and series pages you have opened are kept on your device too, so that they show at once and open when the provider cannot be reached. When you turn on Sync on this network, your playlists (with their addresses and logins), profiles (never their PINs), My List, collections, progress, row order, selections, hidden categories, TMDb token and subtitle service keys (with your OpenSubtitles login, if you entered one) also go to your other Ondo devices on the same network, never through the internet.\n\nOndo connects to the servers you add and, once a week, to GitHub for the latest awards and festival selections (nothing about you is sent; turn off Update awards automatically in Settings). With your TMDb token, Ondo also asks TMDb for trending titles, background images and filmographies (only titles, years and names are sent).</string>
+    <string name="help_privacy_body">Ondo has no account, no ads and no analytics of its own. Your playlists, history and settings stay on your device and are left out of device backups. Posters and the movie and series pages you have opened are kept on your device too, so that they show at once and open when the provider cannot be reached. When you turn on Sync on this network, your playlists (with their addresses and logins), profiles (never their PINs), My List, collections, progress, row order, selections, hidden categories, TMDb token and subtitle service keys (with your OpenSubtitles login, if you entered one) also go to your other Ondo devices on the same network, never through the internet.\n\nOndo connects to the servers you add and, once a week, to GitHub for the latest awards and festival selections (nothing about you is sent; turn off Update awards automatically in Settings). With your TMDb token, Ondo also asks TMDb for trending titles, background images and filmographies (only titles, years and names are sent).\n\nLive diagnostics (Settings, Diagnostics) is off unless you turn it on with a diagnostics code. While it is on, and only while Ondo is on screen, it sends playback events (the player\'s states, buffering, errors, recovery steps, positions, the bandwidth estimate, the stream\'s formats and statistics), memory use, the network type, the app version, the device model and the Android version to Ondo\'s diagnostics relay on Cloudflare, never stream addresses, logins or titles. All of it is kept 24 hours, then deleted. It goes on in picture in picture, and stops when you leave Ondo or turn it off.</string>
     <string name="error_load_denied">The provider refused access (HTTP %1$d). Check the user name, the password and your subscription.</string>
     <string name="error_load_provider">The provider did not send a playlist. Check the address and your subscription.</string>
     <string name="error_load_format">This is not a playlist Ondo can read (M3U, Xtream Codes, XSPF or JSON).</string>
@@ -687,4 +687,22 @@
     <string name="playing_version">Playing: %1$s</string>
     <string name="switch_reason_not_responding">source not responding</string>
     <string name="switch_reason_back">went back</string>
+    <string name="diagnostics_section">Diagnostics</string>
+    <string name="live_diagnostics">Live diagnostics</string>
+    <string name="live_diagnostics_hint">Sends the player\'s events to Ondo\'s diagnostics relay while it is on, to find out why a stream stops or loops. Off until you turn it on with a diagnostics code; it turns itself off as soon as Ondo leaves the screen.</string>
+    <string name="live_diagnostics_code">Diagnostics code</string>
+    <string name="live_diagnostics_code_help">Ask for a diagnostics code; it works once, for 10 minutes.</string>
+    <string name="live_diagnostics_start">Start</string>
+    <string name="live_diagnostics_too_many">Too many tries, try again later.</string>
+    <string name="live_diagnostics_code_digits">A diagnostics code is 6 digits.</string>
+    <string name="live_diagnostics_accepted">Code accepted: live diagnostics is on.</string>
+    <string name="live_diagnostics_refused">This code is wrong, already used or expired. Ask for a new one.</string>
+    <string name="live_diagnostics_unreachable">The diagnostics relay could not be reached. Check the connection and try again.</string>
+    <string name="live_diagnostics_session">Session code</string>
+    <string name="live_diagnostics_running">Sending. It turns itself off when Ondo leaves the screen or when you turn it off here.</string>
+    <string name="live_diagnostics_on">Diagnostics on</string>
+    <string name="live_diagnostics_stopped_refused">Live diagnostics stopped: the relay ended this session.</string>
+    <string name="live_diagnostics_stopped_full">Live diagnostics stopped: the relay holds no more for this session.</string>
+    <string name="live_diagnostics_stopped_left">Live diagnostics turned itself off when Ondo left the screen.</string>
+    <string name="live_diagnostics_privacy">Only playback events are sent: never addresses, logins or titles.</string>
 </resources>

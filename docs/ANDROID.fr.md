@@ -29,6 +29,11 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
 - **Reprise après une panne** ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)) : un film ou un épisode qui
   s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable ; une actualisation
   non demandée attend pendant la lecture. Les chaînes et le replay ne changent pas.
+- **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
+  Diagnostic avec un code de six chiffres (une fois, 10 minutes) ; tant qu'Ondo est à l'écran, les états du lecteur, la
+  mise en mémoire tampon, les erreurs et les étapes de reprise partent vers le relais de diagnostic d'Ondo chez
+  Cloudflare (`tools/diagnostics-relay`), gardés 24 heures, jamais une adresse, un identifiant ni un titre. Android
+  seulement.
 - **Note** ([RATING.fr.md](RATING.fr.md)) : la carte de Google Play, rarement, sur téléphones et tablettes ; Noter
   Ondo dans les Réglages.
 - **Recherche** : un mot est trouvé n'importe où dans un titre (« dust » trouve « Stardust ») : le titre exact
@@ -478,5 +483,6 @@ lancement depuis l'écran d'accueil (chaînes recommandées).
 - Politique « Contenu non autorisé / propriété intellectuelle » : comme sur l'App Store, aucune chaîne
   fournie et pas de démo, avertissement clair ; les examinateurs testent avec une playlist hébergée sur le site
   du projet, qui ne contient que du contenu dont nous avons les droits (site/review).
-- Déclarations : pas de collecte de données (formulaire *Data safety*), autorisations minimales
+- Déclarations : *Sécurité des données* ne déclare que le diagnostic en direct (diagnostics, facultatif, non partagé :
+  [RELEASE-ANDROID.fr.md](RELEASE-ANDROID.fr.md), D6), autorisations minimales
   (réseau, notifications, premier plan pour la lecture).

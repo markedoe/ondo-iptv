@@ -73,6 +73,7 @@ elle peut être réinitialisée depuis la Play Console (*Intégrité de l'applic
 | `ANDROID_KEY_ALIAS` | `upload` (l'alias choisi en C1) |
 | `ANDROID_KEY_PASSWORD` | mot de passe de la clé (souvent le même) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | tout le contenu du fichier JSON du compte de service |
+| `ONDO_DIAGNOSTICS_RELAY` (facultatif) | l'adresse `https://` du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)), en secret pour que les journaux la masquent ; sans elle, le build n'a pas de diagnostic en direct dans les Réglages |
 
 Ne mettez jamais le `.jks` ni le JSON dans le dépôt : `*.jks`, `*.keystore` et `secrets/` sont ignorés
 par git et refusés par le garde anti-fuite (`.claude/hooks/leak_guard.py`).
@@ -138,17 +139,62 @@ programme Familles.
 
 ### D6. Sécurité des données
 
-Ondo n'a ni serveur, ni compte, ni statistiques, ni publicité, ni rapport de plantage : toutes les données
-restent sur l'appareil. Les requêtes réseau vont aux serveurs que l'utilisateur a saisis, et une fois par semaine, sauf
+Ondo n'a ni compte, ni statistiques, ni publicité, ni rapport de plantage : toutes les données restent sur
+l'appareil, sauf le diagnostic en direct (plus bas), la seule chose qu'Ondo collecte. Les requêtes réseau vont aux serveurs que l'utilisateur a saisis, et une fois par semaine, sauf
 si c'est désactivé dans les Réglages (*Mettre à jour les prix automatiquement*), à GitHub pour le fichier
 public des prix ; rien concernant l'utilisateur n'est envoyé (voir les règles de confidentialité). Avec un jeton
 TMDb saisi par l'utilisateur (ou arrivé par la synchronisation), l'app interroge aussi TMDb, avec ce jeton, pour
 les tendances, les images de fond, les personnes et leurs crédits : comme les serveurs de l'utilisateur, un
 service qu'il a configuré, interrogé à sa demande.
 
-- *Votre application collecte-t-elle ou partage-t-elle des types de données utilisateur requis ?* **Non.**
-- Le formulaire demande alors seulement de confirmer. (Pas de Google Cast sur Android, contrairement à
-  l'iPhone : rien à déclarer à ce titre.)
+**Le diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) envoie des événements de lecture au relais de
+diagnostic d'Ondo, un Cloudflare Worker que le développeur fait tourner (`tools/diagnostics-relay`) : la réponse est
+donc **Oui**. Il est désactivé par défaut, activé par l'utilisateur avec un code à usage unique pour une session,
+affiché à l'écran tout du long (« Diagnostic activé »), et il s'arrête quand Ondo quitte l'écran ou quand on le
+désactive ; le relais efface les données d'une session 24 heures après son début. Cloudflare fait tourner le relais
+pour le développeur (un prestataire), donc rien n'est *partagé*. Ce qu'il envoie, et rien d'autre :
+
+- la version de l'app et son versionCode, le fabricant et le modèle de l'appareil, la version d'Android et le niveau
+  de SDK, s'il s'agit d'un téléviseur, le type de réseau (wifi, ethernet, cellulaire, VPN), sa validation et son débit
+  descendant ;
+- les états du lecteur, la mise en mémoire tampon et le chargement avec leurs durées, playWhenReady et isPlaying, les
+  positions (lecture, mémoire tampon, avance), l'estimation du débit, les formats choisis (type MIME, codecs, débit,
+  résolution, images par seconde, canaux, fréquence d'échantillonnage, étiquette de langue), les noms des décodeurs,
+  les images perdues et les sous-alimentations audio ;
+- les erreurs par leurs noms de code, noms de classe des causes et statuts HTTP ; les décisions de la politique
+  d'erreurs de chargement, de la reprise et du changement de source, par type ;
+- l'utilisation de la mémoire Java et native toutes les 10 secondes ;
+- un flux sous forme de hachage salé par session avec son protocole et son extension, l'élément sous forme d'un tel
+  hachage, s'il s'agit d'une chaîne, d'un replay, d'un épisode ou d'un film.
+
+Jamais d'adresse de flux ou de playlist, d'hôte, d'identifiant, de mot de passe, de paramètres ni de titre.
+L'identifiant de session est aléatoire à chaque session et le sel ne vit qu'en mémoire pour cette session : aucun des
+deux n'identifie l'appareil ni l'utilisateur d'une session à l'autre, donc *Identifiants de l'appareil ou autres* n'est
+pas déclaré. (Si Google Play demandait un jour le contraire, ajoutez *Identifiants de l'appareil ou autres* avec les
+mêmes réponses que Diagnostics.)
+
+Dans Play Console, Contenu de l'application → Sécurité des données :
+
+1. *Votre application collecte-t-elle ou partage-t-elle des types de données utilisateur requis ?* **Oui.**
+2. *Toutes les données utilisateur collectées par votre application sont-elles chiffrées en transit ?* **Oui**
+   (HTTPS seulement).
+3. *Quelles méthodes de création de compte votre application prend-elle en charge ?* **Mon application ne permet pas
+   aux utilisateurs de créer un compte** (ou l'équivalent du formulaire).
+4. *Proposez-vous aux utilisateurs un moyen de demander la suppression de leurs données ?* **Non** : il n'y a pas de
+   compte ; les données sont effacées automatiquement 24 heures après le début de la session, comme le disent les
+   règles de confidentialité.
+5. Types de données : cochez seulement **Infos et performances de l'appli → Diagnostics**. Rien sous Infos
+   personnelles, Infos financières, Position, Navigation Web, Activité dans l'appli, Identifiants de l'appareil ou
+   autres ni les autres ; pas *Journaux de plantage* (aucun rapport de plantage).
+6. *Diagnostics* :
+   - *Ces données sont-elles collectées, partagées ou les deux ?* **Collectées** (non partagées).
+   - *Ces données sont-elles traitées de manière éphémère ?* **Non** (gardées 24 heures).
+   - *Ces données sont-elles obligatoires pour votre application, ou les utilisateurs peuvent-ils choisir si elles
+     sont collectées ?* **Les utilisateurs peuvent choisir si ces données sont collectées.**
+   - *Pourquoi ces données utilisateur sont-elles collectées ?* **Fonctionnalité de l'application** et **Analyse**
+     (comprendre pourquoi la lecture échoue).
+7. Prévisualisez et enregistrez. (Pas de Google Cast sur Android, contrairement à l'iPhone : rien à déclarer à ce
+   titre.)
 
 ### D7. Autres déclarations
 
