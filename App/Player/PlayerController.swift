@@ -223,6 +223,10 @@ final class PlayerController: NSObject {
     /// The item kept, paused, while what is shown over AirPlay or in picture in picture waits to open again
     /// (`closeForWait`): its own late failure, end or clock says nothing any more.
     @ObservationIgnored weak var heldItem: AVPlayerItem?
+    /// When the item was held, and how long after it a rate above zero may still be this class's own play, which AVPlayer
+    /// tells late: over the error, one that lasts longer is the viewer's (`rateChanged`).
+    @ObservationIgnored private var heldAt = Date.distantPast
+    @ObservationIgnored var lateRateSeconds: Double = 1
     /// AVPlayer showed the item moving: shown elsewhere, it is no longer handed to VLC (`keepsOffVLC`).
     @ObservationIgnored var itemPlayed = false
     @ObservationIgnored private var rateObserver: NSObjectProtocol?
@@ -712,11 +716,21 @@ final class PlayerController: NSObject {
         }
         playsWhenReady = true
         guard playing === heldItem else { return }
-        if isFailed {
-            // Play over the error, in the picture in picture window: Try Again.
-            retry()
-        } else {
+        guard isFailed else {
             state = .loading
+            return
+        }
+        // Play over the error, in the picture in picture window: Try Again. Not the play of the opening that failed: each
+        // Try Again starts the tries from nothing, and the channel would open for ever.
+        let wait = lateRateSeconds - Date().timeIntervalSince(heldAt)
+        guard wait > 0 else {
+            retry()
+            return
+        }
+        Task { [weak self, weak playing] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, let playing, playing === self.heldItem, self.isFailed, self.player.rate > 0 else { return }
+            self.rateChanged(asked: false)
         }
     }
 
@@ -1233,6 +1247,7 @@ extension PlayerController {
     /// the item's connection and keep the item: only a remuxed film's is closed meanwhile (`stopRemux`).
     func holdItem() {
         heldItem = player.currentItem
+        heldAt = .now
         player.pause()
     }
 

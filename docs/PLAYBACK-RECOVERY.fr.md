@@ -167,3 +167,9 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
 - Sur Android, une chaîne ou un replay bloqué avec sa réserve pleine suit les mêmes marches (un petit déplacement, un lecteur
   neuf), puis l'adresse suivante de la chaîne, puis l'erreur ; elles repartent du début après une minute d'images.
 - Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.
+- Sur Apple, une chaîne ou un replay dont le lecteur a de quoi lire (AVPlayer le dit, 2 secondes ou plus d'avance) et qui
+  reste immobile 8 secondes suit les mêmes marches : un petit déplacement, 5 secondes plus tard un lecteur neuf, 5
+  secondes plus tard l'adresse suivante, sinon l'erreur avec Réessayer. Un replay lu par VLC, qui ne dit pas ce qu'il a
+  en réserve, reçoit un lecteur neuf après 30 secondes, puis l'adresse suivante ou l'erreur après 30 de plus. Les films et
+  les épisodes sont surveillés par la règle de blocage ci-dessus. Reconnexion automatique désactivée, le petit
+  déplacement est suivi de l'erreur.
