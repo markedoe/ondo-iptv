@@ -77,13 +77,16 @@ class FilmFrameRateScreenTest {
 
     /** The screen is now in mode [id]. */
     private fun screen(id: Int) {
+        val modes = arrayOf(mode(1, 60f), mode(2, 50f), mode(3, 24f), mode(4, 23.976f))
         val change = Consumer<Any> {
-            ReflectionHelpers.setField(it, "supportedModes", arrayOf(mode(1, 60f), mode(2, 50f), mode(3, 24f), mode(4, 23.976f)))
+            ReflectionHelpers.setField(it, "supportedModes", modes)
             ReflectionHelpers.setField(it, "modeId", id)
         }
         ReflectionHelpers.callStaticMethod<Any?>(
             ShadowDisplayManager::class.java, "changeDisplay", from(Int::class.java, Display.DEFAULT_DISPLAY), from(Consumer::class.java, change),
         )
+        // The ones apps are told of.
+        ShadowDisplayManager.setSupportedModes(Display.DEFAULT_DISPLAY, *modes)
         shadowOf(Looper.getMainLooper()).idle()
     }
 
