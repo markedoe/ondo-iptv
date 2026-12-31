@@ -122,11 +122,13 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
 - Une mise à jour déjà en cours quand un film démarre va jusqu'au bout.
 - Chaînes : rien ici ne s'applique. Une chaîne bloquée, une autre version d'une chaîne et la même chaîne dans une autre
   playlist ne sont pas traitées. Sur Apple, une chaîne que le fournisseur ferme, qui se bloque ou qui échoue après
-  s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, après les attentes de cette échelle (1, 2, 4, 8,
-  16 s, avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
+  s'être ouverte se reconnecte d'elle-même 5 fois de suite au plus, aussitôt la première fois, puis après 1, 2, 4
+  et 8 s (avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
   après une minute d'images qui avancent sans interruption, pas quand le flux s'ouvre. Android suit la même règle,
   les mêmes nombres et les mêmes attentes (`LiveReconnects` aussi) pour une chaîne que son serveur ferme et pour une
   chaîne qui échoue après avoir joué ; une chaîne qui ne s'est jamais ouverte affiche l'erreur aussitôt, un blocage
-  attend les délais du lecteur lui-même, et les autres adresses de la chaîne sont essayées avant l'erreur. Changer de
+  attend les délais du lecteur lui-même, et les autres adresses de la chaîne sont essayées avant l'erreur : une adresse
+  fermée deux fois laisse la place à la suivante, qui a ses propres reconnexions (10 au plus en tout). Une fois la
+  chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
   chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.

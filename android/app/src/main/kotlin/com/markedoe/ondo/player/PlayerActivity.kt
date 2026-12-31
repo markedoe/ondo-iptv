@@ -190,7 +190,8 @@ class PlayerActivity : ComponentActivity() {
         }
     private var urlIndex = 0
     private var errorMessage by mutableStateOf<String?>(null)
-    private val liveRecovery = LiveRecovery()
+    @VisibleForTesting
+    internal val liveRecovery = LiveRecovery()
 
     /**
      * What a film or an episode does when it stops (docs/PLAYBACK-RECOVERY.md): watched for stalls, opened again after a
@@ -1178,6 +1179,8 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onPlaybackStateChanged(state: Int) {
                         reporter.playbackState(state, exoPlayer.playWhenReady)
+                        // Play pressed during a channel's wait prepared what the player held: the address planned opens.
+                        if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1699,8 +1702,14 @@ class PlayerActivity : ComponentActivity() {
 
     private val hasNextAddress: Boolean get() = urlIndex + 1 < playingUrls.size
 
-    /** Another address of the title (format or version of the channel); a channel's reconnections stay counted. */
+    /** Another address of the title (format or version of the channel). */
     private fun playNextAddress() {
+        if (behindApp && request.isLive) {
+            // Nothing is opened behind the app: onStart does.
+            player?.stop()
+            liveOpening = urlIndex + 1
+            return
+        }
         urlIndex += 1
         liveRecovery.addressChanged()
         play(urlIndex, player?.currentPosition ?: 0)
@@ -1740,9 +1749,17 @@ class PlayerActivity : ComponentActivity() {
     /** The app is not on screen (nor in Picture-in-Picture): nothing is opened, a channel's reconnection waits for it. */
     private var behindApp = false
 
-    /** A live channel that stopped opens again at its address [index] in [afterMs]; its connection is closed meanwhile. */
+    /**
+     * A live channel that stopped opens again at its address [index]: at once, or in [afterMs] with a line that says so,
+     * its connection closed meanwhile.
+     */
     private fun reconnectLive(index: Int, afterMs: Long) {
         liveReconnection?.cancel()
+        if (afterMs <= 0 && !behindApp) {
+            liveOpening = index
+            openLiveAgain()
+            return
+        }
         player?.stop()
         liveOpening = index
         liveNotice = RecoveryNotice.Reconnecting(liveRecovery.count, LiveReconnects.LIMIT)
@@ -1755,6 +1772,8 @@ class PlayerActivity : ComponentActivity() {
 
     private fun openLiveAgain() {
         val index = liveOpening ?: return
+        liveReconnection?.cancel()
+        liveReconnection = null
         liveOpening = null
         urlIndex = index
         liveRecovery.addressChanged()
@@ -1768,7 +1787,8 @@ class PlayerActivity : ComponentActivity() {
         liveNotice = null
     }
 
-    private fun handleError(error: PlaybackException) {
+    @VisibleForTesting
+    internal fun handleError(error: PlaybackException) {
         // A film or an episode: the same source again after a wait, never another one by itself.
         recovery?.let {
             val (fault, retryAfter) = recoveryFault(error)
@@ -1863,7 +1883,7 @@ class PlayerActivity : ComponentActivity() {
         // The watchdogs of a film or an episode: paused by the viewer or the system, none runs.
         val wantsToPlay = exoPlayer.playWhenReady && exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         recovery?.sample(exoPlayer.currentPosition, receivedBytes.get(), wantsToPlay)
-        if (request.isLive) sampleLive(exoPlayer, playing)
+        if (request.isLive) sampleLive(exoPlayer, playing, wantsToPlay)
         bufferedToMs = exoPlayer.bufferedPosition
     }
 
@@ -1874,15 +1894,19 @@ class PlayerActivity : ComponentActivity() {
     /** Where a live channel was at the last sample: its pictures moved since when it is further ([LiveRecovery.moved]). */
     private var liveSeconds = 0.0
 
-    private fun sampleLive(exoPlayer: ExoPlayer, playing: Boolean) {
-        // Play pressed during a reconnection's wait opened the channel: the wait is over.
-        if (liveOpening != null && exoPlayer.playbackState != Player.STATE_IDLE) cancelLiveReconnection()
+    private fun sampleLive(exoPlayer: ExoPlayer, playing: Boolean, wantsToPlay: Boolean) {
         val seconds = mediaSeconds(exoPlayer)
         if (exoPlayer.playbackState == Player.STATE_READY) {
             liveNotice = null
             if (playing && seconds > liveSeconds) liveRecovery.moved(SystemClock.elapsedRealtime())
         }
         liveSeconds = seconds
+        // Each opening goes through the player's own retries and time limits: all of them together end here.
+        if (errorMessage == null && liveRecovery.tooLong(SystemClock.elapsedRealtime(), wantsToPlay)) {
+            reporter.note("live stream: nothing for ${LiveRecovery.STILL_MS / 1_000} s, error shown")
+            exoPlayer.stop()
+            showError(getString(R.string.error_channel_keeps_stopping))
+        }
     }
 
     /**

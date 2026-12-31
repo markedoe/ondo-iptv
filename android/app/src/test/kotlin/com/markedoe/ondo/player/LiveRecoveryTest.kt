@@ -3,7 +3,9 @@ package com.markedoe.ondo.player
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.player.LiveRecovery.Step
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -18,16 +20,16 @@ class LiveRecoveryTest {
 
     private fun recovery() = LiveRecovery(reconnects())
 
-    /** It was three reconnections, all at once. */
+    /** It was three reconnections, all at once. The first still is: a short drop costs the viewer no wait. */
     @Test
     fun theWaitsGrowAndEnd() {
         val reconnects = reconnects()
         val waits = generateSequence { reconnects.next() }.take(20).toList()
-        assertEquals(listOf(1.0, 2.0, 4.0, 8.0, 16.0), waits)
+        assertEquals(listOf(0.0, 1.0, 2.0, 4.0, 8.0), waits)
         assertEquals(LiveReconnects.LIMIT, waits.size)
         assertNull("and none after", reconnects.next())
         reconnects.reset()
-        assertEquals("Try Again: from nothing", 1.0, reconnects.next()!!, 0.0)
+        assertEquals("Try Again: from nothing", 0.0, reconnects.next()!!, 0.0)
     }
 
     /** A stream that opens and plays a few seconds each time (a clip) is no good stretch: the tries are kept. */
@@ -55,19 +57,18 @@ class LiveRecoveryTest {
         assertEquals("a minute in a row", 0, reconnects.count)
     }
 
-    /** The old rule forgot the tries a minute after the last one, whatever played: a dead channel reconnected for good. */
+    /** Before the fix the channel's other address waited for the five reconnections of the first. */
     @Test
-    fun anEndedStreamIsOpenedAgainThenTheOtherAddressesAreTriedThenTheError() {
+    fun anAddressClosedTwiceGivesWayToTheNextWhichHasItsOwnReconnections() {
         val recovery = recovery()
-        val waits = List(5) { recovery.ended(nextAddress = true) }
-        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L).map { Step.Reconnect(it) }, waits)
-        // The server keeps closing it: the channel's other address (.ts or .m3u8, another version).
-        assertEquals(Step.NextAddress, recovery.ended(nextAddress = true))
+        assertEquals(Step.Reconnect(0), recovery.ended(nextAddress = true))
+        assertEquals("closed twice", Step.NextAddress, recovery.ended(nextAddress = true))
         recovery.addressChanged()
-        // Which stops too: the channel is out of tries, whatever its addresses.
+        val waits = List(5) { recovery.ended(nextAddress = false) }
+        assertEquals(listOf(0L, 1_000L, 2_000L, 4_000L, 8_000L).map { Step.Reconnect(it) }, waits)
         assertEquals(Step.Error, recovery.ended(nextAddress = false))
         recovery.reset()
-        assertEquals("another channel, or Try Again", Step.Reconnect(1_000), recovery.ended(nextAddress = false))
+        assertEquals("another channel, or Try Again", Step.Reconnect(0), recovery.ended(nextAddress = false))
     }
 
     /** A dropped connection showed the error at once, whatever had played. */
@@ -79,10 +80,62 @@ class LiveRecoveryTest {
         recovery.moved(nowMs = 1_000)
         assertEquals("another address first, at once", Step.NextAddress, recovery.failed(nextAddress = true))
         recovery.addressChanged()
-        repeat(5) { assertEquals(Step.Reconnect(1_000L shl it), recovery.failed(nextAddress = false)) }
+        for (wait in listOf(0L, 1_000L, 2_000L, 4_000L, 8_000L)) assertEquals(Step.Reconnect(wait), recovery.failed(nextAddress = false))
         assertEquals(Step.Error, recovery.failed(nextAddress = false))
         recovery.reset()
         assertEquals("the channel zapped to has not played yet", Step.Error, recovery.failed(nextAddress = false))
+    }
+
+    /** However many addresses, and whatever way they stop, playing a moment each time: the error comes. */
+    @Test
+    fun theWalkThroughTheAddressesEnds() {
+        // The first addresses close, the last one fails, which leads back to the first.
+        for (addresses in 1..8) {
+            val recovery = recovery()
+            var address = 0
+            var openings = 0
+            var now = 0L
+            while (true) {
+                now += 5_000
+                recovery.moved(now)
+                val next = address + 1 < addresses
+                val step = if (next) recovery.ended(nextAddress = true) else recovery.failed(nextAddress = false)
+                if (step == Step.Error) break
+                openings++
+                assertTrue("$addresses addresses: still walking", openings < 100)
+                if (step == Step.NextAddress) address++ else if (!next) address = 0
+            }
+        }
+    }
+
+    /** Each opening could take a minute of the player's own retries: the error came after five and more. */
+    @Test
+    fun aMinuteWithoutAMovingPictureEndsIt() {
+        val recovery = recovery()
+        var now = 0L
+        fun still(ms: Long, wantsToPlay: Boolean = true): Boolean {
+            repeat((ms / 500).toInt()) {
+                now += 500
+                if (recovery.tooLong(now, wantsToPlay)) return true
+            }
+            return false
+        }
+        recovery.moved(now)
+        assertFalse("nothing stopped: the player's own business", still(120_000))
+        recovery.failed(nextAddress = false)
+        assertFalse(still(50_000))
+        recovery.failed(nextAddress = false)
+        assertFalse("paused, or off the screen: not counted", still(120_000, wantsToPlay = false))
+        assertTrue("the second opening does not start it again", still(11_000))
+        assertFalse("said once", still(120_000))
+        // The pictures moved: another stop has its own minute.
+        recovery.failed(nextAddress = false)
+        still(50_000)
+        recovery.moved(now)
+        assertFalse(still(120_000))
+        recovery.ended(nextAddress = false)
+        assertFalse(still(50_000))
+        assertTrue(still(11_000))
     }
 
     /** A playlist whose numbering keeps jumping would send the player back to the live edge forever. */
@@ -103,6 +156,6 @@ class LiveRecoveryTest {
     fun endingAndFallingBehindAreCountedApart() {
         val recovery = recovery()
         repeat(3) { recovery.behindWindow(1_000L + it, nextAddress = false) }
-        assertEquals(Step.Reconnect(1_000), recovery.ended(nextAddress = false))
+        assertEquals(Step.Reconnect(0), recovery.ended(nextAddress = false))
     }
 }

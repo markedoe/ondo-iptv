@@ -115,10 +115,11 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - A refresh already running when a film starts goes on to its end.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
-  reconnected by itself at most 5 times in a row, after the waits of this ladder (1, 2, 4, 8, 16 s, with the jitter),
+  reconnected by itself at most 5 times in a row, at once the first time, then after 1, 2, 4 and 8 s (with the jitter),
   then shows the error with Retry (`LiveReconnects`); the count is forgotten after a minute of pictures moving in a
   row, not when the stream opens. Android follows the same rule, counts and waits (`LiveReconnects` too) for a channel
   its server closes and for one that fails after it played; one that never opened shows the error at once, a stall
-  waits for the player's own time limits, and the channel's other addresses are tried before the error. Zapping and
-  Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
+  waits for the player's own time limits, and the channel's other addresses are tried before the error: an address closed twice
+  gives way to the next, which has its own reconnections (10 at most in all). Once a channel has stopped, a minute
+  without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
