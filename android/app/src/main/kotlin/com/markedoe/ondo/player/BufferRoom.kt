@@ -183,7 +183,7 @@ class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> H
         return BufferRoom(patience, read)
     }
 
-    /** The screen closes, its player stopped or released: no block is kept, nor those still to come back ([trimIfClosed]). */
+    /** The screen closes, its player stopped or released: no block is kept, nor those still to come back ([trimIfUnused]). */
     fun close() {
         closed = true
         keep(0)
