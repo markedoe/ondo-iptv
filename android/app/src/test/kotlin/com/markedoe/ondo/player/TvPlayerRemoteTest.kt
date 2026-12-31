@@ -353,6 +353,28 @@ class TvPlayerRemoteTest {
         compose.onNodeWithTag("upNext").assertExists()
     }
 
+    /** The subtitles passed under Up next and mixed with its words: they rise above it, and come back down with it. */
+    @Test
+    fun theSubtitlesRiseAboveUpNext() {
+        fun coveredFrom(): Float? {
+            var from: Float? = null
+            scenario.onActivity { from = requireNotNull(it.raisedSubtitles).coveredFrom }
+            return from
+        }
+        assertEquals("nothing at the bottom", null, coveredFrom())
+        scenario.onActivity { it.showUpNext(UpNext("Northern Lights", "S1 E2", 12)) }
+        compose.waitForIdle()
+        var height = 0
+        scenario.onActivity { height = playerView(it).height }
+        val words = compose.onNodeWithTag("upNext").fetchSemanticsNode().boundsInRoot.top / height
+        val from = requireNotNull(coveredFrom()) { "the subtitles stay under Up next" }
+        assertTrue("from $from, the panel's words from $words", from <= words && from > 0.3f)
+        // The question takes its place: the subtitles are not held up by a panel that is gone.
+        askAboutAnotherSource()
+        compose.onNodeWithTag("upNext").assertDoesNotExist()
+        assertEquals("once it is gone", null, coveredFrom())
+    }
+
     /** The film dripped twice, as the player's own samples would say it: the viewer is to be asked. */
     private fun drip(driver: RecoveryDriver) {
         driver.opened(0)
