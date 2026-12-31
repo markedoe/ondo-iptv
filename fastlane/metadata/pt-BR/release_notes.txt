@@ -3,5 +3,6 @@
 • Um filme, episódio, replay ou canal que congela é reiniciado sozinho. Se não puder continuar, uma mensagem clara diz o motivo, com Tentar novamente
 • Nada é atualizado enquanto você assiste: as playlists e o guia esperam o fim da reprodução
 • Quando a fonte de um filme ou episódio está lenta, o player avisa e pergunta se deve continuar esperando ou trocar para outra versão, se houver. Nada muda sem você
+• O carrossel do Início muda todos os dias e não repete mais os mesmos títulos
 • O carrossel do Início pode ser ocultado (Ajustes, Ordem das fileiras)
 • Em uma série com várias versões, o que você assistiu fica registrado para cada versão, e as versões de um mesmo título são agrupadas melhor

@@ -3,5 +3,6 @@
 • Una película, un episodio, un programa en diferido o un canal que se congela se reinicia solo. Si no puede continuar, un mensaje claro dice por qué, con Reintentar
 • Nada se actualiza mientras ves algo: las listas y la guía esperan al final de la reproducción
 • Cuando la fuente de una película o un episodio va lenta, el reproductor lo dice y pregunta si seguir esperando o cambiar a otra versión, si la hay. Nada cambia sin ti
+• El carrusel de Inicio cambia cada día y ya no repite los mismos títulos
 • El carrusel de Inicio se puede ocultar (Ajustes, Orden de las filas)
 • En una serie con varias versiones, lo que has visto se recuerda para cada versión, y las versiones de un mismo título se agrupan mejor

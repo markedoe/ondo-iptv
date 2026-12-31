@@ -3,4 +3,5 @@
 • Una película o un canal congelados se reinician solos. Si la fuente va lenta, tú eliges: esperar o cambiar de versión
 • Nada se actualiza mientras ves algo
 • En la TV, Inicio, Películas y Series se desplazan con más fluidez
+• El carrusel cambia cada día, sin repetir los mismos títulos
 • El carrusel se puede ocultar (Ajustes, Orden de las filas)

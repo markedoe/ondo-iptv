@@ -3,5 +3,6 @@
 • Un film, un épisode, un replay ou une chaîne qui se fige est relancé tout seul. S'il ne peut pas reprendre, un message clair dit pourquoi, avec Réessayer
 • Rien ne s'actualise pendant que vous regardez : les playlists et le guide attendent la fin de la lecture
 • Quand la source d'un film ou d'un épisode est lente, le lecteur le dit et demande s'il faut patienter ou passer à une autre version, quand il y en a une. Rien ne change sans vous
+• Le carrousel de l'accueil change chaque jour et ne ramène plus les mêmes titres
 • Le carrousel de l'accueil peut être masqué (Réglages, Ordre des rangées)
 • Pour une série en plusieurs versions, ce que vous avez vu est retenu pour chaque version, et les versions d'un même titre sont mieux regroupées
