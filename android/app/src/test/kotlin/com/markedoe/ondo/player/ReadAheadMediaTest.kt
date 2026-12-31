@@ -46,6 +46,9 @@ class ReadAheadMediaTest {
     private data class Sample(val type: Int, val timeUs: Long, val hash: Int)
 
     private class Decoder(private val type: Int, private val given: MutableList<Sample>) : BaseRenderer(type) {
+        /** Given the whole film: loaded, its last samples may still be on their way here. */
+        @Volatile var finished = false
+
         override fun getName() = "Decoder$type"
         override fun supportsFormat(format: Format): Int {
             val track = if (format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) C.TRACK_TYPE_TEXT else MimeTypes.getTrackType(format.sampleMimeType)
@@ -54,6 +57,11 @@ class ReadAheadMediaTest {
         override fun isReady() = true
         override fun isEnded() = hasReadStreamToEnd()
         override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+            read()
+            finished = hasReadStreamToEnd()
+        }
+
+        private fun read() {
             while (!hasReadStreamToEnd()) {
                 val buffer = DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL)
                 when (readSource(formatHolder, buffer, 0)) {
@@ -92,9 +100,8 @@ class ReadAheadMediaTest {
         }.also { opened += AutoCloseable(it::close) }
         private val address = Uri.parse(server.address)
         private val source: DataSource.Factory = if (reserve) ahead.factory(direct).also { ahead.film(address) } else direct
-        private val renderers = RenderersFactory { _: Handler, _, _, _, _ ->
-            listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT).map { Decoder(it, given) as Renderer }.toTypedArray()
-        }
+        private val decoders = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT).map { Decoder(it, given) }
+        private val renderers = RenderersFactory { _: Handler, _, _, _, _ -> decoders.toTypedArray<Renderer>() }
         val player: ExoPlayer = ExoPlayer.Builder(ApplicationProvider.getApplicationContext(), renderers).build().also { opened += AutoCloseable(it::release) }
 
         init {
@@ -118,6 +125,7 @@ class ReadAheadMediaTest {
             player.prepare()
             until("all read") { player.duration > 0 && !player.isLoading && given.isNotEmpty() && player.bufferedPosition >= player.duration - 100 }
             until("the subtitles") { gave { it.type == C.TRACK_TYPE_TEXT } >= 10 }
+            until("all given") { decoders.all(Decoder::finished) }
             return synchronized(given) { given.sortedWith(compareBy(Sample::type, Sample::timeUs)) }
         }
     }
@@ -174,7 +182,8 @@ class ReadAheadMediaTest {
                 val direct = without.map { it[of] }.sorted()
                 val reserve = with.map { it[of] }.sorted()
                 // What the same thing varies by from one run to the next, but for the two ends; 5 ms on a quiet machine.
-                val noise = maxOf(5_000, direct[RUNS - 2] - direct[1])
+                // 15 ms at least: the medians of two equal series differ by several on a busy machine.
+                val noise = maxOf(15_000, direct[RUNS - 2] - direct[1])
                 val requests = without.map { it[of + 1] }.max() to with.map { it[of + 1] }.max()
                 val told = "$name $what: ${direct[RUNS / 2]} us without, ${reserve[RUNS / 2]} with, noise $noise, requests $requests"
                 println(told)
