@@ -145,7 +145,7 @@ fun Shelf(
             }
         }
         val row = rememberLazyListState()
-        KeepsFocusedCardWhole(row, order)
+        KeepsFocusedCardWhole(row, cards = order)
         TvRow {
             LazyRow(
                 state = row,

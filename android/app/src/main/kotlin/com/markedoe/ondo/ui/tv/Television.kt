@@ -153,11 +153,12 @@ fun TvRow(content: @Composable () -> Unit) {
  * goes wherever its new place is, off screen too. It is scrolled as if the remote had just reached the card. The card a
  * page gives the focus back to ([FocusMemory.restore]) is brought on screen likewise, for it to take it. A row at its
  * start stays there: a card that comes first shows. [cards]: the cards' keys in the page's focus memory, in their order,
- * the first ones of the row.
+ * the first ones of the row. [awaited]: the remote waits for the row, gone with the card it was on, to come back
+ * ([FocusMemory.awaiting]); false, it goes to the page's first item.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun KeepsFocusedCardWhole(row: LazyListState, cards: () -> List<String>) {
+fun KeepsFocusedCardWhole(row: LazyListState, awaited: Boolean = true, cards: () -> List<String>) {
     if (!isTelevision()) return
     val order = cards()
     val memory = LocalFocusMemory.current
@@ -170,7 +171,7 @@ fun KeepsFocusedCardWhole(row: LazyListState, cards: () -> List<String>) {
     }
     // Before the cards themselves change (they are composed as the row is laid out): the card with the focus gone, the
     // remote goes on from beside it.
-    SideEffect { memory?.row(row, order) }
+    SideEffect { if (awaited) memory?.row(row, order) }
     DisposableEffect(memory, row) { onDispose { memory?.rowLeft(row) } }
     val restoring = memory?.restore
     LaunchedEffect(order, restoring) {
@@ -178,6 +179,8 @@ fun KeepsFocusedCardWhole(row: LazyListState, cards: () -> List<String>) {
         if (index < 0) return@LaunchedEffect
         // Laid out in their new order.
         withFrameNanos { }
+        // Other cards since (another season shown): their own scroll follows, this one would carry their row away.
+        if (seen.order != order) return@LaunchedEffect
         val shown = row.layoutInfo
         val width = shown.viewportSize.width
         val card = shown.visibleItemsInfo.firstOrNull { it.index == index }
@@ -897,6 +900,7 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
         if (key != owed) owed = null
         // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
         if (restore == key) restore = null
+        if (restore == null) entering = null
     }
 
     /** What the page of rows ([KeepsFocusInItsRow]) says of itself: whether more is coming, and its rows' keys. */
@@ -939,11 +943,14 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
             stand?.let { moveTo(it, back) }
             return
         }
-        val key = restore ?: last?.takeIf { chosen } ?: return
+        // The remote still on its way into the row (another season shown meanwhile): from the card it is on to where it enters
+        // the row now.
+        val wanted = entering?.invoke()?.takeIf { it in order }
+        val key = holder?.takeIf { wanted != null && before != null && it in before } ?: restore ?: last?.takeIf { chosen } ?: return
         if (key in order || order.isEmpty()) return
         val old = before?.takeIf { key in it } ?: around.takeIf { key in it && it.any { card -> card in order } } ?: return
         val at = old.indexOf(key)
-        val beside = old.drop(at + 1).firstOrNull { it in order } ?: old.take(at).lastOrNull { it in order } ?: order[at.coerceAtMost(order.lastIndex)]
+        val beside = wanted ?: old.drop(at + 1).firstOrNull { it in order } ?: old.take(at).lastOrNull { it in order } ?: order[at.coerceAtMost(order.lastIndex)]
         around = old
         if (lost == null) lost = key
         stand = beside
@@ -1055,6 +1062,9 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
     /** The [restore] a return set ([giveBack]), as opposed to one an item was handed ([handTo]). */
     private var returning: String? = null
 
+    /** Which item the remote enters a row at, while it waits for that item to show ([enterAt]). */
+    private var entering: (() -> String?)? = null
+
     /**
      * A key pressed on the page: the viewer goes on from where the remote is. The item left, not on screen yet, no longer
      * takes the focus when it shows; one handed the focus since ([handTo]) still does.
@@ -1063,6 +1073,7 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
         moved = true
         lost = null
         owed = null
+        entering = null
         // Waiting for a row, the key puts the remote on a card itself ([FocusEntry]).
         if (awaiting) return
         if (returning != null && restore == returning) restore = null
@@ -1188,9 +1199,20 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
      */
     fun handTo(key: String) {
         returning = null
+        entering = null
         lost = null
         awaiting = false
         restore = key
+    }
+
+    /**
+     * The remote enters a row at the item [wanted] tells, not on screen yet: it takes the focus as it shows, unless a key is
+     * pressed first ([viewerMoved]).
+     */
+    internal fun enterAt(key: String, wanted: () -> String?) {
+        handTo(key)
+        returning = key
+        entering = wanted
     }
 
     /**
@@ -1278,20 +1300,18 @@ fun FocusManager.handsOnFrom(key: String, row: List<String>, memory: FocusMemory
 
 /**
  * A line of items the remote enters with [direction] at the item [key] (a [focusMemory]'s), wherever it comes from, rather
- * than at the one nearest on screen. Not on screen: brought there and given the focus when [scrolls] (its row knows its
- * order, [KeepsFocusedCardWhole]), else the nearest item takes it.
+ * than at the one nearest on screen. Its row knows its order ([KeepsFocusedCardWhole]). An item further along it: the nearest
+ * one takes the focus, which brings the line on screen, and hands it on as the row brings that item in. The key is never
+ * refused: the focus would go to another line, or nowhere.
  */
-fun Modifier.entersAt(direction: FocusDirection, scrolls: Boolean = false, key: () -> String?): Modifier = composed {
+fun Modifier.entersAt(direction: FocusDirection, key: () -> String?): Modifier = composed {
     val memory = LocalFocusMemory.current
     if (!isTelevision() || memory == null) return@composed this
     val wanted by rememberUpdatedState(key)
     focusProperties {
         onEnter = {
             val item = if (requestedFocusDirection == direction) wanted() else null
-            if (item != null && !memory.focusNow(item) && scrolls) {
-                memory.handTo(item)
-                cancelFocusChange()
-            }
+            if (item != null && !memory.focusNow(item)) memory.enterAt(item) { wanted() }
         }
     }.focusGroup()
 }
