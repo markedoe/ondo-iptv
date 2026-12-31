@@ -107,22 +107,78 @@ class FilmRateTest {
     @Test
     fun theFirstPictureTrackIsReadAsItLoadsAndEverythingGoesOnToThePlayer() {
         val container = Container()
-        val answers = ArrayList<Double?>()
-        val reader = PictureTimesReader(ExtractorsFactory { arrayOf(container) }, answers::add)
+        val answers = ArrayList<Pair<Double?, String>>()
+        val reader = PictureTimesReader(ExtractorsFactory { arrayOf(container) }) { rate, source -> answers += rate to source }
         val tracks = Tracks()
         reader.createExtractors().single().init(tracks)
         val sound = container.output.track(1, C.TRACK_TYPE_AUDIO)
+        assertFalse("no pictures here", reader.reads)
         val film = container.output.track(2, C.TRACK_TYPE_VIDEO)
+        assertTrue("the player may know the format before the first picture", reader.reads)
         val cover = container.output.track(3, C.TRACK_TYPE_VIDEO)
         repeat(200) { sound.sampleMetadata(it * 32_000L, C.BUFFER_FLAG_KEY_FRAME, 10, 0, null) }
         repeat(200) { cover.sampleMetadata(it * 40_000L, C.BUFFER_FLAG_KEY_FRAME, 10, 0, null) }
-        assertFalse("no picture of the film yet", reader.reads)
         val times = stored(24_000 / 1001.0)
         for (time in times) film.sampleMetadata(time, 0, 10, 0, null)
-        assertTrue(reader.reads)
-        assertEquals("once", listOf<Double?>(24_000 / 1001.0), answers)
+        assertEquals("once", listOf<Pair<Double?, String>>(24_000 / 1001.0 to "pictures"), answers)
         assertEquals(times, tracks.made.getValue(2).times)
         assertEquals(200, tracks.made.getValue(1).times.size)
         assertEquals(200, tracks.made.getValue(3).times.size)
+    }
+
+    /** What the reader answers for a stream that says [said] and holds pictures at [times]. */
+    private fun answers(said: Float, times: List<Long>): List<Pair<Double?, String>> {
+        val container = Container()
+        val answers = ArrayList<Pair<Double?, String>>()
+        PictureTimesReader(ExtractorsFactory { arrayOf(container) }) { rate, source -> answers += rate to source }.createExtractors().single().init(Tracks())
+        val film = container.output.track(1, C.TRACK_TYPE_VIDEO)
+        film.format(Format.Builder().setSampleMimeType("video/avc").setFrameRate(said).build())
+        for (time in times) film.sampleMetadata(time, 0, 10, 0, null)
+        return answers
+    }
+
+    /** A picture missing here and there: the figure of the stream is the best there is. */
+    @Test
+    fun unevenPicturesLeaveTheRateTheStreamSays() {
+        val uneven = stored(24.0).filterIndexed { index, _ -> index % 41 != 7 }
+        for (said in listOf(24.0, 30.0, 48.0, 60.0)) assertEquals("$said", listOf<Pair<Double?, String>>(said to "stream"), answers(said.toFloat(), uneven))
+        assertEquals("nothing said", listOf<Pair<Double?, String>>(null to "pictures"), answers(-1f, uneven))
+        assertEquals("even pictures know better", listOf<Pair<Double?, String>>(24_000 / 1001.0 to "pictures"), answers(24f, stored(24_000 / 1001.0)))
+        assertEquals("even, at no rate of a film", listOf<Pair<Double?, String>>(null to "pictures"), answers(24f, stored(21.0)))
+    }
+
+    /** Another source of the film: its own rate is told, whatever the one before still loads. */
+    @Test
+    fun anotherSourceIsReadAgain() {
+        val containers = ArrayDeque(listOf(Container(), Container()))
+        val (first, second) = containers.toList()
+        val answers = ArrayList<Double?>()
+        val reader = PictureTimesReader(ExtractorsFactory { arrayOf(containers.removeFirst()) }) { rate, _ -> answers += rate }
+        reader.createExtractors().single().init(Tracks())
+        val before = first.output.track(1, C.TRACK_TYPE_VIDEO)
+        for (time in stored(24_000 / 1001.0)) before.sampleMetadata(time, 0, 10, 0, null)
+        reader.again()
+        assertFalse(reader.reads)
+        reader.createExtractors().single().init(Tracks())
+        val after = second.output.track(1, C.TRACK_TYPE_VIDEO)
+        stored(24_000 / 1001.0, from = 60_000_000).zip(stored(25.0)).forEach { (old, new) ->
+            before.sampleMetadata(old, 0, 10, 0, null)
+            after.sampleMetadata(new, 0, 10, 0, null)
+        }
+        assertEquals(listOf<Double?>(24_000 / 1001.0, 25.0), answers)
+    }
+
+    @Test
+    fun aRateAlreadyKnownIsNotReadUntilAnotherSourceOpens() {
+        val container = Container()
+        val answers = ArrayList<Double?>()
+        val reader = PictureTimesReader(ExtractorsFactory { arrayOf(container) }, answered = true) { rate, _ -> answers += rate }
+        for (expected in listOf(emptyList(), listOf<Double?>(25.0))) {
+            reader.createExtractors().single().init(Tracks())
+            val film = container.output.track(1, C.TRACK_TYPE_VIDEO)
+            for (time in stored(25.0)) film.sampleMetadata(time, 0, 10, 0, null)
+            assertEquals(expected, answers)
+            reader.again()
+        }
     }
 }

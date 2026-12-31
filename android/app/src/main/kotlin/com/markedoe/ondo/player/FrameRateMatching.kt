@@ -30,20 +30,25 @@ object FrameRateMatching {
      * The mode for a film of [frameRate] pictures a second, null when not known: [ordinary], the screen's own, when it
      * shows the film evenly or no mode does; [current] when that one does (a second film of the same rate); else, at the
      * same resolution, the film's own rate, then a multiple of it, then the same within a thousandth (24 Hz for 23.976).
+     * Below 48 Hz only 24 Hz is taken: at 25 or 30 the controls would drag for nothing, 50 and 60 show those films as evenly.
      */
     fun modeFor(frameRate: Double?, ordinary: ScreenMode, current: ScreenMode, modes: List<ScreenMode>): ScreenMode {
         val rate = frameRate?.toFloat() ?: return ordinary
         if (fits(ordinary.refreshRate, rate)) return ordinary
         fun sameSize(mode: ScreenMode) = mode.width == ordinary.width && mode.height == ordinary.height
-        if (sameSize(current) && fits(current.refreshRate, rate)) return current
+        fun suits(mode: ScreenMode) = sameSize(mode) && fits(mode.refreshRate, rate) && (mode.refreshRate > SMOOTH_HZ || mode.refreshRate.roundToInt() == 24)
+        if (suits(current)) return current
         fun pictures(mode: ScreenMode) = (mode.refreshRate / rate).roundToInt()
         fun error(mode: ScreenMode) = abs(mode.refreshRate / rate / pictures(mode) - 1)
-        return modes.filter { sameSize(it) && fits(it.refreshRate, rate) }
+        return modes.filter(::suits)
             .minWithOrNull(compareBy({ error(it) > EXACT }, ::pictures, ::error)) ?: ordinary
     }
 
     /** Closer than this, a mode is at the film's rate or a multiple of it: 24 and 23.976 are a thousandth apart. */
     private const val EXACT = 0.0004f
+
+    /** A little under 48 Hz (47.952): from here on the controls move well. */
+    private const val SMOOTH_HZ = 47.5f
 
     enum class Plan {
         /** Nothing to ask: a live channel, or the frame rate is not known. */
@@ -79,6 +84,38 @@ object FrameRateMatching {
         val ratio = refreshRate / frameRate
         // 23.976 frames on 24 Hz, 59.94 Hz on 60 frames: within a thousandth.
         return abs(ratio - ratio.roundToInt()) <= 0.002f * ratio
+    }
+}
+
+/**
+ * The screen's own mode while the player asks for another one, for the whole app: the next film may open before the
+ * screen is back from the one just closed, and would take that film's mode for the screen's own.
+ */
+internal object OrdinaryScreen {
+    /** The screen has long gone back to its own mode by then, or stays where it is. */
+    const val GIVING_BACK_MS = 10_000L
+
+    private var mode: FrameRateMatching.ScreenMode? = null
+    private var asker: Any? = null
+    private var givenBackAt = 0L
+
+    /** The screen's own mode, [current] being the one it is in at [now]. */
+    fun mode(current: FrameRateMatching.ScreenMode, now: Long): FrameRateMatching.ScreenMode {
+        if (asker == null && now - givenBackAt !in 0..GIVING_BACK_MS) mode = null
+        return mode ?: current
+    }
+
+    /** [by] asks the screen for another mode than [ordinary]. */
+    fun left(by: Any, ordinary: FrameRateMatching.ScreenMode) {
+        asker = by
+        mode = ordinary
+    }
+
+    /** [by] asks for nothing any more; whoever asked since keeps what it asked for. */
+    fun givenBack(by: Any, now: Long) {
+        if (asker !== by) return
+        asker = null
+        givenBackAt = now
     }
 }
 

@@ -384,7 +384,7 @@
     <string name="buffer_vod">Mémoire tampon des films et séries</string>
     <string name="buffer_hint">Une mémoire tampon plus longue couvre des coupures plus longues du fournisseur ; l’image met alors plus de temps à apparaître et à revenir après un saut. Automatique s’adapte au fournisseur.</string>
     <string name="match_frame_rate">Adapter à la cadence du film</string>
-    <string name="match_frame_rate_hint">Des mouvements plus fluides dans les films et les épisodes ; l’écran devient noir une ou deux secondes au début et à la fin.</string>
+    <string name="match_frame_rate_hint">Des mouvements plus fluides dans les films et les épisodes ; l’écran devient noir une ou deux secondes peu après le début du film, puis à la fin.</string>
     <string name="audio_language">Langue audio</string>
     <string name="subtitle_language">Langue des sous-titres</string>
     <string name="track_languages_hint">Pour ce profil, quand rien n’a encore été choisi pour un film ou une série. Le son et les sous-titres choisis dans le lecteur sont gardés pour ce film ou cette série : ses épisodes suivants démarrent avec.</string>

@@ -72,9 +72,33 @@ class FrameRateMatchingTest {
         val ordinary = modes[3]
         assertEquals("only 24 Hz for a 23.976 film", 7, FrameRateMatching.modeFor(24_000 / 1001.0, ordinary, ordinary, modes - modes[7]).id)
         assertEquals("a multiple", 9, FrameRateMatching.modeFor(24.0, ordinary, ordinary, listOf(ordinary, mode(9, 120f))).id)
+        val slow = listOf(ordinary, mode(9, 25f), mode(10, 29.97f), mode(11, 30f))
+        val film = ScreenMode(12, 1920, 1080, 50f)
+        assertEquals("25 Hz makes the controls drag: 50", 12, FrameRateMatching.modeFor(25.0, ordinary, ordinary, slow + film).id)
+        assertEquals("no 50 Hz: as it is", 4, FrameRateMatching.modeFor(25.0, ordinary, ordinary, slow).id)
+        assertEquals("nor kept at 25 Hz", 12, FrameRateMatching.modeFor(25.0, ordinary, slow[1], slow + film).id)
+        assertEquals("30 on 50 Hz: 60, not 30", 4, FrameRateMatching.modeFor(30.0, film, film, slow + film).id)
         assertEquals("the next film at the same rate", 8, FrameRateMatching.modeFor(24_000 / 1001.0, ordinary, modes[7], modes).id)
         assertEquals("then one at 25", 6, FrameRateMatching.modeFor(25.0, ordinary, modes[7], modes).id)
         assertEquals("then one not known", 4, FrameRateMatching.modeFor(null, ordinary, modes[7], modes).id)
+    }
+
+    /** The next film may open while the screen is still in the last one's mode. */
+    @Test
+    fun theScreensOwnModeIsKeptWhileAnotherOneIsAskedForOrGivenBack() {
+        val (sixty, film) = modes[3] to modes[6]
+        val first = Any()
+        val second = Any()
+        assertEquals(sixty, OrdinaryScreen.mode(sixty, 0))
+        OrdinaryScreen.left(first, sixty)
+        assertEquals("as long as it is asked for", sixty, OrdinaryScreen.mode(film, 9_000_000))
+        OrdinaryScreen.givenBack(first, 9_000_000)
+        assertEquals("on its way back", sixty, OrdinaryScreen.mode(film, 9_003_000))
+        OrdinaryScreen.left(second, sixty)
+        OrdinaryScreen.givenBack(first, 9_004_000)
+        assertEquals("the second film still asks", sixty, OrdinaryScreen.mode(film, 9_900_000))
+        OrdinaryScreen.givenBack(second, 9_900_000)
+        assertEquals("changed since in the TV's settings", film, OrdinaryScreen.mode(film, 9_900_001 + OrdinaryScreen.GIVING_BACK_MS))
     }
 
     @Test

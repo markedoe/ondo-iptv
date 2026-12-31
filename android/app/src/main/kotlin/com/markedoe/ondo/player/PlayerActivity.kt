@@ -250,6 +250,7 @@ class PlayerActivity : ComponentActivity() {
                 errorMessage = null
                 // Paused for long, its player stopped: only the source chosen opens.
                 restIsOver()
+                anotherSource = true
                 // Chosen: it plays, even if the film was paused.
                 player?.play()
                 recovery?.reopen(positionMs)
@@ -420,16 +421,17 @@ class PlayerActivity : ComponentActivity() {
      */
     private val matchesFrameRate: Boolean get() = television && !request.isLive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     private var frameRateAsked = false
-    private var frameRateWait: Job? = null
+
+    /** Another source of the film was chosen and opens next: its rate may be another one. */
+    private var anotherSource = false
 
     /** The same on a TV before Android 12, by its display modes, when the viewer turned it on in Settings ([matchMode]). */
     private val choosesMode: Boolean get() = !request.isLive && request.matchFrameRate && FrameRateMatching.choosesMode(television)
 
-    /** The screen's mode before the player asked for another one. */
-    private var ordinaryMode: FrameRateMatching.ScreenMode? = null
+    /** The film's rate (null: none to match) once it is found, for when it comes back from Picture-in-Picture. */
+    private var filmRate: FoundRate? = null
 
-    /** The rate the screen was matched to, for when it comes back from Picture-in-Picture. */
-    private var filmRate: Double? = null
+    private class FoundRate(val rate: Double?)
 
     /** Reads the times of the film's pictures as it loads, on a TV that chooses its mode. */
     private var pictureTimes: PictureTimesReader? = null
@@ -437,11 +439,18 @@ class PlayerActivity : ComponentActivity() {
     /** When the screen's last switch was over: the sound's output may be told gone a moment after. */
     private var screenSwitchedAt: Long? = null
 
+    /** The player waits for the screen, which is dark while it switches; [plays] once it is there. */
+    private class ScreenWait(val player: ExoPlayer, var plays: Boolean) {
+        var job: Job? = null
+    }
+
+    private var screenWait: ScreenWait? = null
+
     /**
      * The player paused while the screen switches to the film's frame rate ([matchFrameRate]): not a stop of playback,
      * so the record of what plays ([PlayingNow]) stays. A restart of the device then is one to catch.
      */
-    private var frameRateSwitch: ExoPlayer? = null
+    private val frameRateSwitch: ExoPlayer? get() = screenWait?.takeIf { it.plays }?.player
 
     /** Keys the player handled when pressed: their release is consumed too. */
     private val handledKeys = HashSet<Int>()
@@ -1160,59 +1169,95 @@ class PlayerActivity : ComponentActivity() {
      */
     @VisibleForTesting
     internal fun matchMode(exoPlayer: ExoPlayer, rate: Double?, source: String) {
-        if (!choosesMode || frameRateAsked || inPictureInPicture || isFinishing) return
+        if (!choosesMode || frameRateAsked || isFinishing) return
+        filmRate = FoundRate(rate)
+        // The screen shows something else around the small picture: asked once the film has it again.
+        if (inPictureInPicture) return
         val displays = getSystemService(DisplayManager::class.java) ?: return
         val display = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: return
         frameRateAsked = true
-        filmRate = rate
         val current = display.mode.asScreenMode()
-        val ordinary = ordinaryMode ?: current
+        val ordinary = OrdinaryScreen.mode(current, SystemClock.elapsedRealtime())
         val mode = FrameRateMatching.modeFor(rate, ordinary, current, display.supportedModes.map { it.asScreenMode() })
         val asked = if (mode.id == ordinary.id) 0 else mode.id
         if (asked == window.attributes.preferredDisplayModeId || mode.id == current.id) {
             // Already there: nothing to wait for.
-            if (asked != 0) ordinaryMode = ordinary
-            askMode(asked)
+            askMode(asked, ordinary)
             ScreenModeDiagnostics.tell(diagnosticsSink, rate, source, current, null, current, 0)
             return
         }
-        ordinaryMode = ordinary
         reporter.note("frame rate: the screen goes from ${current.refreshRate} to ${mode.refreshRate} Hz for ${rate ?: "an unknown rate"}")
         val startedAt = SystemClock.elapsedRealtime()
         val over = { ScreenModeDiagnostics.tell(diagnosticsSink, rate, source, current, mode, display.mode.asScreenMode(), SystemClock.elapsedRealtime() - startedAt) }
-        switchScreen(exoPlayer, displays, display, reached = { it.modeId == mode.id }, over = over) { askMode(asked) }
+        switchScreen(exoPlayer, displays, display, reached = { it.modeId == mode.id }, over = over) { askMode(asked, ordinary) }
     }
 
     private fun Display.Mode.asScreenMode() = FrameRateMatching.ScreenMode(modeId, physicalWidth, physicalHeight, refreshRate)
 
-    /** The display mode this window prefers; 0: Android's own choice. */
-    private fun askMode(id: Int) {
+    /** The display mode this window prefers in place of the screen's [ordinary] one; 0: that one. */
+    private fun askMode(id: Int, ordinary: FrameRateMatching.ScreenMode? = null) {
+        if (id != 0 && ordinary != null) OrdinaryScreen.left(holder, ordinary) else OrdinaryScreen.givenBack(holder, SystemClock.elapsedRealtime())
         if (window.attributes.preferredDisplayModeId == id) return
         window.attributes = window.attributes.apply { preferredDisplayModeId = id }
     }
 
     /** The player pauses, [ask]s the screen to switch, and plays again once it is [reached], or not in time. */
     private fun switchScreen(exoPlayer: ExoPlayer, displays: DisplayManager, display: Display, reached: (Display.Mode) -> Boolean, over: () -> Unit = {}, ask: () -> Unit) {
-        val resume = exoPlayer.playWhenReady
+        val plays = exoPlayer.playWhenReady || frameRateSwitch === exoPlayer
         // Written before the pause, kept through it: the switch is when the record matters most.
         savePlayingNow()
-        frameRateSwitch = exoPlayer
+        endScreenWait()
+        val wait = ScreenWait(exoPlayer, plays)
+        screenWait = wait
         exoPlayer.pause()
         ask()
-        frameRateWait = lifecycleScope.launch {
-            try {
-                withTimeoutOrNull(FrameRateMatching.WAIT_MS) { screenIs(displays, display.displayId, reached) }
-                over()
-                delay(FrameRateMatching.SETTLE_MS)
-                screenSwitchedAt = SystemClock.elapsedRealtime()
-                // Left meanwhile (Home): onStop paused the video, it stays paused in the background.
-                if (resume && player === exoPlayer && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) exoPlayer.play()
-            } finally {
-                if (frameRateSwitch === exoPlayer) frameRateSwitch = null
-                // Still paused once the switch is over (left meanwhile, paused by the viewer): playback stopped.
-                if (player === exoPlayer && !exoPlayer.playWhenReady) clearPlayingNow()
-            }
+        waitForScreen(wait, displays, display, reached, over)
+    }
+
+    private fun waitForScreen(wait: ScreenWait, displays: DisplayManager, display: Display, reached: (Display.Mode) -> Boolean, over: () -> Unit = {}) {
+        wait.job = lifecycleScope.launch {
+            withTimeoutOrNull(FrameRateMatching.WAIT_MS) { screenIs(displays, display.displayId, reached) }
+            over()
+            delay(FrameRateMatching.SETTLE_MS)
+            if (screenWait !== wait) return@launch
+            screenSwitchedAt = SystemClock.elapsedRealtime()
+            screenWait = null
+            if (player !== wait.player) return@launch
+            if (wait.plays) wait.player.play()
+            // Still paused once the switch is over: playback stopped.
+            if (!wait.player.playWhenReady) clearPlayingNow()
         }
+    }
+
+    /** The screen is not waited for any more; whether the player was to play after it. */
+    private fun endScreenWait(): Boolean {
+        val wait = screenWait ?: return false
+        screenWait = null
+        wait.job?.cancel()
+        return wait.plays && wait.player === player
+    }
+
+    /**
+     * Back on screen (from Home): Android gave the screen its own mode meanwhile and changes it again for this window. The
+     * film is paused; Play waits for the screen ([holdForScreen]).
+     */
+    private fun screenComesBack() {
+        val exoPlayer = player ?: return
+        val asked = window.attributes.preferredDisplayModeId
+        val displays = getSystemService(DisplayManager::class.java) ?: return
+        val display = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        if (asked == 0 || display.mode.modeId == asked) return
+        endScreenWait()
+        val wait = ScreenWait(exoPlayer, plays = false)
+        screenWait = wait
+        waitForScreen(wait, displays, display, reached = { it.modeId == asked })
+    }
+
+    /** Play while the screen comes back: the film starts once it is there. Pressed again, it plays at once. */
+    private fun holdForScreen(exoPlayer: ExoPlayer) {
+        val wait = screenWait?.takeIf { it.player === exoPlayer } ?: return
+        wait.plays = !wait.plays
+        if (wait.plays) exoPlayer.pause()
     }
 
     /** Waits until the screen's mode is [reached]. */
@@ -1358,8 +1403,8 @@ class PlayerActivity : ComponentActivity() {
 
     private fun pictureTimesReader(): PictureTimesReader {
         var reader: PictureTimesReader? = null
-        return PictureTimesReader { rate ->
-            runOnUiThread { player?.takeIf { pictureTimes === reader }?.let { matchMode(it, rate, "pictures") } }
+        return PictureTimesReader(answered = frameRateAsked) { rate, source ->
+            runOnUiThread { player?.takeIf { pictureTimes === reader }?.let { matchMode(it, rate, source) } }
         }.also { reader = it }
     }
 
@@ -1390,7 +1435,7 @@ class PlayerActivity : ComponentActivity() {
         readAhead.delivered = { delivered.addAndGet(it.toLong()) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
         val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
-        val times = if (choosesMode && !frameRateAsked) pictureTimesReader() else null
+        val times = if (choosesMode) pictureTimesReader() else null
         pictureTimes = times
         val tracks = DefaultTrackSelector(this)
         // The HDMI output goes for a moment with the screen's mode: a sound sent to it as it is (Dolby, DTS) is chosen
@@ -1472,6 +1517,7 @@ class PlayerActivity : ComponentActivity() {
                         val switches = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && livePause(playWhenReady)
                         // A channel that goes on from its archive opens that alone: one connection.
                         if (playWhenReady && player === exoPlayer && !switches) openAfterRest(exoPlayer)
+                        if (playWhenReady && player === exoPlayer) holdForScreen(exoPlayer)
                     }
 
                     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -1758,6 +1804,12 @@ class PlayerActivity : ComponentActivity() {
         val url = playingUrls.getOrNull(index) ?: return
         restoreSubtitleOffset()
         restIsOver()
+        if (anotherSource) {
+            anotherSource = false
+            frameRateAsked = false
+            filmRate = null
+            pictureTimes?.again()
+        }
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // A stream that starts (another title, or another address after an error): an earlier error is over.
@@ -1822,7 +1874,9 @@ class PlayerActivity : ComponentActivity() {
         startRecovery()
         livePausedAt = null
         frameRateAsked = false
-        frameRateWait?.cancel()
+        anotherSource = false
+        filmRate = null
+        endScreenWait()
         screenSwitchedAt = null
         // A channel, or the setting turned off meanwhile: the screen's own mode. Another film keeps the mode until its rate is known.
         if (!choosesMode) askMode(0)
@@ -1874,6 +1928,7 @@ class PlayerActivity : ComponentActivity() {
         // last picture went with the screen: the controls say what is there.
         if (restingAtMs == null) recovery?.resume() else controls.show()
         behindApp = false
+        screenComesBack()
         if (liveOpening != null) openLiveAgain()
         if (television && session == null) player?.let(::openSession)
     }
@@ -2732,13 +2787,15 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPictureInPicture = isInPictureInPictureMode
-        if (choosesMode && ordinaryMode != null) {
-            // The screen shows something else around the small picture, then the film again.
+        if (choosesMode) {
+            // The screen shows something else around the small picture, then the film again; closed, it asks for nothing.
+            val found = filmRate
             if (isInPictureInPictureMode) {
                 askMode(0)
-            } else {
+                if (endScreenWait()) player?.play()
+            } else if (found != null && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 frameRateAsked = false
-                player?.let { matchMode(it, filmRate, "known") }
+                player?.let { matchMode(it, found.rate, "known") }
             }
         }
         if (isInPictureInPictureMode) controls.hide()
@@ -2765,6 +2822,7 @@ class PlayerActivity : ComponentActivity() {
         liveReconnection?.cancel()
         player?.pause()
         player?.stop()
+        endScreenWait()
         askMode(0)
         // Another film may open before this screen is destroyed: not two buffers at once, nor two connections.
         bufferRoom.close()
@@ -2782,6 +2840,8 @@ class PlayerActivity : ComponentActivity() {
             behindApp = true
             liveReconnection?.cancel()
             player?.pause()
+            // Left while the screen switched: it stays paused.
+            if (endScreenWait()) clearPlayingNow()
             readAhead.suspend(true)
             (application as OndoApplication).repository.playbackEnded(holder)
         }
@@ -2798,6 +2858,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        askMode(0)
         recovery?.cancel()
         diagnostics?.stop()
         stopUiRecorder()

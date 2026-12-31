@@ -82,10 +82,11 @@
         </activity>
 
         <!-- Nothing that can change during playback makes the player again (a remote or a keyboard connecting
-             included): the stream, the sleep timer and the panel open stay. -->
+             included, or the TV's display mode, with its density and its colours): the stream, the sleep timer and the panel
+             open stay. -->
         <activity
             android:name=".player.PlayerActivity"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation|uiMode|density|colorMode"
             android:exported="false"
             android:launchMode="singleTask"
             android:resizeableActivity="true"

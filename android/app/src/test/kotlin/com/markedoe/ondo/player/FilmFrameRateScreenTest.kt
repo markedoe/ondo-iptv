@@ -1,5 +1,6 @@
 package com.markedoe.ondo.player
 
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Looper
 import android.view.Display
@@ -10,6 +11,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DiscardingTrackOutput
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
@@ -36,6 +42,30 @@ import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 
+/** The Android and the screen of a TV before Android 12: 60, 50, 24 and 23.976 Hz are its modes 1 to 4. */
+internal object OlderTv {
+    fun android(version: Int) = ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", version)
+
+    private fun mode(id: Int, rate: Float): Display.Mode = ReflectionHelpers.callConstructor(
+        Display.Mode::class.java, from(Int::class.java, id), from(Int::class.java, 1920), from(Int::class.java, 1080), from(Float::class.java, rate),
+    )
+
+    /** The screen is now in mode [id]. */
+    fun screen(id: Int) {
+        val modes = arrayOf(mode(1, 60f), mode(2, 50f), mode(3, 24f), mode(4, 23.976f))
+        val change = Consumer<Any> {
+            ReflectionHelpers.setField(it, "supportedModes", modes)
+            ReflectionHelpers.setField(it, "modeId", id)
+        }
+        ReflectionHelpers.callStaticMethod<Any?>(
+            ShadowDisplayManager::class.java, "changeDisplay", from(Int::class.java, Display.DEFAULT_DISPLAY), from(Consumer::class.java, change),
+        )
+        // The ones apps are told of.
+        ShadowDisplayManager.setSupportedModes(Display.DEFAULT_DISPLAY, *modes)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+}
+
 /**
  * A film on a TV before Android 12, the setting on: the screen goes to the mode that fits it, once, the player waiting for
  * it; back to its own when the player closes or something else is watched.
@@ -58,7 +88,7 @@ class FilmFrameRateScreenTest {
 
     @Before
     fun anOlderTv() {
-        android(30)
+        OlderTv.android(30)
         screen(1)
     }
 
@@ -66,29 +96,10 @@ class FilmFrameRateScreenTest {
     fun close() {
         controller?.pause()?.stop()?.destroy()
         server.close()
-        android(sdk)
+        OlderTv.android(sdk)
     }
 
-    private fun android(version: Int) = ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", version)
-
-    private fun mode(id: Int, rate: Float): Display.Mode = ReflectionHelpers.callConstructor(
-        Display.Mode::class.java, from(Int::class.java, id), from(Int::class.java, 1920), from(Int::class.java, 1080), from(Float::class.java, rate),
-    )
-
-    /** The screen is now in mode [id]. */
-    private fun screen(id: Int) {
-        val modes = arrayOf(mode(1, 60f), mode(2, 50f), mode(3, 24f), mode(4, 23.976f))
-        val change = Consumer<Any> {
-            ReflectionHelpers.setField(it, "supportedModes", modes)
-            ReflectionHelpers.setField(it, "modeId", id)
-        }
-        ReflectionHelpers.callStaticMethod<Any?>(
-            ShadowDisplayManager::class.java, "changeDisplay", from(Int::class.java, Display.DEFAULT_DISPLAY), from(Consumer::class.java, change),
-        )
-        // The ones apps are told of.
-        ShadowDisplayManager.setSupportedModes(Display.DEFAULT_DISPLAY, *modes)
-        shadowOf(Looper.getMainLooper()).idle()
-    }
+    private fun screen(id: Int) = OlderTv.screen(id)
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -162,6 +173,32 @@ class FilmFrameRateScreenTest {
         assertFalse(player.playWhenReady)
     }
 
+    /** The player knows the film's format as soon as its track, the first picture seconds later from a slow provider. */
+    @Test
+    fun aFormatKnownBeforeTheFirstPictureWaitsForThem() {
+        open(film)
+        val reader = ReflectionHelpers.getField<PictureTimesReader>(activity, "pictureTimes")
+        val tracks = object : ExtractorOutput {
+            override fun track(id: Int, type: Int): TrackOutput = DiscardingTrackOutput()
+            override fun endTracks() = Unit
+            override fun seekMap(seekMap: SeekMap) = Unit
+        }
+        lateinit var output: ExtractorOutput
+        val container = ReflectionHelpers.createNullProxy(Extractor::class.java)
+        val listened = ReflectionHelpers.callInstanceMethod<Array<Extractor>>(
+            reader, "listened", from(Array<Extractor>::class.java, arrayOf(object : Extractor by container {
+                override fun init(given: ExtractorOutput) { output = given }
+            })),
+        )
+        listened.single().init(tracks)
+        val pictures = output.track(1, androidx.media3.common.C.TRACK_TYPE_VIDEO)
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "filmRateSaid", from(ExoPlayer::class.java, player), from(Float::class.java, -1f))
+        assertEquals(0, asked)
+        repeat(200) { pictures.sampleMetadata(it * 1_000_000L / 24, 0, 10, 0, null) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("told by them", 3, asked)
+    }
+
     @Test
     fun aRateNotKnownChangesNothingOrGivesTheScreenBack() {
         open(film)
@@ -213,7 +250,7 @@ class FilmFrameRateScreenTest {
         rate(24.0)
         assertEquals("the setting off", 0, asked)
         activity.switchTo(film)
-        android(31)
+        OlderTv.android(31)
         rate(24.0)
         assertEquals("Android 12 has its own way", 0, asked)
         assertTrue(player.playWhenReady)
@@ -254,5 +291,105 @@ class FilmFrameRateScreenTest {
         assertTrue((player.trackSelector as DefaultTrackSelector).parameters.allowInvalidateSelectionsOnRendererCapabilitiesChange)
         assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF, player.videoChangeFrameRateStrategy)
         assertEquals(Player.STATE_BUFFERING, player.playbackState)
+    }
+
+    /** Found while the film is small, its rate waits for the whole screen; closed there, nothing is asked. */
+    @Test
+    fun aRateFoundInTheSmallPictureIsForTheScreenOnly() {
+        open(film)
+        activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
+        rate(24.0)
+        assertEquals("small", 0, asked)
+        assertTrue(player.playWhenReady)
+        activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+        assertEquals("on the screen again", 3, asked)
+    }
+
+    @Test
+    fun theSmallPictureClosedAsksForNothing() {
+        openAt24()
+        activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
+        controller!!.pause().stop()
+        activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+        assertEquals(0, asked)
+        assertTrue(activity.isFinishing)
+    }
+
+    /** The next episode opened in the small picture has its own rate: the one before's is not asked for. */
+    @Test
+    fun theRateOfTheFilmBeforeIsNotAskedForAfterTheSmallPicture() {
+        openAt24()
+        activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
+        screen(1)
+        activity.switchTo(film.copy(title = "Quiet Harbor"))
+        activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+        assertEquals("not known yet", 0, asked)
+        rate(25.0)
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun theFilmGoesOnInTheSmallPictureWhileTheScreenSwitches() {
+        open(film)
+        rate(24.0)
+        assertFalse(player.playWhenReady)
+        activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
+        assertTrue("nothing to wait for", player.playWhenReady)
+    }
+
+    /** Behind the menus the screen has its own mode: it switches again as the film comes back, and Play waits for it. */
+    @Test
+    fun playAfterHomeWaitsForTheScreen() {
+        openAt24()
+        for (again in listOf(false, true)) {
+            controller!!.pause().stop()
+            screen(1)
+            controller!!.restart().resume()
+            after(200)
+            assertFalse("left paused", player.playWhenReady)
+            player.play()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("still dark", player.playWhenReady)
+            if (again) {
+                player.play()
+                assertTrue("pressed again", player.playWhenReady)
+                player.pause()
+            }
+            screen(3)
+            after(FrameRateMatching.SETTLE_MS + 100)
+            assertEquals("as the viewer left it", !again, player.playWhenReady)
+        }
+        controller!!.pause().stop()
+        controller!!.restart().resume()
+        player.play()
+        assertTrue("the screen never left", player.playWhenReady)
+    }
+
+    /** The screen is still at the last film's rate as the next one opens: it is not the screen's own. */
+    @Test
+    fun aFilmOpenedRightAfterAnotherKnowsTheScreensOwnMode() {
+        openAt24()
+        val first = controller!!
+        first.get().finish()
+        first.pause()
+        open(film.copy(title = "Quiet Harbor"))
+        rate(24.0)
+        assertEquals("asked for this window too", 3, asked)
+        first.stop().destroy()
+        activity.switchTo(film.copy(title = "Harbor Lights"))
+        rate(60.0)
+        assertEquals("the screen's own", 0, asked)
+        assertFalse("which it goes back to", player.playWhenReady)
+    }
+
+    /** A TV's mode comes with its density and its colours: the player made again would ask for it again, without end. */
+    @Test
+    fun aChangeOfTheScreenDoesNotMakeThePlayerAgain() {
+        val handled = app.packageManager.getActivityInfo(android.content.ComponentName(app, PlayerActivity::class.java), 0).configChanges
+        val changes = mapOf(
+            "size" to ActivityInfo.CONFIG_SCREEN_SIZE, "smallest size" to ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE,
+            "layout" to ActivityInfo.CONFIG_SCREEN_LAYOUT, "density" to ActivityInfo.CONFIG_DENSITY, "colours" to ActivityInfo.CONFIG_COLOR_MODE,
+        )
+        for ((name, change) in changes) assertTrue(name, handled and change != 0)
     }
 }

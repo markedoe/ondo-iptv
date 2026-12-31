@@ -283,9 +283,11 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   after the device started again, it becomes the last crash ("the device restarted during playback").
 - **Frame rate** on a TV before Android 12: nothing at first. With Settings → Player → Match the film's frame rate, a film,
   an episode or a replay asks for the display mode of the same resolution that fits it best (its own rate, else a multiple,
-  else 24 Hz for 23.976) through `preferredDisplayModeId`, and the player waits for the screen, at most 5 s; the screen goes
-  back to its own mode when the player closes. The rate is the stream's, or read from the first 3.2 s of pictures when it is
-  missing or may be rounded; not known, nothing changes (`player/FrameRateMatching.kt`, `player/FilmRate.kt`).
+  else 24 Hz for 23.976; never 25 or 30 Hz, at which the controls would drag) through `preferredDisplayModeId`, and the
+  player waits for the screen, at most 5 s, as Play does on coming back from the TV's home; the screen goes back to its own
+  mode when the player closes. The rate is the stream's, or read from the first 3.2 s of pictures as they load when it is
+  missing or may be rounded (the stream's figure stays when they are uneven); not known, nothing changes. Another source
+  chosen during the film has its own rate (`player/FrameRateMatching.kt`, `player/FilmRate.kt`).
 - **Frame rate** on a TV with Android 12 or later: a film, an episode or a replay asks the screen for its own frame
   rate with `Surface.setFrameRate(…, CHANGE_FRAME_RATE_ALWAYS)`, as Google recommends for movies; Android switches
   only if the viewer set the TV to match the content's frame rate, and the player waits for the screen meanwhile

@@ -3,6 +3,7 @@ package com.markedoe.ondo.player
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
@@ -40,8 +41,8 @@ class PictureTimes {
     sealed interface Answer {
         data object Waiting : Answer
 
-        /** [rate]: one of [FilmRate]'s; null when the pictures tell none. */
-        data class Known(val rate: Double?) : Answer
+        /** [rate]: one of [FilmRate]'s; null when the pictures tell none, [uneven] when they do not follow each other evenly. */
+        data class Known(val rate: Double?, val uneven: Boolean = false) : Answer
     }
 
     private val times = ArrayList<Long>()
@@ -58,12 +59,12 @@ class PictureTimes {
         if (times.size < next) return Answer.Waiting
         next += STEP
         val sorted = times.sorted()
-        if (sorted[sorted.size - 1 - REORDERED] - sorted[0] < MIN_SPAN_US) return if (times.size >= MOST) Answer.Known(null) else Answer.Waiting
+        if (sorted[sorted.size - 1 - REORDERED] - sorted[0] < MIN_SPAN_US) return if (times.size >= MOST) Answer.Known(null, uneven = true) else Answer.Waiting
         // The last ones may still miss a picture stored after one it is shown before.
         val shown = sorted.subList(0, sorted.size - REORDERED)
         val length = (shown.last() - shown.first()).toDouble() / (shown.size - 1)
         val even = (1 until shown.size).all { abs(shown[it] - shown[it - 1] - length) <= UNEVEN_US }
-        return Answer.Known(if (even) FilmRate.standard(1_000_000 / length) else null)
+        return Answer.Known(if (even) FilmRate.standard(1_000_000 / length) else null, uneven = !even)
     }
 
     private companion object {
@@ -80,51 +81,87 @@ class PictureTimes {
 
 /**
  * Media3's extractors, listened to: the times of the pictures are read as the film loads, seconds before they show, so
- * that the screen is asked for its mode as early as can be. Answers once, on a loading thread; a film in pieces (HLS,
- * DASH) is not read here, and says its rate in its playlist.
+ * that the screen is asked for its mode as early as can be. Answers once, on a loading thread, with where the rate comes
+ * from: the "pictures", or the "stream" that says one whose pictures do not follow evenly. Another source of the film is
+ * read [again]; [answered], nothing is read until then. A film in pieces (HLS, DASH) is not read here, and says its rate
+ * in its playlist.
  */
 @OptIn(UnstableApi::class)
-class PictureTimesReader(factory: ExtractorsFactory = DefaultExtractorsFactory(), private val onRate: (Double?) -> Unit) :
-    ForwardingExtractorsFactory(factory) {
-    /** Pictures were read here: their times will tell the rate, or that there is none. */
+class PictureTimesReader(
+    factory: ExtractorsFactory = DefaultExtractorsFactory(),
+    private var answered: Boolean = false,
+    private val onRate: (rate: Double?, source: String) -> Unit,
+) : ForwardingExtractorsFactory(factory) {
+    /**
+     * The film's pictures are read here: their times will tell the rate, or that there is none. True from their track on,
+     * which comes before the player knows their format: the first picture may come long after it.
+     */
     @Volatile
     var reads = false
         private set
 
     private val times = PictureTimes()
-    private var answered = false
+
+    /** The rate the stream says, kept for pictures that tell none. */
+    private var said: Double? = null
+
+    /** The source read: what the one before still loads is not taken for it. */
+    private var source = 0
+
+    /** Another source of the film opens: its rate is told too. */
+    @Synchronized
+    fun again() {
+        source += 1
+        times.restart()
+        answered = false
+        reads = false
+        said = null
+    }
 
     override fun createExtractors(): Array<Extractor> = listened(super.createExtractors())
 
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> = listened(super.createExtractors(uri, responseHeaders))
 
-    private fun listened(extractors: Array<Extractor>): Array<Extractor> = Array(extractors.size) { Listened(extractors[it]) }
+    @Synchronized
+    private fun listened(extractors: Array<Extractor>): Array<Extractor> = Array(extractors.size) { Listened(extractors[it], source) }
 
     @Synchronized
-    private fun restart() = times.restart()
-
-    @Synchronized
-    private fun picture(timeUs: Long) {
-        if (answered) return
-        reads = true
-        val answer = times.add(timeUs) as? PictureTimes.Answer.Known ?: return
-        answered = true
-        onRate(answer.rate)
+    private fun restart(from: Int) {
+        if (from == source) times.restart()
     }
 
-    private inner class Listened(extractor: Extractor) : ForwardingExtractor(extractor) {
+    @Synchronized
+    private fun found(from: Int) {
+        if (from == source) reads = true
+    }
+
+    @Synchronized
+    private fun says(rate: Float, from: Int) {
+        if (from == source) said = FilmRate.standard(rate.toDouble())
+    }
+
+    @Synchronized
+    private fun picture(timeUs: Long, from: Int) {
+        if (answered || from != source) return
+        val answer = times.add(timeUs) as? PictureTimes.Answer.Known ?: return
+        answered = true
+        val fallback = said.takeIf { answer.uneven }
+        if (fallback != null) onRate(fallback, "stream") else onRate(answer.rate, "pictures")
+    }
+
+    private inner class Listened(extractor: Extractor, private val from: Int) : ForwardingExtractor(extractor) {
         override fun init(output: ExtractorOutput) {
-            restart()
-            super.init(Output(output))
+            restart(from)
+            super.init(Output(output, from))
         }
 
         override fun seek(position: Long, timeUs: Long) {
-            restart()
+            restart(from)
             super.seek(position, timeUs)
         }
     }
 
-    private inner class Output(output: ExtractorOutput) : ForwardingExtractorOutput(output) {
+    private inner class Output(output: ExtractorOutput, private val from: Int) : ForwardingExtractorOutput(output) {
         private var video: TrackOutput? = null
 
         /** The first picture track only: a cover or a second angle has its own times. */
@@ -132,14 +169,20 @@ class PictureTimesReader(factory: ExtractorsFactory = DefaultExtractorsFactory()
             val track = super.track(id, type)
             if (type != C.TRACK_TYPE_VIDEO || (video != null && video !== track)) return track
             video = track
-            return Pictures(track)
+            found(from)
+            return Pictures(track, from)
         }
     }
 
-    private inner class Pictures(track: TrackOutput) : ForwardingTrackOutput(track) {
+    private inner class Pictures(track: TrackOutput, private val from: Int) : ForwardingTrackOutput(track) {
+        override fun format(format: Format) {
+            super.format(format)
+            says(format.frameRate, from)
+        }
+
         override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
             super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
-            picture(timeUs)
+            picture(timeUs, from)
         }
     }
 }
