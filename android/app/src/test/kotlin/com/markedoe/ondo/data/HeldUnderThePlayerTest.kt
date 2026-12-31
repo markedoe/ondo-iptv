@@ -116,6 +116,7 @@ class HeldUnderThePlayerTest {
             val tv = withPlaylist(http)
             val told = "$name, under ${key ?: "a channel"}"
             tv.playbackStarted(key)
+            tv.playerPlaying(true)
             http.asked.clear()
             trigger.second(tv)
             pass(24 * OndoRepository.HOUR_MS)
@@ -264,5 +265,109 @@ class HeldUnderThePlayerTest {
         assertSame(shown.movies.single(), next.state.value.content.movies.first())
         assertSame(shown.channels, next.state.value.content.channels)
         assertEquals(writes + 1, store.contentWrites.get())
+    }
+
+    /**
+     * A player that failed, or that has played nothing for half an hour in a row, holds nothing any more: what waited runs, and
+     * stops again as it plays again. A shorter pause holds, however many there are.
+     */
+    @Test
+    fun aPlayerThatNoLongerPlaysLetsTheRefreshesGo() {
+        val idle = OndoRepository.IDLE_PLAYER_MS
+        val after = OndoRepository.REFRESH_AFTER_PLAYBACK_MS
+        for (key in listOf("film", null)) runTest {
+            folder.root.listFiles()?.forEach { it.deleteRecursively() }
+            val http = Http()
+            val tv = withPlaylist(http)
+            http.asked.clear()
+            tv.playbackStarted(key)
+            tv.playerPlaying(true)
+            tv.refresh()
+            // It plays for hours, then with pauses.
+            pass(5 * OndoRepository.HOUR_MS)
+            repeat(3) {
+                tv.playerPlaying(false)
+                pass(idle - 1_000)
+                tv.playerPlaying(true)
+                pass(1_000)
+            }
+            assertEquals("under $key", 0, http.asked.size)
+
+            // Paused for longer, the app left meanwhile: it runs, and the player playing again stops it.
+            http.slow = list
+            tv.playerPlaying(false)
+            pass(60_000)
+            tv.playbackEnded()
+            pass(idle - 60_000 + after)
+            assertEquals("paused for half an hour, $key", 1, http.count(list))
+            assertTrue(tv.state.value.isLoading)
+            tv.playerPlaying(true)
+            assertFalse("stopped as it plays again", tv.state.value.isLoading)
+            http.answer.complete(Unit)
+            http.slow = null
+            pass(OndoRepository.HOUR_MS)
+            assertTrue(tv.holdsRefresh)
+            assertEquals(1, http.count(list))
+
+            // Then its source fails for good.
+            tv.playerFailed()
+            pass(after)
+            assertEquals("failed, $key", 2, http.count(list))
+            pass(60_000)
+            assertFalse(tv.holdsRefresh)
+            tv.playerClosed()
+            pass(OndoRepository.HOUR_MS)
+            assertEquals("once", 2, http.count(list))
+        }
+    }
+
+    /** Opened and never played (a question left on screen): the half hour counts from there. */
+    @Test
+    fun aPlayerThatNeverPlayedLetsThemGoToo() = runTest {
+        val http = Http()
+        val tv = withPlaylist(http)
+        http.asked.clear()
+        tv.playerOpened()
+        tv.refresh()
+        pass(OndoRepository.IDLE_PLAYER_MS)
+        assertEquals(0, http.count(list))
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
+        assertEquals(1, http.count(list))
+    }
+
+    /** Held, or stopped and held again, for more than a day: it runs as soon as nothing plays. The count starts anew once it ran. */
+    @Test
+    fun aRefreshHeldForMoreThanADayRunsAtOnce() = runTest {
+        val http = Http()
+        val tv = withPlaylist(http)
+        http.asked.clear()
+        tv.playbackStarted("film")
+        tv.refresh()
+        time += 23 * OndoRepository.HOUR_MS
+        http.slow = list
+        tv.playerClosed()
+        testScheduler.runCurrent()
+        assertEquals("less than a day: not at once", 0, http.count(list))
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
+        assertEquals(1, http.count(list))
+        // Stopped by the next film: it has waited since the first one.
+        tv.playbackStarted("another")
+        http.answer.complete(Unit)
+        http.slow = null
+        time += 2 * OndoRepository.HOUR_MS
+        tv.playerClosed()
+        testScheduler.runCurrent()
+        assertEquals("more than a day: at once", 2, http.count(list))
+        pass(60_000)
+        assertFalse(tv.holdsRefresh)
+
+        tv.playbackStarted("a third")
+        time += 25 * OndoRepository.HOUR_MS
+        tv.refresh()
+        tv.playerClosed()
+        testScheduler.runCurrent()
+        assertEquals("held for a moment only", 2, http.count(list))
+        pass(OndoRepository.REFRESH_AFTER_PLAYBACK_MS)
+        assertEquals(3, http.count(list))
     }
 }

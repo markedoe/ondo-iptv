@@ -1202,6 +1202,8 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         reporter.isPlaying(isPlaying)
+                        // Not a player let go meanwhile (another title's took its place).
+                        if (player === exoPlayer) (application as OndoApplication).repository.playerPlaying(isPlaying)
                         if (isPlaying) savePlayingNow()
                         playerView?.keepScreenOn = isPlaying
                         updatePictureInPictureParams()
@@ -1231,6 +1233,8 @@ class PlayerActivity : ComponentActivity() {
                         reporter.playbackState(state, exoPlayer.playWhenReady)
                         // Play pressed during a channel's wait prepared what the player held: the address planned opens.
                         if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
+                        // Resumed after a long pause, or tried again: the refreshes let go meanwhile stop before it plays.
+                        if (state == Player.STATE_BUFFERING && player === exoPlayer && exoPlayer.playWhenReady) (application as OndoApplication).repository.playerOpened()
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1945,6 +1949,7 @@ class PlayerActivity : ComponentActivity() {
         cancelLiveReconnection()
         controls.hide()
         errorMessage = message
+        (application as OndoApplication).repository.playerFailed()
     }
 
     /** A new title: its freezes and counters start from nothing. */
