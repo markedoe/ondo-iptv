@@ -256,21 +256,26 @@ extension AppModel {
         }
     }
 
-    /// Up to `limit` titles for the hero carousel, by release date and not by the day the provider added them
-    /// (`RecentReleases.pick`): the movies released in the last 90 days and the series with an episode in the last 30,
-    /// best first by their rating for new titles plus freshness, those not rated enough after them by date, movies and
-    /// series in turn; with no recent release, none (Home shows no carousel). Only titles with artwork, nothing from a
-    /// hidden or locked category or a hidden language, never a title watched (`watchedKeys`, as its poster's check mark:
-    /// a movie, a series watched to its last episode; the next titles take their place, those in progress stay), whatever
-    /// Settings says of watched movies; each film, and each series, once.
-    /// Picked again when the carousel's fill brought dates (`TMDbMetadata.carouselRevision`) or something was watched.
+    /// Up to `limit` titles for the hero carousel, by release date and not by the day the provider added them: of the movies
+    /// released in the last 90 days and the series with an episode in the last 30 (`RecentReleases`), the choice of the
+    /// day (`CarouselRotation.pick`: never seen first, another each day, a title seen on two days at rest); with no recent
+    /// release, none (Home shows no carousel). Only titles with artwork, nothing from a hidden or locked category or a
+    /// hidden language, never a title watched (`watchedKeys`, as its poster's check mark: a movie, a series watched to its
+    /// last episode; other titles take their place), whatever Settings says of watched movies; one in Continue Watching is
+    /// not chosen, unless a new episode came out since; each film, and each series, once.
+    /// The day is the one Home came on screen (`startCarouselDay`), and its choice is kept (`CarouselMemories`). Picked
+    /// again when the carousel's fill brought dates (`TMDbMetadata.carouselRevision`) or something was watched.
     /// None while the viewer hides the carousel (`homeCarouselHidden`).
-    func heroItems(limit: Int = 5, now: Date = .now) -> [ShowcaseItem] {
+    func heroItems(limit: Int = 5) -> [ShowcaseItem] {
         // Hidden by the viewer (Settings → Row Order): none, and nothing is picked.
-        guard !homeCarouselHidden else { return [] }
-        let today = RecentReleases.today(now)
+        guard !homeCarouselHidden, let playlist = activePlaylist else { return [] }
+        let today = carouselDay
         let watched = watchedKeys
-        let key = newKey("hero", today...today) + "|\(limit)|\(watched.hashValue)|\(tmdbMetadata.carouselRevision)|\(films.isGrouped)|\(shows.isGrouped)"
+        let profile = activeProfile
+        let revision = tmdbMetadata.carouselRevision
+        let whole = carousels.isWhole(playlist: playlist.id, revision: revision)
+        let key = newKey("hero", today...today)
+            + "|\(profile.id.uuidString)|\(limit)|\(watched.hashValue)|\(revision)|\(whole)|\(films.isGrouped)|\(shows.isGrouped)"
         return cachedList(key) { () -> [ShowcaseItem] in
             let movies: [ShowcaseItem] = self.movies(in: nil, sort: .playlist, includingWatched: true).map(ShowcaseItem.movie)
             let series: [ShowcaseItem] = self.series(in: nil, sort: .playlist).map(ShowcaseItem.series)
@@ -281,16 +286,30 @@ extension AppModel {
                 released[item.id] = day
                 return true
             }
+            let inProgress = self.carouselInProgress()
             var byID: [String: ShowcaseItem] = [:]
             // One card per title (`RecentReleases.identity`): a series listed once per new episode or under other categories.
             let candidates = self.distinctTitles(recent).map { item -> RecentReleases.Candidate in
                 byID[item.id] = item
                 let votes = self.tmdbTitle(for: item)?.votes
+                let isSeries = item.contentType == .series
+                let started: Bool = inProgress[item.id].map { day in
+                    CarouselRotation.leavesOutInProgress(series: isSeries, released: released[item.id], watched: day)
+                } ?? false
                 return RecentReleases.Candidate(id: item.id, title: item.title, released: released[item.id], average: votes?.average,
                                                 votes: votes?.count ?? 0, categoryID: item.categoryID, hasArtwork: self.hasArtwork(item),
-                                                identity: Self.carouselIdentity(item), series: item.contentType == .series)
+                                                identity: Self.carouselIdentity(item), series: isSeries,
+                                                genre: self.carouselGenre(of: item), inProgress: started)
             }
-            return RecentReleases.pick(candidates, today: today, size: limit).compactMap { byID[$0.id] }
+            let memory = self.carousels.memory(of: profile)
+            let list = playlist.id.uuidString
+            let picked = CarouselRotation.pick(candidates, today: today, size: limit, profile: profile.id.uuidString.lowercased(), memory: memory,
+                                               planned: memory.planned(playlist: list, today: today))
+            // Today's carousel from now on, whatever is learnt of the titles meanwhile.
+            if whole, !picked.isEmpty {
+                self.carousels.update(profile) { $0.planning(playlist: list, today: today, picked: picked.map(\.identity)) }
+            }
+            return picked.compactMap { byID[$0.id] }
         }
     }
 
