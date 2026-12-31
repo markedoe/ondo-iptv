@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -116,14 +117,17 @@ class SourceSwitchViewsTest {
         assertTrue("$focused is white and $other is not: $seen", seen.first > 0.9f && seen.second < 0.6f)
     }
 
-    /** One answer under the other on a TV too, with a long name: the remote still reaches both. */
+    /** One answer under the other on a TV too, in a card too narrow for both: the remote still reaches each. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theRemoteReachesBothAnswersOneUnderTheOther() {
         var switched = 0
         var kept = 0
-        val long = hd.copy(label = "Ultra HD · French · extended version with commentary")
-        show { SwitchPromptCard(long, television = true, onSwitch = { switched++ }, onKeepTrying = { kept++ }) }
+        show {
+            Box(Modifier.fillMaxSize()) {
+                SwitchPromptCard(hd, television = true, onSwitch = { switched++ }, onKeepTrying = { kept++ }, modifier = Modifier.width(220.dp))
+            }
+        }
         fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
         assertStacked(Triple(bounds("switchPrompt"), bounds("switchAccept"), bounds("switchKeepTrying")))
         compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
