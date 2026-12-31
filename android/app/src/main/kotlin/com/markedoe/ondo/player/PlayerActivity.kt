@@ -1133,7 +1133,10 @@ class PlayerActivity : ComponentActivity() {
         val ordinary = ordinaryMode ?: current
         val mode = FrameRateMatching.modeFor(rate, ordinary, current, display.supportedModes.map { it.asScreenMode() })
         val asked = if (mode.id == ordinary.id) 0 else mode.id
-        if (asked == window.attributes.preferredDisplayModeId) {
+        if (asked == window.attributes.preferredDisplayModeId || mode.id == current.id) {
+            // Already there: nothing to wait for.
+            if (asked != 0) ordinaryMode = ordinary
+            askMode(asked)
             ScreenModeDiagnostics.tell(diagnosticsSink, rate, source, current, null, current, 0)
             return
         }
