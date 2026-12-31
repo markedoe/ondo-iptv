@@ -168,14 +168,16 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 .focusProperties {
                     onEnter = { if (requestedFocusDirection != FocusDirection.Enter) runCatching { requesters.getValue(section).requestFocus() } }
                 }
-                .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .focusGroup()
+                // Every part shows whole on a TV's screen; with larger text, they scroll rather than being cut.
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 stringResource(R.string.settings),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 24.dp),
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 12.dp),
             )
             sections.forEach { item ->
                 SectionItem(
