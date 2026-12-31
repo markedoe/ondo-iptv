@@ -101,6 +101,11 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
         // The first frame begun after the key was answered is the one that shows it.
         if (startNanos < key.handled) return
         pending = null
+        // It changed nothing: this frame is another thing's, seconds later on a page that stands still.
+        if (startNanos - key.handled > SHOWN_WITHIN_NANOS) {
+            withoutFrame++
+            return
+        }
         val ms = (endNanos - key.pressed) / 1_000_000L
         keys.add(ms)
         if (ms > SLOW_KEY_MS) {
@@ -183,6 +188,9 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
 
         /** A key with no frame this long after it changed nothing on screen. */
         private const val NO_FRAME_NANOS = 100_000_000L
+
+        /** A frame begun later than this after a key does not show that key. */
+        private const val SHOWN_WITHIN_NANOS = 1_000_000_000L
     }
 }
 
