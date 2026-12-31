@@ -272,6 +272,8 @@ final class AppModel {
     /// When each title's details came from the provider: those are the ones kept on disk (AppModel+StoredDetails).
     @ObservationIgnored var movieDetailsFetchedAt: [String: Date] = [:]
     @ObservationIgnored var seriesDetailsFetchedAt: [String: Date] = [:]
+    /// The series the provider gave no episode for since the playlist opened: not asked again at each opening of theirs.
+    @ObservationIgnored var emptySeriesAsked: Set<String> = []
     /// The playlist whose details are in memory, the reading of its document, the pending save and the last write.
     @ObservationIgnored var detailsPlaylistID: UUID?
     @ObservationIgnored var storedDetailsLoad: Task<Void, Never>?

@@ -106,6 +106,17 @@ struct HomeView: View {
                 row(key, metrics: metrics)
             }
 
+            if model.homeAllHidden {
+                Text("Everything on Home is hidden. Choose what to show in Settings, Row Order.")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, metrics.gutter)
+                    .padding(.vertical, 40)
+                    .accessibilityIdentifier("homeAllHidden")
+            }
+
             reminders
                 .padding(.horizontal, metrics.gutter)
 

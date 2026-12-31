@@ -111,6 +111,151 @@ final class LiveReconnectsTests: XCTestCase {
         XCTAssertNil(controller.player.currentItem)
     }
 
+    /// The error AVPlayer reports for the item playing, as its notification brings it (`handleFailure`).
+    private func fail(_ controller: PlayerController) {
+        guard let item = controller.player.currentItem else { return XCTFail("nothing plays") }
+        NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
+    }
+
+    /// Before the fix a channel that failed in picture in picture (or on a TV) moved on to its `.ts` address, which VLC
+    /// plays: the player was emptied, and picture in picture ended the session.
+    func testAFailureShownElsewhereNeverHandsTheChannelToVLC() async throws {
+        let controller = player(jitter: 1_000)
+        var item = channel()
+        item.fallbackURLs = [URL(string: "http://127.0.0.1:9/news.ts")!]
+        controller.showsElsewhereForTests = true
+        controller.load(item)
+        let playing = try XCTUnwrap(controller.player.currentItem)
+        fail(controller)
+        for _ in 0..<200 where controller.liveReconnects.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(controller.liveReconnects.count, 1, "it waits to reconnect")
+        XCTAssertEqual(controller.activeEngine, .apple)
+        XCTAssertFalse(controller.forceVLCForItem)
+        XCTAssertTrue(controller.player.currentItem === playing, "the item stays: picture in picture hangs on it")
+        XCTAssertEqual(controller.state, .loading)
+    }
+
+    /// The same when VLC's address comes first (it failed, and AVPlayer plays the second): the reconnections open the one
+    /// AVPlayer plays, to the error.
+    func testReconnectionsShownElsewherePassOverTheAddressesOfVLC() async throws {
+        let controller = player(jitter: 0.001)
+        var item = channel()
+        item.streamURL = URL(string: "http://127.0.0.1:9/news.ts")!
+        item.fallbackURLs = [URL(string: "http://127.0.0.1:9/news.m3u8")!]
+        controller.load(item)
+        controller.candidateIndex = 1
+        controller.loadCurrentCandidate()
+        controller.showsElsewhereForTests = true
+        XCTAssertEqual(controller.nextCandidate(from: 0), 1)
+        for _ in 0..<500 {
+            if case .failed = controller.state { break }
+            XCTAssertEqual(controller.activeEngine, .apple)
+            fail(controller)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .failed = controller.state else { return XCTFail("still reconnecting: \(controller.state)") }
+        XCTAssertEqual(controller.activeEngine, .apple)
+        XCTAssertNotNil(controller.player.currentItem)
+        XCTAssertEqual(controller.liveReconnects.count, LiveReconnects.limit)
+        // Back in the app, every address counts again.
+        controller.showsElsewhereForTests = false
+        XCTAssertEqual(controller.nextCandidate(from: 0), 0)
+    }
+
+    /// Before the fix a reconnection played a channel paused by the viewer, the sleep timer or a cast.
+    func testAPausedChannelStaysPausedThroughAReconnection() async throws {
+        let pauses: [(String, (PlayerController) -> Void)] = [("viewer or cast", { $0.pause() }), ("sleep timer", { $0.sleepTimeUp() })]
+        for (name, pause) in pauses {
+            let controller = player(jitter: 0.001)
+            controller.load(channel())
+            pause(controller)
+            XCTAssertNotNil(controller.reconnectLive())
+            XCTAssertFalse(controller.playsWhenReady, name)
+            XCTAssertEqual(controller.state, .paused, name)
+            for _ in 0..<200 where controller.player.currentItem == nil { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(controller.player.rate, 0, name)
+            XCTAssertFalse(controller.playsWhenReady, name)
+            controller.stop()
+        }
+        // A channel that plays goes on playing.
+        let controller = player(jitter: 1_000)
+        controller.load(channel())
+        XCTAssertNotNil(controller.reconnectLive())
+        XCTAssertTrue(controller.playsWhenReady)
+        XCTAssertEqual(controller.state, .loading)
+    }
+
+    // MARK: Automatic reconnection off
+
+    private func assertStopped(_ controller: PlayerController, _ place: String) {
+        guard case .failed(let message, _) = controller.state else { return XCTFail("\(place): the error with Try Again, not \(controller.state)") }
+        XCTAssertEqual(message, String(localized: "This channel stopped: the provider may have closed it, or the connection limit is reached."), place)
+        XCTAssertEqual(controller.liveReconnects.count, 0, place)
+    }
+
+    /// Before the fix AVPlayer reconnected a channel the provider closed whatever the setting said.
+    func testWithReconnectionOffAChannelThatEndsShowsTheError() async throws {
+        let controller = player(jitter: 1_000)
+        controller.autoRetry = false
+        controller.load(channel())
+        let item = try XCTUnwrap(controller.player.currentItem)
+        NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        for _ in 0..<200 {
+            if case .failed = controller.state { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        assertStopped(controller, "AVPlayer")
+        controller.retry()
+        XCTAssertEqual(controller.state, .loading, "Try Again opens it")
+    }
+
+    #if canImport(VLCKitSPM)
+    /// Before the fix a channel VLC saw closed, or stalled, kept its spinner for good with the setting off.
+    func testWithReconnectionOffAChannelOfVLCThatStopsShowsTheError() throws {
+        func opened(retries: Bool) -> PlayerController {
+            let controller = player(jitter: 1_000)
+            controller.autoRetry = retries
+            // Not automatic: a stall would lengthen the buffer the whole app keeps.
+            controller.liveBufferSetting = 5
+            var item = channel()
+            item.streamURL = URL(string: "http://127.0.0.1:9/news.ts")!
+            controller.load(item)
+            controller.state = .playing
+            return controller
+        }
+        let closed = opened(retries: false)
+        XCTAssertEqual(closed.activeEngine, .vlc)
+        closed.vlcBackend?.onEvent?(.ended)
+        assertStopped(closed, "closed")
+
+        // Plays five seconds, then nothing comes for `seconds`.
+        func stall(_ controller: PlayerController, for seconds: Double) {
+            var clock = 0.0
+            var media = 0.0
+            var bytes = 0
+            while clock < 5 + seconds, controller.state == .playing {
+                if clock < 5 {
+                    media += 0.5
+                    bytes += 100_000
+                }
+                controller.record(PlaybackSample(clock: clock, mediaTime: media, receivedBytes: bytes, consumedBytes: bytes,
+                                                 displayedPictures: Int(media * 25), lostPictures: 0, isPlaying: true))
+                clock += 0.5
+            }
+        }
+        let stalled = opened(retries: false)
+        stall(stalled, for: 20)
+        XCTAssertEqual(stalled.state, .playing, "a stop often ends by itself, and nothing would open it again")
+        let stalledForGood = opened(retries: false)
+        stall(stalledForGood, for: 40)
+        assertStopped(stalledForGood, "stalled")
+        // On, it reconnects after 12 s as before.
+        let reconnects = opened(retries: true)
+        stall(reconnects, for: 20)
+        XCTAssertEqual(reconnects.liveReconnects.count, 1)
+    }
+    #endif
+
     /// The provider ends the live stream each time it opens: the player gives up after a handful of reconnections, on
     /// the error, instead of opening it again for as long as it stays open.
     func testALiveStreamThatEndsEachTimeIsNotOpenedForever() async throws {

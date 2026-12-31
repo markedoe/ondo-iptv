@@ -17,6 +17,11 @@ enum UITestFixture {
     /// `-uitest-tips`: Settings sells the tips at fixed prices, without the App Store (`FixtureTipStore`).
     static let sellsTips = ProcessInfo.processInfo.arguments.contains("-uitest-tips")
 
+    /// `-uitest-question responding|slow|slow-alone`: the player opens with that question about its source.
+    private static let question = UserDefaults.standard.string(forKey: "uitest-question")
+    /// `-uitest-home no-carousel|empty`: Home without its carousel, or with everything hidden.
+    private static let home = UserDefaults.standard.string(forKey: "uitest-home")
+
     private static let hls = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"
     private static let hlsAdvanced = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
 
@@ -239,6 +244,11 @@ enum UITestFixture {
     @MainActor
     static func decorate(_ model: AppModel) async {
         injectDetails(into: model)
+        if home != nil { model.setHomeCarouselShown(false) }
+        if home == "empty" {
+            let rows = model.arrangedHomeRows().map(\.key)
+            model.setRowOrder(tab: SyncRows.home, arranged: rows, hidden: rows)
+        }
         guard isShowcase || opensMultiview else { return }
         let channels = model.content.channels
         // The guide loads in the background: reminders need it.
@@ -251,6 +261,17 @@ enum UITestFixture {
         if opensMultiview, AppModel.supportsMultiview {
             for channel in channels.prefix(4) { model.addToMultiview(channel) }
         }
+    }
+
+    /// Asks the question of `-uitest-question` about made-up sources, without waiting for a source to fail.
+    @MainActor
+    static func ask(_ sources: SourceSwitching) {
+        guard isEnabled, let question, let playing = URL(string: hlsAdvanced), let other = URL(string: hls) else { return }
+        sources.known(
+            original: PlaySource(id: "fixture", label: "4K", streamURL: playing),
+            others: question == "slow-alone" ? [] : [PlaySource(id: "fixture-other", label: "Full HD", streamURL: other, kind: .quality)]
+        )
+        sources.offer(slow: question != "responding")
     }
 
     /// The titles out lately, in days before today (a series: its latest episode), as TMDb dates them: Home's carousel

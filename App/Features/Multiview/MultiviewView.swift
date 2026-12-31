@@ -149,7 +149,7 @@ struct MultiviewTile: View {
         case .failed(_, let attribution):
             VStack(spacing: 8) {
                 Image(systemName: attribution.systemImage).font(.title2)
-                Button("Retry") { controller.retry() }
+                Button("Try Again") { controller.retry() }
                     .buttonStyle(.bordered)
             }
             .foregroundStyle(.white)

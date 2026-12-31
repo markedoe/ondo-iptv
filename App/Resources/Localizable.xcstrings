@@ -20283,46 +20283,6 @@
         }
       }
     },
-    "Retry": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réessayer"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reintentar"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tentar novamente"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إعادة المحاولة"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "फिर से कोशिश करें"
-          }
-        }
-      }
-    },
     "San Sebastián Film Festival": {
       "localizations": {
         "fr": {
@@ -32479,6 +32439,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "वापस गए"
+          }
+        }
+      }
+    },
+    "This source is too slow. Switch to %@?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette source est trop lente. Passer à %@ ?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta fuente es demasiado lenta. ¿Cambiar a %@?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta fonte está lenta demais. Trocar para %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此来源速度太慢。要切换到 %@ 吗？"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا المصدر بطيء جدًا. هل تريد التبديل إلى %@؟"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह स्रोत बहुत धीमा है। %@ पर स्विच करें?"
+          }
+        }
+      }
+    },
+    "This channel stopped: the provider may have closed it, or the connection limit is reached.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette chaîne s’est arrêtée : le fournisseur l’a peut-être fermée, ou la limite de connexions est atteinte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal se ha detenido: puede que el proveedor lo haya cerrado o que se haya alcanzado el límite de conexiones."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este canal parou: o provedor pode tê-lo fechado, ou o limite de conexões foi atingido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此频道已停止：可能是服务商关闭了它，或已达到连接数上限。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقفت هذه القناة: ربما أغلقها المزوّد، أو تم بلوغ حد الاتصالات."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह चैनल रुक गया: हो सकता है प्रदाता ने इसे बंद कर दिया हो, या कनेक्शन की सीमा पूरी हो गई हो।"
+          }
+        }
+      }
+    },
+    "Everything on Home is hidden. Choose what to show in Settings, Row Order.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout est masqué sur l’accueil. Choisissez ce qui s’affiche dans Réglages, Ordre des rangées."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo está oculto en Inicio. Elige qué mostrar en Ajustes, Orden de las filas."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo está oculto em Início. Escolha o que mostrar em Ajustes, Ordem das fileiras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“首页”的内容已全部隐藏。请在“设置”的“行顺序”中选择要显示的内容。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل شيء في الرئيسية مخفي. اختر ما تريد إظهاره في الإعدادات، ترتيب الصفوف."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "होम पर सब कुछ छिपा हुआ है। सेटिंग्स, पंक्तियों का क्रम में चुनें कि क्या दिखाना है।"
           }
         }
       }

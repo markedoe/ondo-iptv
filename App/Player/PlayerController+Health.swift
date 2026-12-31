@@ -27,7 +27,8 @@ extension PlayerController {
     }
 
     /// A new sample. VLC does not report its freezes: once a stall outlasts its buffer the picture stops and the
-    /// spinner shows, and a live channel that received nothing for 12 s is reconnected, as with AVPlayer. Only the
+    /// spinner shows, and a live channel that received nothing for `liveStallLimit` is reconnected (or shows the error,
+    /// automatic reconnection off), as with AVPlayer. Only the
     /// start and the end of such a freeze touch `isBuffering`, so the spinner VLC's own events show while opening or
     /// seeking stays.
     func record(_ sample: PlaybackSample) {
@@ -53,7 +54,7 @@ extension PlayerController {
             freezeShown = frozen
             isBuffering = frozen
         }
-        if state == .playing, isLive, autoRetry, health.currentStall >= 12 {
+        if state == .playing, isLive, health.currentStall >= liveStallLimit {
             freezeShown = false
             reconnectLive()
         }

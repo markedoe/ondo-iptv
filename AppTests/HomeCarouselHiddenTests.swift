@@ -85,6 +85,19 @@ final class HomeCarouselHiddenTests: XCTestCase {
         XCTAssertGreaterThan(model.tmdbMetadata.carouselRevision, revision)
     }
 
+    /// Before the fix Home was almost blank once the carousel and every row were hidden: it now says where to show them.
+    func testHomeSaysSoOnlyWhenEverythingIsHidden() async throws {
+        let model = try await device()
+        let rows = model.arrangedHomeRows().map(\.key)
+        XCTAssertFalse(model.homeAllHidden)
+        model.setRowOrder(tab: SyncRows.home, arranged: rows, hidden: rows)
+        XCTAssertFalse(model.homeAllHidden, "the carousel is left")
+        model.setHomeCarouselShown(false)
+        XCTAssertTrue(model.homeAllHidden)
+        model.setRowOrder(tab: SyncRows.home, arranged: rows, hidden: Array(rows.dropFirst()))
+        XCTAssertFalse(model.homeAllHidden, "a row is left")
+    }
+
     func testEachProfileHasItsOwnAndAKidsProfileCannotChangeIt() async throws {
         let model = try await device()
         let sam = model.addProfile(name: "Sam", colorIndex: 1, symbol: "initial", isKids: false, pin: nil)

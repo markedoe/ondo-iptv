@@ -351,6 +351,50 @@ final class OndoUITests: XCTestCase {
         snapshot("13-settings")
     }
 
+    // MARK: - The question about a source, Home hidden
+
+    /// The question over the film, for each reason it is asked; `-uitest-question` asks it without a source that fails.
+    func testTheQuestionAboutASource() {
+        for (kind, words, action) in [("responding", "isn't responding", "switchAccept"), ("slow", "too slow. Switch", "switchAccept"),
+                                      ("slow-alone", "keeps stopping", "slowTryAgain")] {
+            launch(["-uitest-reset", "-uitest-fixture", "-uitest-question", kind])
+            let play = app.buttons["heroPlay"]
+            XCTAssertTrue(play.waitForExistence(timeout: 30), "home carousel")
+            play.tap()
+            let question = app.staticTexts["switchPromptText"]
+            XCTAssertTrue(question.waitForExistence(timeout: 15), "the question: \(kind)")
+            XCTAssertTrue(question.label.contains(words), question.label)
+            XCTAssertTrue(app.buttons[action].exists, action)
+            XCTAssertTrue(app.buttons["switchKeepTrying"].exists)
+            sleep(2)
+            snapshot("16-question-\(kind)")
+            app.terminate()
+        }
+    }
+
+    /// Home without its carousel, the Row Order page that hides it, and Home with everything hidden.
+    func testHomeWithItsCarouselOrEverythingHidden() {
+        launch(["-uitest-reset", "-uitest-fixture", "-uitest-home", "no-carousel"])
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "settings button")
+        sleep(3)
+        XCTAssertFalse(app.buttons["heroPlay"].exists, "no carousel")
+        snapshot("17-home-no-carousel")
+        settings.tap()
+        let rowOrder = app.buttons["rowOrderRow"].firstMatch
+        for _ in 0..<6 where !(rowOrder.exists && rowOrder.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(rowOrder.waitForExistence(timeout: 5), "Row Order in Settings")
+        rowOrder.tap()
+        XCTAssertTrue(app.navigationBars["Row Order"].waitForExistence(timeout: 5), "Row Order opens")
+        sleep(1)
+        snapshot("18-row-order")
+        app.terminate()
+
+        launch(["-uitest-reset", "-uitest-fixture", "-uitest-home", "empty"])
+        XCTAssertTrue(app.staticTexts["homeAllHidden"].waitForExistence(timeout: 30), "where to show the rows again")
+        snapshot("19-home-all-hidden")
+    }
+
     // MARK: - Selections
 
     /// Settings → Row Order → New Selection under Movies: a decade's chip, saved; the Movies tab then shows its row,

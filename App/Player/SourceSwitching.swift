@@ -1,6 +1,8 @@
+import Accessibility
 import Foundation
 import IPTVCore
 import Observation
+import SwiftUI
 
 /// A stream the film or the episode can play from: the one the viewer started (`kind` nil), or another one they may be
 /// asked about (another stream of the same version, another picture, another language).
@@ -84,6 +86,8 @@ final class SourceSwitching {
     private(set) var alternates: [PlaySource] = []
     /// The question on screen: switch to this source?
     private(set) var prompt: PlaySource?
+    /// The source playing was too slow when `prompt` was asked, not silent: the question says which.
+    private(set) var promptIsSlow = false
     /// The other question on screen: the source is too slow and there is no other one to offer. Keep trying, or again?
     private(set) var tooSlow = false
     /// The change just made, shown a few seconds with Back to the previous version.
@@ -105,6 +109,12 @@ final class SourceSwitching {
     @ObservationIgnored var onTryAgain: () -> Void = {}
     /// A line for the problem report.
     @ObservationIgnored var note: (String) -> Void = { _ in }
+    /// VoiceOver says the question when it comes: it shows over the picture without taking the focus.
+    @ObservationIgnored var announce: (String) -> Void = { question in
+        var text = AttributedString(question)
+        text.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(text).post()
+    }
     /// The time of day, for the list of changes.
     @ObservationIgnored var wallClock: () -> Date = { Date() }
 
@@ -117,14 +127,23 @@ final class SourceSwitching {
     /// A question waits for the viewer's answer.
     var asks: Bool { prompt != nil || tooSlow }
 
+    /// The question on screen, in words: why it is asked, and the source offered when there is one.
+    var question: String? {
+        if let prompt {
+            return promptIsSlow
+                ? String(localized: "This source is too slow. Switch to \(prompt.offeredLabel)?")
+                : String(localized: "This source isn't responding. Switch to \(prompt.offeredLabel)?")
+        }
+        return tooSlow ? String(localized: "This source is too slow: the video keeps stopping.") : nil
+    }
+
     /// Another title: nothing of the previous one's stays.
     func reset() {
         noticeTask?.cancel()
         current = nil
         previous = nil
         alternates = []
-        prompt = nil
-        tooSlow = false
+        withdraw()
         notice = nil
         history = []
         declined = []
@@ -146,8 +165,11 @@ final class SourceSwitching {
     func offer(slow: Bool = false) {
         guard !asks, notice == nil || slow else { return }
         prompt = alternates.first { !declined.contains($0.id) && $0.kind != nil }
+        promptIsSlow = slow && prompt != nil
         tooSlow = slow && prompt == nil
-        if asks { dismissNotice() }
+        guard let question else { return }
+        dismissNotice()
+        announce(question)
     }
 
     /// The viewer's yes to the question.
@@ -172,6 +194,7 @@ final class SourceSwitching {
     /// The question goes without an answer (the sleep timer, the source plays well again): nothing is refused.
     func withdraw() {
         prompt = nil
+        promptIsSlow = false
         tooSlow = false
     }
 

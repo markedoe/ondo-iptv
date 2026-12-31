@@ -245,6 +245,8 @@ extension AppModel {
         return shown(details, of: series)
     }
 
+    private static func hasEpisodes(_ details: SeriesDetails) -> Bool { details.seasons.contains { !$0.episodes.isEmpty } }
+
     private func loadedDetails(for series: Series) async throws -> SeriesDetails {
         await storedDetailsLoaded()
         let kept = seriesDetailsCache[series.id]
@@ -266,7 +268,10 @@ extension AppModel {
             updatePosterScores()
             return details
         }
-        if let kept, DetailsArchive.isFresh(seriesDetailsFetchedAt[series.id], maxAge: DetailsArchive.seriesMaxAge) { return kept }
+        // Kept without an episode: perhaps by a version of the app that could not read this provider's list. Asked again,
+        // once while the playlist stays open (a series may really be empty).
+        if let kept, Self.hasEpisodes(kept) || emptySeriesAsked.contains(series.id),
+           DetailsArchive.isFresh(seriesDetailsFetchedAt[series.id], maxAge: DetailsArchive.seriesMaxAge) { return kept }
         let client = XtreamClient(credentials: credentials, http: http, headers: playlist.headers)
         let details: SeriesDetails
         do {
@@ -278,6 +283,7 @@ extension AppModel {
         guard activePlaylist?.id == playlist.id else { return details }
         seriesDetailsCache[series.id] = details
         seriesDetailsFetchedAt[series.id] = .now
+        if !Self.hasEpisodes(details) { emptySeriesAsked.insert(series.id) }
         detailsRevision += 1
         // A TMDb id in the details: the posters' scores follow the title page's keys.
         updatePosterScores()

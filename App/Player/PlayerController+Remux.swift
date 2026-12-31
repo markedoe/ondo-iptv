@@ -8,13 +8,27 @@ import IPTVCore
 /// playing. On the Mac, VLC plays MKV films: listening on 127.0.0.1 would need the sandbox's network.server
 /// entitlement, which App Review refuses to a player (CLAUDE.md, App Store).
 extension PlayerController {
+    /// Whether `url` of `item` is an MKV film to remux for the system player.
+    func canRemux(url: URL, item: PlaybackItem) -> Bool {
+        #if os(iOS)
+        enginePreference != .vlc && !forceVLCForItem && !item.isLive && !item.isCatchup && url.pathExtension.lowercased() == "mkv"
+            && !(isExternalPlaybackActive || player.isExternalPlaybackActive)
+        #else
+        false
+        #endif
+    }
+
     /// Starts the remux of an MKV film when it applies; false lets VLC play it.
     func startRemux(url: URL, item: PlaybackItem) -> Bool {
         #if os(iOS)
-        guard enginePreference != .vlc, !forceVLCForItem, !item.isLive, !item.isCatchup, url.pathExtension.lowercased() == "mkv",
-              !(isExternalPlaybackActive || player.isExternalPlaybackActive) else { return false }
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        guard canRemux(url: url, item: item) else { return false }
+        if showsElsewhere {
+            // Picture in picture closes with an empty player: what it shows stays, paused, while the film opens.
+            holdItem()
+        } else {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
         noteAttempt(url, engine: "the system player (MKV remuxed)")
         let headers = item.headers.dictionary
         // The title's sound language, then the profile's, then the device's (docs/TRACKS.md).
@@ -69,6 +83,15 @@ extension PlayerController {
     /// The remux could not start: VLC plays the film, unless the Apple engine is chosen, which cannot open the MKV file
     /// itself (AVPlayer would fail with a message about Xtream's HLS format): a message names the engines that can.
     func remuxFailed(_ error: Error) {
+        if enginePreference != .apple, showsElsewhere {
+            // VLC draws in the app only: the picture in picture window would close.
+            note("remux not possible (\(error)), in picture in picture")
+            let message = String(localized: "Playback failed.")
+            if recover(from: Self.recoveryFault(error), saying: (message, .provider)) { return }
+            state = .failed(message: message, attribution: .provider)
+            lookUpSources()
+            return
+        }
         guard enginePreference == .apple else {
             note("remux not possible (\(error)): VLC plays the film")
             forceVLCForItem = true
