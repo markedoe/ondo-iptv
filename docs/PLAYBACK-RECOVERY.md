@@ -21,7 +21,7 @@ and `SourceSwitching` on Apple (`App/Player/`).
   network either, or the picture has not moved for 30 seconds whatever arrives. A pause, a seek and the time the
   device slept are not a stall.
 - **A player stuck with its buffer full** (Android, `StuckPlayer`): meant to play, 12 seconds or more loaded ahead (or 2
-  once it stopped loading), and for 8 seconds neither the position nor the decoder moved. ExoPlayer waits like that
+  once it stopped loading a film), and for 8 seconds neither the position nor the decoder moved. ExoPlayer waits like that
   for good, without an error, when one of its parts never becomes ready. A slow start, a pause, a seek and a decoder
   still on its way to the picture are none of this. The same rule watches channels and replays.
 - **A film that drips**: once started, the picture stood still 40 seconds in all within the last 90, in short stops
@@ -49,8 +49,8 @@ and blocks nothing:
 
 A player stuck with its buffer full has its own steps, counted apart, each after 5 more seconds stuck: a seek of half a second in what is
 loaded, then a new player (decoders and audio output new too), then the error with the other sources. When a picture shows
-and the decoders' counts say that no sound comes for it, the picture plays without the sound and a line says so: after
-3 seconds if the stream brings none, after the two steps if its decoder gives none. The Audio panel or the next opening
+and the counts say that no sound came out even after these two steps, the picture plays without the sound and a line says
+so: never before, an audio output may only be slow to open. The new player keeps the speed and the downloaded subtitle. The Audio panel or the next opening
 tries the sound again.
 
 Nothing is tried while the app is not on screen: a wait is cut, the network coming back is only noted, and what was
