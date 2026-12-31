@@ -162,7 +162,8 @@ extension AppModel {
         // What is known of each version's stream (AppModel+StreamSpecs) is part of what the chips say.
         let specs = Dictionary(versions.map { ($0.id, streamSpecs(for: $0.id)) }, uniquingKeysWith: { first, _ in first })
         let key = versions.map { version in
-            version.id + "\u{1E}" + (FilmVersions.specKey(specs[version.id] ?? nil)?.map { $0 ?? "" }.joined(separator: "\u{1D}") ?? "")
+            // Measured or not: a range the provider gives does not overrule the name (`StreamSpecs.labelled`).
+            version.id + "\u{1E}" + ((specs[version.id] ?? nil)?.source == .measured ? "m" : "") + (FilmVersions.specKey(specs[version.id] ?? nil)?.map { $0 ?? "" }.joined(separator: "\u{1D}") ?? "")
         }.joined(separator: "\u{1F}")
         let choices: [VersionChoice]
         if let known = versionChoicesCache[key] {
