@@ -797,6 +797,70 @@ class AppStoreTests(CheckTestCase):
         self.project("    SWIFT_ACTIVE_COMPILATION_CONDITIONS: TESTFLIGHT_DOWNLOADS\n")
         self.assertFails("app_store", "project.yml: TESTFLIGHT_DOWNLOADS")
 
+    # Live diagnostics (check_app_store.py, rule 11): the TestFlight edition only.
+    def test_live_diagnostics_in_the_testflight_edition_only_passes(self):
+        self.write("App/Diagnostics/LiveDiagnostics.swift",
+                   "#if TESTFLIGHT_DOWNLOADS || DEBUG\nfinal class LiveDiagnostics { let key = \"OndoDiagnosticsRelay\" }\n#endif\n")
+        self.write("App/Player/Player.swift", "// Live diagnostics\n#if TESTFLIGHT_DOWNLOADS || DEBUG\ndiagnostics?.failed(error)\n#endif\n"
+                   "let report = AppModel.dataReport(); diagnosticsOfTheFile()\n")
+        self.assertPasses("app_store")
+
+    def test_live_diagnostics_in_the_app_store_edition_fails(self):
+        leaks = ["let live = LiveDiagnostics.shared", "content.liveDiagnosticsMark()", "diagnostics?.failed(error)",
+                 "diagnostics()?.source(event)", "attachDiagnostics()", "DiagnosticsSection()", "let client: RelayClient",
+                 'Text("Live diagnostics")', 'Text("Diagnostics on")', 'Label("Diagnostics", systemImage: "star")',
+                 'let address = info["OndoDiagnosticsRelay"]', 'let header = "X-Ondo-Diag-Token"', "func send(_ event: DiagEvent) {}"]
+        for leak in leaks:
+            for guard in ("", "#if os(iOS)\n", "#if !DEBUG\n"):
+                with self.subTest(leak=leak, guard=guard):
+                    self.write("App/Player/Leak.swift", guard + leak + "\n" + ("#endif\n" if guard else ""))
+                    self.assertFails("app_store", "App/Player/Leak.swift: the App Store edition compiles Live diagnostics")
+
+    def test_a_file_of_app_diagnostics_outside_the_condition_fails(self):
+        self.write("App/Diagnostics/Helper.swift", "struct Helper {}\n")
+        self.assertFails("app_store", "App/Diagnostics/Helper.swift: the App Store edition compiles a file of Live diagnostics")
+
+    def test_the_relay_must_not_be_in_the_shared_info_plist(self):
+        self.project("        OndoDiagnosticsRelay: $(ONDO_DIAGNOSTICS_RELAY)\n")
+        self.assertFails("app_store", "project.yml: the relay of Live diagnostics")
+
+    def test_a_relays_address_in_the_repository_fails_without_repeating_it(self):
+        self.write("AppTests/RelayTests.swift", 'let relay = "https://some-relay.someone.workers' + '.dev"\n')
+        self.assertFails("app_store", "AppTests/RelayTests.swift holds a relay's address")
+        self.assertNotIn("some-relay", run("app_store", self.root)[1])
+
+    RELAY_FASTFILE = (
+        "  args << \"'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TESTFLIGHT_DOWNLOADS'\" if testflight_edition?\n\n"
+        "def testflight_edition?\n  ENV[\"EDITION\"] == \"testflight\"\nend\n\n"
+        "def diagnostics_relay\n  address = ENV[\"ONDO_DIAGNOSTICS_RELAY\"].to_s if testflight_edition?\nend\n\n"
+        "def with_diagnostics_relay\n  write_diagnostics_relay(diagnostics_relay)\n  yield\nensure\n  write_diagnostics_relay(nil)\nend\n\n"
+        "  lane :beta do\n    with_diagnostics_relay do\n      build_app(\n        scheme: SCHEME\n      )\n    end\n  end\n")
+
+    def test_the_fastfile_keeps_the_relay_to_the_testflight_edition(self):
+        self.write("fastlane/Fastfile", self.RELAY_FASTFILE)
+        self.assertPasses("app_store")
+        for old, new, problem in (
+                (".to_s if testflight_edition?", ".to_s", 'ONDO_DIAGNOSTICS_RELAY must be read only when EDITION is "testflight"'),
+                ("ensure\n  write_diagnostics_relay(nil)\n", "", "must take the relay's key out after each build"),
+                ("    with_diagnostics_relay do\n", "    if true\n", "must run in with_diagnostics_relay")):
+            with self.subTest(problem=problem):
+                self.assertIn(old, self.RELAY_FASTFILE)
+                self.write("fastlane/Fastfile", self.RELAY_FASTFILE.replace(old, new))
+                self.assertFails("app_store", problem)
+
+    def test_the_workflows_keep_the_relay_to_the_testflight_edition(self):
+        release = "      EDITION: ${{ github.event.inputs.edition || 'app-store' }}\n"
+        gated = "          ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}\n"
+        open_to_all = "          ONDO_DIAGNOSTICS_RELAY: ${{ secrets.ONDO_DIAGNOSTICS_RELAY }}\n"
+        self.write(".github/workflows/release.yml", release + gated)
+        self.write(".github/workflows/release-android.yml", open_to_all)
+        self.assertPasses("app_store")
+        self.write(".github/workflows/release.yml", release + open_to_all)
+        self.assertFails("app_store", ".github/workflows/release.yml:2 gives the relay of Live diagnostics")
+        self.write(".github/workflows/release.yml", release)
+        self.write(".github/workflows/ci.yml", gated)
+        self.assertFails("app_store", ".github/workflows/ci.yml:1 gives the relay of Live diagnostics")
+
     def test_a_tag_must_build_the_app_store_edition(self):
         self.write(".github/workflows/release.yml", "      EDITION: ${{ github.event.inputs.edition || 'testflight' }}\n")
         self.assertFails("app_store", "a tag must build the App Store edition")

@@ -128,6 +128,10 @@ final class PlayerController: NSObject {
     @ObservationIgnored var seekWatch = MovementWatch()
     @ObservationIgnored var dataWatch = DataRateWatch()
     @ObservationIgnored var loggedState = ""
+    #if TESTFLIGHT_DOWNLOADS || DEBUG
+    /// Live diagnostics (docs/DIAGNOSTICS.md): what this player says to the session running, nil while it is off.
+    @ObservationIgnored var diagnostics: PlayerDiagnostics?
+    #endif
     /// What a film or an episode does when it stops (PlayerController+Recovery, docs/PLAYBACK-RECOVERY.md): watched for
     /// stalls, opened again after a wait, never switched to another source by itself. Nil for a channel or a replay,
     /// which keep their own retries, and when Settings' automatic reconnection is off.
@@ -225,6 +229,9 @@ final class PlayerController: NSObject {
         sources.note = { [weak self] text in self?.note(text) }
         sources.onKeepTrying = { [weak self] in self?.recovery?.keepTrying() }
         sources.onTryAgain = { [weak self] in self?.retry() }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        sources.diagnostics = { [weak self] in self?.diagnostics }
+        #endif
         player.allowsExternalPlayback = true
         #if os(iOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -317,6 +324,9 @@ final class PlayerController: NSObject {
         guard let item, candidateIndex < candidates.count else { return }
         heldItem = nil
         state = .loading
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        attachDiagnostics()
+        #endif
         retryTask?.cancel()
         stallTask?.cancel()
         stopRemux()
@@ -521,18 +531,27 @@ final class PlayerController: NSObject {
         }
         guard let delay = liveReconnects.next() else {
             note("live reconnections: gave up after \(LiveReconnects.limit)")
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            diagnostics?.decided(RecoveryAction(.giveUp, attempt: LiveReconnects.limit, of: LiveReconnects.limit))
+            #endif
             let (message, attribution) = failure
                 ?? (String(localized: "This channel keeps stopping: the provider may have closed it, or the connection limit is reached."), .provider)
             state = .failed(message: message, attribution: attribution)
             return nil
         }
         note("live reconnection \(liveReconnects.count) of \(LiveReconnects.limit) in \(String(format: "%.1f", delay)) s")
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.retries(RecoveryAction(.reconnect, after: delay, attempt: liveReconnects.count, of: LiveReconnects.limit), in: delay)
+        #endif
         candidateIndex = 0
         playsWhenReady = true
         state = .loading
         retryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            self?.diagnostics?.opensAgain(retrying: true)
+            #endif
             self?.loadCurrentCandidate()
         }
         return delay
@@ -655,6 +674,9 @@ extension PlayerController {
         statusObservation = nil
         state = .idle
         item = nil
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        detachDiagnostics()
+        #endif
     }
 
     private func didPlayToEnd() {
@@ -1025,6 +1047,9 @@ extension PlayerController {
     /// Picture in Picture started or stopped (PlayerController+PictureInPicture).
     func pictureInPictureChanged(_ active: Bool) {
         isPictureInPictureActive = active
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        LiveDiagnostics.shared.pictureInPictureChanged()
+        #endif
         onPictureInPictureChange?(active)
     }
 
@@ -1211,6 +1236,9 @@ extension PlayerController {
     }
 
     private func handleVLCFailure() {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.vlcFailed()
+        #endif
         if candidateIndex + 1 < candidates.count {
             candidateIndex += 1
             loadCurrentCandidate()

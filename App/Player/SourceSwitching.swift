@@ -105,6 +105,10 @@ final class SourceSwitching {
     @ObservationIgnored var onTryAgain: () -> Void = {}
     /// A line for the problem report.
     @ObservationIgnored var note: (String) -> Void = { _ in }
+    #if TESTFLIGHT_DOWNLOADS || DEBUG
+    /// Live diagnostics, told of the questions and the changes by kind, never by label; nil while it is off.
+    @ObservationIgnored var diagnostics: () -> PlayerDiagnostics? = { nil }
+    #endif
     /// The time of day, for the list of changes.
     @ObservationIgnored var wallClock: () -> Date = { Date() }
 
@@ -147,17 +151,26 @@ final class SourceSwitching {
         guard !asks, notice == nil || slow else { return }
         prompt = alternates.first { !declined.contains($0.id) && $0.kind != nil }
         tooSlow = slow && prompt == nil
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        if asks { diagnostics()?.source(.sourcePrompt(prompt?.kind, alternates: alternates.count, slow: slow)) }
+        #endif
         if asks { dismissNotice() }
     }
 
     /// The viewer's yes to the question.
     func accept() {
         guard let target = prompt else { return }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics()?.source(.sourceAccept(target.kind))
+        #endif
         switchTo(target, reason: .notResponding)
     }
 
     /// The viewer's no: the source playing keeps being tried, and this one is not asked about again.
     func keepTrying() {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        if asks { diagnostics()?.source(.sourceKeepTrying(prompt?.kind)) }
+        #endif
         if let prompt { declined.insert(prompt.id) }
         withdraw()
         onKeepTrying()
@@ -211,6 +224,9 @@ final class SourceSwitching {
             self.notice = nil
         }
         note("source: \(from.label) -> \(target.label) (\(reason.rawValue)) at \(Int(min(max(at, 0), 1e12))) s")
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics()?.source(.sourceSwitch(from: from.kind, to: target.kind, reason == .wentBack ? .wentBack : .notResponding, position: at))
+        #endif
         play(target, at)
     }
 }

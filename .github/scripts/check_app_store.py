@@ -54,6 +54,11 @@ submitted, its listing and its review notes are checked here, before any upload:
    Settings, Rate Ondo opens the App Store's write-a-review page of the app's numeric ID (`AppStoreListing`) in every
    edition.
 
+11. Live diagnostics (docs/DIAGNOSTICS.md) is in the TestFlight edition only: the App Store edition compiles none of its
+   code, screens or texts, and nothing at all of App/Diagnostics; project.yml, whose Info.plist both editions share, does
+   not name its relay's key; the Fastfile reads the relay's address for the TestFlight edition only and takes the key out
+   around every build; the workflows give the secret to that edition's builds only; the address is written nowhere.
+
 The addresses of the listing are checked to answer in the release workflow, before the upload.
 
 Usage: check_app_store.py [repository root]. Exit code 1 lists each problem.
@@ -79,6 +84,17 @@ DOWNLOAD_CODE = re.compile(
     r"\b(?:DownloadManager|DownloadRecord|DownloadButton|DownloadsView|DownloadAction|DownloadDetailsView)\b|"
     r"FeatureFlags\.downloads\b|\bshowsDownloads\b|\bcase downloads\b|URLSessionConfiguration\.background\b|"
     r"\.downloadTask\(")
+# Live diagnostics, which the App Store edition is built without: its types, its call sites, its relay and its texts.
+DIAGNOSTICS_CODE = re.compile(
+    r"\b(?:Live|Player)?Diagnostics(?:Session|Queue|Code|Message|Stop|Section|Form|View|Mark)\b|"
+    r"\b(?:Live|Player)Diagnostics\b|\bliveDiagnosticsMark\b|\b(?:attach|detach)Diagnostics\b|\bdiagnostics(?:\(\))?\?\.|"
+    r"\b(?:DiagEvent|RelayClient|RelayClaim|RelayAnswer|ClaimAnswer|DeviceFacts)\b|"
+    r"OndoDiagnosticsRelay|ONDO_DIAGNOSTICS_RELAY|X-Ondo-Diag|(?i:\blive diagnostics\b|\bdiagnostics (?:on|code|relay)\b)|\"Diagnostics\"")
+RELAY_NAME = re.compile(r"OndoDiagnosticsRelay|ONDO_DIAGNOSTICS_RELAY")
+# The relay's own address, wherever it would be written (a Cloudflare Worker's; the documents have a placeholder).
+RELAY_ADDRESS = re.compile(r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.workers\.dev\b")
+# The only way release.yml may hand the secret to a step: to the TestFlight edition's build.
+RELAY_ENV = "ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}"
 # Names looked up at run time (`Selector("…")`, `Selector(("…"))`, `Selector(name)`: `#selector` is checked by the
 # compiler), the Objective-C runtime's class, method and protocol functions (method swapping by
 # `method_setImplementation` or `class_replaceMethod` included), and scripts.
@@ -462,11 +478,17 @@ def check_code(problems: list) -> None:
         relative = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
         code = without_comments(edition_source(text))
+        if relative.startswith("App/Diagnostics/") and code.strip():
+            problems.append(f"{relative}: the App Store edition compiles a file of Live diagnostics (put the whole file "
+                            "under `#if TESTFLIGHT_DOWNLOADS || DEBUG`)")
         for line in code.splitlines():
             if PRIVATE_API.search(line):
                 problems.append(f"{relative}: looks up or swaps code by name, or runs a script: {line.strip()}")
             if relative.startswith("App/") and DOWNLOAD_CODE.search(line):
                 problems.append(f"{relative}: the App Store edition compiles download code: {line.strip()} "
+                                "(put it under `#if TESTFLIGHT_DOWNLOADS || DEBUG`)")
+            if DIAGNOSTICS_CODE.search(line):
+                problems.append(f"{relative}: the App Store edition compiles Live diagnostics: {line.strip()} "
                                 "(put it under `#if TESTFLIGHT_DOWNLOADS || DEBUG`)")
             if LAUNCH_SWITCH.search(line):
                 problems.append(f"{relative}: the App Store edition reads its launch arguments or environment: "
@@ -528,6 +550,41 @@ def check_build_settings(problems: list) -> None:
     if any("if testflight_edition?" not in line for line in uses) or \
             not re.search(r'def testflight_edition\?\s*\n\s*ENV\["EDITION"\] == "testflight"', fastfile):
         problems.append('fastlane/Fastfile: TESTFLIGHT_DOWNLOADS must be set only when EDITION is "testflight"')
+
+
+def check_diagnostics_relay(problems: list) -> None:
+    """The relay's address reaches the TestFlight edition's build only, and is written nowhere (rule 11)."""
+    project = (ROOT / "project.yml").read_text(encoding="utf-8")
+    if RELAY_NAME.search(project):
+        problems.append("project.yml: the relay of Live diagnostics would be in every build's Info.plist, the App Store "
+                        "one included; only fastlane writes it, for the TestFlight edition")
+    fastfile = (ROOT / "fastlane/Fastfile").read_text(encoding="utf-8")
+    lines = [line for line in fastfile.splitlines() if not line.strip().startswith("#")]
+    reads = [line for line in lines if re.search(r"ENV\b.*ONDO_DIAGNOSTICS_RELAY", line)]
+    if any(not line.rstrip().endswith("if testflight_edition?") for line in reads):
+        problems.append("fastlane/Fastfile: ONDO_DIAGNOSTICS_RELAY must be read only when EDITION is \"testflight\"")
+    if reads:
+        helper = re.search(r"^def with_diagnostics_relay\n(.*?)^end$", fastfile, re.M | re.S)
+        if not helper or not re.search(r"^ensure\n\s*write_diagnostics_relay\(nil\)", helper.group(1), re.M):
+            problems.append("fastlane/Fastfile: with_diagnostics_relay must take the relay's key out after each build (ensure)")
+        for number, line in enumerate(lines):
+            if re.match(r"\s*build_(?:mac_|ios_)?app\(", line) and lines[number - 1].strip() != "with_diagnostics_relay do":
+                problems.append(f"fastlane/Fastfile: {line.strip()}…) must run in with_diagnostics_relay, or the App Store "
+                                "edition could keep the relay's key of the build before it")
+    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        if path.name == "release-android.yml":
+            continue  # the Android app's own (docs/DIAGNOSTICS.md)
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if "secrets.ONDO_DIAGNOSTICS_RELAY" in line and (path.name != "release.yml" or line.strip() != RELAY_ENV):
+                problems.append(f".github/workflows/{path.name}:{number} gives the relay of Live diagnostics to more than the "
+                                f"TestFlight edition's build: {line.strip()} (only release.yml, as `{RELAY_ENV}`)")
+    places = [ROOT / "project.yml", *(ROOT / "App").rglob("*"), *(ROOT / "AppTests").rglob("*.swift"),
+              *(ROOT / "fastlane").rglob("*"), *(ROOT / ".github/workflows").glob("*.yml")]
+    for path in sorted(path for path in places if path.is_file() and
+                       (path.suffix in (".swift", ".yml", ".plist", ".xcprivacy", ".xcstrings", ".txt") or path.name == "Fastfile")):
+        if RELAY_ADDRESS.search(path.read_text(encoding="utf-8", errors="replace")):
+            # The address itself is not repeated: this log is public.
+            problems.append(f"{path.relative_to(ROOT)} holds a relay's address, which is never written in the repository")
 
 
 def check_listing(problems: list) -> None:
@@ -1076,6 +1133,7 @@ def main() -> int:
     check_code(problems)
     check_beta(problems)
     check_build_settings(problems)
+    check_diagnostics_relay(problems)
     check_listing(problems)
     check_play_listing(problems)
     check_site(problems)

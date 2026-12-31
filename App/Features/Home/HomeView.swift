@@ -48,6 +48,9 @@ struct HomeView: View {
         .toolbar { toolbar }
         .sheet(isPresented: $showingSettings) {
             NavigationStack { SettingsView() }
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                .liveDiagnosticsMark()
+                #endif
         }
         .sheet(isPresented: $choosingLanguages, onDismiss: { model.dismissTagSuggestion() }) {
             CategoryManagerSheet(type: .movie, isPresented: $choosingLanguages)

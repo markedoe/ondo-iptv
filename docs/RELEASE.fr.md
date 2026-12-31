@@ -32,6 +32,7 @@ GitHub Actions*, puis *Actions → Website → Run workflow*. Le site est publi�
 | `ASC_ISSUER_ID` | Issuer ID (UUID affiché en haut de *Users and Access → Integrations → App Store Connect API*) |
 | `ASC_KEY_P8` | tout le contenu du fichier `AuthKey_XXXX.p8`, lignes `-----BEGIN PRIVATE KEY-----` et `-----END PRIVATE KEY-----` comprises (le base64 du fichier est aussi accepté) |
 | `DEVELOPMENT_TEAM` | Team ID, 10 caractères (*developer.apple.com → Account → Membership details*) |
+| `ONDO_DIAGNOSTICS_RELAY` | facultatif, partagé avec Android : l'adresse du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)). Seule la compilation de l'édition TestFlight la reçoit ; sans elle, cette édition n'a pas *Réglages → Diagnostic* |
 
 Ne mettez jamais le `.p8` dans le dépôt (`secrets/` et `*.p8` sont ignorés par git).
 

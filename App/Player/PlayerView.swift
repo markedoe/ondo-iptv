@@ -137,6 +137,9 @@ struct PlayerView: View {
                 numberEntryOverlay
             }
         }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        .liveDiagnosticsMark()
+        #endif
         .focusedSceneValue(\.playbackSession, session)
         // VoiceOver: the escape gesture closes the player; on iPhone and iPad a two-finger double tap
         // plays or pauses (the Mac has no magic tap).

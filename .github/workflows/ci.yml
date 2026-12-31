@@ -246,6 +246,17 @@ jobs:
             -derivedDataPath build/release-macos \
             -clonedSourcePackagesDirPath build/spm \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: The App Store edition has no Live diagnostics
+        # What the two builds above really hold, after the reading of the code by check_app_store.py: neither the code of
+        # Live diagnostics nor its relay's key (docs/DIAGNOSTICS.md). Before the TestFlight edition takes the same folder.
+        if: success() || failure()
+        run: |
+          for app in build/release/Build/Products/Release-iphonesimulator/Ondo.app build/release-macos/Build/Products/Release/Ondo.app; do
+            [ -d "$app" ] || { echo "::error::$app was not built"; exit 1; }
+            if grep -rlaE 'X-Ondo-Diag|OndoDiagnosticsRelay|PlayerDiagnostics|LiveDiagnostics' "$app"; then
+              echo "::error::The App Store edition holds Live diagnostics (files above)"; exit 1
+            fi
+          done
       - name: Build for iOS Simulator (Release, TestFlight edition)
         # The night's run tests main, whose pushes the Release run (deliver.yml) already built in this edition for real.
         if: (success() || failure()) && github.event_name != 'schedule'

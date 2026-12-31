@@ -15,6 +15,7 @@
 require "base64"
 require "digest"
 require "openssl"
+require "plist"
 require "set"
 require "tmpdir"
 
@@ -118,6 +119,37 @@ end
 # EDITION "app-store": the edition submitted for App Review, the only one external testers get.
 def app_store_edition?
   ENV["EDITION"] == "app-store"
+end
+
+# Live diagnostics (docs/DIAGNOSTICS.md) is in the TestFlight edition only, and so is its relay's address, from the
+# ONDO_DIAGNOSTICS_RELAY secret: written in the generated Info.plist while that edition builds, never passed to
+# xcodebuild, whose command line is logged, and never printed. The key is taken out before and after every build, so the
+# App Store edition built in the same run has none. Without the secret the build has no Diagnostics in Settings.
+DIAGNOSTICS_KEY = "OndoDiagnosticsRelay"
+INFO_PLIST = File.expand_path("../App/Resources/Info.plist", __dir__)
+
+def write_diagnostics_relay(address)
+  info = Plist.parse_xml(File.read(INFO_PLIST, encoding: "UTF-8"))
+  return if info[DIAGNOSTICS_KEY] == address
+  info.delete(DIAGNOSTICS_KEY)
+  info[DIAGNOSTICS_KEY] = address if address
+  # Not Hash#to_plist: CFPropertyList, which fastlane loads, has its own, which writes a binary list.
+  File.write(INFO_PLIST, Plist::Emit.dump(info))
+end
+
+def diagnostics_relay
+  address = ENV["ONDO_DIAGNOSTICS_RELAY"].to_s.strip.chomp("/") if testflight_edition?
+  return nil if address.to_s.empty?
+  # The message does not repeat the value.
+  UI.user_error!("ONDO_DIAGNOSTICS_RELAY is an https:// address with a host only") unless address.match?(%r{\Ahttps://[A-Za-z0-9.-]+\z})
+  address
+end
+
+def with_diagnostics_relay
+  write_diagnostics_relay(diagnostics_relay)
+  yield
+ensure
+  write_diagnostics_relay(nil)
 end
 
 # A version tag's release waits until App Store Connect has processed the build (minutes to half an hour): only a
@@ -762,15 +794,17 @@ platform :ios do
   lane :beta do
     require_project
     number = next_build_number("ios")
-    build_app(
-      project: PROJECT,
-      scheme: SCHEME,
-      configuration: "Release",
-      destination: "generic/platform=iOS",
-      export_method: "app-store",
-      output_directory: "build/ios-release",
-      xcargs: "#{signing_xcargs} #{build_settings_args(number)}"
-    )
+    with_diagnostics_relay do
+      build_app(
+        project: PROJECT,
+        scheme: SCHEME,
+        configuration: "Release",
+        destination: "generic/platform=iOS",
+        export_method: "app-store",
+        output_directory: "build/ios-release",
+        xcargs: "#{signing_xcargs} #{build_settings_args(number)}"
+      )
+    end
     upload_build("ios")
     quiet_testers("ios", number)
     report_build_number(number)
@@ -861,20 +895,22 @@ platform :mac do
   lane :beta do
     require_project
     number = next_build_number("osx")
-    build_mac_app(
-      project: PROJECT,
-      scheme: SCHEME,
-      configuration: "Release",
-      destination: "generic/platform=macOS",
-      # One multiplatform target: gym only packages a .pkg (not an .ipa) when the SDK says macOS.
-      sdk: "macosx",
-      # The export signs automatically (-allowProvisioningUpdates in xcargs), the .pkg too: no installer certificate
-      # is looked up in the keychain. Kept explicit since the release that shipped build 6 used it.
-      export_method: "app-store",
-      installer_cert_name: nil,
-      output_directory: "build/mac-release",
-      xcargs: "#{signing_xcargs} #{build_settings_args(number)}"
-    )
+    with_diagnostics_relay do
+      build_mac_app(
+        project: PROJECT,
+        scheme: SCHEME,
+        configuration: "Release",
+        destination: "generic/platform=macOS",
+        # One multiplatform target: gym only packages a .pkg (not an .ipa) when the SDK says macOS.
+        sdk: "macosx",
+        # The export signs automatically (-allowProvisioningUpdates in xcargs), the .pkg too: no installer certificate
+        # is looked up in the keychain. Kept explicit since the release that shipped build 6 used it.
+        export_method: "app-store",
+        installer_cert_name: nil,
+        output_directory: "build/mac-release",
+        xcargs: "#{signing_xcargs} #{build_settings_args(number)}"
+      )
+    end
     upload_build("osx")
     quiet_testers("osx", number)
     report_build_number(number)

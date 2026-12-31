@@ -25,6 +25,9 @@ struct OndoApp: App {
             // The posters' TMDb scores, read by the badges alone (`PosterScoresProvider`).
             PosterScoresProvider { RootView() }
                 .environment(model)
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                .liveDiagnosticsMark()
+                #endif
                 .preferredColorScheme(.dark)
                 #if os(macOS) && DEBUG
                 .background { if ScreenshotRoute.sizesWindow { ScreenshotWindowSizer() } }
@@ -38,6 +41,10 @@ struct OndoApp: App {
             }
             // Sync on the local network runs while the app is open, and stops in the background.
             model.setInForeground(phase != .background)
+            // The Mac's own signal is LiveDiagnostics' (its windows covered, hidden or closed).
+            #if os(iOS) && (TESTFLIGHT_DOWNLOADS || DEBUG)
+            LiveDiagnostics.shared.setOnScreen(phase != .background)
+            #endif
         }
         #if os(macOS)
         .defaultSize(width: 1180, height: 760)
@@ -67,6 +74,9 @@ struct OndoApp: App {
 
         Window("Ondo Help", id: "help") {
             NavigationStack { HelpView() }
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                .liveDiagnosticsMark()
+                #endif
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 720, height: 560)
@@ -74,6 +84,9 @@ struct OndoApp: App {
         Settings {
             SettingsWindow()
                 .environment(model)
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                .liveDiagnosticsMark()
+                #endif
                 .frame(minWidth: 520, minHeight: 560)
                 .preferredColorScheme(.dark)
         }
