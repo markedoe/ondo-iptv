@@ -4,6 +4,7 @@ import com.markedoe.ondo.core.TextNormalizer
 import com.markedoe.ondo.core.model.EpgChannel
 import com.markedoe.ondo.core.model.EpgData
 import com.markedoe.ondo.core.model.EpgProgram
+import com.markedoe.ondo.core.model.PackedPrograms
 import com.markedoe.ondo.core.model.TimeWindow
 import com.markedoe.ondo.core.net.Gzip
 import com.markedoe.ondo.core.net.GzipTooLargeException
@@ -216,7 +217,7 @@ private class XmltvHandler(
     private val estimateAround: Long? = null,
 ) : DefaultHandler() {
     private val channels = LinkedHashMap<String, EpgChannel>()
-    private val programs = LinkedHashMap<String, MutableList<EpgProgram>>()
+    private val programs = LinkedHashMap<String, PackedPrograms.Builder>()
     private var programCount = 0
     private val bytesByHour = HashMap<Long, Long>()
 
@@ -253,7 +254,13 @@ private class XmltvHandler(
 
     fun result(): EpgData {
         val sorted = LinkedHashMap<String, List<EpgProgram>>(programs.size * 2)
-        for ((id, list) in programs) sorted[id] = list.sortedBy { it.start }
+        val each = programs.entries.iterator()
+        while (each.hasNext()) {
+            val (id, list) = each.next()
+            sorted[id] = list.build()
+            // One channel at a time: what it was read into goes at once.
+            each.remove()
+        }
         return EpgData(channels = channels, programs = sorted)
     }
 
@@ -340,7 +347,7 @@ private class XmltvHandler(
                         val hour = Math.floorDiv(current.start - estimateAround, GuideEstimate.HOUR)
                         bytesByHour.merge(hour, GuideEstimate.bytesOf(current.channelId, current.textLength()), Long::plus)
                     } else {
-                        programs.getOrPut(current.channelId) { ArrayList() }.add(current.build())
+                        programs.getOrPut(current.channelId) { PackedPrograms.Builder(current.channelId) }.add(current.build())
                     }
                     programCount++
                 }

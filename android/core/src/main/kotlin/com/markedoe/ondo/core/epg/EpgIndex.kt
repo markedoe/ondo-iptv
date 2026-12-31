@@ -4,6 +4,7 @@ import com.markedoe.ondo.core.TextNormalizer
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.EpgData
 import com.markedoe.ondo.core.model.EpgProgram
+import com.markedoe.ondo.core.model.PackedPrograms
 import com.markedoe.ondo.core.model.TimeWindow
 
 /**
@@ -91,7 +92,7 @@ class EpgIndex private constructor(
 
     /** Programmes overlapping `[from, to)` (epoch millis). */
     fun programs(channel: Channel, from: Long, to: Long): List<EpgProgram> =
-        programs(channel).filter { it.end > from && it.start < to }
+        within(programs(channel), from, to)
 
     fun programs(channel: Channel, window: TimeWindow): List<EpgProgram> = programs(channel, window.start, window.end)
 
@@ -113,9 +114,9 @@ class EpgIndex private constructor(
         if (count < 1 || list.isEmpty()) return emptyList()
         indexOfProgram(list, now)?.let { current ->
             // Inside a long programme, the shorter ones after the current one may already be over.
-            return listOf(list[current]) + list.subList(current + 1, list.size).asSequence().filter { it.end > now }.take(count - 1)
+            return listOf(list[current]) + (current + 1 until list.size).asSequence().filter { endOf(list, it) > now }.map { list[it] }.take(count - 1)
         }
-        val start = list.indexOfFirst { it.start > now }.takeIf { it >= 0 } ?: return emptyList()
+        val start = list.indices.firstOrNull { startOf(list, it) > now } ?: return emptyList()
         return list.subList(start, minOf(start + count, list.size)).toList()
     }
 
@@ -186,8 +187,7 @@ class EpgIndex private constructor(
         if (tokens.isEmpty()) return emptyList()
         val matches = ArrayList<ProgramMatch>()
         for ((id, programs) in data.programs) {
-            for (program in programs) {
-                if (program.end <= window.start || program.start >= window.end) continue
+            for (program in within(programs, window.start, window.end)) {
                 val text = TextNormalizer.normalize(program.title + " " + program.subtitle.orEmpty())
                 if (TextNormalizer.matches(text, tokens)) matches.add(ProgramMatch(id, program))
             }
@@ -206,6 +206,17 @@ class EpgIndex private constructor(
     companion object {
         val EMPTY = EpgIndex(EpgData.EMPTY)
 
+        // The times of a guide's own lists are read without making a programme ([PackedPrograms]).
+        private fun startOf(list: List<EpgProgram>, index: Int): Long = if (list is PackedPrograms) list.startOf(index) else list[index].start
+        private fun endOf(list: List<EpgProgram>, index: Int): Long = if (list is PackedPrograms) list.endOf(index) else list[index].end
+
+        /** Those of [list] overlapping `[from, to)`. */
+        private fun within(list: List<EpgProgram>, from: Long, to: Long): List<EpgProgram> {
+            val found = ArrayList<EpgProgram>()
+            for (index in list.indices) if (endOf(list, index) > from && startOf(list, index) < to) found += list[index]
+            return found
+        }
+
         /**
          * The programme airing at `instant` (lists are sorted by start): the last one started by then that has not
          * ended. Programmes can overlap (a film around a news flash): going back from the last start passes those
@@ -217,9 +228,9 @@ class EpgIndex private constructor(
             var high = list.size
             while (low < high) {
                 val mid = (low + high) ushr 1
-                if (list[mid].start <= instant) low = mid + 1 else high = mid
+                if (startOf(list, mid) <= instant) low = mid + 1 else high = mid
             }
-            for (index in low - 1 downTo 0) if (list[index].end > instant) return index
+            for (index in low - 1 downTo 0) if (endOf(list, index) > instant) return index
             return null
         }
 

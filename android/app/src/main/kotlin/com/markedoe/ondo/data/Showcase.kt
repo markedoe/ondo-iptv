@@ -56,6 +56,9 @@ class Showcase(
     private val shows: SeriesVersions = SeriesVersions.NONE,
     /** A title's main genre ([com.markedoe.ondo.core.library.Genres]' key), when known: the carousel keeps two of one apart. */
     private val mainGenre: (ShowcaseItem) -> String? = { null },
+    /** The titles whose details are known, by id: the only ones [providerRelease] can date. Null: any may be. */
+    private val detailedMovies: Set<String>? = null,
+    private val detailedSeries: Set<String>? = null,
 ) {
     /** [items] with each film once and each series once: the first of its versions stands for it. */
     private fun distinctItems(items: List<ShowcaseItem>): List<ShowcaseItem> = films.distinctItems(items, shows)
@@ -68,10 +71,29 @@ class Showcase(
         if (!hideWatchedMovies) movies else watchedMovies.let { watched -> movies.filter { it.id !in watched } }
     }
     private val series by lazy { content.series.filter(::shown) }
-    private val moviesById by lazy { movies.associateBy { it.id } }
-    private val seriesById by lazy { series.associateBy { it.id } }
 
-    val hasVod: Boolean get() = movies.isNotEmpty() || series.isNotEmpty()
+    /**
+     * The titles the library names (My List, the history), by id: the only ones looked for by id in these lists. Home is made
+     * many times an evening: never a map of the whole catalogue for it.
+     */
+    private val named by lazy {
+        val movies = HashSet<String>()
+        val series = HashSet<String>()
+        for (favorite in library.favorites) if (favorite.kind == ItemKind.MOVIE) movies += favorite.itemId else if (favorite.kind == ItemKind.SERIES) series += favorite.itemId
+        for (entry in library.history) if (entry.kind == ItemKind.MOVIE) movies += entry.itemId else if (entry.kind == ItemKind.SERIES) series += entry.itemId
+        movies to series
+    }
+    private val moviesById by lazy { shownById(content.movies, named.first, { it.id }, ::shown) }
+    private val seriesById by lazy { shownById(content.series, named.second, { it.id }, ::shown) }
+
+    /** Those of [list] of these [ids] that show; the last of an id listed twice. */
+    private inline fun <T> shownById(list: List<T>, ids: Set<String>, id: (T) -> String, shown: (T) -> Boolean): Map<String, T> {
+        val found = HashMap<String, T>()
+        if (ids.isNotEmpty()) for (item in list) if (id(item) in ids && shown(item)) found[id(item)] = item
+        return found
+    }
+
+    val hasVod: Boolean get() = content.movies.any(::shown) || content.series.any(::shown)
 
     /**
      * New movies: released this year or last year, by release year and not by the date the provider added
@@ -80,14 +102,18 @@ class Showcase(
      */
     fun newMovies(now: Long, limit: Int = 20): List<ShowcaseItem> {
         val window = releaseWindow(now)
-        val found = browsableMovies.filter { it.year?.let { year -> year in window } == true }.map { ShowcaseItem.MovieItem(it) }.sortedWith(newer)
-        return films.distinctItems(found).take(limit)
+        return NewTitles.movies(NewTitles.Key(content.movies, films, excludedCategoryIds, excludedMovieIds, watchedMovies, window, limit)) {
+            val found = browsableMovies.filter { it.year?.let { year -> year in window } == true }.map { ShowcaseItem.MovieItem(it) }.sortedWith(newer)
+            films.distinctItems(found).take(limit)
+        }
     }
 
     /** New series, by the same rule as [newMovies]. */
     fun newSeries(now: Long, limit: Int = 20): List<ShowcaseItem> {
         val window = releaseWindow(now)
-        return shows.distinct(series.filter { it.year?.let { year -> year in window } == true }).map { ShowcaseItem.SeriesItem(it) }.sortedWith(newer).take(limit)
+        return NewTitles.series(NewTitles.Key(content.series, shows, excludedCategoryIds, excludedSeriesIds, emptySet(), window, limit)) {
+            shows.distinct(series.filter { it.year?.let { year -> year in window } == true }).map { ShowcaseItem.SeriesItem(it) }.sortedWith(newer).take(limit)
+        }
     }
 
     /** New movies and series alternating (the carousel). */
@@ -178,7 +204,8 @@ class Showcase(
         )
     }
 
-    fun item(kind: ItemKind, itemId: String): ShowcaseItem? = when (kind) {
+    /** A title of My List or of the history ([named]). */
+    private fun item(kind: ItemKind, itemId: String): ShowcaseItem? = when (kind) {
         ItemKind.MOVIE -> moviesById[itemId]?.let { ShowcaseItem.MovieItem(it) }
         ItemKind.SERIES -> seriesById[itemId]?.let { ShowcaseItem.SeriesItem(it) }
         ItemKind.CHANNEL, ItemKind.PERSON -> null
@@ -235,11 +262,27 @@ class Showcase(
     private fun carouselPool(today: Long): CarouselPool {
         carouselPool?.takeIf { it.today == today }?.let { return it }
         val dated = HashMap<String, Long>()
-        val shown = (browsableMovies.map { ShowcaseItem.MovieItem(it) } + series.map { ShowcaseItem.SeriesItem(it) }).filter { item ->
-            if (item.key in watchedTitles) return@filter false
-            val day = releaseDay(item) ?: return@filter false
+        val shown = ArrayList<ShowcaseItem>()
+        fun add(item: ShowcaseItem) {
+            if (item.key in watchedTitles) return
+            val day = releaseDay(item) ?: return
             dated[item.key] = day
-            today - day in -1 until RecentReleases.WIDEST
+            if (today - day in -1 until RecentReleases.WIDEST) shown += item
+        }
+        // Only the titles something dates: a card made for each title of a large catalogue, at each Home, is most of its cost.
+        val datedMovies = HashSet<String>()
+        val datedSeries = HashSet<String>()
+        for ((key, title) in kept) {
+            if (title.releaseDate == null) continue
+            if (key.startsWith("m-")) datedMovies += key.substring(2) else if (key.startsWith("s-")) datedSeries += key.substring(2)
+        }
+        for (movie in content.movies) {
+            if (movie.id !in datedMovies && detailedMovies?.contains(movie.id) == false) continue
+            if (shown(movie) && movie.id !in watchedMovies) add(ShowcaseItem.MovieItem(movie))
+        }
+        for (show in content.series) {
+            if (show.id !in datedSeries && detailedSeries?.contains(show.id) == false) continue
+            if (shown(show)) add(ShowcaseItem.SeriesItem(show))
         }
         val inProgress = inProgress()
         val byKey = HashMap<String, ShowcaseItem>()
@@ -352,6 +395,8 @@ class Showcase(
         return kept.map { it.item }
     }
 
+    private val shownSeriesIds by lazy { series.mapTo(HashSet()) { it.id } }
+
     /** "More like this" for a series, by the rules of [similarMovies]; a series list names its genre and cast itself. */
     fun similarSeries(item: Series, limit: Int = 15, related: List<Series> = emptyList(), details: (String) -> MediaDetails? = { null }): List<Series> {
         if (!shown(item)) return emptyList()
@@ -371,7 +416,7 @@ class Showcase(
         // Never another version of the series itself; each series once.
         val own = shows.groupOf(item)
         fun versionOfItself(other: Series) = own >= 0 && shows.isGrouped && shows.groupOf(other) == own
-        val pinned = shows.distinct(related.filter { it.id in seriesById && it.id != item.id && !versionOfItself(it) })
+        val pinned = shows.distinct(related.filter { it.id in shownSeriesIds && it.id != item.id && !versionOfItself(it) })
         val pinnedIds = pinned.mapTo(HashSet()) { it.id }
         val candidates = shows.distinct(series.filter { it.id != item.id && it.id !in pinnedIds && it.categoryId == item.categoryId && !versionOfItself(it) })
         val ranked = Similarity.rank(title(item), candidates.map { title(it) to it }, limit) { it.id }
@@ -417,6 +462,56 @@ class CarouselDay(val now: Long, val profileId: String = "", val memory: Carouse
 
 /** What a title is for the carousel, whatever the provider's entry ([RecentReleases.identity]). */
 val ShowcaseItem.identity: String get() = RecentReleases.identity(title, this is ShowcaseItem.SeriesItem, year)
+
+/**
+ * The new movies and the new series last worked out, one row of each: finding them sorts thousands of titles, and Home and the
+ * tabs ask for the same ones each time the viewer's progress or a rating changes. Only for the very same lists and what is
+ * left out of them.
+ */
+object NewTitles {
+    internal class Key(
+        internal val list: List<Any>,
+        private val versions: Any,
+        private val excludedCategories: Set<String>,
+        private val excluded: Set<String>,
+        private val watched: Set<String>,
+        private val years: IntRange,
+        val limit: Int,
+    ) {
+        fun sameAs(other: Key): Boolean = list === other.list && versions === other.versions && limit == other.limit && years == other.years &&
+            excludedCategories == other.excludedCategories && excluded == other.excluded && watched == other.watched
+    }
+
+    private const val ROW = 20
+
+    @Volatile private var movies: Pair<Key, List<ShowcaseItem>>? = null
+    @Volatile private var series: Pair<Key, List<ShowcaseItem>>? = null
+
+    /** How many times a row was worked out (the tests). */
+    internal val made = java.util.concurrent.atomic.AtomicInteger()
+
+    internal fun movies(key: Key, make: () -> List<ShowcaseItem>): List<ShowcaseItem> = row(movies, key, make) { movies = it }
+    internal fun series(key: Key, make: () -> List<ShowcaseItem>): List<ShowcaseItem> = row(series, key, make) { series = it }
+
+    private inline fun row(last: Pair<Key, List<ShowcaseItem>>?, key: Key, make: () -> List<ShowcaseItem>, keep: (Pair<Key, List<ShowcaseItem>>) -> Unit): List<ShowcaseItem> {
+        // A whole grid's list is not kept.
+        if (key.limit > ROW) return make()
+        if (last != null && last.first.sameAs(key)) return last.second
+        made.incrementAndGet()
+        return make().also { keep(key to it) }
+    }
+
+    /** As [com.markedoe.ondo.ui.CatalogueTitles.keepOnly]. */
+    fun keepOnly(content: PlaylistContent) {
+        if (movies?.first?.list !== content.movies) movies = null
+        if (series?.first?.list !== content.series) series = null
+    }
+
+    fun forget() {
+        movies = null
+        series = null
+    }
+}
 
 /** How many titles the carousel shows at most. */
 const val HERO_TITLES = 15

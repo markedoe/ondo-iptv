@@ -59,15 +59,27 @@ object MovieAwards {
     }
 
     /** Matches the movies and the series of a catalogue that just arrived, so that the Movies and Series tabs open at once. */
-    fun prepare(content: PlaylistContent, awards: AwardsCatalogue) {
-        if (content.movies.isNotEmpty()) of(content, awards)
-        if (content.series.isNotEmpty()) ofSeries(content, awards)
+    fun prepare(content: PlaylistContent, awards: AwardsCatalogue, checkActive: () -> Unit = {}) {
+        if (content.movies.isNotEmpty()) {
+            CatalogueTitles.films(content.movies, checkActive)
+            of(content, awards)
+        }
+        checkActive()
+        if (content.series.isNotEmpty()) {
+            CatalogueTitles.shows(content.series, checkActive)
+            ofSeries(content, awards)
+        }
     }
 
     /** Whether the awards of this catalogue's movies and series are matched already. */
     internal fun isPrepared(content: PlaylistContent, awards: AwardsCatalogue): Boolean =
-        cached.let { it != null && it.first === content && it.second === awards } &&
-            cachedSeries.let { it != null && it.first === content && it.second === awards }
+        (content.movies.isEmpty() || cached.let { it != null && it.first === content && it.second === awards }) &&
+            (content.series.isEmpty() || cachedSeries.let { it != null && it.first === content && it.second === awards })
+
+    internal fun keepOnly(content: PlaylistContent) {
+        if (cached?.first !== content) cached = null
+        if (cachedSeries?.first !== content) cachedSeries = null
+    }
 
     internal fun forget() {
         cached = null
