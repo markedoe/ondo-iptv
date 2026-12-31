@@ -267,8 +267,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   toujours affichés avec les sous-titres désactivés (`player/TrackPreferences.kt`), mémoires tampons distinctes
   pour le direct et pour les films et séries, jamais plus de la moitié de la mémoire
   qui reste à l'app ni de 3/16 du total (72 Mo sur 384, 9 s d'un film à 65 Mb/s), un sixième restant libre mais jamais moins
-  d'un douzième (32 Mo), choisis de nouveau après chaque nettoyage (à la baisse seulement quand deux de suite le disent), ses blocs gardés d'une ouverture à l'autre, pour qu'un film 4K se lise sur un boîtier TV sans que
-  toute l'app s'arrête pour nettoyer sa mémoire (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
+  d'un douzième (32 Mo), choisis de nouveau après chaque nettoyage (à la baisse seulement quand deux de suite le disent), ses blocs gardés d'une ouverture à l'autre, pour qu'un film 4K laisse à l'app la mémoire dont elle a
+  besoin sur un boîtier TV (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
   chaîne prend du retard, Plus → Format d'image (Ajuster, Remplir (rogner), Étirer, gardé pour les vidéos
   suivantes), Plus → Taille des sous-titres (de 75 % à 160 % de la taille donnée par les réglages de sous-titres
   d'Android, gardée aussi : `player/SubtitleSizing.kt`), Sous-titres → Synchronisation des sous-titres (par 0,1 s,

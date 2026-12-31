@@ -30,8 +30,8 @@ object PlaybackBuffer {
 
     /**
      * Bytes of video and sound the player may keep ahead, from what the app's memory has left without them. Media3 keeps
-     * the buffer in the app's memory, and a memory nearly full is cleaned again and again with the whole app stopped, the
-     * film with it (up to 3 s each time on a TV box), until Android stops the app. So:
+     * the buffer in the app's memory, and a memory nearly full is cleaned again and again, which can make the app wait,
+     * what plays with it, until none is left and Android stops the app. So:
      * - half of what is left at most, and a sixth of the memory (64 MB of 384) stays free above the buffer;
      * - 3/16 of the memory at most (72 MB of 384, 9 s of a 65 Mb/s film, 23 s at 25 Mb/s), 48 MB on a small one: a
      *   provider's cuts are over in 1 to 7 s, more would only fill the memory;

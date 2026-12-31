@@ -290,7 +290,7 @@ class StuckPlayerTest {
         assertEquals("a long wait for data, then it plays", emptyList<Any>(), StuckPlayer().watch(60) { full.copy(aheadMs = minOf(it * 150L, 50_000), loading = true, positionSeconds = maxOf(0, it - 82) / 2.0) })
     }
 
-    /** The whole app stopped 3 s at a time by its memory being collected: that time is not the player's. */
+    /** The whole app stopped 3 s at a time, whatever stops it: that time is not the player's. */
     @Test
     fun theTimeTheAppWasStoppedDoesNotCount() {
         val stuck = StuckPlayer()
