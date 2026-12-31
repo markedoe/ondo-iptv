@@ -265,7 +265,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                     Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+                    ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp)
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +368,7 @@ private fun FocusedChannel(row: ChannelRow, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(36.dp),
             contentAlignment = Alignment.Center,
         ) {
-            ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+            ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 36.dp, corner = 16.dp)
         }
         Text(
             listOfNotNull(row.channel.number?.toString(), row.channel.name).joinToString(" · "),

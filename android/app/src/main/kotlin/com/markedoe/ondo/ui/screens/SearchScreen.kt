@@ -211,7 +211,7 @@ fun SearchScreen(
                             Box(
                                 Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name) }
+                            ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp) }
                         },
                         modifier = Modifier.focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable { onPlayChannel(row) }.padding(horizontal = metrics.gutter - 16.dp),
                     )

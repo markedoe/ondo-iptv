@@ -281,7 +281,7 @@ private fun ChannelCell(channel: Channel, width: androidx.compose.ui.unit.Dp, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(width = 40.dp, height = 28.dp), contentAlignment = Alignment.Center) { ChannelLogo(url = channel.logoUrl, name = channel.name) }
+        Box(Modifier.size(width = 40.dp, height = 28.dp), contentAlignment = Alignment.Center) { ChannelLogo(url = channel.logoUrl, name = channel.name, ground = 2.dp, corner = 4.dp) }
         if (width > 120.dp) Text(channel.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

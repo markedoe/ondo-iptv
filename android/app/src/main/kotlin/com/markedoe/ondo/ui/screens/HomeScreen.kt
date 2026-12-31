@@ -331,7 +331,7 @@ fun ChannelTile(row: ChannelRow, onClick: () -> Unit) {
                 .background(OndoColors.SurfaceHigh),
         ) {
             Box(Modifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.Center) {
-                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 14.dp, corner = 10.dp)
             }
             row.nowProgress?.let { progress ->
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {

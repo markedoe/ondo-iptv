@@ -393,7 +393,7 @@ private fun ChannelLine(row: ChannelRow, onPlay: (ChannelRow) -> Unit) {
         Box(
             Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
             contentAlignment = Alignment.Center,
-        ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name) }
+        ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(row.channel.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             row.nowTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }

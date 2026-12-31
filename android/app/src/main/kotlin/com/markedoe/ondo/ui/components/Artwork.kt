@@ -27,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -42,12 +44,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.network.HttpException
 import coil3.request.ImageRequest
+import coil3.request.transformations
 import kotlin.math.PI
 import kotlinx.coroutines.delay
 import kotlin.math.sin
@@ -235,19 +239,31 @@ private fun hills(size: Size, level: Float, amplitude: Float, waves: Float, phas
     return path
 }
 
-/** A channel logo, or its initials when the provider gives none (always fully visible). */
+/**
+ * A channel logo, or its initials when the provider gives none (always fully visible). A dark logo with no ground of its
+ * own gets a light one ([LogoGrounds]), as large as the frame the logo is in: [ground] more on each side (the frame's
+ * padding), its corners [corner].
+ */
 @Composable
-fun ChannelLogo(url: String?, name: String, modifier: Modifier = Modifier) {
+fun ChannelLogo(url: String?, name: String, ground: Dp, corner: Dp, modifier: Modifier = Modifier) {
     if (url.isNullOrBlank()) {
         Initials(name, modifier.fillMaxSize())
         return
     }
     var loaded by remember(url) { mutableStateOf(false) }
+    val context = LocalPlatformContext.current
+    val request = remember(context, url) { ImageRequest.Builder(context).data(url).transformations(LogoGroundCheck(url)).build() }
     // The logo's frame is filled from the start: the initials show there until the logo arrives (or if it fails).
-    Box(modifier.fillMaxSize()) {
+    Box(
+        modifier.fillMaxSize().drawBehind {
+            if (!loaded || !LogoGrounds.isLight(url)) return@drawBehind
+            val spread = ground.toPx()
+            drawRoundRect(LightLogoGround, Offset(-spread, -spread), Size(size.width + 2 * spread, size.height + 2 * spread), CornerRadius(corner.toPx()))
+        },
+    ) {
         Initials(name, Modifier.fillMaxSize(), shown = { !loaded })
         AsyncImage(
-            model = url,
+            model = request,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),

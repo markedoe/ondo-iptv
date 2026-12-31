@@ -490,7 +490,7 @@ fun TvChannelCard(row: ChannelRow, onClick: () -> Unit, modifier: Modifier = Mod
             glow = glow,
         ) {
             Box(Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.Center) {
-                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 18.dp, corner = 10.dp)
             }
             row.nowProgress?.let { TvProgress(it, Modifier.fillMaxWidth()) }
             Box(Modifier.fillMaxSize()) { CardSheen(focused) }
