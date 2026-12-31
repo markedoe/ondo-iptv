@@ -22,6 +22,16 @@ struct HomeView: View {
         #endif
     }
 
+    /// Something covers Home: a sheet, and on iPhone and iPad the player.
+    private var isCovered: Bool {
+        if showingSettings || showingAddPlaylist || choosingLanguages { return true }
+        #if os(iOS)
+        return model.playbackRequest != nil || model.isMultiviewPresented
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         let hero = model.heroItems()
         // The reader gives the carousel's frame its width, inside the page's margins.
@@ -31,6 +41,7 @@ struct HomeView: View {
             }
         }
         .background(Color.appBackground)
+        .onAppear { model.startCarouselDay() }
         .refreshable { await model.refreshActivePlaylist() }
         .modifier(TrendingLoader())
         // The carousel's release dates: what the store kept at once, then (with a TMDb token) those it lacks, in the
@@ -91,7 +102,7 @@ struct HomeView: View {
 
         VStack(alignment: .leading, spacing: compact ? 26 : 34) {
             if !hero.isEmpty {
-                HeroCarousel(items: hero, compact: compact, width: max(width - 2 * metrics.gutter, 0))
+                HeroCarousel(items: hero, compact: compact, width: max(width - 2 * metrics.gutter, 0), isCovered: isCovered)
                     .padding(.horizontal, metrics.gutter)
             }
 

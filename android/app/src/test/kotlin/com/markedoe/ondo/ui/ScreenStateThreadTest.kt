@@ -45,10 +45,10 @@ class ScreenStateThreadTest {
         val store = AppStore(folder.root)
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val watching = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata())
+        val repository = OndoRepository(store, FakeHttp(emptyMap()), scope, metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         try {
             val surfaces: Map<String, StateFlow<*>> = mapOf(

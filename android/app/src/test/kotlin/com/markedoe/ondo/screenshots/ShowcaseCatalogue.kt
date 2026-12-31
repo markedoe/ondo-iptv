@@ -44,6 +44,12 @@ class ShowcaseCatalogue private constructor(private val file: CatalogueFile, pri
         /** Screenshots are taken at this moment (the guide and "updated … ago" are relative to it). */
         const val NOW = 1_760_000_000_000L
 
+        /** The carousel's titles, in their order on the screenshots. */
+        private val PAGES = listOf(
+            "Pepper & Carrot", "Tears of Steel", "Sintel", "Le Voyage à travers l'impossible", "Big Buck Bunny", "Le Royaume des fées",
+            "Spring", "Valkaama", "Cosmos Laundromat", "Elephants Dream", "Sita Sings the Blues",
+        )
+
         private val json = Json { ignoreUnknownKeys = true }
         private val source: CatalogueFile by lazy {
             json.decodeFromString(CatalogueFile.serializer(), File("../../fixtures/showcase/catalogue.json").readText())
@@ -326,7 +332,9 @@ class ShowcaseCatalogue private constructor(private val file: CatalogueFile, pri
 
     /** The carousel of the screenshots' day, chosen before the titles in progress were started: they stay in it that day. */
     val carouselDay: CarouselDay by lazy {
-        val chosen = UiMappers.home(state().copy(library = LibraryState()), Labels(), NOW, kept()).hero.map { it.item.identity }
+        val chosen = UiMappers.home(state().copy(library = LibraryState()), Labels(), NOW, kept()).hero.map { it.item }
+            // As the pictures show them, whatever the day's draw.
+            .sortedBy { PAGES.indexOf(it.title) }.map { it.identity }
         val today = java.time.Instant.ofEpochMilli(NOW).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
         CarouselDay(NOW, memory = CarouselMemory().planning(PLAYLIST_ID, today, chosen))
     }

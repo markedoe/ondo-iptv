@@ -76,7 +76,7 @@ class WelcomeAddTest {
     @Test
     fun theFirstPlaylistAddedFromWelcomeEndsWithItsCatalogueSaved() {
         LaunchMarks.sink = { marks += it }
-        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to catalogue)), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = Fixtures.metadata())
+        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to catalogue)), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         compose.setContent {
             OndoTheme { CompositionLocalProvider(LocalCarouselAutoAdvance provides false) { OndoApp(viewModel) } }

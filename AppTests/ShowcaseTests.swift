@@ -156,7 +156,8 @@ final class ShowcaseTests: XCTestCase {
 
     /// The carousel leaves out what was watched, as the posters' check mark has it (`watchedKeys`): a movie finished or
     /// marked watched, a series watched to its last episode; the next recent releases take their place; a movie or a
-    /// series only in progress stays. Android: `ShowcaseTest.theCarouselLeavesOutTheTitlesWatchedAndTheNextOnesTakeTheirPlace`
+    /// series only started since stays in the day's carousel, and is not chosen for another day's. Android:
+    /// `ShowcaseTest.theCarouselLeavesOutTheTitlesWatchedAndTheNextOnesTakeTheirPlace`
     /// and `UiMappersTest.theCarouselLeavesOutWhatWasWatched`.
     func testTheCarouselLeavesOutTheTitlesWatched() async throws {
         let model = try await model()
@@ -176,8 +177,25 @@ final class ShowcaseTests: XCTestCase {
         let episodes = details.seasons.flatMap(\.episodes)
         model.setWatched(true, episodes: Array(episodes.prefix(1)), in: harbor)
         XCTAssertFalse(model.settings.hideWatchedMovies)
-        XCTAssertEqual(model.heroItems(limit: 5), [.movie(quiet), .series(harbor)], "the watched movie out; those in progress as before")
-        XCTAssertEqual(model.heroItems(limit: 1), [.movie(quiet)], "the next one takes its place")
+        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor), .movie(quiet)], "the watched movie out; those started since stay today")
+        XCTAssertEqual(model.heroItems(limit: 1), [.series(harbor)], "the next one takes its place")
+        model.startCarouselDay(now: .now.addingTimeInterval(86_400))
+        XCTAssertEqual(model.heroItems(limit: 5), [], "in progress: not chosen for another day")
+        model.startCarouselDay()
+        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor), .movie(quiet)], "today's is still the one chosen")
+        // A new episode since Harbor was watched.
+        release(.series(harbor), in: model, daysAgo: -1, votes: (7.0, 100))
+        model.startCarouselDay(now: .now.addingTimeInterval(86_400))
+        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor)], "a series with a new episode comes back")
+        release(.series(harbor), in: model, daysAgo: 1, votes: (7.0, 100))
+        model.startCarouselDay()
+        // Chosen again before anything is in progress.
+        model.carousels.update(model.activeProfile) { _ in CarouselMemory() }
+        let ids = [ShowcaseItem.movie(bright), .series(harbor), .movie(quiet)].map(AppModel.carouselIdentity)
+        let playlist = try XCTUnwrap(model.activePlaylist).id.uuidString
+        model.carousels.update(model.activeProfile) { $0.planning(playlist: playlist, today: RecentReleases.today(.now), picked: ids) }
+        model.tmdbMetadata.carouselRevision += 1
+        XCTAssertEqual(model.heroItems(limit: 5), [.series(harbor), .movie(quiet)])
 
         // Every episode watched: the series is out too, as its poster's check mark says.
         model.setWatched(true, series: harbor, details: details)
@@ -187,6 +205,44 @@ final class ShowcaseTests: XCTestCase {
         // Marked unwatched again: back.
         model.setWatched(false, movie: bright)
         XCTAssertEqual(model.heroItems(limit: 5), [.movie(bright), .movie(quiet)])
+    }
+
+    /// Home's carousel from one day to the next: the same all day, another once Home is back on another day, the titles
+    /// seen after the others; kept for the next start, each profile its own, gone with it. Android: `CarouselDaysTest`.
+    func testTheCarouselChangesOnceHomeIsBackOnAnotherDay() async throws {
+        let films: String = (1...30).map { "#EXTINF:6000 group-title=\"Movies | Drama\",New Film \($0) (\(Self.thisYear))\nhttp://127.0.0.1:9/n\($0).mp4" }
+            .joined(separator: "\n")
+        let model = try await model(with: "#EXTM3U\n" + films)
+        for (index, movie) in model.content.movies.enumerated() {
+            release(.movie(movie), in: model, daysAgo: 1 + index % 10, votes: (6.5 + Double(index % 20) / 10, 500))
+        }
+        let evening = model.heroItems()
+        XCTAssertEqual(evening.count, 5)
+        for item in evening.prefix(3) { model.carouselSeen(item) }
+        model.tmdbMetadata.carouselRevision += 1
+        XCTAssertEqual(model.heroItems(), evening, "the same all day")
+        let main = model.activeProfile
+        XCTAssertEqual(Set(model.carousels.memory(of: main).shown.map(\.id)), Set(evening.prefix(3).map(AppModel.carouselIdentity)))
+        // Read again as the next start reads it.
+        model.carousels.flush()
+        XCTAssertEqual(CarouselMemories(store: model.userStore).memory(of: main), model.carousels.memory(of: main))
+
+        // Midnight alone changes nothing; Home coming back does.
+        model.startCarouselDay(now: .now.addingTimeInterval(86_400))
+        let morning = model.heroItems()
+        XCTAssertEqual(morning.count, 5)
+        XCTAssertTrue(Set(morning).isDisjoint(with: evening.prefix(3)), "the titles never seen first")
+
+        let sam = model.addProfile(name: "Sam", colorIndex: 1, symbol: "initial", isKids: false, pin: nil)
+        model.switchProfile(to: sam)
+        XCTAssertEqual(model.heroItems().count, 5)
+        XCTAssertTrue(model.carousels.memory(of: sam).shown.isEmpty, "another profile has seen nothing")
+        model.carousels.flush()
+        XCTAssertNotNil(model.userStore.load(CarouselMemory.self, name: CarouselMemories.document(sam)))
+        model.deleteProfile(sam)
+        model.carousels.flush()
+        XCTAssertNil(model.userStore.load(CarouselMemory.self, name: CarouselMemories.document(sam)), "gone with the profile")
+        XCTAssertEqual(model.carousels.memory(of: main).shown.count, 3)
     }
 
     /// One series, one card: listed again under other categories ("|FR| Harbor", "Harbor 4K"), each copy released

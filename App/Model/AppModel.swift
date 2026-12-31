@@ -266,6 +266,10 @@ final class AppModel {
     @ObservationIgnored var selectionTitlesCache: [String: [ShowcaseItem]] = [:]
     /// The day the selections' rows are picked for: set again when the date changes (`RootView`), so they are drawn anew.
     var selectionToday = AppModel.selectionDay(Date())
+    /// The day Home's carousel is of (`startCarouselDay`).
+    var carouselDay = RecentReleases.today(.now)
+    /// What each profile saw of Home's carousel (AppModel+Carousel).
+    @ObservationIgnored let carousels: CarouselMemories
     /// When each title's details came from the provider: those are the ones kept on disk (AppModel+StoredDetails).
     @ObservationIgnored var movieDetailsFetchedAt: [String: Date] = [:]
     @ObservationIgnored var seriesDetailsFetchedAt: [String: Date] = [:]
@@ -323,6 +327,7 @@ final class AppModel {
         userStore = FileStore(directory: storageRoot?.appendingPathComponent("Support", isDirectory: true) ?? AppPaths.support)
         cacheStore = FileStore(directory: storageRoot?.appendingPathComponent("Caches", isDirectory: true) ?? AppPaths.caches, disposable: true)
         libraryWriter = LibraryWriter(store: userStore)
+        carousels = CarouselMemories(store: userStore)
         metadataStore = Self.openMetadataStore(in: (storageRoot?.appendingPathComponent("Support", isDirectory: true) ?? AppPaths.support)
             .appendingPathComponent("Metadata", isDirectory: true))
         self.secrets = secrets
@@ -560,6 +565,7 @@ final class AppModel {
         // A pending save of the deleted profile's library would write its file again.
         libraryWriter.discard(name: profile.libraryDocumentName)
         userStore.remove(name: profile.libraryDocumentName)
+        carousels.remove(profile)
         otherLibraries[profile.id] = nil
         if wasActive, let first = profiles.first(where: \.isMain) ?? profiles.first {
             library = otherLibraries.removeValue(forKey: first.id)

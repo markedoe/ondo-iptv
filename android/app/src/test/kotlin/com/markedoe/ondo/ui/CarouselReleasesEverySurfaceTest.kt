@@ -95,30 +95,33 @@ class CarouselReleasesEverySurfaceTest {
     fun everyCarouselGoesByReleaseDate() {
         assertEquals(
             "the list every surface draws",
-            listOf("The Last Signal", "Harbor Lights", "Northern Lights", "Blue Horizon", "Silent Harbor", "Glass City"),
-            home.hero.map { it.item.title },
+            listOf("Blue Horizon", "Glass City", "Harbor Lights", "Northern Lights", "Silent Harbor", "The Last Signal"),
+            home.hero.map { it.item.title }.sorted(),
         )
         // The facts say when it came out, and why a series is there (its latest episode, not the year it started).
-        assertEquals("Movie · 7 Oct · ★ 8.1 · TMDb 8.0", home.hero.first().meta)
+        assertEquals("Movie · 7 Oct · ★ 8.1 · TMDb 8.0", home.hero.first { it.item.title == "The Last Signal" }.meta)
         assertEquals("Series · New episode · 5 Oct · ★ 7.2 · TMDb 7.9 · Mystery", home.hero.first { it.item.title == "Blue Horizon" }.meta)
+        // Which one comes first is the day's draw.
+        val first = home.hero.first()
+        val date = Regex("\\d+ [A-Z][a-z]{2}").find(first.meta)!!.value
         var shown by mutableIntStateOf(0)
         compose.setContent { CompositionLocalProvider(LocalCarouselAutoAdvance provides false) { surfaces[shown].second() } }
         for ((index, surface) in surfaces.withIndex()) {
             shown = index
             compose.waitForIdle()
             val frame = surface.first
-            assertTrue("$frame: the best rated recent release first", shows("The Last Signal", frame))
-            assertTrue("$frame: the day it came out", shows("7 Oct", frame))
+            assertTrue("$frame: its first title", shows(first.item.title, frame))
+            assertTrue("$frame: the day it came out", shows(date, frame))
             for (title in listOf("The Archive", "Summer in Lisbon", "The Long Road", "Midnight Orchard", "Late Show")) {
                 assertTrue("$frame shows $title", !shows(title, frame))
             }
         }
     }
 
-    /** No carousel shows a title watched; the next recent release comes first. Apple: `testNoCarouselShowsATitleWatched`. */
+    /** No carousel shows a title watched; the others come forward. Apple: `testNoCarouselShowsATitleWatched`. */
     @Test
     fun noCarouselShowsATitleWatched() {
-        assertEquals(listOf("Blue Horizon", "Northern Lights", "Silent Harbor", "Glass City"), watchedHome.hero.map { it.item.title })
+        assertEquals(listOf("Blue Horizon", "Glass City", "Northern Lights", "Silent Harbor"), watchedHome.hero.map { it.item.title }.sorted())
         val watchedSurfaces = surfacesOf(watchedHome)
         var shown by mutableIntStateOf(0)
         compose.setContent { CompositionLocalProvider(LocalCarouselAutoAdvance provides false) { watchedSurfaces[shown].second() } }
@@ -126,7 +129,7 @@ class CarouselReleasesEverySurfaceTest {
             shown = index
             compose.waitForIdle()
             val frame = surface.first
-            assertTrue("$frame: the next one first", shows("Blue Horizon", frame))
+            assertTrue("$frame: the next one first", shows(watchedHome.hero.first().item.title, frame))
             for (title in listOf("The Last Signal", "Harbor Lights")) assertFalse("$frame shows $title, watched", shows(title, frame))
         }
     }

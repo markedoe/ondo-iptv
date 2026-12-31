@@ -140,8 +140,10 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
     func testASeriesOfSeveralVersionsIsOneCardOnEverySurface() async throws {
         let model = try await model()
         XCTAssertEqual(versions(model).count, 3)
-        try fillLibrary(model)
         let selection = try describe(model)
+        // Today's carousel, chosen before the series was started: it stays in it that day.
+        XCTAssertFalse(model.heroItems(limit: 15).isEmpty)
+        try fillLibrary(model)
         let group = Set(versions(model).map(\.id))
         for (surface, found) in try surfaces(model, selection: selection) {
             let cards = found.filter(group.contains)
@@ -220,6 +222,7 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         let model = try await model()
         let shows = versions(model)
         _ = try describe(model)
+        XCTAssertFalse(model.heroItems(limit: 15).isEmpty, "today's carousel, chosen before the series was started")
         let group = Set(shows.map(\.id))
         let long = try XCTUnwrap(model.seriesDetailsCache[shows[0].id])
         let short = try XCTUnwrap(model.seriesDetailsCache[shows[2].id])
@@ -261,6 +264,7 @@ final class SeriesVersionsEverySurfaceTests: XCTestCase {
         let model = try await model()
         let shows = versions(model)
         _ = try describe(model)
+        XCTAssertFalse(model.heroItems(limit: 15).isEmpty, "today's carousel, chosen before the series was started")
         let item = try XCTUnwrap(model.downloadItem(for: try XCTUnwrap(shows[0].episodes.first), in: shows[0]))
         model.recordStart(item)
         model.recordProgress(item, position: 600, duration: 2_700)

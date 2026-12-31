@@ -57,13 +57,14 @@ class TabsWorkedOutAheadTest {
         val store = AppStore(folder.root)
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-        // The view model's clock is read as the Movies tab is worked out: its first working out waits there.
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
+        // The view model's clock is read as the Movies tab is worked out: its first working out waits there (Home, which
+        // reads it for its carousel's day, does not).
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val first = AtomicBoolean(true)
         val clock = {
-            if (first.compareAndSet(true, false)) {
+            if (Throwable().stackTrace.any { it.methodName == "workedOutTab" } && first.compareAndSet(true, false)) {
                 entered.countDown()
                 release.await(30, TimeUnit.SECONDS)
             }
@@ -77,7 +78,7 @@ class TabsWorkedOutAheadTest {
         var model: OndoViewModel? = null
         var failure: Throwable? = null
         try {
-            val repository = OndoRepository(store, FakeHttp(mapOf(Fixtures.playlist.url to downloaded)), scope, metadata = Fixtures.metadata())
+            val repository = OndoRepository(store, FakeHttp(mapOf(Fixtures.playlist.url to downloaded)), scope, metadata = Fixtures.metadata(), now = { Fixtures.NOW })
             val viewModel = runBlocking(main) { OndoViewModel(repository, Labels(), clock = clock, minutes = flowOf(Fixtures.NOW)) }
             model = viewModel
             val home = watching.launch { viewModel.home.collect {} }

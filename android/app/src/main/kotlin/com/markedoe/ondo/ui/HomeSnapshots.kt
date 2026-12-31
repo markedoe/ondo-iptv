@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui
 
+import com.markedoe.ondo.core.library.CarouselRotation
+import com.markedoe.ondo.core.library.RecentReleases
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.data.HomeSnapshot
 import com.markedoe.ondo.data.ItemKind
@@ -13,6 +15,8 @@ import com.markedoe.ondo.ui.model.ResumeItem
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.HomeUiState
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Home kept for the next start ([HomeSnapshot]): made from a Home worked out with its catalogue and its carousel, shown
@@ -65,8 +69,28 @@ object HomeSnapshots {
     private fun hero(page: HeroPage, state: OndoState) =
         HomeSnapshot.Hero(listed(page.item, state), page.meta, page.inMyList, page.resumable, page.backdropUrl, page.plot, page.released)
 
-    /** Whether [snapshot] shows the next day's carousel at [now]: another day than its own. */
-    fun showsNextHero(snapshot: HomeSnapshot, now: Long): Boolean = snapshot.nextHero.isNotEmpty() && snapshot.day != SelectionRows.day(now)
+    /** Whether [snapshot] shows the next day's carousel at [now]: a later day than its own (a TV's clock may be behind as it starts). */
+    fun showsNextHero(snapshot: HomeSnapshot, now: Long): Boolean = snapshot.nextHero.isNotEmpty() && snapshot.day < SelectionRows.day(now)
+
+    /**
+     * The next day's carousel as Home worked out anew keeps it ([com.markedoe.ondo.data.Showcase.heroItems]): without the
+     * titles whose window ended since, nor those started since, in any version, but for a series with a new episode.
+     */
+    private fun nextHero(snapshot: HomeSnapshot, state: OndoState, heroAt: Long): List<HomeSnapshot.Hero> {
+        fun day(time: Long): Long = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val today = day(heroAt)
+        val started = HashMap<String, Long>()
+        // The latest comes first.
+        for (entry in state.library.continueWatching(snapshot.playlistId)) started.putIfAbsent("${entry.kind}|${entry.itemId}", entry.lastWatchedAt)
+        return snapshot.nextHero.filter { page ->
+            val series = page.title.series != null
+            val kind = if (series) ItemKind.SERIES else ItemKind.MOVIE
+            val watched = (page.title.ids + listOfNotNull(page.title.movie?.id, page.title.series?.id)).mapNotNull { started["$kind|$it"] }.maxOrNull()
+            val released = page.released
+            (released == null || today - released in 0 until RecentReleases.window(series)) &&
+                (watched == null || !CarouselRotation.leavesOutInProgress(series, released, day(watched)))
+        }
+    }
 
     /** The poster keys of every title [home] shows: its carousel, its cards to continue watching and its rows. */
     fun keys(home: HomeUiState): Set<String> {
@@ -94,8 +118,9 @@ object HomeSnapshots {
      * Home drawn from [snapshot], with [state]'s own playlist name, profile and progress flags, and its lists as the
      * profile's library has them now: a card to continue watching only while its entry is still its title's latest (its
      * progress as it is now) and its title is not watched, a title of My List only while My List holds it, the carousel's My List mark as it is now.
+     * [heroAt]: the time of its carousel's day.
      */
-    fun home(snapshot: HomeSnapshot, state: OndoState, now: Long): HomeUiState {
+    fun home(snapshot: HomeSnapshot, state: OndoState, now: Long, heroAt: Long = now): HomeUiState {
         val playlistId = state.activePlaylistId.orEmpty()
         val library = state.library
         val entries = if (playlistId == snapshot.playlistId) library.continueWatching(playlistId).associateBy { "${it.kind}|${it.itemId}" } else emptyMap()
@@ -111,7 +136,7 @@ object HomeSnapshots {
         // The carousel hidden since (the fingerprint then differs, but a Home kept while it was hidden has none either):
         // no title of it, no place kept for it.
         val noCarousel = UiMappers.carouselHidden(state)
-        val hero = if (noCarousel) emptyList() else (if (showsNextHero(snapshot, now)) snapshot.nextHero else snapshot.hero).filterNot { isWatched(it.title, watched, latest, state) }
+        val hero = if (noCarousel) emptyList() else (if (showsNextHero(snapshot, heroAt)) nextHero(snapshot, state, heroAt) else snapshot.hero).filterNot { isWatched(it.title, watched, latest, state) }
             .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot, page.released) } }
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,

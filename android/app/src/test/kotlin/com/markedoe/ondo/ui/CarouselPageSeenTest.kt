@@ -51,11 +51,13 @@ class CarouselPageSeenTest {
 
     private fun seenOn(surface: @Composable (HomeActions) -> Unit) {
         val seen = mutableListOf<String>()
+        val shown = mutableListOf<String>()
         val owner = Owner().apply { registry.currentState = Lifecycle.State.RESUMED }
         compose.mainClock.autoAdvance = false
-        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { surface(HomeActions(onCarouselSeen = { seen += it.item.title })) } }
+        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { surface(HomeActions(onCarouselSeen = { seen += it.item.title }, onCarouselShown = { shown += it.item.title })) } }
         compose.mainClock.advanceTimeBy(CarouselRotation.SEEN_MS / 2)
         assertEquals("not yet", emptyList<String>(), seen)
+        assertEquals("on screen at once", listOf("Northern Lights"), shown)
         compose.mainClock.advanceTimeBy(CarouselRotation.SEEN_MS)
         assertEquals(listOf("Northern Lights"), seen)
         compose.mainClock.advanceTimeBy(CarouselRotation.SEEN_MS * 2)
