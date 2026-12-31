@@ -139,6 +139,29 @@ class TvChipFocusTest {
         assertEquals("episodeCard-e5-10", focusedTag())
     }
 
+    /**
+     * The episode to go on with wherever it is along its row, just past the edge of the screen too, where its card may be
+     * prepared and not shown: Down leaves it whole on screen, never the focus on a card nobody sees.
+     */
+    @Test
+    fun downShowsTheEpisodeToGoOnWithWhole() {
+        val seasons = (1..11).map { season(it) }
+        var shown by mutableStateOf(state.copy(seasons = seasons, selectedSeason = 1))
+        open("season-1") { shown }
+        for (number in 1..11) {
+            // Another season each time: its row starts at its first episode.
+            compose.runOnIdle { shown = shown.copy(selectedSeason = number, next = seasons[number - 1].episodes[number]) }
+            compose.waitForIdle()
+            press(Key.DirectionDown)
+            val card = "episodeCard-e$number-${number + 1}"
+            assertEquals(card, focusedTag())
+            val node = compose.onNodeWithTag(card).fetchSemanticsNode()
+            assertEquals("$card is whole on screen", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
+            press(Key.DirectionUp)
+            assertEquals("season-$number", focusedTag())
+        }
+    }
+
     private fun season(number: Int, episodes: Int = 12) =
         Season(number, "Season $number", (1..episodes).map { Episode("e$number-$it", "Part $it", number, it, "http://example.com/$number-$it.mp4") })
 
