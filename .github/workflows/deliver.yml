@@ -76,7 +76,8 @@ jobs:
             printf 'Changed since %s:\n%s\n' "$previous" "$changed"
           fi
           # GitHub keeps one waiting run per release group, and a new one replaces it: never push out a waiting run
-          # (a version tag's release among them). The waiting run, or the next push, delivers this commit. The
+          # (a version tag's release among them). For Apple, rerun-unacquired.yml starts this commit's delivery once
+          # the queue is empty, if no run delivered it; for Android, the next push delivers it. The
           # release-android group also holds Promote Android, Google Play status, Google Play images and Google Play tips. Play catch-up is
           # left out: replacing its waiting run costs nothing, it runs again within the hour.
           if [ "$SOURCE" = CI ]; then group_workflows="release.yml"; else group_workflows="release-android.yml promote-android.yml play-status.yml play-images.yml play-tips.yml"; fi

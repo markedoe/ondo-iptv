@@ -820,6 +820,23 @@ class EvaluateTests(unittest.TestCase):
                 self.assertEqual(decision["platforms"], [], decision["lines"])
                 self.assertTrue(any("Apple catch-up blocked" in line for line in decision["lines"]), decision["lines"])
 
+    def test_a_version_rejected_after_a_release_that_passed_raises_the_alarm(self):
+        # The Release run on the tag passed (it submitted the version), then Apple refused it: main still at that version.
+        self.android_only_shipped()
+        self.tag_runs["release.yml"] = [tag_run("v2.0.1", 5)]
+        for state, human in (("REJECTED", True), ("METADATA_REJECTED", True), ("INVALID_BINARY", True),
+                             ("WAITING_FOR_REVIEW", False), ("READY_FOR_SALE", False)):
+            for platform in ("IOS", "MAC_OS"):
+                with self.subTest(state=state, platform=platform):
+                    self.apple = lambda: (SETTLED + [version(platform, "2.0.1", state)], [])
+                    decision = self.evaluate_catchup()
+                    self.assertEqual((decision["platforms"], decision["human"]), ([], human), decision["lines"])
+                    self.assertEqual(any(f"Apple rejected {platform} 2.0.1" in line for line in decision["lines"]), human)
+        self.apple = lambda: (None, None)
+        decision = self.evaluate_catchup()
+        self.assertFalse(decision["human"])
+        self.assertTrue(any("App Store Connect could not be read" in line for line in decision["lines"]))
+
     def test_no_catchup_of_a_baseline_tag(self):
         # The only tag is the baseline: Ship never submits it.
         self.git("tag", "-d", "v2.0.0")

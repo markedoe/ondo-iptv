@@ -4,14 +4,13 @@ name: Runner not given
 # ("not acquired by Runner", macOS arm64 runners short) is started again once; a run with a job that really failed is
 # left as it is, so no test is ever tried again (rerun_unacquired.py, docs/CI.md). It runs the default branch's script
 # and no code of the run it looks at.
+# The job testflight does the same for a push's TestFlight delivery (Release), and starts one when main's newest commit
+# was left without its TestFlight edition: after each of these runs and each Release run, from the state of the release
+# queue alone. It never starts again, or starts, a run that submits for App Review (rerun_unacquired.py).
 on:
   workflow_run:
-    workflows: [CI, Android]
+    workflows: [CI, Android, Release]
     types: [completed]
-
-concurrency:
-  group: rerun-unacquired-${{ github.event.workflow_run.id }}
-  cancel-in-progress: false
 
 permissions: {}
 
@@ -19,9 +18,13 @@ jobs:
   rerun:
     name: Start again a run never given a runner
     if: >-
+      !startsWith(github.event.workflow_run.path, '.github/workflows/release.yml') &&
       github.event.workflow_run.run_attempt == 1 &&
       github.event.workflow_run.event != 'pull_request' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    concurrency:
+      group: rerun-unacquired-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -38,3 +41,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: python3 -I .github/scripts/rerun_unacquired.py "$RUN_ID"
+
+  testflight:
+    name: TestFlight edition of main delivered
+    if: github.event.workflow_run.event != 'pull_request'
+    # One decision at a time. A waiting one may be replaced: each reads the queue afresh.
+    concurrency:
+      group: testflight-delivered
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # actions: write: rerun-failed-jobs and starting Release; checks: read: GitHub's message on the job.
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main and every tag's commit: what the apps ship is compared between them.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Delivered, or started again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/rerun_unacquired.py testflight

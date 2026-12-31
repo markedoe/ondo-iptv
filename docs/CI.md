@@ -76,7 +76,7 @@ still need a reader:
 | *App Store screenshots* (`appstore-screenshots.yml`) | called by *Release*; by hand | one macOS job per device (iPhone, iPad, Mac), *Publish* (Linux) | captures the listing screenshots in English and French and publishes them on the `appstore-screenshots` branch; the iPhone job also captures the review screenshot of the tips (artifact `iap-review-screenshot`, kept off the branch) |
 | *Release Android*, *Promote Android*, *Play catch-up*, *Google Play status* | tag, *Deliver*, hourly or by hand | Linux | see RELEASE-ANDROID.md |
 | *Website* (`pages.yml`) | push to `main` touching `site/`; weekly; by hand | Linux | GitHub Pages |
-| *Runner not given* (`rerun-unacquired.yml`) | after a red *CI* or *Android* run (not a pull request's) | Linux | starts the run again once when every red job was never given a runner by GitHub (below) |
+| *Runner not given* (`rerun-unacquired.yml`) | after a *CI*, *Android* or *Release* run (not a pull request's) | Linux | starts a red *CI* or *Android* run again once when every red job was never given a runner by GitHub, and makes sure the newest commit of `main` gets its TestFlight edition (below) |
 | *Playback lab*, *TV release check*, *Mutation testing*, *Awards data*, *App Store header and search results*, *Support pages* | their own paths, schedules or by hand | Linux | see each workflow's header |
 
 Every macOS job uses the same Xcode (`DEVELOPER_DIR`, raised in every macOS job and in RELEASE.md at once).
@@ -178,6 +178,13 @@ never skipped, retried or quarantined. Only infrastructure outside the tests is 
   run is one of these, the run is started again once (attempt 2); a run with a job that really failed is left as it is.
   The jobs after such a job (*Publish screenshots* of *CI*, the *App tests* gate of *Android*) are skipped then, not
   failed for want of its output.
+- **A TestFlight delivery** (same workflow, job *TestFlight edition of main delivered*): after each *CI*, *Android* or
+  *Release* run, once no *Release* run waits or runs, `rerun_unacquired.py testflight` checks that the newest commit of
+  `main` got its TestFlight edition. A delivery whose macOS job never got a runner is started again once; if its second
+  attempt gets none either, a new delivery starts after six hours. A delivery held back because another run was waiting
+  is started. One that ran a step and failed is left to a human. Only target `builds` in the TestFlight edition, on
+  `main`, is ever started: a run that submits for App Review (a tag, targets `submit` and `release`) never is. The
+  script reads what a run is from its title (`run-name` of `release.yml`).
 
 Flaky tests found and fixed (December 2026):
 

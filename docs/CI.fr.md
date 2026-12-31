@@ -80,7 +80,7 @@ d'App Review demandent encore une relecture :
 | *App Store screenshots* (`appstore-screenshots.yml`) | appelé par *Release* ; à la main | un job macOS par appareil (iPhone, iPad, Mac), *Publish* (Linux) | prend les captures de la fiche en anglais et en français et les publie sur la branche `appstore-screenshots` ; le job iPhone prend aussi la capture des pourboires pour la review (artefact `iap-review-screenshot`, hors de la branche) |
 | *Release Android*, *Promote Android*, *Play catch-up*, *Google Play status* | tag, *Deliver*, toutes les heures ou à la main | Linux | voir RELEASE-ANDROID.fr.md |
 | *Website* (`pages.yml`) | push sur `main` touchant `site/` ; chaque semaine ; à la main | Linux | GitHub Pages |
-| *Runner not given* (`rerun-unacquired.yml`) | après un run rouge de *CI* ou *Android* (pas celui d'une pull request) | Linux | relance le run une fois quand GitHub n'a donné de machine à aucun de ses jobs rouges (plus bas) |
+| *Runner not given* (`rerun-unacquired.yml`) | après un run de *CI*, *Android* ou *Release* (pas celui d'une pull request) | Linux | relance une fois un run rouge de *CI* ou *Android* quand GitHub n'a donné de machine à aucun de ses jobs rouges, et veille à ce que le dernier commit de `main` ait son édition TestFlight (plus bas) |
 | *Playback lab*, *TV release check*, *Mutation testing*, *Awards data*, *App Store header and search results*, *Support pages* | leurs chemins, leurs horaires ou à la main | Linux | voir l'en-tête de chaque workflow |
 
 Chaque job macOS utilise le même Xcode (`DEVELOPER_DIR`, à relever dans chaque job macOS et dans RELEASE.fr.md à la fois).
@@ -187,6 +187,14 @@ il y a course, jamais sauté, relancé ni mis en quarantaine. Seule l'infrastruc
   (tentative 2) ; un run dont un job a vraiment échoué est laissé tel quel. Les jobs qui suivent un tel job (*Publish
   screenshots* de *CI*, le job qui valide les *App tests* d'*Android*) sont alors sautés, pas en échec faute de ce
   qu'il produit.
+- **Une livraison TestFlight** (même workflow, job *TestFlight edition of main delivered*) : après chaque run de *CI*,
+  *Android* ou *Release*, quand aucun run de *Release* n'attend ni ne tourne, `rerun_unacquired.py testflight` vérifie
+  que le dernier commit de `main` a eu son édition TestFlight. Une livraison dont le job macOS n'a jamais eu de machine
+  est relancée une fois ; si la deuxième tentative n'en a pas non plus, une nouvelle livraison part après six heures.
+  Une livraison retenue parce qu'un autre run attendait est lancée. Celle qui a exécuté une étape puis échoué est
+  laissée à un humain. Seule la cible `builds` en édition TestFlight, sur `main`, est lancée ainsi : jamais un run qui
+  soumet à App Review (un tag, les cibles `submit` et `release`). Le script lit la nature d'un run dans son titre
+  (`run-name` de `release.yml`).
 
 Tests instables trouvés et corrigés (décembre 2026) :
 

@@ -38,9 +38,9 @@ Catch-up, when the version at S is exactly the highest tag (tagged, but a platfo
 history and its commit carries that version, the tag passed gates c and d against the tag before it (a baseline tag,
 with none before it, never does), the platform's long tests passed on the tag's commit and the queues are idle. Then,
 on that existing tag, no new tag:
-  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one passed: nothing), Apple's gates
-    hold and App Store Connect has no version of that number past preparation (in review, approved, live, rejected or
-    withdrawn: a human);
+  - Apple: Release, only when no Release run ever ran on the tag (one running: wait; one passed: nothing to start, but
+    a version Apple rejected since raises the alarm), Apple's gates hold and App Store Connect has no version of that
+    number past preparation (in review, approved, live, rejected or withdrawn: a human);
   - Android: Release Android (internal, listing), when Google Play holds no bundle of the version code a run on the tag
     built (1000 + its run number, release-android.yml), once more at most after a green run that delivered nothing
     (KEEP_PLAY_REVIEW swallows a refusal during a review), and only when Google Play shows no review waiting (above).
@@ -86,7 +86,7 @@ play_status = play_catchup.play_status
 # What the apps ship, as deliver.yml's step "Send the push's builds" gives it to git diff (tests left out). Copied byte
 # for byte from deliver.yml: test_ship.py checks it, so the two never drift apart.
 DELIVER_PATHS = {
-    "apple": "App Packages :(exclude)Packages/*/Tests/* project.yml fastlane/Fastfile Gemfile Gemfile.lock",
+    "apple": rerun_unacquired.APPLE_PATHS,
     "android": "android :(exclude)android/*/src/test/*",
 }
 APPLE_METADATA = "fastlane/metadata"
@@ -681,6 +681,18 @@ def retry_failed(api, text_api, repository: str, workflow: str, run: dict) -> tu
 REJECTED = {"REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
 
 
+def rejection(versions, tag: str) -> dict:
+    """The version of [tag] that Apple rejected, in App Store Connect's [versions], as unanswered gives it; else {}."""
+    found = {}
+    for item in versions or []:
+        attributes = item.get("attributes") or {}
+        states = {attributes.get("appStoreState"), attributes.get("appVersionState")}
+        if attributes.get("platform") in APPLE_PLATFORMS and states & REJECTED and \
+                parse_version(attributes.get("versionString") or "") == parse_version(tag[1:]):
+            found["apple"] = f"Apple rejected {attributes.get('platform')} {tag[1:]} ({', '.join(sorted(states & REJECTED))})"
+    return found
+
+
 def unanswered(api, repository: str, run_git, tag: str, versions=None) -> dict:
     """What a human must answer on [tag], by platform: a release run on it that failed, or (with App Store Connect's
     [versions]) its version rejected. Unreadable runs count as nothing here: the next Ship reads them again."""
@@ -696,12 +708,7 @@ def unanswered(api, repository: str, run_git, tag: str, versions=None) -> dict:
             continue
         if state == "failed":
             found[platform] = f"a {'Release' if platform == 'apple' else 'Release Android'} run on {tag} failed"
-    for item in versions or []:
-        attributes = item.get("attributes") or {}
-        states = {attributes.get("appStoreState"), attributes.get("appVersionState")}
-        if attributes.get("platform") in APPLE_PLATFORMS and states & REJECTED and \
-                parse_version(attributes.get("versionString") or "") == parse_version(tag[1:]):
-            found["apple"] = f"Apple rejected {attributes.get('platform')} {tag[1:]} ({', '.join(sorted(states & REJECTED))})"
+    found.update(rejection(versions, tag))
     return found
 
 
@@ -736,6 +743,12 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     except subprocess.CalledProcessError:
         return stop(f"{tag} is not on the history of {sha}")
     decision["sha"] = tag_sha
+    # Read whatever the runs on the tag did: a Release run that passed only submitted the version, and Apple may have
+    # rejected it since.
+    versions, submissions = apple()
+    if versions is None:
+        lines.append(f"App Store Connect could not be read: whether Apple rejected {version} is not known today")
+    alarm(decision, rejection(versions, tag), f"until a release above {tag} passes")
     tagged, why = apps_version(show(run_git, tag_sha, PROJECT_YML), show(run_git, tag_sha, GRADLE))
     if why or tagged != version:
         return stop(f"the apps' version at {tag} is not {version} ({why or tagged})")
@@ -777,7 +790,6 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
                 decision["human"] = True
                 continue
             if platform == "apple":
-                versions, submissions = apple()
                 blockers = apple_catchup_blockers(versions, submissions, version)
             else:
                 tracks, _ = play()
@@ -793,7 +805,6 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
             platforms.append(platform)
             continue
         if platform == "apple":
-            versions, submissions = apple() if state == "none" else (None, None)
             go, more, human = apple_catchup(state, apple_catchup_blockers(versions, submissions, version), tag)
         else:
             tracks, bundles = play()
@@ -805,7 +816,7 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
     decision["platforms"] = platforms
     decision["reruns"] = reruns
     # The tag before: its failed release keeps its alarm on each platform this tag's release has not passed yet.
-    older = {platform: reason for platform, reason in unanswered(api, repository, run_git, previous).items()
+    older = {platform: reason for platform, reason in unanswered(api, repository, run_git, previous, versions).items()
              if platform not in passed}
     alarm(decision, older, f"until {tag}'s release passes on that platform")
     return decision
@@ -898,9 +909,7 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
         return stop(f"a release queue is busy ({', '.join(busy)}): nothing waiting is pushed out; the next Ship tries again")
 
     versions, submissions = apple()
-    rejected = {platform: reason for platform, reason in unanswered(api, repository, run_git, tag, versions).items()
-                if platform == "apple" and reason.startswith("Apple rejected")}
-    alarm(decision, rejected, f"until a release above {tag} passes")
+    alarm(decision, rejection(versions, tag), f"until a release above {tag} passes")
     tracks, _ = play()
     platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(tracks))
     decision["platforms"] = platforms
