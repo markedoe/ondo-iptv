@@ -14,6 +14,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
@@ -189,7 +190,12 @@ class LongPauseTest {
     }
 
     private fun pauseForLong() {
-        scenario!!.onActivity { view(it).player!!.pause() }
+        scenario!!.onActivity {
+            val exoPlayer = view(it).player as ExoPlayer
+            exoPlayer.pause()
+            // Its own thread has paused before the clock moves: those minutes would count as played.
+            exoPlayer.createMessage { _, _ -> }.send().blockUntilDelivered()
+        }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OndoRepository.IDLE_PLAYER_MS + 1_000))
         assertEquals("rests", Player.STATE_IDLE, player().playbackState)
         // Its loading threads give the last blocks back a moment later.
