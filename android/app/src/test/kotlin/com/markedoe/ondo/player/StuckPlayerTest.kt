@@ -144,6 +144,15 @@ class StuckPlayerTest {
         compose.waitForIdle()
     }
 
+    /** What the player's own threads bring (the local server's answer) takes real time: the app's hardly moves meanwhile. */
+    private fun waitFor(done: () -> Boolean) {
+        repeat(1_000) {
+            if (done()) return
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        }
+    }
+
     private fun player(): Player {
         var found: Player? = null
         scenario.onActivity { activity ->
@@ -158,7 +167,7 @@ class StuckPlayerTest {
 
     /** Loaded, waiting: the state of the player on the box. */
     private fun assertWaitsWithItsBufferFull() {
-        repeat(100) { if (player().totalBufferedDuration < 40_000) settle(250) }
+        waitFor { player().totalBufferedDuration > 40_000 }
         assertTrue("${player().totalBufferedDuration} ms ahead", player().totalBufferedDuration > 40_000)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
         assertEquals(null, player().playerError)
@@ -192,6 +201,7 @@ class StuckPlayerTest {
     fun aFilmThatStartsSlowlyOrIsPausedIsLeftAlone() {
         val renderers = Renderers()
         play(film(), renderers)
+        waitFor { player().totalBufferedDuration > 40_000 }
         settle(6_000)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
         assertEquals("nothing was done", 0, player().currentPosition)
@@ -214,6 +224,7 @@ class StuckPlayerTest {
         // A picture was drawn; its sound's decoder was given nothing.
         val renderers = Renderers(DecoderCounters().apply { renderedOutputBufferCount = 1 } to DecoderCounters())
         play(film(), renderers)
+        waitFor { player().totalBufferedDuration > 40_000 }
         settle(7_000)
         assertFalse("not while the audio output may still be opening", soundIsOff())
         repeat(80) { if (!soundIsOff()) settle(250) }
@@ -240,12 +251,13 @@ class StuckPlayerTest {
             player().setPlaybackSpeed(1.25f)
         }
         fun chosen() = SideLoadedSubtitle.isChosen(player().trackSelectionParameters)
-        repeat(20) { if (!chosen()) settle(250) }
+        waitFor { chosen() && player().totalBufferedDuration > 40_000 }
         assertTrue(chosen())
         val stuck = player()
         repeat(100) { if (renderers.built < 2) settle(250) }
-        settle(2_000)
-        assertTrue("a new player", stuck !== player() && renderers.built == 2)
+        waitFor(::chosen)
+        assertEquals("a new player, once (${player().playbackState}, ${player().totalBufferedDuration} ms ahead)", 2, renderers.built)
+        assertTrue(stuck !== player())
         assertEquals(1.25f, player().playbackParameters.speed)
         assertTrue("its subtitle still chosen", chosen())
     }
