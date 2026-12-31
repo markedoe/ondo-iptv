@@ -1,5 +1,7 @@
 package com.markedoe.ondo.ui.screens
 
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import com.markedoe.ondo.core.library.CatalogueMatcher
@@ -436,7 +438,7 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             }
             item { TextBlock(state.details?.plot ?: series.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
             peopleRow(state.details?.director ?: series.director, state.details?.cast ?: series.cast, state.faces, metrics, actions)
-            state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = metrics.gutter)) } }
+            state.error?.let { error -> item { PageMark(PageState.ERROR); Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = metrics.gutter)) } }
             if (state.seasons.size > 1) {
                 item {
                     TvRow {

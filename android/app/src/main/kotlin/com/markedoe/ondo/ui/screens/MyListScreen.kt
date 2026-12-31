@@ -1,6 +1,8 @@
 package com.markedoe.ondo.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.LocalShowsMyList
 import com.markedoe.ondo.ui.tv.tvTopBarSpace
 import com.markedoe.ondo.ui.tv.rememberTabGridState
@@ -164,6 +166,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
         if (empty) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PageMark(PageState.EMPTY)
                     Text(stringResource(R.string.my_list_empty), style = MaterialTheme.typography.titleMedium)
                     Text(
                         stringResource(

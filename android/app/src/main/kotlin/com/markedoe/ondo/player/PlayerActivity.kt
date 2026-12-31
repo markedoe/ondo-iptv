@@ -116,6 +116,7 @@ import androidx.media3.ui.SubtitleView
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
 import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import com.markedoe.ondo.diagnostics.UiRecorder
 import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
@@ -867,9 +868,11 @@ class PlayerActivity : ComponentActivity() {
         // A channel opens as it always did: zapping waits for nothing more.
         if (request.isLive || tracksPlanned || viewerChoseTracks || tracks.groups.none { it.type == C.TRACK_TYPE_AUDIO || it.type == C.TRACK_TYPE_TEXT }) return
         tracksPlanned = true
+        tracksWhy = "stream"
         val (memory, defaults) = titleTracks()
         if (memory == null && defaults == null) return
         val planned = TrackPreferences.planned(exoPlayer.trackSelectionParameters, tracks, memory, defaults) ?: return
+        tracksWhy = if (memory != null) "remembered" else "setting"
         applyTracks(exoPlayer, planned.parameters)
         // Another sound once the stream plays: the same seek as a choice in the Audio panel keeps the pictures with it.
         if (planned.audioChanged) TrackChoices.resync(exoPlayer)
@@ -1175,6 +1178,7 @@ class PlayerActivity : ComponentActivity() {
                     // The title's tracks once the stream lists them; the subtitle downloaded for this title as soon as
                     // its track is there.
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                        sayMatch()
                         recordSpecs(tracks)
                         if (player === exoPlayer) planTracks(exoPlayer, tracks)
                         if (!sideLoadPending) return
@@ -1664,6 +1668,32 @@ class PlayerActivity : ComponentActivity() {
     /** The stream whose specs were recorded last, and its picture's size then ([recordSpecs]). */
     private var recordedKey: String? = null
     private var recordedArea = 0L
+
+    /** What chose the sound and subtitles, for Live diagnostics: "stream", "remembered", "setting" or "viewer". */
+    private var tracksWhy = "stream"
+    private var matchJob: Job? = null
+    private var matched: String? = null
+
+    /**
+     * The stream lists its tracks: what the app said of the title against what they hold ([PlaybackMatch]), once per
+     * stream and once it plays; only while Live diagnostics runs. Before [recordSpecs]: what the title's page showed.
+     */
+    private fun sayMatch() {
+        val bound = diagnostics ?: return
+        val playing = "${request.progressKey ?: request.channelId}|$urlIndex|${switching.switched}"
+        if (playing == matched) return
+        matched = playing
+        val before = repository.state.value
+        val switched = switching.switched
+        val opened = request
+        matchJob?.cancel()
+        matchJob = lifecycleScope.launch {
+            delay(MATCH_AFTER_MS)
+            val tracks = player?.currentTracks ?: return@launch
+            val why = if (viewerChoseTracks) "viewer" else tracksWhy
+            withContext(Dispatchers.Default) { bound.event(DiagEvent.PLAYBACK_MATCH, *PlaybackMatch.of(before, opened, tracks, why, switched)) }
+        }
+    }
 
     /** The channel [by] places after (or before) this one in Live TV. */
     private fun zap(by: Int) {
@@ -2302,6 +2332,9 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         /** How long the notice of a change of source stays. */
         private const val SWITCH_NOTICE_MS = 8_000L
+
+        /** Live diagnostics compares a stream's tracks once it has played this long ([sayMatch]). */
+        private const val MATCH_AFTER_MS = 10_000L
 
         /** What [error] is for the recovery of a film or an episode, and the wait its answer asks for ("Retry-After"). */
         internal fun recoveryFault(error: PlaybackException): Pair<RecoveryFault, Double?> {

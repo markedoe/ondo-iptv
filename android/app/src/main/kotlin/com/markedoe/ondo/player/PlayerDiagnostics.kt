@@ -19,6 +19,7 @@ import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSession
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import com.markedoe.ondo.diagnostics.StreamWords
+import com.markedoe.ondo.diagnostics.Title
 import com.markedoe.ondo.diagnostics.Word
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -93,16 +94,19 @@ class PlayerDiagnostics(
     fun asked(what: String) {
         val sinceKeyMs = Diag.lastKeyNanos.takeIf { it != 0L }?.let { (System.nanoTime() - it) / 1_000_000L }?.takeIf { it in 0..KEY_BEFORE_MS } ?: 0L
         asked = clock() - sinceKeyMs to what
+        Diag.playAskedNanos = System.nanoTime()
     }
 
     /** What [request] is, and which of its addresses ([index] of them) is opened at [positionMs]. */
     fun opened(request: PlayRequest, index: Int, url: String, positionMs: Long) {
-        session.playing(request.urls + url, listOf(request.title, request.subtitle))
+        session.playing(request.urls + url)
         openedAt = clock()
         val names = session.names
         event(
             DiagEvent.STREAM_OPEN,
             "content" to Word(contentKind(request)),
+            "title" to Title(request.title),
+            "subtitle" to request.subtitle?.let { Title(it) },
             "item" to names.item(request.progressKey ?: request.channelId),
             "stream" to names.stream(url),
             "address" to index + 1,

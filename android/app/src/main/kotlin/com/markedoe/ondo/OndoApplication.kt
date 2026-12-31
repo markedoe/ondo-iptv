@@ -79,6 +79,7 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         // A build with Live diagnostics keeps its launch and its latest refreshes for the session to come (docs/DIAGNOSTICS.md).
         if (BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty()) {
             com.markedoe.ondo.diagnostics.Diag.keepEarly(SystemClock::elapsedRealtime)
+            com.markedoe.ondo.diagnostics.Diag.secrets = { com.markedoe.ondo.diagnostics.secretsOf(repository.state.value) }
             LaunchMarks.kept = com.markedoe.ondo.diagnostics.Diag::launchMark
         }
         LaunchMarks.begin(agoMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
@@ -191,12 +192,13 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         )
     }
 
-    /** What Live diagnostics watches while a session runs: the network, the heat, the main thread; what it returns stops it. */
+    /** What Live diagnostics watches while a session runs: the network, the heat, the main thread, the catalogue; what it returns stops it. */
     private fun watchDevice(sink: com.markedoe.ondo.diagnostics.DiagnosticsSink): () -> Unit {
         val stops = listOf(
             com.markedoe.ondo.diagnostics.DeviceFacts.watchNetwork(this, sink),
             com.markedoe.ondo.diagnostics.DeviceFacts.watchHeat(this, sink),
             com.markedoe.ondo.diagnostics.MainThreadWatch(sink).start(),
+            com.markedoe.ondo.diagnostics.ContentReport.watch(sink, { repository.state }, { repository.keptPosterFacts() }),
         )
         return { stops.forEach { stop -> stop() } }
     }

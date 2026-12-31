@@ -22,18 +22,27 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.SeriesVersions
+import com.markedoe.ondo.core.model.ContentType
+import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.core.playback.RecoveryFault
+import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.OndoState
+import com.markedoe.ondo.data.SavedPlaylist
 import com.markedoe.ondo.player.LiveRecovery
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.player.PlaySource
+import com.markedoe.ondo.player.PlaybackMatch
 import com.markedoe.ondo.player.PlayerDiagnostics
 import com.markedoe.ondo.player.RecoveryDriver
 import com.markedoe.ondo.player.SourceSwitching
 import com.markedoe.ondo.player.StreamLoadErrorPolicy
+import com.markedoe.ondo.ui.tv.FocusMemory
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -55,9 +64,9 @@ import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
- * Live diagnostics never sends what the viewer's provider gave them (docs/DIAGNOSTICS.md): an Xtream address, its
- * host, username, password and query, and the title, pushed through every kind of event the app makes, appear nowhere
- * in the batches sent. A stream is named by its salted hash, scheme and extension only.
+ * Live diagnostics sends titles, categories and what is watched, never the login or an address (docs/DIAGNOSTICS.md): an
+ * Xtream address, its host, username, password and query, pushed through every kind of event the app makes, in titles
+ * too, appear nowhere in the batches sent. A stream is named by its salted hash, scheme and extension only.
  */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalCoroutinesApi::class)
@@ -71,9 +80,12 @@ class DiagnosticsPrivacyTest {
     private val query = "qs-example-77"
     private val title = "Night Harbor Special"
     private val url = "http://$host:8080/live/$username/$password/4242.ts?token=$query"
-    private val forbidden = listOf(url, host, username, password, query, title, "/live/")
 
-    private val request = PlayRequest(title = title, subtitle = title, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title")
+    /** A title in which the provider put what it must not say. */
+    private val badTitle = "$title ($username) $host $password $url"
+    private val forbidden = listOf(url, host, username, password, query, "/live/")
+
+    private val request = PlayRequest(title = badTitle, subtitle = badTitle, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title")
 
     private fun eventTime() = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
 
@@ -100,7 +112,7 @@ class DiagnosticsPrivacyTest {
         .build()
 
     @Test
-    fun noAddressLoginOrTitleInAnyEvent() = runTest {
+    fun noAddressOrLoginInAnyEvent() = runTest {
         val sent = mutableListOf<String>()
         val dispatcher = StandardTestDispatcher(testScheduler)
         val session = DiagnosticsSession(
@@ -114,7 +126,18 @@ class DiagnosticsPrivacyTest {
             },
             memory = DeviceFacts::memory,
         ).start()
+        val state = OndoState(
+            settings = AppSettings(activePlaylistId = "p"),
+            playlists = listOf(SavedPlaylist("p", "$title of $username", "http://$host:8080", username, password)),
+            content = PlaylistContent(
+                movies = listOf("(2019) MULTI $badTitle", "(2019)", "(2019) 4K", "", "S01E02").mapIndexed { index, end ->
+                    Movie(id = "x$index", name = "Quiet Harbor $end".trim(), categoryId = "1", streamUrl = url)
+                },
+                movieCategories = listOf(MediaCategory("1", "FR - $badTitle", ContentType.MOVIE)),
+            ),
+        )
         Diag.begin(session)
+        Diag.secrets = { secretsOf(state) }
         session.event(DiagEvent.SESSION_START, *DeviceFacts.about(ApplicationProvider.getApplicationContext()))
 
         // The network's changes.
@@ -142,7 +165,9 @@ class DiagnosticsPrivacyTest {
         DeviceFacts.trimMemory(15)
         DeviceFacts.heat(session, 2)
         PageWatch("MovieDetail") { testScheduler.currentTime }.apply {
+            title = badTitle
             opened()
+            checkStuck()
             drawn()
             closed()
         }
@@ -152,6 +177,13 @@ class DiagnosticsPrivacyTest {
             send()
         }
         MainThreadWatch(session).stalled(400, listOf(Thread.currentThread().stackTrace))
+        FocusMemory().dropped()
+        Diag.event(DiagEvent.ROWS, "rows" to listOf(listOf(Title(badTitle), Word("shown"), 3)))
+        Diag.event(DiagEvent.SEARCH, "query" to Title(badTitle), "movies" to 1)
+        ContentReport(session).send(state, FilmVersions.of(state.content.movies), SeriesVersions.none(), emptyMap())
+        val playing = request.copy(progressKey = "p|MOVIE|x0|")
+        val sound = Tracks(listOf(Tracks.Group(TrackGroup("a", format(MimeTypes.AUDIO_AAC)), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))))
+        session.event(DiagEvent.PLAYBACK_MATCH, *PlaybackMatch.of(state, playing, sound, "stream", switched = false))
         LiveRecovery().also { it.diagnostics = session }.failed(nextAddress = true)
 
         // The player's listener, through each of its events.
@@ -233,7 +265,7 @@ class DiagnosticsPrivacyTest {
 
         // And any part of the app that would pass them as they are, in any event.
         for (type in DiagEvent.entries) {
-            session.event(type, "text" to url, "host" to host, "user" to username, "password" to password, "title" to title, "list" to listOf(url, host), "map" to mapOf(url to host))
+            session.event(type, "text" to url, "host" to host, "user" to username, "password" to password, "title" to Title(badTitle), "list" to listOf(url, host), "map" to mapOf(url to host))
         }
 
         advanceTimeBy(DiagnosticsSession.BATCH_PERIOD_MS * 3)
@@ -253,13 +285,14 @@ class DiagnosticsPrivacyTest {
                 RelayAnswer.SENT
             }
         }, capacity = 3)
-        small.playing(listOf(url), listOf(title))
-        repeat(5) { small.event(DiagEvent.STATS, "title" to title) }
+        small.playing(listOf(url))
+        repeat(5) { small.event(DiagEvent.STATS, "title" to Title(badTitle)) }
         repeat(3) { small.flush() }
         small.stop()
 
         val all = sent.joinToString("\n")
         assertTrue("batches were sent", sent.isNotEmpty())
+        assertTrue("titles are sent", all.contains(title) && all.contains("Quiet Harbor (2019) 4K"))
         // Every kind of event the app makes, made by the part of the app that makes it, is in the batches.
         val made = sent.flatMap { batch -> Json.parseToJsonElement(batch).jsonObject["events"]!!.jsonArray }
             .filter { it.jsonObject["text"] == null }
@@ -282,6 +315,20 @@ class DiagnosticsPrivacyTest {
         assertFalse(one.stream(url)!!["id"] == Anonymizer("salt-two").stream(url)!!["id"])
         assertTrue(one.stream("rtsp://$host/cam")!!["ext"] == null)
         assertFalse(one.stream(url).toString().contains(host))
+    }
+
+    /** A title keeps its own signs; an address, a login or an e-mail in it does not leave. */
+    @Test
+    fun aTitleIsSentWithoutWhatItMustNotSay() {
+        for (kept in listOf("Copper Valley: Night / Day?", "Quiet Harbor (2019) 4K", "FR| Films & Séries", "Night @ Sea 100%", "S.W.A.T", "[FR] #1")) {
+            assertEquals(kept, DiagnosticsJson.title(kept))
+        }
+        for (private in listOf("http://tv.example.com/a", "www.example.com", "viewer@example.com", "tv.example.com/live/a", "user: diaguser", "password=pw-example-31", "203.0.113.5:8080")) {
+            val sent = DiagnosticsJson.title("Harbor $private")
+            assertTrue(sent, sent.startsWith("Harbor ") && DiagnosticsJson.MASK in sent && "example" !in sent && username !in sent && "203.0" !in sent)
+        }
+        // A login where the title is cut: masked first, no part of it left.
+        assertEquals("Harbor ••…", DiagnosticsJson.title("Harbor $username", listOf(username), max = 9))
     }
 
     /** A title made of the app's own words masks them only in free text: states and kinds are sent as they are. */

@@ -71,6 +71,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
+import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.Word
 
 /**
  * Android TV and Google TV: the remote's five-way pad moves a visible focus from item to item (Google's TV app
@@ -528,8 +531,12 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             delay(100)
             // A page opened as the remote moves along the top bar leaves the focus there (OK on its tab goes in).
             if (hasFocus || bar?.browsing == true) return@LaunchedEffect
-            if (runCatching { requester.requestFocus() }.getOrDefault(false)) memory?.given()
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                memory?.given()
+                Diag.event(DiagEvent.FOCUS, "what" to Word("placed"), "screen" to Word(Diag.screen))
+            }
         }
+        if (!hasFocus) Diag.event(DiagEvent.FOCUS, "what" to Word("nowhere"), "screen" to Word(Diag.screen))
     }
     Box(modifier.focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()) { content() }
 }
@@ -589,6 +596,7 @@ class FocusMemory(key: String? = null) {
     fun dropped() {
         chosen = false
         drops++
+        Diag.event(DiagEvent.FOCUS, "what" to Word("lost"), "screen" to Word(Diag.screen))
     }
 
     fun restored() {

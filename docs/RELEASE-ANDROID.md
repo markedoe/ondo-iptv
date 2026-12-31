@@ -166,10 +166,12 @@ else:
 - the app's speed: frames drawn, the time a key takes, stalls of the main thread (class and method names), the kind of
   page opened, the launch's and the refreshes' times with how many titles came, slow storage requests by function name,
   pictures and sync sessions counted;
+- the titles, categories and playlists' names, how the app sorts and groups them, what is watched and searched for, a
+  title's tracks;
 - a stream as a hash salted per session with its scheme and extension, the item as such a hash, whether it is live, a
   replay, an episode or a film.
 
-Never a stream or playlist address, a host, a login, a password, a query string or a title. The session id is random
+Never a stream or playlist address, a host, a login, a password or a query string. The session id is random
 for each session and the salt lives in memory for that session only: neither identifies the device or the user across
 sessions, so *Device or other IDs* is not declared. (If Google Play ever asks otherwise, add *Device or other IDs*
 with the same answers as Diagnostics.)
@@ -182,9 +184,10 @@ The form, in Play Console, App content → Data safety, would then be:
    create an account** (or the form's equivalent).
 4. *Do you provide a way for users to request that their data is deleted?* **No**: there is no account; the data is
    deleted automatically 24 hours after the session started, as the privacy policy says.
-5. Data types: tick **App info and performance → Diagnostics** only. Nothing under Personal info, Financial info,
-   Location, Web browsing, App activity, Device or other IDs or the others; not *Crash logs* (no crash reporting).
-6. *Diagnostics*:
+5. Data types: tick **App info and performance → Diagnostics**, and under **App activity**, *App interactions*, *In-app
+   search history* and *Other user-generated content* (titles, what is watched, playlists' names). Nothing under Personal
+   info, Financial info, Location, Web browsing, Device or other IDs or the others; not *Crash logs* (no crash reporting).
+6. *Diagnostics*, and the same for each of *App activity*:
    - *Is this data collected, shared, or both?* **Collected** (not shared).
    - *Is this data processed ephemerally?* **No** (kept 24 hours).
    - *Is this data required for your app, or can users choose whether it's collected?* **Users can choose whether

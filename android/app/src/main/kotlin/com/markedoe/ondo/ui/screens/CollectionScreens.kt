@@ -64,6 +64,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
+import com.markedoe.ondo.diagnostics.PageMark
+import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.PersonTile
 import com.markedoe.ondo.ui.components.PosterCard
@@ -205,6 +207,7 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
         if (state.isEmpty) {
             fullWidth {
                 Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PageMark(PageState.EMPTY)
                     Text(stringResource(R.string.empty_collection), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.empty_collection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -273,6 +276,7 @@ fun LazyGridScope.collectionRows(rows: List<CollectionRow>, onOpen: (String) -> 
     if (rows.isEmpty()) {
         fullWidth {
             Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PageMark(PageState.EMPTY)
                 Text(stringResource(R.string.no_collections), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.no_collections_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

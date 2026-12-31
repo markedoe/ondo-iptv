@@ -4,7 +4,7 @@
 
 When playback fails on one TV and nowhere else (the player buffers or reconnects in a loop), the problem report is
 not enough: it shows the end, not the loop. Live diagnostics sends what the player does, as it does it, to Ondo's
-diagnostics relay, where a developer watches it live. **Only two kinds of build have it**: an Android build made
+diagnostics relay, where a developer watches it live, with the app's speed, its pages and what it made of the catalogue. **Only two kinds of build have it**: an Android build made
 on purpose for internal testing, and Apple's internal TestFlight edition. Every other build is made without it: no
 setting, no code screen, no address. The rest of this page describes the Android app.
 
@@ -62,7 +62,7 @@ disk, and a session begins with them, their `t` below zero.
 | `memory.trim`, `thermal` | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
 | `player.created` | a new player (each title, each rebuild) |
-| `stream.open` | `content` (live, replay, episode, vod), `item` (hash of the item's internal key), `stream` (below), `address` / `addresses` (which of the title's addresses), `positionMs` |
+| `stream.open` | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hash of the item's internal key), `stream` (below), `address` / `addresses` (which of the title's addresses), `positionMs` |
 | `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED): every change |
 | `buffering.start`, `buffering.end` | `positionMs`; `durationMs`, `to` |
 | `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
@@ -92,7 +92,18 @@ disk, and a session begins with them, their `t` below zero.
 | `frames`, `keys` (every 5 s while something moves, for one screen) | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
 | `key.slow` (over 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs` |
 | `main.stall` (over 250 ms) | `screen`, `ms`, `scrolling`, `stacks`: where the main thread was, one or two times (class and method names, line numbers) |
-| `page.open`, `page.state`, `page.close` | `page` (its kind); `from`, `to` (OPENING, LOADING, CONTENT), `afterMs`, `sinceOpenMs`; `state`, `openMs` |
+| `page.open`, `page.state`, `page.close`, `page.stuck` | `page` (its kind), `title` (a film's or a series' page); `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs`; `state`, `openMs`; `page.stuck`: nothing to show 5 s after it opened |
+| `rows` | Home's rows when they change: `carousel` (its count), `pending` (what is still worked out), `rows`: each one's name, whether it is shown, empty or hidden, and its count |
+| `focus` | the remote's focus: `what` (lost: its item left the page; placed: put on the page's first item; nowhere: the page took none for 5 s), `screen` |
+| `search` | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (how many found), `first` (three titles) |
+| `content.summary` | per `kind` (movies, series, channels): `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (none from the provider), `tmdbKept` (found on TMDb by the app) |
+| `content.labels` | what the names say: `found` (how many titles have each label: UHD, HDR, MULTI, VOSTFR…), `without` (how many have none for the quality, range, language, subtitles), `soundInName` (names that tell their sound, which the app does not read) |
+| `content.categories` | `from`, `items`: each category's name, the tag read from it, its count, whether it is hidden |
+| `content.groups` | the versions grouped: `titles`, `groups`, `sizes` (how many groups of each size), `suspects`, `apart` |
+| `content.suspects` | groups that look wrong: why (many: over 12 versions; years: more than a year apart; ids: different films on TMDb; episode: an episode among the films), the size, then for each of 8 versions its name, year, TMDb id and category's place in `content.categories` |
+| `content.apart` | two groups of one title that may be one: why (undated, sameYear), then the first version of each, as above |
+| `content.titles` | as many titles as fit, those of several versions first: the name the app shows (empty when it is the provider's), then for each version its name, its labels and its category's place; at the end, `several`, `sent`, `of` |
+| `playback.match` (10 s into each stream) | what the app said: `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` and `firstWhy` (whether it is the version offered first, and why), `shown` (the badges) and `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched`; what the stream holds: `found` (size, range, codec, sound), `audio` and `text` (12 tracks at most: language, codec, channels, selected / unsupported / default / forced, name), `tracksWhy` (stream, remembered, setting, viewer); `mismatch`: quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
 | `queue.dropped` | `events` lost because the queue was full |
 | `batch.rejected` | `events` dropped because the relay refused their request, `reason` (tooLarge, bad) |
 
@@ -102,16 +113,16 @@ across sessions; nobody without the salt can test an address against it), `schem
 
 ### Never sent
 
-The playlist's address, the host, the login, the password, the query string, any path, the titles and the
-subtitles. This holds by construction and is checked twice before a batch leaves (`DiagnosticsJson`): the hosts,
-user parts, query values, path parts, title and subtitle of what played are masked wherever they would show in free
-text (the app's own words, its states, kinds and class names, are never masked: a title "Ready" leaves `READY` as it
-is), and a string that could still hold an address (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, `host:port`, `www.`) is
-replaced by `[removed]`. The stream's own strings are sent only when they look like what they are (`StreamWords`): a
-BCP-47 language tag, an RFC 6381 codecs string, a MIME type, a decoder's name. Error messages are never read: only
-code names and class names. Every kind of event is one entry of `DiagEvent`; `DiagnosticsPrivacyTest` makes each of
-them from the part of the app that makes it, with the address, host, username, password, query and title of a fake
-Xtream stream, and checks that none of them is in the batches.
+The addresses of streams and playlists, the host, the login, the password, the query string, any path, e-mail addresses,
+API keys. Titles, categories, playlists' names, searches and what is watched **are** sent, and the screen says so. It is
+checked last, before a batch leaves (`DiagnosticsJson`): the hosts, logins, query values and path parts of what played,
+of every playlist and of the keys saved in the app are masked wherever they would show. In a title (`Title`), what looks
+like an address, a login, an e-mail or a key is masked too, and its own signs stay ("Copper Valley: Night / Day?"). Any
+other string that could still hold an address (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, `host:port`, `www.`) is replaced by
+`[removed]`. The stream's own strings are sent only when they look like what they are (`StreamWords`): a BCP-47 language
+tag, an RFC 6381 codecs string, a MIME type, a decoder's name. Error messages are never read: only code names and class
+names. Every kind of event is one entry of `DiagEvent`; `DiagnosticsPrivacyTest` puts the address, host, username,
+password and query of a fake Xtream stream in all of them, in titles too, and checks that none is in the batches.
 
 ## Cost
 
@@ -124,8 +135,15 @@ listened to. On, each event is one small object in a synchronized queue; seriali
 counted there (`FrameStats`); a second thread asks the main one for an answer ten times a second (`MainThreadWatch`);
 the pictures and the titles asked of TMDb are only counted. Both threads stop with the session.
 
+The catalogue is looked at 10 seconds after the session starts and after each refresh (`ContentReport`), on a thread of
+the lowest priority that waits while the remote moves and for 15 seconds after something is played: about three events a
+second, 40 titles each. It never groups the versions itself. An event over the relay's 4 KiB only says that it was too long.
+
 A film takes about 1 MB an hour (3,600 `stats` lines of 250 bytes, the memory and the rest), browsing without a pause
-about 0.6 MB: a session of 8 MiB lasts more than seven hours.
+about 0.6 MB. The catalogue's report takes 2.5 MiB at most, all its refreshes together: about 45,000 titles in five
+minutes, so all of an ordinary playlist and a bit less than half of one of 100,000 titles (its counts, its categories and its
+doubtful groups come first). A session of 8 MiB then still lasts more than five hours. Sending 100,000 titles would take
+about 6 MB: a relay that keeps 16 MiB a session (`MAX_SESSION_BYTES`) and a larger `ContentReport.BUDGET`.
 
 ## The relay
 
@@ -167,8 +185,9 @@ bundle and in the app's traffic. Give the relay an address that says nothing pri
   `DiagnosticsSession` (queue, batches), `DiagnosticsData` (`Anonymizer`, `DiagnosticsJson`,
   `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink`; `Diag` (what
   the rest of the app calls, `EarlyEvents`, `Durations`), `UiRecorder` (frames, keys, stalls), `PageWatch`,
-  `RefreshRecord`, `ImageStats`.
+  `RefreshRecord`, `ImageStats`, `ContentReport` (the catalogue).
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt`: the `AnalyticsListener` and the stats
-  line, made by `PlayerActivity` only while a session runs.
+  line, made by `PlayerActivity` only while a session runs; `PlaybackMatch.kt` next to it: what was said of a title against
+  its stream.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt`: the settings and the
   indicator.
