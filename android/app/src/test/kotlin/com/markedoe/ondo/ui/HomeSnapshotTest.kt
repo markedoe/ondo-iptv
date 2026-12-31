@@ -301,8 +301,14 @@ class HomeSnapshotTest {
 
     // The view model, on a store as the app keeps it.
 
+    /** Set by [start]: the catalogue is read only once a first Home was shown. */
+    @Volatile private var firstHome: CountDownLatch? = null
+
     private fun store(launchProfile: String): AppStore {
-        val store = AppStore(folder.root.resolve("app"))
+        val store = AppStore(folder.root.resolve("app"), open = { file ->
+            if (file.name.startsWith("content-")) firstHome?.await(15, TimeUnit.SECONDS)
+            file.inputStream()
+        })
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = launchProfile))
         store.saveProfiles(listOf(me, kids))
@@ -331,8 +337,14 @@ class HomeSnapshotTest {
         http: HttpClient = FakeHttp(emptyMap()),
         /** Each Home as the screen gets it, on the main thread. */
         shown: (HomeUiState) -> Unit = {},
+        /**
+         * A start that shows the Home kept: on a fast machine the catalogue may be read before that Home is drawn, which
+         * then has no reason to show; so its read waits for a first Home, kept or not.
+         */
+        onHomeKept: Boolean = false,
         act: (OndoViewModel) -> Unit = {},
     ): Start {
+        firstHome = if (onHomeKept) CountDownLatch(1) else null
         val executor = Executors.newSingleThreadExecutor { Thread(it, "main").apply { isDaemon = true } }
         val main = executor.asCoroutineDispatcher()
         Dispatchers.setMain(main)
@@ -350,6 +362,7 @@ class HomeSnapshotTest {
                 viewModel.home.collect { home ->
                     if (home != null) {
                         homes += home
+                        firstHome?.countDown()
                         shown(home)
                     }
                 }
@@ -373,6 +386,7 @@ class HomeSnapshotTest {
             failure = e
             throw e
         } finally {
+            firstHome?.countDown()
             watching.cancel()
             model?.let { runBlocking(main) { it.viewModelScope.cancel() } }
             scope.cancel()
@@ -414,7 +428,7 @@ class HomeSnapshotTest {
         assertTrue("kept without it", appStore().loadHomeSnapshot(Fixtures.PLAYLIST_ID)?.hero?.isEmpty() == true)
 
         var back: HomeUiState? = null
-        val again = start(store(launchProfile = me.id), carousel = false, act = { it.setHomeCarouselShown(true) }, after = { viewModel ->
+        val again = start(store(launchProfile = me.id), carousel = false, onHomeKept = true, act = { it.setHomeCarouselShown(true) }, after = { viewModel ->
             waitUntil { viewModel.home.value?.hero?.isNotEmpty() == true }
             back = viewModel.home.value
         })
@@ -439,7 +453,7 @@ class HomeSnapshotTest {
         val kept = requireNotNull(AppStore(folder.root.resolve("app")).loadHomeSnapshot(Fixtures.PLAYLIST_ID)) { "Home kept after the first start" }
         assertEquals("kept for the main profile", me.id, kept.profileId)
 
-        val again = start(store(launchProfile = me.id))
+        val again = start(store(launchProfile = me.id), onHomeKept = true)
         assertTrue("the main profile's next start shows Home kept", again.savedHomesShown > 0)
         val firstWithHero = again.homes.first { it.hero.isNotEmpty() }
         assertEquals("Home kept: its carousel and the main profile's titles in progress", mineKeys, firstWithHero.continueWatching.map { it.key }.toSet())
@@ -466,7 +480,7 @@ class HomeSnapshotTest {
                 WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.MOVIE, Fixtures.longRoad.id, title = Fixtures.longRoad.name, position = 120.0, duration = 6_000.0, lastWatchedAt = Fixtures.NOW + 1L),
         )
         store.saveLibrary(watched)
-        val again = start(store)
+        val again = start(store, onHomeKept = true)
         assertTrue("Home kept is shown", again.savedHomesShown > 0)
         val inLibrary = watched.continueWatching(Fixtures.PLAYLIST_ID).map { it.key }.toSet()
         for (home in again.homes) {
@@ -487,7 +501,7 @@ class HomeSnapshotTest {
         var whole = 0L
         var shownBefore = 0
         var computedBefore = 0
-        val again = start(store(launchProfile = me.id)) { viewModel ->
+        val again = start(store(launchProfile = me.id), onHomeKept = true) { viewModel ->
             whole = viewModel.workedOutWhole.get()
             shownBefore = viewModel.savedHomesShown.get()
             computedBefore = viewModel.homeComputations.get()
