@@ -14,6 +14,8 @@ import java.net.ServerSocket
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,5 +87,40 @@ class PlayerClosingTest {
         controller.pause()
         assertEquals("still opened", Player.STATE_BUFFERING, player.playbackState)
         controller.stop().destroy()
+    }
+
+    /** The next film may open before this screen is destroyed: its buffer goes as it leaves, not two at once. */
+    @Test
+    fun closingGivesTheBuffersMemoryBackBeforeTheScreenIsDestroyed() {
+        val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request)).setup()
+        val allocator = controller.get().bufferRoom.allocator
+        List(100) { allocator.allocate() }.forEach(allocator::release)
+        assertTrue("kept for the next opening", allocator.unusedBytesAllocated > 0)
+        controller.get().finish()
+        controller.pause()
+        assertEquals(0, allocator.unusedBytesAllocated)
+        controller.stop().destroy()
+    }
+
+    /** A player whose decoder hangs keeps its blocks after its release: the next one, whatever asked for it, has its own room. */
+    @Test
+    fun aPlayerThatKeepsItsBlocksTakesNoRoomFromTheNext() {
+        val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request)).setup()
+        val activity = controller.get()
+        val ways = mapOf<String, () -> Unit>(
+            "a new player for the same film" to { activity.rebuildPlayer() },
+            "another title" to { activity.switchTo(request) },
+        )
+        for ((way, change) in ways) {
+            val room = activity.bufferRoom
+            repeat(100) { room.allocator.allocate() }
+            change()
+            assertNotSame(way, room, activity.bufferRoom)
+            assertEquals(way, 0, activity.bufferRoom.allocator.totalBytesAllocated)
+            val shared = activity.bufferRoom
+            change()
+            assertSame("$way, the blocks given back: the same room", shared, activity.bufferRoom)
+        }
+        controller.pause().stop().destroy()
     }
 }

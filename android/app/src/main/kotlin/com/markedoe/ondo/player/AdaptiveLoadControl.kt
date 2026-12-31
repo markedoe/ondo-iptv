@@ -33,9 +33,15 @@ class AdaptiveLoadControl(
     override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection?>) =
         base.onTracksSelected(parameters, trackGroups, trackSelections)
 
-    override fun onStopped(playerId: PlayerId) = base.onStopped(playerId)
+    override fun onStopped(playerId: PlayerId) {
+        base.onStopped(playerId)
+        room?.trimIfClosed()
+    }
 
-    override fun onReleased(playerId: PlayerId) = base.onReleased(playerId)
+    override fun onReleased(playerId: PlayerId) {
+        base.onReleased(playerId)
+        room?.trimIfClosed()
+    }
 
     override fun getAllocator(playerId: PlayerId): Allocator = base.getAllocator(playerId)
 

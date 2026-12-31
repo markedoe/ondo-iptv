@@ -1395,8 +1395,9 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** The memory of the buffer, the same blocks for each player of this screen. */
-    private val bufferRoom = BufferRoom()
+    /** The memory of the buffer, the same blocks for each player of this screen once the one before gave them back. */
+    internal var bufferRoom = BufferRoom()
+        private set
 
     /** Twice a second: the buffer keeps to the room the app's memory has; a collection that stopped the app is said. */
     private fun watchMemory(exoPlayer: ExoPlayer) {
@@ -1444,6 +1445,7 @@ class PlayerActivity : ComponentActivity() {
         // The downloaded subtitle that shows is chosen again when the new player opens it ([play]).
         if (sideLoaded != null && player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true) sideLoadFresh = true
         player?.release()
+        bufferRoom = bufferRoom.next()
         session?.release()
         videoDecoderName = null
         audioDecoderName = null
@@ -1596,6 +1598,7 @@ class PlayerActivity : ComponentActivity() {
         // The controls and their panels belong to the player that goes: the channel's banner shows instead.
         controls.hide()
         player?.release()
+        bufferRoom = bufferRoom.next()
         session?.release()
         videoDecoderName = null
         audioDecoderName = null
@@ -2508,6 +2511,8 @@ class PlayerActivity : ComponentActivity() {
         liveReconnection?.cancel()
         player?.pause()
         player?.stop()
+        // Another film may open before this screen is destroyed: not two buffers at once.
+        bufferRoom.close()
     }
 
     override fun onStop() {

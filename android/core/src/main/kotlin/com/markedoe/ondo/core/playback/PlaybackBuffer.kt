@@ -35,15 +35,13 @@ object PlaybackBuffer {
      * - half of what is left at most, and a sixth of the memory (64 MB of 384) stays free above the buffer;
      * - 3/16 of the memory at most (72 MB of 384, 9 s of a 65 Mb/s film, 23 s at 25 Mb/s), 48 MB on a small one: a
      *   provider's cuts are over in 1 to 7 s, more would only fill the memory;
-     * - Media3's smallest buffer at least, and its own at most.
-     *
-     * [measured]: [usedHeapBytes] was read just after a collection. Else it counts what is no longer used, and a buffer of
-     * a twelfth of the memory is allowed whatever it says.
+     * - a twelfth of the memory at least, whatever is left (32 MB of 384, 4 s of a 65 Mb/s film: with less a film plays
+     *   from hand to mouth), and never less than Media3's smallest buffer nor more than its own.
      */
-    fun targetBytes(maxHeapBytes: Long, usedHeapBytes: Long, measured: Boolean = true): Int {
+    fun targetBytes(maxHeapBytes: Long, usedHeapBytes: Long): Int {
         val left = maxHeapBytes - usedHeapBytes
         val most = maxOf(48L * 1024 * 1024, maxHeapBytes * 3 / 16).coerceAtMost(MAX_TARGET_BYTES.toLong())
-        val least = if (measured) MIN_TARGET_BYTES.toLong() else maxOf(MIN_TARGET_BYTES.toLong(), maxHeapBytes / 12).coerceAtMost(most)
+        val least = maxOf(MIN_TARGET_BYTES.toLong(), maxHeapBytes / 12).coerceAtMost(most)
         return minOf(left / 2, left - maxHeapBytes / 6).coerceIn(least, most).toInt()
     }
 

@@ -9,7 +9,6 @@ import androidx.media3.exoplayer.upstream.DefaultAllocator
 import com.markedoe.ondo.core.playback.PlaybackBuffer
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
-import kotlin.math.abs
 
 /** The app's memory (the Java heap) and Android's own count of its collections since the app started; null where it has none. */
 class HeapReading(val usedBytes: Long, val maxBytes: Long, val collections: Long? = null, val blocking: Long? = null, val blockingMs: Long? = null) {
@@ -35,7 +34,8 @@ class BlockingCollection(val stoppedMs: Long, val beforeBytes: Long, val afterBy
  * opened again after a cut of its provider left the whole buffer to collect. Here they are kept for the next opening.
  *
  * [limitBytes] is chosen as playback starts, then again after each collection, the only time the memory in use is known
- * without what is no longer used: less when the rest of the app grew, more when it shrank.
+ * without what is no longer used: more when the rest of the app shrank, less when it grew, once two collections in a row
+ * say so (one alone may have left much behind).
  */
 @OptIn(UnstableApi::class)
 class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
@@ -48,6 +48,13 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
 
     private var last: HeapReading? = null
 
+    /** A lower limit the last collection asked for: it needs the next one to agree. */
+    private var lower: Int? = null
+
+    /** The screen closes: the blocks its player gives back go. */
+    @Volatile
+    private var closed = false
+
     private val heldBytes: Long get() = allocator.totalBytesAllocated.toLong() + allocator.unusedBytesAllocated
 
     /** Before a player is built: the first time from the memory as it is, then as last measured. */
@@ -55,7 +62,7 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         val now = read()
         if (last == null) {
             last = now
-            set(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes, measured = false))
+            set(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes))
         }
         return now
     }
@@ -65,12 +72,24 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         val before = last ?: return null
         val now = read()
         last = now
-        if (now.collections != null && now.collections != before.collections) {
-            val room = PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes)
-            if (abs(room - limitBytes) >= STEP_BYTES) set(room)
+        if (closed) {
+            allocator.trim()
+        } else if (now.collections != null && now.collections != before.collections) {
+            measured(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes))
         }
         val stoppedMs = (now.blockingMs ?: return null) - (before.blockingMs ?: return null)
         return if (now.blocking != before.blocking) BlockingCollection(stoppedMs, before.usedBytes, now.usedBytes) else null
+    }
+
+    private fun measured(room: Int) {
+        val asked = lower
+        lower = null
+        when {
+            room >= limitBytes + STEP_BYTES -> set(room)
+            room > limitBytes - STEP_BYTES -> Unit
+            asked == null -> lower = room
+            else -> set(maxOf(asked, room))
+        }
     }
 
     private fun set(bytes: Int) {
@@ -80,15 +99,34 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         allocator.trim()
     }
 
-    /** The screen closes, its player released. */
+    /**
+     * The room of the player built next, this one's just released: this room, unless blocks are still out. A player whose
+     * decoder hangs keeps them for as long as it hangs: they would count against the next one, which could load nothing.
+     */
+    fun next(): BufferRoom {
+        if (!closed && allocator.totalBytesAllocated <= FEW_BYTES) return this
+        close()
+        return BufferRoom(read)
+    }
+
+    /** The screen closes, its player stopped or released: no block is kept, nor those still to come back ([trimIfClosed]). */
     fun close() {
+        closed = true
         allocator.setTargetBufferSize(0)
         allocator.trim()
+    }
+
+    /** The player stopped, on its own thread: what it gave back goes if the screen closes. */
+    fun trimIfClosed() {
+        if (closed) allocator.trim()
     }
 
     companion object {
         /** A change smaller than this is not worth one. */
         const val STEP_BYTES = 8 * 1024 * 1024
+
+        /** Blocks still out after a release, too few to matter to the next player. */
+        const val FEW_BYTES = 1024 * 1024
     }
 }
 

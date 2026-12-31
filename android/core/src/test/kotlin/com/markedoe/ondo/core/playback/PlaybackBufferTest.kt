@@ -87,10 +87,10 @@ class PlaybackBufferTest {
         assertEquals(PlaybackBuffer.MAX_TARGET_BYTES, PlaybackBuffer.targetBytes(1_024 * mb, 50 * mb), "Media3's own at most")
         // A TV box that gives 384 MB: a 4K film's buffer of 110 to 125 MB left it full, and stopped for each cleaning.
         assertEquals((72 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 180 * mb))
-        for (used in 180..300 step 10) {
+        for (used in 180..280 step 10) {
             assertTrue(384 * mb - used * mb - PlaybackBuffer.targetBytes(384 * mb, used * mb) >= 64 * mb, "64 MB stay free with $used in use")
         }
-        assertEquals((32 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 380 * mb, measured = false), "not collected yet: part of it is free")
+        assertEquals((32 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 380 * mb), "a few seconds of a 4K film whatever happens")
         assertEquals(PlaybackBuffer.MIN_TARGET_BYTES, PlaybackBuffer.targetBytes(128 * mb, 125 * mb), "a few seconds whatever happens")
         assertEquals(144_179_200, PlaybackBuffer.MAX_TARGET_BYTES)
     }
