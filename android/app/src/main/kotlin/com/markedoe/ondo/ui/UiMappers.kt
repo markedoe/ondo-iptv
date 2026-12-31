@@ -588,8 +588,12 @@ object UiMappers {
     /** A rating out of 10 as half stars out of five stars: 7.4 is three and a half stars. */
     fun halfStars(rating: Double): Int = kotlin.math.floor(rating.coerceIn(0.0, 10.0) + 0.5).toInt()
 
+    /**
+     * How far [entry] was watched, for its page's button, its bars and marks: only when Play resumes it (the rule of the
+     * start position and of Continue watching, [WatchEntry.isResumable]) or when it is watched; else as never played.
+     */
     fun progress(entry: WatchEntry?): WatchProgress? =
-        entry?.takeIf { it.duration > 0 }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
+        entry?.takeIf { it.isResumable || it.isFinished }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
 
     /**
      * The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device

@@ -74,6 +74,19 @@ pour cette version du film ou de l'épisode (une autre version peut être un aut
 réglés (un fichier par son nom, ou ceux du flux), et retrouvé la fois suivante ; tout autre film démarre synchronisé.
 Il est gardé dans le document de bibliothèque du profil (`subtitleOffsets`, les 500 derniers), sur l'appareil seulement.
 
+Sur Android (`SubtitleOffsets` dans `android/core/src/main/kotlin/com/markedoe/ondo/core/playback/SubtitleOffset.kt`) :
+
+- **Gardé par flux**, pas par titre : une version d'un film, un épisode d'une version. Une autre version peut être un
+  autre montage et le fichier de chaque épisode a son propre calage : un nouveau démarre synchronisé. Un sous-titre
+  téléchargé aussi : c'est un autre fichier. Dans la bibliothèque du profil (`subtitleOffsets`, les 500 derniers), sur
+  l'appareil seulement, comme les pistes.
+- **Pas sur une chaîne en direct.** Un replay l'a, pour cette lecture seulement.
+- **Toutes les pistes** : texte ou image, dans le fichier ou téléchargées. Sur Android, le moteur de texte de Media3
+  reçoit une heure décalée (`player/SubtitleShift.kt`) : rien n'est rechargé, en pause comme en lecture.
+- **Limites.** Plus tôt que ce que le lecteur a chargé d'avance, les sous-titres contenus dans un film ne sont pas encore
+  là et ne s'affichent pas (un fichier téléchargé est chargé en entier). Plus tard, après un saut au-delà de ce qui a été
+  lu, ceux des premières secondes (autant que le décalage) manquent.
+
 Ce qu'Apple décale :
 
 - **Un fichier de sous-titres**, ouvert ou téléchargé : l'application le dessine, avec les deux moteurs.

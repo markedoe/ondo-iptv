@@ -39,6 +39,9 @@ enum class RecoveryFault {
     /** Opened, nothing played in time ([PlaybackRecovery.progress]). */
     NOT_STARTED,
 
+    /** Enough of the film is loaded and the player does not play it, without an error (Android's `StuckPlayer`). */
+    STUCK,
+
     OTHER,
     ;
 
@@ -57,7 +60,7 @@ data class RecoveryAction(
     enum class Kind {
         NONE,
 
-        /** The same player prepares again where it was (a decoder that fell over on a broken frame). */
+        /** The same player prepares again where it was (a decoder that fell over on a broken frame, a stuck player). */
         REPREPARE,
 
         /** The connection closed, then the same address opened again where the film was. */
@@ -172,6 +175,9 @@ class PlaybackRecovery(
     /** The fault the error on screen is about ([Phase.GAVE_UP]). */
     var gaveUpFor: RecoveryFault? = null
         private set
+
+    /** The steps made for a stuck player since the last [Rules.freshAfter] of good playback. */
+    private var unstuck = 0
 
     private var networkUp = true
     private val actionTimes = ArrayDeque<Double>()
@@ -295,6 +301,7 @@ class PlaybackRecovery(
                 if (!kept) drips = 0
                 // The question goes too: the next fault asks again when it is one too many within [Rules.troubleWindow].
                 attempts = 0
+                unstuck = 0
                 offersAlternate = false
             }
             return RecoveryAction.NONE
@@ -382,6 +389,7 @@ class PlaybackRecovery(
     fun restart() {
         phase = Phase.RECOVERING
         attempts = 0
+        unstuck = 0
         offersAlternate = false
         gaveUpFor = null
         actionTimes.clear()
@@ -484,6 +492,12 @@ class PlaybackRecovery(
             RecoveryFault.DECODER -> when (n) {
                 1 -> RecoveryAction(RecoveryAction.Kind.REPREPARE, 0.0, 1, 2, fault)
                 2 -> RecoveryAction(RecoveryAction.Kind.REBUILD, backoff(1), 2, 2, fault)
+                else -> return giveUp(fault)
+            }
+            // Counted apart: reconnections made before it are no reason to skip its two steps.
+            RecoveryFault.STUCK -> when (++unstuck) {
+                1 -> RecoveryAction(RecoveryAction.Kind.REPREPARE, 0.0, 1, 2, fault)
+                2 -> RecoveryAction(RecoveryAction.Kind.REBUILD, 0.0, 2, 2, fault)
                 else -> return giveUp(fault)
             }
             else -> when {

@@ -23,6 +23,22 @@ class LiveRecoveryTest {
 
     private fun recovery() = LiveRecovery(reconnects())
 
+    /** Stuck with its buffer full: a seek, a new player, the next address, the error; within a minute, whatever it says. */
+    @Test
+    fun aStuckPlayerIsMovedThenRebuiltThenTheNextAddressThenTheError() {
+        val recovery = recovery()
+        assertEquals(Step.Nudge, recovery.stuck(nextAddress = true, seekable = true))
+        // It plays a moment, not a minute: it goes on from there.
+        for (second in 1..20) recovery.moved(second * 1_000L)
+        assertEquals(Step.NewPlayer, recovery.stuck(nextAddress = true, seekable = true))
+        assertEquals(Step.NextAddress(0), recovery.stuck(nextAddress = true, seekable = true))
+        assertEquals(Step.Error, recovery.stuck(nextAddress = false, seekable = true))
+        for (second in 100..170) recovery.moved(second * 1_000L)
+        assertEquals("a minute of pictures: from the first step again", Step.Nudge, recovery.stuck(nextAddress = false, seekable = true))
+        recovery.reset()
+        assertEquals("nowhere to seek", Step.NewPlayer, recovery.stuck(nextAddress = false, seekable = false))
+    }
+
     /** Live diagnostics hears each decision; the decisions are the same without it. */
     @Test
     fun eachDecisionIsSaid() {

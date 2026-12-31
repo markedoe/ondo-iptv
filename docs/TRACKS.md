@@ -70,6 +70,18 @@ episode (another version may be another cut) and for the subtitles it was set fo
 own), and found again next time; any other film starts in sync. It is kept in the profile's library document
 (`subtitleOffsets`, the 500 latest), on the device only.
 
+On Android (`SubtitleOffsets` in `android/core/src/main/kotlin/com/markedoe/ondo/core/playback/SubtitleOffset.kt`):
+
+- **Kept per stream**, not per title: a film's version, an episode of a version. Another version can be another cut and
+  each episode's file has its own timing, so a new one starts in sync. A subtitle downloaded starts in sync too: it is
+  another file. In the profile's library (`subtitleOffsets`, the 500 latest), on the device only, as the tracks.
+- **Not on a live channel.** A replay has it, for that playback only.
+- **Every track**: text or picture, in the file or downloaded. On Android, Media3's text renderer is told a time moved by
+  the offset (`player/SubtitleShift.kt`): nothing is loaded again, paused or playing.
+- **Limits.** Earlier than what the player has loaded ahead, the subtitles inside a film are not there yet and do not
+  show (a downloaded file is loaded whole). Later, after a jump past what was read, those of the first seconds (as many as
+  the offset) are missing.
+
 What Apple moves:
 
 - **A subtitle file**, opened or downloaded: the app draws it, with either engine.

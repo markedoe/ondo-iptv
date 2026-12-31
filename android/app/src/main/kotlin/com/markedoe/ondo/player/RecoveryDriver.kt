@@ -25,6 +25,9 @@ sealed interface RecoveryNotice {
 
     /** The picture waits on a source known to be slow: nothing is being done, the data comes when it comes. */
     data object SlowSource : RecoveryNotice
+
+    /** The stream brings no sound the player can use here: the picture goes on without it. */
+    data object WithoutSound : RecoveryNotice
 }
 
 /**
@@ -52,6 +55,9 @@ class RecoveryDriver(
 
         /** The same player prepares again where it is. */
         fun prepareAgain()
+
+        /** The same player, stuck without an error, starts its decoders again: a small seek in what it holds. */
+        fun nudge() = prepareAgain()
 
         /** A new player, which opens the address playing at [positionMs]. */
         fun rebuild(positionMs: Long)
@@ -363,7 +369,7 @@ class RecoveryDriver(
         after(waiting) {
             if (diagnostics.isOn) diagnostics.event(DiagEvent.RECOVERY_STEP, "action" to action.kind, "attempt" to action.attempt, "positionMs" to position)
             when (action.kind) {
-                RecoveryAction.Kind.REPREPARE -> host.prepareAgain()
+                RecoveryAction.Kind.REPREPARE -> if (action.fault == RecoveryFault.STUCK) host.nudge() else host.prepareAgain()
                 RecoveryAction.Kind.REBUILD -> host.rebuild(position)
                 else -> host.open(position)
             }

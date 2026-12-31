@@ -25,12 +25,15 @@ enum class PlayerPanel {
 
     /** Subtitles → Search online…: the subtitle services' results for the film or episode playing. */
     ONLINE_SUBTITLES,
+
+    /** Subtitles → Subtitle sync: no panel but a line at the top, over the film that goes on ([SubtitleSync]). */
+    SUBTITLE_SYNC,
     ;
 
     /** The panel Back returns to, null for a panel of the button row. */
     val parent: PlayerPanel? get() = when (this) {
         ASPECT, SUBTITLE_SIZE, SLEEP -> MORE
-        ONLINE_SUBTITLES -> SUBTITLES
+        ONLINE_SUBTITLES, SUBTITLE_SYNC -> SUBTITLES
         else -> null
     }
 }
@@ -59,6 +62,13 @@ class PlayerControls(
 
     var panel by mutableStateOf<PlayerPanel?>(null)
         private set
+
+    /** Where the progress bar starts, as a share of the screen's height (0 at the top), as last drawn. */
+    internal var bottomTop by mutableStateOf<Float?>(null)
+
+    /** Where the bottom of the screen is covered from, by the controls or the progress shown for a moment; null: clear. */
+    val coveredFrom: Float?
+        get() = bottomTop.takeIf { (shown || peeking) && !locked && panel != PlayerPanel.SUBTITLE_SYNC }
 
     /** More, Back to the previous version: there once the viewer switched to another source of the film or the episode. */
     var previousVersion by mutableStateOf<PreviousVersion?>(null)

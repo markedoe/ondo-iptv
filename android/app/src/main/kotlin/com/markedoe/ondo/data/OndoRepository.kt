@@ -63,6 +63,7 @@ import com.markedoe.ondo.core.playback.PlaybackAlternates
 import com.markedoe.ondo.core.playback.ProblemReport
 import com.markedoe.ondo.core.playback.SourceCandidate
 import com.markedoe.ondo.core.playback.SourceMemory
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -1675,6 +1676,16 @@ class OndoRepository(
         if (keys.isEmpty() || (audio == null && subtitles == null && !subtitlesOff)) return
         val at = now()
         updatePlaybackLibrary { it.copy(titleTracks = TrackMemory.remember(it.titleTracks, keys, audio, subtitles, subtitlesOff, at)) }
+    }
+
+    /** How far the subtitles of the stream [key] (`SubtitleOffsets.key`) were moved, in milliseconds; 0: never. */
+    fun subtitleOffset(key: String?): Int = SubtitleOffsets.of(playbackLibrary().subtitleOffsets, key)
+
+    /** The subtitles of the stream [key] moved by [ms], kept in the library of the profile playback belongs to. */
+    fun rememberSubtitleOffset(key: String, ms: Int) {
+        if (subtitleOffset(key) == ms) return
+        val at = now()
+        updatePlaybackLibrary { it.copy(subtitleOffsets = SubtitleOffsets.remember(it.subtitleOffsets, key, ms, at)) }
     }
 
     /** The open profile's languages for a title nothing was chosen for (Settings, Player). */

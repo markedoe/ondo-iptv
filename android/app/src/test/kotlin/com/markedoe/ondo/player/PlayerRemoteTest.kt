@@ -119,6 +119,31 @@ class PlayerRemoteTest {
         banner("No channel 9")
     }
 
+    /** Subtitle sync is kept for the film's stream: found again at its next play, not on another film, nor in an episode. */
+    @Test
+    fun theSubtitlesOffsetIsKeptForTheFilm() {
+        val movies = app.repository.state.value.content.movies
+        val film = requireNotNull(app.repository.playRequest(movies[0]))
+        val other = requireNotNull(app.repository.playRequest(movies[1]))
+        launch(film)
+        scenario.onActivity { activity ->
+            assertEquals(0, activity.subtitleOffsetMs)
+            activity.moveSubtitles(700)
+            // Another film starts before the offset is written: the first one still has it.
+            activity.switchTo(other)
+            assertEquals(0, activity.subtitleOffsetMs)
+            activity.switchTo(film)
+            assertEquals(700, activity.subtitleOffsetMs)
+            // Opened again where it is (a decoder that no longer works): the same.
+            activity.rebuildPlayer()
+            assertEquals(700, activity.subtitleOffsetMs)
+            activity.moveSubtitles(0)
+            activity.switchTo(other)
+            activity.switchTo(film)
+            assertEquals(0, activity.subtitleOffsetMs)
+        }
+    }
+
     /** Holding CH+ changes channel once: each change builds a new player. */
     @Test
     fun aHeldChannelKeyChangesChannelOnce() {
