@@ -91,7 +91,7 @@ disk, and a session begins with them, their `t` below zero.
 | `player.seek` | Android | `ms` until the player is ready again, `toMs` |
 | `startup` | Android | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
-| `rows.built` (50 ms or more) | Android | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups: the versions grouped), `ms`, `scrolling` |
+| `rows.built` (50 ms or more) | Android | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups, seriesGroupsKept: the versions grouped), `ms`, `scrolling` |
 | `metadata`, `images` (every 10 s when any) | Android | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
 | `sync` | Android | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
 | `db.slow` (100 ms or more) | Android | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |

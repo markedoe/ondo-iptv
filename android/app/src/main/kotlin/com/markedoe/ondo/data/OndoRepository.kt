@@ -79,6 +79,7 @@ import com.markedoe.ondo.player.LivePause
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.player.PlaySource
 import com.markedoe.ondo.player.SubtitleSearchHint
+import com.markedoe.ondo.ui.CatalogueTitles
 import com.markedoe.ondo.ui.UiMappers
 import java.io.File
 import java.util.Locale
@@ -3316,7 +3317,9 @@ class OndoRepository(
         if (content.movies.isEmpty() && content.series.isEmpty()) return null
         metadataTitles?.let { (known, titles) -> if (known === content) return titles }
         titleIndexBuilds.incrementAndGet()
-        return withContext(matching) { MetadataTitles(content.movies, content.series) }
+        return withContext(matching) {
+            MetadataTitles(content.movies, CatalogueTitles.films(content.movies).matches, content.series, CatalogueTitles.shows(content.series).matches)
+        }
             .also { if (_state.value.content === content) metadataTitles = content to it }
     }
 

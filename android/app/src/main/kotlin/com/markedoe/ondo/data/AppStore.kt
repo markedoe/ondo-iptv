@@ -33,6 +33,8 @@ class AppStore(
     private val now: () -> Long = System::currentTimeMillis,
     /** How a document is opened for reading (tests make one too large for the memory left). */
     private val open: (File) -> InputStream = File::inputStream,
+    /** What was read of a catalogue's titles, gone with a playlist's catalogue. */
+    private val titles: TitleFiles = TitleFiles(directory),
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -108,6 +110,7 @@ class AppStore(
     fun deleteContent(playlistId: String) {
         File(directory, "content-$playlistId.json").delete()
         File(directory, "checked-$playlistId.json").delete()
+        titles.delete()
     }
 
     /** How many catalogues were written whole (the tests: none for one downloaded again unchanged). */

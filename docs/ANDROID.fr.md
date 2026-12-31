@@ -116,10 +116,12 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   tout cela n'attend le thread principal. Une playlist ajoutée ou actualisée s'affiche d'abord et s'écrit sur
   l'appareil ensuite (des dizaines de mégaoctets sur un gros panel) ; l'ajout ne se termine toujours qu'une fois
   écrite. Sans rien gardé de TMDb (une première playlist, pas de jeton), l'index des titres du catalogue n'est pas
-  construit pour ne rien rapprocher. Le regroupement des films d'un catalogue en versions, qui lit chaque titre, est
-  fait une fois : ses groupes sont gardés à côté du catalogue enregistré (`data/FilmGroupsFile.kt`,
-  `film-groups.bin` : des nombres seulement) et repris au démarrage suivant pour exactement les mêmes films, les mêmes
-  règles et le même build de l'app ; sinon le catalogue est regroupé de nouveau. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
+  construit pour ne rien rapprocher. Les titres d'un catalogue sont lus une fois
+  (`ui/CatalogueTitles.kt`) : les versions de ses films et de ses séries, et les nombres par lesquels les récompenses et
+  les titres de TMDb les retrouvent. Ce qui est trouvé est gardé à côté du catalogue enregistré (`data/TitleFiles.kt`,
+  `titles-*.bin`) : exactement le même catalogue ne relit aucun titre au démarrage suivant ni dans la version suivante de
+  l'app, et un catalogue actualisé seulement les noms qui n'y étaient pas ; d'autres règles, ou une autre version
+  d'Android, les relisent tous. L'app chronomètre elle-même ces moments (`data/LaunchMarks.kt` : des durées
   seulement, dans le journal système sous `OndoLaunch`, depuis le démarrage du processus) : `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, et pour une playlist ajoutée
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved` ; le TV release check les affiche

@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.core.library.AwardsCatalogue
-import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.InMemoryMetadataStore
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.MetadataTitles
@@ -22,12 +21,12 @@ import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.FakeHttp
 import com.markedoe.ondo.data.Favorite
-import com.markedoe.ondo.data.FilmGroupsFile
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LaunchMarks
 import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.OndoState
+import com.markedoe.ondo.data.TitleFiles
 import com.markedoe.ondo.data.SavedPlaylist
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.ui.screens.PlaylistForm
@@ -153,7 +152,7 @@ class ColdStartTimingTest {
         @AfterClass @JvmStatic
         fun dropTheCatalogue() {
             LaunchMarks.sink = null
-            UiMappers.filmGroups = null
+            CatalogueTitles.files = null
             built = null
             UiMappers.forgetCatalogue()
         }
@@ -461,15 +460,17 @@ class ColdStartTimingTest {
         val content = built.content
         val versions = stage("3.films cold (UiMappers.films: FilmVersions.of)", budgetMs = 2_100, setup = cold) { UiMappers.films(content) }
         say("3.films distinctFilms=${versions.distinct(content.movies).size}")
-        // The groups kept from an earlier start (FilmGroupsFile): the same catalogue is not grouped again.
-        val keptGroups = FilmGroupsFile(File(folder.newFolder("films"), FilmGroupsFile.FILE_NAME), 1)
-        stage("3.films groups kept (FilmGroupsFile.write)") { keptGroups.write(content.movies, versions.groups()) }
-        val restored = stage("3.films restored (FilmGroupsFile.read + FilmVersions.restored)") {
-            keptGroups.read(content.movies)?.let { FilmVersions.restored(content.movies, it) }
+        // What an earlier start read of the titles (TitleFiles): the same catalogue is not grouped again.
+        CatalogueTitles.files = TitleFiles(folder.newFolder("films"))
+        try {
+            stage("3.films cold, kept (TitleFiles.write)", setup = cold) { UiMappers.films(content) }
+            val before = CatalogueTitles.filmGroupings.get()
+            val restored = stage("3.films restored (TitleFiles.read + FilmVersions.restored)", setup = cold) { UiMappers.films(content) }
+            assertEquals("the titles kept are taken back", before, CatalogueTitles.filmGroupings.get())
+            assertEquals("the same films restored", versions.groupCount, restored.groupCount)
+        } finally {
+            CatalogueTitles.files = null
         }
-        assertNotNull("the groups kept are read back", restored)
-        assertEquals("the same films restored", versions.groupCount, restored!!.groupCount)
-        // A series' versions: one pass over the series, at each start (nothing kept), never in Home's way.
         val shows = stage("3.series cold (UiMappers.shows: SeriesVersions.of)", budgetMs = 400, setup = cold) { UiMappers.shows(content) }
         say("3.series distinctSeries=${shows.distinct(content.series).size} of ${content.series.size}")
         stage("3.movieAwards.prepare cold (real awards.json)", budgetMs = 2_500, setup = { MovieAwards.forget() }) { MovieAwards.prepare(content, built.awards) }
@@ -604,30 +605,30 @@ class ColdStartTimingTest {
         val kept = File(directory, "home-$PLAYLIST_ID.json")
         assertTrue("no Home kept before the first start", !kept.exists())
         // As the app: the grouping of the catalogue's films kept next to it, from one start to the next.
-        UiMappers.filmGroups = FilmGroupsFile(File(directory, FilmGroupsFile.FILE_NAME), 1)
-        val groupedBefore = UiMappers.filmGroupings.get()
-        val seriesBefore = UiMappers.seriesGroupings.get()
+        CatalogueTitles.files = TitleFiles(directory)
+        val groupedBefore = CatalogueTitles.filmGroupings.get()
+        val seriesBefore = CatalogueTitles.seriesGroupings.get()
         val first = coldOpen(store, metadata, awardsText, "7.vm", waitForKeptHome = kept)
         assertTrue("Home kept for the next start", kept.isFile)
         say("7.vm.keptHome bytes=${kept.length()}")
-        val groupedByFirst = UiMappers.filmGroupings.get() - groupedBefore
-        val seriesByFirst = UiMappers.seriesGroupings.get() - seriesBefore
+        val groupedByFirst = CatalogueTitles.filmGroupings.get() - groupedBefore
+        val seriesByFirst = CatalogueTitles.seriesGroupings.get() - seriesBefore
         UiMappers.forgetCatalogue()
         System.gc()
-        val restoredBefore = UiMappers.filmGroupingsRestored.get()
+        val restoredBefore = CatalogueTitles.filmGroupingsRestored.get()
         val second = coldOpen(store, metadata, awardsText, "7.vm.kept", waitForKeptHome = null)
-        val groupedBySecond = UiMappers.filmGroupings.get() - groupedBefore - groupedByFirst
-        val restoredBySecond = UiMappers.filmGroupingsRestored.get() - restoredBefore
+        val groupedBySecond = CatalogueTitles.filmGroupings.get() - groupedBefore - groupedByFirst
+        val restoredBySecond = CatalogueTitles.filmGroupingsRestored.get() - restoredBefore
         say("7.vm.films groupedAtTheFirstStart=$groupedByFirst groupedAtTheSecond=$groupedBySecond restoredAtTheSecond=$restoredBySecond")
         // The catalogue's films are grouped by reading its titles once, at the first start; the next one takes the groups kept.
         assertEquals("the first start groups the films once", 1, groupedByFirst)
         assertEquals("the second start groups them again", 0, groupedBySecond)
         assertEquals("the second start takes the groups kept", 1, restoredBySecond)
-        // The series' versions: grouped once per start, whatever the screens asking for them.
-        val seriesBySecond = UiMappers.seriesGroupings.get() - seriesBefore - seriesByFirst
+        // The series' versions likewise.
+        val seriesBySecond = CatalogueTitles.seriesGroupings.get() - seriesBefore - seriesByFirst
         say("7.vm.series groupedAtTheFirstStart=$seriesByFirst groupedAtTheSecond=$seriesBySecond")
-        assertTrue("the first start groups the series", seriesByFirst >= 1)
-        assertEquals("the second start groups the series once", 1, seriesBySecond)
+        assertEquals("the first start groups the series once", 1, seriesByFirst)
+        assertEquals("the second start groups them again", 0, seriesBySecond)
         UiMappers.forgetCatalogue()
         System.gc()
         // The main thread busy for a second from the start (the first screen being drawn): what the start reads from the
@@ -706,7 +707,7 @@ class ColdStartTimingTest {
         val directory = folder.newFolder("add")
         val store = AppStore(directory)
         // As the app: the films' grouping kept next to the catalogue once made.
-        UiMappers.filmGroups = FilmGroupsFile(File(directory, FilmGroupsFile.FILE_NAME), 1)
+        CatalogueTitles.files = TitleFiles(directory)
         val address = "http://panel.example.com/list.m3u"
         val list = playlistText()
         say("8.add list chars=${list.length} MB=%.1f".format(Locale.ROOT, list.length / 1_048_576.0))
@@ -876,7 +877,7 @@ class ColdStartTimingTest {
             // Home worked out whole: by the view model, as it may equal Home kept (then no new state reaches the screen).
             fun firstWorkedOutHero(): Long = viewModel.workedOutWhole.get().let { if (it == 0L) -1L else (it - start) / 1_000_000 }
             val firstVod = AtomicLong(-1L)
-            val groupedAtStart = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+            val groupedAtStart = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
             val requestsBeforeHero = AtomicInteger(-1)
             val groupingsBeforeHero = AtomicInteger(-1)
             watching.launch(main) {
@@ -888,7 +889,7 @@ class ColdStartTimingTest {
                     if (home != null && home.hasVod) firstVod.compareAndSet(-1L, at())
                     if (home != null && home.hero.isNotEmpty() && firstHero.compareAndSet(-1L, at())) {
                         requestsBeforeHero.set(http.requests.size)
-                        groupingsBeforeHero.set(UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get() - groupedAtStart)
+                        groupingsBeforeHero.set(CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get() - groupedAtStart)
                     }
                     events += "$name.home #$number t=${at()} ms null=${home == null} hero=${home?.hero?.size} newMovies=${home?.newMovies?.size} restoring=${home?.isRestoring} computations=$computations"
                 }

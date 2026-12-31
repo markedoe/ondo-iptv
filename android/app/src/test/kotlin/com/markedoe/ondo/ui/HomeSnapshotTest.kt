@@ -545,7 +545,7 @@ class HomeSnapshotTest {
     ): List<PlayRequest> {
         start(store(launchProfile = me.id), now = keptAt, carousel = carousel)
         // That first start is over (its scopes ended, [start]): what is counted from here is the second start's only.
-        secondStartFrom = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+        secondStartFrom = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
         val gate = CountDownLatch(1)
         val gated = AppStore(folder.root.resolve("app"), open = { file ->
             if (file.name.startsWith("content-")) gate.await(20, TimeUnit.SECONDS)
@@ -642,12 +642,12 @@ class HomeSnapshotTest {
             now = Fixtures.NOW + DAY,
             after = {
                 saidOnceRead = it.activity.value
-                groupedOnceRead = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+                groupedOnceRead = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
             },
         ) { viewModel ->
             shown = viewModel.home.value
             said = viewModel.activity.value
-            groupings = UiMappers.filmGroupings.get() + UiMappers.filmGroupingsRestored.get()
+            groupings = CatalogueTitles.filmGroupings.get() + CatalogueTitles.filmGroupingsRestored.get()
         }
         // What goes on behind Home kept is said on the top bar, and no longer once it is over.
         assertEquals("the catalogue's read is said while Home kept shows", BackgroundWork.READING_PLAYLIST, said?.work)

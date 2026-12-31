@@ -102,10 +102,11 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   before the first screen is drawn (`MainActivity.onCreate` asks for it): none of it waits for the main thread. A
   playlist added or refreshed is shown first and written to the device after (tens of megabytes on a large panel);
   adding still ends once it is written. With nothing kept of TMDb (a first playlist, no token), the index of the
-  catalogue's titles is not built to match nothing. The grouping of a catalogue's films into versions, which reads
-  every title, is made once: its groups are kept next to the saved catalogue (`data/FilmGroupsFile.kt`,
-  `film-groups.bin`: numbers only) and taken back at the next start for the very same movies, rules and build of the
-  app; anything else groups again. The app times these moments itself (`data/LaunchMarks.kt`:
+  catalogue's titles is not built to match nothing. A catalogue's titles are read
+  once (`ui/CatalogueTitles.kt`): the versions of its films and series, and the numbers the awards and TMDb's titles
+  find them by. What was found is kept next to the saved catalogue (`data/TitleFiles.kt`, `titles-*.bin`): the very
+  same catalogue reads no title at the next start nor in the next version of the app, and a refreshed one only the
+  names that were not in it; other rules, or another version of Android, read them all again. The app times these moments itself (`data/LaunchMarks.kt`:
   durations only, in the system log under `OndoLaunch`, from the process's start): `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, and for a playlist added
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved`; the TV release check prints them
