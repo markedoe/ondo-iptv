@@ -5,6 +5,7 @@ import com.markedoe.ondo.ui.components.Segments
 import com.markedoe.ondo.diagnostics.PageMark
 import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.LocalShowsMyList
+import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.tvTopBarSpace
 import com.markedoe.ondo.ui.tv.rememberTabGridState
 import androidx.compose.foundation.background
@@ -134,7 +135,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
             }
             MyListKind.CHANNELS -> items(state.channels, key = { it.channel.id }, span = { GridItemSpan(maxLineSpan) }) { row ->
                 Row(
-                    Modifier.fillMaxWidth().focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { actions.onPlayChannel(row) }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().focusMemory("channel:${row.channel.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { actions.onPlayChannel(row) }.padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
