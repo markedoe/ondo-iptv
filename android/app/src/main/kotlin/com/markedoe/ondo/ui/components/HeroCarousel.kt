@@ -103,15 +103,17 @@ data class HeroPage(
 
 /**
  * Says [page] was seen ([onSeen]) once it was on screen for [CarouselRotation.SEEN_MS], Ondo in front all that time: the
- * carousel then shows others the next days. Null: no page of the carousel shows.
+ * carousel then shows others the next days. Null: no page of the carousel shows. [onShown]: as soon as it shows.
  */
 @Composable
-fun CarouselPageSeen(page: HeroPage?, onSeen: (HeroPage) -> Unit) {
+fun CarouselPageSeen(page: HeroPage?, onShown: (HeroPage) -> Unit = {}, onSeen: (HeroPage) -> Unit) {
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val latest by rememberUpdatedState(page)
     val seen by rememberUpdatedState(onSeen)
+    val shown by rememberUpdatedState(onShown)
     LaunchedEffect(page?.item?.key, inFront) {
         if (page == null || !inFront) return@LaunchedEffect
+        shown(page)
         delay(CarouselRotation.SEEN_MS)
         latest?.let(seen)
     }
@@ -143,6 +145,7 @@ fun HeroCarousel(
     /** The title whose Play is getting ready: its button shows progress. */
     preparingKey: String? = null,
     onSeen: (HeroPage) -> Unit = {},
+    onShown: (HeroPage) -> Unit = {},
     topBar: @Composable () -> Unit = {},
 ) {
     val pager = rememberPagerState { pages.size }
@@ -156,7 +159,7 @@ fun HeroCarousel(
             pager.animateScrollToPage((pager.currentPage + 1) % pages.size)
         }
     }
-    CarouselPageSeen(pages.getOrNull(pager.settledPage), onSeen)
+    CarouselPageSeen(pages.getOrNull(pager.settledPage), onShown, onSeen)
     val window = LocalWindowInfo.current.containerDpSize
     val screenHeight = window.height.value
     val screenWidth = window.width.value

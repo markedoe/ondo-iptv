@@ -75,7 +75,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   l'écran reste sur le titre affiché s'il l'a encore, sinon sur son premier, Lire gardant le focus) ; un autre jour aussi (le
   premier démarrage d'une journée montre les rangées de la veille jusqu'à ce que celles du jour soient calculées, jamais une
   roue, et le carrousel de ce jour-là : l'Accueil garde aussi celui du lendemain, sa première image chargée d'avance,
-  `HomeSnapshot.nextHero` ; celui du jour, recalculé, laisse ensuite en premier le titre à l'écran), pour la même playlist et le même profil, avec
+  `HomeSnapshot.nextHero` ; une fois montré, c'est le carrousel de ce jour-là, que les rangées du jour laissent tel quel), pour la même playlist et le même profil, avec
   les mêmes catégories, langues et mots masqués, le même ordre des rangées, les mêmes réglages et la même langue de
   l'app : tout changement le laisse de côté. Ses titres en cours
   et Ma liste s'affichent comme la bibliothèque du profil les a à ce démarrage (ce qui a été regardé depuis, dans le
@@ -240,17 +240,25 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   catégories donne une carte, la plus récente), classés par la note moyenne de TMDb pondérée pour les nouveautés
   (`(v·R + 50·6,5)/(v+50)`, `carouselRating` ; les nouveautés ont des dizaines ou des centaines de votes, la moyenne a
   priori pèse donc comme 50 votes et non 200), 5 votes au moins, plus un bonus de fraîcheur de 0,5 le jour de la
-  sortie qui décroît régulièrement jusqu'à 0 à la fin de la fenêtre (`freshness`) ; les titres avec moins de votes
-  après eux, par date ; égalité au plus récent puis au titre. Parmi eux, le carrousel montre un autre choix chaque jour
-  (`CarouselRotation`, le même sur Apple, avec des vecteurs communs dans `fixtures/carousel`) : d'abord les sorties notées que le profil n'y a
-  jamais vues, les meilleures en tête ; puis celles qu'il a vues, selon un tirage du jour (leur score plus 2 points au plus tirés du
-  profil, du jour et du titre, si bien que chaque démarrage de la journée donne le même), celles vues la veille en dernier ; puis les
-  sorties avec trop peu de votes, de même. Un titre vu (sa page à l'écran 2 secondes, Ondo au premier plan, sur une TV
-  tant que les rangées n'ont pas le focus) 2 jours se repose 14 jours, et ne revient plus tôt que s'il n'y en a pas assez d'autres (celui vu il y a
-  le plus longtemps d'abord) ou pour un nouvel épisode d'une série. Un titre noté sous 5,5 par 20 votes ou plus ne vient que
-  s'il n'y a rien d'autre. Films et séries en alternance, deux titres du même genre principal séparés quand le choix le permet. Choisi une
-  fois par jour : les titres gardent leur place jusqu'à ce que l'Accueil revienne à l'écran un autre jour (jamais à minuit sous les yeux) ;
-  un titre qui part (vu, masqué) est remplacé à la fin. Ce qu'un profil a vu (500 titres au plus, aucun de plus de 90 jours) et le
+  sortie qui décroît régulièrement jusqu'à 0 à la fin de la fenêtre (`freshness`). Parmi eux,
+  le carrousel montre un autre choix chaque jour (`CarouselRotation`, le même sur Apple, avec des vecteurs communs dans
+  `fixtures/carousel`), si bien que chaque journée s'ouvre sur d'autres titres que la veille, qu'on regarde une page ou
+  toutes : d'abord les sorties qu'il n'a jamais proposées au profil (et une série qui a un nouvel épisode depuis) ; puis
+  celles proposées sans avoir été vues ; puis celles vues ; puis celles au repos, celle vue il y a le plus longtemps
+  d'abord ; les titres du dernier carrousel seulement s'il n'y en a pas assez d'autres, ses trois premiers tout à la fin.
+  Dans chaque groupe, un tirage du jour : le score du titre (un titre avec trop peu de votes compte comme moyen, 6,5) plus
+  1 point au plus pour ceux jamais proposés, pour qu'une sortie bien notée arrive dans ses premiers jours, 2 au plus pour
+  les autres, tirés du profil, du jour et du titre, si bien que chaque démarrage de la journée donne le même. Un titre vu
+  (sa page à l'écran 2 secondes, Ondo au premier plan, sur une TV tant que les rangées n'ont pas le focus) 2 jours se
+  repose 14 jours, sauf si un nouvel épisode d'une série sort. Un titre noté sous 5,5 par 20 votes ou plus ne vient que
+  s'il n'y a rien d'autre. Films et séries en alternance, deux titres du même genre principal séparés quand le choix le
+  permet. Choisi une fois par jour : les titres gardent leur place jusqu'à ce que l'Accueil revienne à l'écran un autre
+  jour (jamais à minuit sous les yeux, et ce qui est vu après minuit compte encore pour cette soirée) ; un titre qui part
+  (vu, masqué) est remplacé à la fin. Au retour du lecteur un autre jour, le nouveau carrousel s'ouvre sur le titre qui
+  était à l'écran. Le jour est celui de l'appareil, sauf si son horloge ne peut pas être juste (`CarouselRotation.day` :
+  une TV démarre avant d'avoir reçu l'heure du réseau) : jamais avant le téléchargement du catalogue ni avant le jour du
+  dernier carrousel ; une fois l'horloge à l'heure, le carrousel est celui de ce jour en moins d'une minute. Ce qui a été
+  proposé à un profil et ce qu'il a vu (500 titres au plus, les derniers) et le
   choix du jour sont dans `carousel-<bibliothèque>.json`, sur cet appareil seulement, jamais synchronisés, supprimés avec
   le profil. Moins de 15 : ceux qu'il y a ; rien de sorti récemment, pas de carrousel (jamais de titres plus anciens). Une image est requise (affiche ou image de fond) ; catégories, langues et mots masqués
   et limites du profil s'appliquent ; un titre vu (un film, une série vue jusqu'à son dernier épisode, comme le dit la

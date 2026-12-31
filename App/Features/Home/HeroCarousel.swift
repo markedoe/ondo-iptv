@@ -6,11 +6,17 @@ import IPTVCore
 /// dark shade, and the page dots at the bottom right.
 struct HeroCarousel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppModel.self) private var model
     let items: [ShowcaseItem]
     let compact: Bool
     /// Width of the frame: the page's width less its margins.
     let width: CGFloat
+    /// Something covers Home: its page is not seen meanwhile.
+    let isCovered: Bool
     @State private var current: String?
+    /// At least half of the frame is on screen: scrolled away, its page is not seen.
+    @State private var isOnScreen = true
 
     #if DEBUG
     /// Auto-advance is off in UI tests and screenshots (Debug builds) so captures are deterministic.
@@ -59,6 +65,19 @@ struct HeroCarousel: View {
         }
         #endif
         .environment(\.colorScheme, .dark)
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.frame(in: .scrollView(axis: .vertical)).midY > 0
+        } action: { visible in
+            isOnScreen = visible
+        }
+        // A page on screen for two seconds was seen: the next days' carousels show others.
+        .task(id: seenPage) {
+            guard let id = seenPage, let item = items.first(where: { $0.id == id }) else { return }
+            model.carouselShown(item)
+            try? await Task.sleep(for: .seconds(CarouselRotation.seenSeconds))
+            guard !Task.isCancelled else { return }
+            model.carouselSeen(item)
+        }
         .task(id: current) {
             guard Self.autoAdvances, !reduceMotion, items.count > 1 else { return }
             try? await Task.sleep(for: .seconds(7))
@@ -66,6 +85,12 @@ struct HeroCarousel: View {
             let index = items.firstIndex { $0.id == current } ?? 0
             withAnimation(.easeInOut(duration: 0.6)) { current = items[(index + 1) % items.count].id }
         }
+    }
+
+    /// The page that counts as seen while it stays: the current one, Ondo in front, nothing over it. Nil: none.
+    private var seenPage: String? {
+        guard isOnScreen, !isCovered, scenePhase == .active else { return nil }
+        return current ?? items.first?.id
     }
 
     /// A tall frame on iPhone, a wide one on iPad and Mac.

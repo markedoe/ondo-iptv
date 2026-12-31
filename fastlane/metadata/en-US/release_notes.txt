@@ -3,6 +3,6 @@
 • A film, an episode, a replay or a channel that freezes is started again by itself. When it cannot resume, a clear message says why, with Try Again
 • Nothing refreshes while you watch: playlists and the guide wait until playback ends
 • When the source of a film or episode is slow, the player says so and asks whether to keep waiting or switch to another version, if there is one. Nothing switches without you
-• Home's carousel changes every day and no longer brings back the same titles
+• Home's carousel changes every day: titles not shown yet come first, and one seen on two days gives way to others
 • Home's carousel can be hidden (Settings, Row Order)
 • For a series in several versions, what you have watched is remembered for each version, and versions of a same title are grouped better

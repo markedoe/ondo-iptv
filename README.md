@@ -157,7 +157,7 @@ interface changes.
 - **Home**: carousel of recent releases, by release date and never by the day the provider added a title: movies
   released in the last 90 days, series with an episode out in the last 30 days (a series from 2014 with a new episode
   this week is in, one with nothing new is not), nothing announced for later; one card per series and per film; another choice every day,
-  the same all day: first those the profile has not seen in it yet, the best rated ahead (TMDb's average vote weighted
+  the same all day: first those it has not shown the profile yet, the best rated more often ahead (TMDb's average vote weighted
   for new titles, with a TMDb token; 5 votes at least; a small bonus for the newest), then a daily draw among the
   others; a title seen on two days rests for two weeks while there are others, unless a new episode comes out; movies and series in
   turn; never a title already watched, nor one in progress unless a new episode came out since; hidden when nothing came out lately;

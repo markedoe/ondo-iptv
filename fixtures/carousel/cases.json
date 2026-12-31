@@ -1,7 +1,7 @@
 {
  "cases": [
   {
-   "name": "never seen first, then the day's draw, then the titles at rest from the one seen longest ago",
+   "name": "never listed first, then listed without being seen, seen, at rest, and the last carousel's titles",
    "size": 8,
    "candidates": [
     {"id": "a", "released": 20759, "average": 8.0, "votes": 500, "series": false},
@@ -14,14 +14,14 @@
     {"id": "h", "released": 20732, "average": 7.4, "votes": 500, "series": false}
    ],
    "memory": [
-    {"id": "a", "last": 20759, "days": 2},
-    {"id": "b", "last": 20757, "days": 2},
-    {"id": "c", "last": 20758, "days": 1},
-    {"id": "d", "last": 20753, "days": 1},
-    {"id": "g", "last": 20760, "days": 1},
-    {"id": "h", "last": 20761, "days": 1}
+    {"id": "a", "last": 20759, "days": 2, "released": null, "listed": 20759, "place": 0},
+    {"id": "b", "last": 20757, "days": 2, "released": null, "listed": 20759, "place": 1},
+    {"id": "c", "last": 20753, "days": 1, "released": null, "listed": 20753, "place": 0},
+    {"id": "d", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 7},
+    {"id": "g", "last": 0, "days": 0, "released": null, "listed": 20761, "place": 0},
+    {"id": "h", "last": 20761, "days": 1, "released": null, "listed": 20761, "place": 5}
    ],
-   "expected": ["e", "f", "g", "d", "c", "h", "b", "a"],
+   "expected": ["e", "f", "d", "c", "b", "a", "h", "g"],
    "today": 20762,
    "profile": "main"
   },
@@ -40,14 +40,14 @@
     {"id": "h", "released": 20732, "average": 7.4, "votes": 500, "series": false}
    ],
    "memory": [
-    {"id": "a", "last": 20759, "days": 2},
-    {"id": "b", "last": 20757, "days": 2},
-    {"id": "c", "last": 20758, "days": 1},
-    {"id": "d", "last": 20753, "days": 1},
-    {"id": "g", "last": 20760, "days": 1},
-    {"id": "h", "last": 20761, "days": 1}
+    {"id": "a", "last": 20759, "days": 2, "released": null, "listed": 20759, "place": 0},
+    {"id": "b", "last": 20757, "days": 2, "released": null, "listed": 20759, "place": 1},
+    {"id": "c", "last": 20753, "days": 1, "released": null, "listed": 20753, "place": 0},
+    {"id": "d", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 7},
+    {"id": "g", "last": 0, "days": 0, "released": null, "listed": 20761, "place": 0},
+    {"id": "h", "last": 20761, "days": 1, "released": null, "listed": 20761, "place": 5}
    ],
-   "expected": ["e", "f", "h", "c", "g", "d", "b", "a"],
+   "expected": ["e", "f", "d", "c", "b", "a", "h", "g"],
    "profile": "main"
   },
   {
@@ -65,14 +65,14 @@
     {"id": "h", "released": 20732, "average": 7.4, "votes": 500, "series": false}
    ],
    "memory": [
-    {"id": "a", "last": 20759, "days": 2},
-    {"id": "b", "last": 20757, "days": 2},
-    {"id": "c", "last": 20758, "days": 1},
-    {"id": "d", "last": 20753, "days": 1},
-    {"id": "g", "last": 20760, "days": 1},
-    {"id": "h", "last": 20761, "days": 1}
+    {"id": "a", "last": 20759, "days": 2, "released": null, "listed": 20759, "place": 0},
+    {"id": "b", "last": 20757, "days": 2, "released": null, "listed": 20759, "place": 1},
+    {"id": "c", "last": 20753, "days": 1, "released": null, "listed": 20753, "place": 0},
+    {"id": "d", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 7},
+    {"id": "g", "last": 0, "days": 0, "released": null, "listed": 20761, "place": 0},
+    {"id": "h", "last": 20761, "days": 1, "released": null, "listed": 20761, "place": 5}
    ],
-   "expected": ["e", "f", "d", "g", "c", "h", "b", "a"],
+   "expected": ["f", "e", "d", "c", "b", "a", "h", "g"],
    "today": 20762
   },
   {
@@ -83,8 +83,8 @@
     {"id": "s2", "released": 20753, "average": 8.5, "votes": 500, "series": true}
    ],
    "memory": [
-    {"id": "s1", "last": 20759, "days": 2, "released": 20754},
-    {"id": "s2", "last": 20759, "days": 2, "released": 20753}
+    {"id": "s1", "last": 20759, "days": 2, "released": 20754, "listed": 0, "place": 0},
+    {"id": "s2", "last": 20759, "days": 2, "released": 20753, "listed": 0, "place": 0}
    ],
    "expected": ["s1"],
    "today": 20762,
@@ -98,8 +98,8 @@
     {"id": "b", "released": 20722, "average": 6.0, "votes": 500, "series": false}
    ],
    "memory": [
-    {"id": "a", "last": 20748, "days": 2},
-    {"id": "b", "last": 20747, "days": 2}
+    {"id": "a", "last": 20748, "days": 2, "released": null, "listed": 0, "place": 0},
+    {"id": "b", "last": 20747, "days": 2, "released": null, "listed": 0, "place": 0}
    ],
    "expected": ["b"],
    "today": 20762,
@@ -114,7 +114,7 @@
     {"id": "a", "released": 20757, "average": 7.0, "votes": 500, "series": false}
    ],
    "memory": [
-    {"id": "a", "last": 20761, "days": 2}
+    {"id": "a", "last": 20761, "days": 2, "released": null, "listed": 0, "place": 0}
    ],
    "expected": ["few", "a"],
    "today": 20762,
@@ -189,7 +189,72 @@
    "expected": ["c", "b", "d"],
    "today": 20762,
    "profile": "main"
+  },
+  {
+   "name": "the last carousel, days ago: its first titles come back last, the very first after all others",
+   "today": 20762,
+   "size": 6,
+   "profile": "main",
+   "candidates": [
+    {"id": "t0", "released": 20752, "average": 7.0, "votes": 500, "series": false},
+    {"id": "t1", "released": 20751, "average": 7.0, "votes": 500, "series": false},
+    {"id": "t2", "released": 20750, "average": 7.0, "votes": 500, "series": false},
+    {"id": "t3", "released": 20749, "average": 7.0, "votes": 500, "series": false},
+    {"id": "t4", "released": 20748, "average": 7.0, "votes": 500, "series": false},
+    {"id": "t5", "released": 20747, "average": 7.0, "votes": 500, "series": false}
+   ],
+   "memory": [
+    {"id": "t0", "last": 20758, "days": 1, "released": null, "listed": 20758, "place": 0},
+    {"id": "t1", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 1},
+    {"id": "t2", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 2},
+    {"id": "t3", "last": 20758, "days": 1, "released": null, "listed": 20758, "place": 3},
+    {"id": "t4", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 4},
+    {"id": "t5", "last": 0, "days": 0, "released": null, "listed": 20758, "place": 5}
+   ],
+   "expected": ["t5", "t4", "t3", "t2", "t1", "t0"]
+  },
+  {
+   "name": "never listed, few votes: before a well rated title listed already",
+   "today": 20762,
+   "size": 3,
+   "profile": "main",
+   "candidates": [
+    {"id": "good", "released": 20759, "average": 8.5, "votes": 900, "series": false},
+    {"id": "few", "released": 20722, "average": 0.0, "votes": 0, "series": false},
+    {"id": "other", "released": 20757, "average": 6.0, "votes": 400, "series": false}
+   ],
+   "memory": [
+    {"id": "good", "last": 0, "days": 0, "released": null, "listed": 20760, "place": 4}
+   ],
+   "expected": ["few", "other", "good"]
+  },
+  {
+   "name": "a series with a new episode in the last carousel waits a day",
+   "today": 20762,
+   "size": 2,
+   "profile": "main",
+   "candidates": [
+    {"id": "s1", "released": 20762, "average": 8.5, "votes": 500, "series": true},
+    {"id": "s2", "released": 20753, "average": 6.0, "votes": 500, "series": true}
+   ],
+   "memory": [
+    {"id": "s1", "last": 0, "days": 0, "released": 20761, "listed": 20761, "place": 0},
+    {"id": "s2", "last": 20759, "days": 1, "released": 20753, "listed": 20759, "place": 2}
+   ],
+   "expected": ["s2", "s1"]
   }
+ ],
+ "days": [
+  {"today": 20762, "fetched": null, "known": null, "expected": 20762},
+  {"today": 20762, "fetched": 20761, "known": 20761, "expected": 20762},
+  {"today": 20762, "fetched": 20762, "known": 21162, "expected": 20762},
+  {"today": 10957, "fetched": 20761, "known": 20762, "expected": 20762},
+  {"today": 10957, "fetched": 20762, "known": 20761, "expected": 20762},
+  {"today": 20761, "fetched": 20762, "known": 20760, "expected": 20762},
+  {"today": 20760, "fetched": 20759, "known": 20762, "expected": 20762},
+  {"today": 20762, "fetched": 20761, "known": 21162, "expected": 20762},
+  {"today": 20762, "fetched": 21162, "known": 20761, "expected": 20762},
+  {"today": 20767, "fetched": 20762, "known": 20762, "expected": 20767}
  ],
  "month": {
   "profile": "main",
@@ -287,36 +352,68 @@
    {"id": "series:show 29", "releases": [20790], "average": 4.9, "votes": 470, "series": true, "genre": "drama"}
   ],
   "expected": [
-   ["movie:film 19", "series:show 11", "movie:film 12", "series:show 13", "movie:film 44", "series:show 6", "movie:film 34", "series:show 8", "movie:film 4", "series:show 7", "movie:film 42", "series:show 12", "movie:film 17", "series:show 3", "movie:film 31"],
-   ["movie:film 8", "series:show 10", "movie:film 32", "series:show 14", "movie:film 39", "series:show 5", "movie:film 28", "series:show 2", "movie:film 37", "series:show 4", "movie:film 35", "series:show 13", "movie:film 7", "series:show 6", "movie:film 30"],
-   ["movie:film 46", "series:show 16", "movie:film 26", "series:show 7", "movie:film 21", "series:show 11", "movie:film 10", "series:show 8", "movie:film 13", "series:show 3", "movie:film 25", "series:show 12", "movie:film 20", "series:show 10", "movie:film 41"],
-   ["movie:film 3", "series:show 14", "movie:film 33", "series:show 4", "movie:film 22", "series:show 5", "movie:film 43", "series:show 2", "movie:film 29", "series:show 12", "movie:film 15", "series:show 16", "movie:film 5", "series:show 9", "movie:film 14"],
-   ["movie:film 47", "series:show 17", "movie:film 4", "series:show 3", "movie:film 16", "series:show 9", "movie:film 44", "movie:film 46", "movie:film 8", "movie:film 17", "movie:film 19", "movie:film 12", "movie:film 42", "movie:film 28", "movie:film 39"],
-   ["movie:film 37", "series:show 17", "movie:film 7", "series:show 3", "movie:film 13", "movie:film 32", "movie:film 25", "movie:film 43", "movie:film 5", "movie:film 35", "movie:film 21", "movie:film 26", "movie:film 34", "movie:film 20", "movie:film 31"],
-   ["movie:film 48", "series:show 18", "movie:film 10", "movie:film 47", "movie:film 30", "movie:film 33", "movie:film 41", "movie:film 29", "movie:film 16", "movie:film 22", "movie:film 15", "movie:film 14", "movie:film 36", "movie:film 45", "movie:film 27"],
-   ["series:show 8", "movie:film 48", "series:show 18", "movie:film 18", "movie:film 9", "movie:film 45", "movie:film 36", "movie:film 27", "series:show 6", "series:show 13", "series:show 10", "series:show 11", "series:show 16", "series:show 7", "series:show 12"],
-   ["movie:film 49", "series:show 19", "movie:film 18", "series:show 8", "movie:film 9", "series:show 12", "movie:film 46", "series:show 14", "movie:film 19", "series:show 5", "movie:film 12", "movie:film 44", "movie:film 17", "movie:film 42", "movie:film 8"],
-   ["series:show 12", "movie:film 49", "series:show 19", "movie:film 28", "series:show 9", "movie:film 31", "movie:film 39", "movie:film 32", "movie:film 34", "movie:film 35", "movie:film 37", "movie:film 21", "movie:film 7", "movie:film 13", "movie:film 26"],
-   ["movie:film 50", "series:show 20", "movie:film 20", "series:show 3", "movie:film 25", "series:show 17", "movie:film 43", "movie:film 47", "movie:film 30", "movie:film 10", "movie:film 41", "movie:film 33", "movie:film 29", "movie:film 22", "movie:film 15"],
-   ["series:show 20", "movie:film 50", "series:show 3", "movie:film 14", "series:show 6", "movie:film 16", "series:show 16", "movie:film 45", "series:show 10", "movie:film 36", "series:show 11", "movie:film 48", "series:show 13", "series:show 7", "series:show 18"],
-   ["movie:film 51", "series:show 21", "series:show 3", "movie:film 27", "series:show 8", "movie:film 46", "series:show 14", "movie:film 19", "movie:film 12", "movie:film 44", "movie:film 17", "movie:film 42", "movie:film 9", "movie:film 8", "movie:film 18"],
-   ["movie:film 51", "series:show 21", "movie:film 49", "series:show 19", "movie:film 31", "series:show 12", "movie:film 34", "movie:film 32", "movie:film 39", "movie:film 28", "movie:film 35", "movie:film 37", "movie:film 21", "movie:film 7", "movie:film 26"],
-   ["movie:film 52", "series:show 22", "series:show 8", "movie:film 13", "series:show 9", "movie:film 47", "series:show 17", "movie:film 10", "movie:film 30", "movie:film 25", "movie:film 41", "movie:film 20", "movie:film 33", "movie:film 43", "movie:film 29"],
-   ["series:show 12", "movie:film 52", "series:show 8", "series:show 22", "movie:film 22", "series:show 11", "movie:film 15", "series:show 13", "movie:film 48", "series:show 20", "movie:film 50", "series:show 16", "movie:film 14", "series:show 10", "movie:film 16"],
-   ["movie:film 53", "series:show 23", "series:show 12", "movie:film 45", "series:show 3", "movie:film 19", "series:show 18", "movie:film 36", "series:show 14", "movie:film 46", "movie:film 44", "movie:film 12", "movie:film 42", "movie:film 17", "movie:film 27"],
-   ["movie:film 53", "series:show 23", "movie:film 18", "series:show 19", "movie:film 9", "movie:film 34", "movie:film 51", "movie:film 32", "movie:film 49", "movie:film 39", "movie:film 31", "movie:film 28", "movie:film 35", "movie:film 37", "movie:film 26"],
-   ["series:show 24", "movie:film 54", "series:show 3", "movie:film 47", "series:show 21", "movie:film 21", "series:show 17", "movie:film 10", "movie:film 30", "movie:film 13", "movie:film 25", "movie:film 41", "movie:film 20", "movie:film 33", "movie:film 43"],
-   ["series:show 24", "movie:film 54", "series:show 3", "movie:film 52", "series:show 11", "movie:film 29", "series:show 13", "movie:film 48", "series:show 22", "movie:film 50", "series:show 16", "movie:film 22", "series:show 8", "series:show 10", "series:show 20"],
-   ["movie:film 55", "series:show 12", "movie:film 15", "series:show 14", "movie:film 14", "series:show 18", "movie:film 46", "movie:film 16", "movie:film 19", "movie:film 12", "movie:film 44", "movie:film 17", "movie:film 42", "movie:film 45", "movie:film 36"],
-   ["series:show 8", "movie:film 55", "series:show 19", "movie:film 51", "series:show 23", "movie:film 27", "movie:film 49", "movie:film 34", "movie:film 53", "movie:film 32", "movie:film 31", "movie:film 39", "movie:film 28", "movie:film 35", "movie:film 37"],
-   ["movie:film 56", "series:show 26", "series:show 12", "series:show 8", "movie:film 26", "series:show 21", "movie:film 18", "movie:film 30", "movie:film 47", "movie:film 21", "movie:film 13", "movie:film 25", "movie:film 41", "movie:film 20", "movie:film 33"],
-   ["movie:film 56", "series:show 12", "series:show 26", "movie:film 52", "series:show 17", "movie:film 43", "series:show 13", "movie:film 48", "series:show 22", "movie:film 50", "series:show 16", "movie:film 29", "series:show 20", "series:show 24", "series:show 3"],
-   ["movie:film 57", "series:show 27", "movie:film 22", "series:show 18", "movie:film 54", "series:show 14", "movie:film 46", "movie:film 19", "movie:film 17", "movie:film 44", "movie:film 15", "movie:film 42", "movie:film 14", "movie:film 16", "movie:film 45"],
-   ["series:show 3", "movie:film 57", "series:show 27", "movie:film 36", "series:show 19", "movie:film 55", "series:show 23", "movie:film 51", "movie:film 34", "movie:film 49", "movie:film 32", "movie:film 53", "movie:film 39", "movie:film 31", "movie:film 28"],
-   ["series:show 28", "movie:film 58", "series:show 3", "movie:film 35", "series:show 8", "movie:film 37", "series:show 21", "movie:film 27", "movie:film 47", "movie:film 30", "movie:film 26", "movie:film 21", "movie:film 25", "movie:film 41", "movie:film 20"],
-   ["series:show 28", "movie:film 58", "series:show 22", "movie:film 33", "series:show 16", "movie:film 18", "series:show 12", "movie:film 56", "series:show 20", "movie:film 52", "series:show 24", "movie:film 48", "series:show 17", "movie:film 50", "movie:film 43"],
-   ["series:show 8", "movie:film 29", "series:show 18", "movie:film 46", "series:show 26", "movie:film 19", "movie:film 17", "movie:film 44", "movie:film 22", "movie:film 42", "movie:film 15", "movie:film 16", "movie:film 54", "movie:film 45", "movie:film 55"],
-   ["series:show 12", "series:show 8", "movie:film 51", "series:show 19", "movie:film 49", "series:show 23", "movie:film 53", "series:show 27", "movie:film 34", "movie:film 31", "movie:film 32", "movie:film 39", "movie:film 28", "movie:film 57", "movie:film 36"]
+   ["series:show 13", "movie:film 44", "series:show 11", "movie:film 19", "series:show 6", "movie:film 32", "series:show 8", "movie:film 31", "series:show 7", "movie:film 42", "series:show 3", "movie:film 4", "series:show 12", "movie:film 12", "series:show 10"],
+   ["movie:film 34", "series:show 5", "movie:film 39", "series:show 4", "movie:film 35", "series:show 9", "movie:film 28", "series:show 14", "movie:film 21", "series:show 2", "movie:film 8", "movie:film 17", "movie:film 13", "movie:film 3", "movie:film 7"],
+   ["movie:film 46", "series:show 16", "movie:film 37", "series:show 12", "movie:film 26", "movie:film 25", "movie:film 20", "movie:film 45", "movie:film 18", "movie:film 30", "movie:film 33", "movie:film 36", "movie:film 41", "movie:film 10", "movie:film 15"],
+   ["movie:film 9", "movie:film 29", "movie:film 27", "movie:film 5", "movie:film 14", "movie:film 22", "movie:film 16", "movie:film 43", "movie:film 2", "series:show 7", "movie:film 19", "series:show 8", "movie:film 39", "series:show 11", "movie:film 12"],
+   ["movie:film 47", "series:show 3", "series:show 17", "movie:film 4", "series:show 13", "movie:film 44", "series:show 6", "movie:film 8", "series:show 12", "movie:film 46", "series:show 16", "movie:film 17", "series:show 5", "movie:film 42", "series:show 9"],
+   ["movie:film 37", "series:show 14", "movie:film 7", "series:show 10", "movie:film 28", "series:show 4", "movie:film 13", "movie:film 32", "movie:film 45", "movie:film 25", "movie:film 43", "movie:film 5", "movie:film 35", "movie:film 21", "movie:film 26"],
+   ["movie:film 48", "series:show 18", "movie:film 31", "series:show 17", "movie:film 10", "series:show 3", "movie:film 34", "movie:film 47", "movie:film 30", "movie:film 18", "movie:film 27", "movie:film 20", "movie:film 33", "movie:film 41", "movie:film 29"],
+   ["series:show 8", "movie:film 22", "movie:film 15", "movie:film 36", "movie:film 16", "movie:film 9", "movie:film 14", "series:show 6", "movie:film 19", "series:show 11", "movie:film 12", "series:show 7", "movie:film 46", "series:show 13", "movie:film 39"],
+   ["series:show 19", "movie:film 49", "series:show 12", "movie:film 48", "series:show 18", "movie:film 44", "series:show 16", "movie:film 42", "series:show 5", "movie:film 17", "series:show 9", "movie:film 8", "series:show 10", "movie:film 32", "series:show 14"],
+   ["series:show 8", "movie:film 28", "series:show 17", "movie:film 35", "series:show 3", "movie:film 37", "series:show 11", "movie:film 7", "series:show 6", "movie:film 26", "series:show 13", "movie:film 21", "series:show 7", "movie:film 13", "movie:film 25"],
+   ["series:show 20", "movie:film 50", "series:show 12", "movie:film 49", "series:show 19", "movie:film 43", "series:show 16", "movie:film 45", "series:show 10", "movie:film 34", "series:show 14", "movie:film 47", "series:show 18", "movie:film 31", "series:show 9"],
+   ["series:show 3", "movie:film 30", "series:show 6", "movie:film 41", "series:show 11", "movie:film 10", "series:show 13", "movie:film 20", "series:show 7", "movie:film 33", "series:show 17", "movie:film 29", "series:show 8", "movie:film 27", "movie:film 18"],
+   ["movie:film 51", "series:show 21", "movie:film 50", "series:show 20", "movie:film 46", "series:show 19", "movie:film 19", "series:show 16", "movie:film 12", "series:show 12", "movie:film 39", "series:show 10", "movie:film 15", "series:show 14", "movie:film 22"],
+   ["series:show 3", "movie:film 14", "series:show 8", "movie:film 16", "series:show 18", "movie:film 36", "series:show 9", "movie:film 9", "series:show 11", "movie:film 44", "series:show 13", "movie:film 42", "series:show 7", "movie:film 17", "series:show 17"],
+   ["series:show 22", "movie:film 52", "series:show 21", "movie:film 51", "series:show 19", "movie:film 8", "series:show 16", "movie:film 32", "series:show 12", "movie:film 28", "series:show 20", "movie:film 48", "series:show 10", "movie:film 35", "series:show 14"],
+   ["series:show 8", "movie:film 37", "series:show 11", "movie:film 26", "series:show 13", "movie:film 21", "series:show 17", "movie:film 13", "series:show 3", "movie:film 25", "series:show 18", "movie:film 49", "series:show 9", "movie:film 31", "movie:film 34"],
+   ["movie:film 53", "series:show 23", "series:show 12", "movie:film 52", "series:show 22", "movie:film 47", "series:show 19", "movie:film 43", "series:show 16", "movie:film 45", "series:show 20", "movie:film 30", "series:show 21", "movie:film 10", "series:show 10"],
+   ["series:show 8", "movie:film 41", "series:show 11", "movie:film 20", "series:show 14", "movie:film 33", "series:show 13", "movie:film 29", "series:show 17", "movie:film 18", "series:show 3", "movie:film 27", "series:show 18", "movie:film 46", "series:show 9"],
+   ["movie:film 54", "series:show 24", "movie:film 53", "series:show 23", "series:show 12", "movie:film 19", "series:show 22", "movie:film 39", "series:show 16", "movie:film 12", "series:show 19", "movie:film 50", "series:show 20", "movie:film 22", "series:show 21"],
+   ["series:show 3", "movie:film 15", "series:show 10", "movie:film 44", "series:show 11", "movie:film 42", "series:show 13", "movie:film 17", "series:show 8", "movie:film 14", "series:show 14", "movie:film 16", "series:show 17", "movie:film 36", "series:show 18"],
+   ["movie:film 55", "series:show 24", "movie:film 54", "series:show 22", "movie:film 51", "series:show 19", "movie:film 48", "series:show 23", "movie:film 32", "series:show 16", "movie:film 28", "series:show 12", "movie:film 35", "series:show 20", "movie:film 49"],
+   ["series:show 8", "series:show 3", "movie:film 34", "series:show 21", "movie:film 31", "series:show 11", "movie:film 37", "series:show 13", "movie:film 26", "series:show 17", "movie:film 21", "series:show 14", "movie:film 25", "series:show 18", "movie:film 13"],
+   ["movie:film 56", "series:show 12", "series:show 26", "movie:film 55", "series:show 22", "movie:film 52", "series:show 19", "movie:film 47", "series:show 23", "movie:film 30", "series:show 16", "movie:film 43", "series:show 20", "movie:film 45", "series:show 24"],
+   ["series:show 8", "movie:film 46", "series:show 13", "movie:film 41", "series:show 3", "movie:film 20", "series:show 21", "movie:film 29", "series:show 17", "movie:film 33", "series:show 14", "movie:film 27", "series:show 18", "movie:film 18", "movie:film 19"],
+   ["series:show 27", "movie:film 57", "series:show 26", "movie:film 56", "series:show 12", "movie:film 39", "series:show 22", "movie:film 53", "series:show 19", "movie:film 50", "series:show 23", "movie:film 22", "series:show 20", "movie:film 44", "series:show 16"],
+   ["series:show 3", "movie:film 42", "series:show 24", "movie:film 15", "series:show 13", "movie:film 17", "series:show 8", "movie:film 14", "series:show 21", "movie:film 16", "series:show 14", "movie:film 36", "series:show 17", "movie:film 51", "series:show 18"],
+   ["series:show 28", "movie:film 58", "series:show 27", "movie:film 57", "series:show 22", "movie:film 49", "series:show 19", "movie:film 48", "series:show 23", "movie:film 32", "series:show 16", "movie:film 28", "series:show 12", "movie:film 35", "series:show 20"],
+   ["series:show 3", "movie:film 54", "series:show 26", "movie:film 34", "series:show 8", "movie:film 31", "series:show 24", "movie:film 37", "series:show 21", "movie:film 26", "series:show 17", "movie:film 21", "series:show 14", "movie:film 25", "series:show 18"],
+   ["movie:film 58", "series:show 28", "movie:film 55", "series:show 22", "movie:film 52", "series:show 19", "movie:film 47", "series:show 23", "movie:film 30", "series:show 16", "movie:film 43", "series:show 12", "movie:film 45", "series:show 20", "movie:film 46"],
+   ["series:show 8", "movie:film 19", "series:show 3", "movie:film 41", "series:show 27", "movie:film 33", "series:show 24", "movie:film 20", "series:show 21", "movie:film 29", "series:show 17", "movie:film 18", "series:show 26", "movie:film 27", "series:show 18"]
+  ],
+  "glanced": [
+   ["series:show 13", "movie:film 44", "series:show 11", "movie:film 19", "series:show 6", "movie:film 32", "series:show 8", "movie:film 31", "series:show 7", "movie:film 42", "series:show 3", "movie:film 4", "series:show 12", "movie:film 12", "series:show 10"],
+   ["movie:film 34", "series:show 5", "movie:film 39", "series:show 4", "movie:film 35", "series:show 9", "movie:film 28", "series:show 14", "movie:film 21", "series:show 2", "movie:film 8", "movie:film 17", "movie:film 13", "movie:film 3", "movie:film 7"],
+   ["movie:film 46", "series:show 16", "movie:film 37", "series:show 12", "movie:film 26", "movie:film 25", "movie:film 20", "movie:film 45", "movie:film 18", "movie:film 30", "movie:film 33", "movie:film 36", "movie:film 41", "movie:film 10", "movie:film 15"],
+   ["movie:film 9", "movie:film 29", "movie:film 27", "movie:film 5", "movie:film 14", "movie:film 22", "movie:film 16", "movie:film 43", "movie:film 2", "series:show 7", "movie:film 19", "series:show 8", "movie:film 39", "series:show 11", "movie:film 12"],
+   ["movie:film 47", "series:show 3", "series:show 17", "movie:film 4", "series:show 6", "movie:film 44", "series:show 12", "movie:film 17", "series:show 16", "movie:film 8", "series:show 5", "movie:film 42", "series:show 9", "movie:film 28", "series:show 4"],
+   ["series:show 11", "movie:film 37", "series:show 7", "movie:film 7", "series:show 8", "movie:film 39", "series:show 14", "movie:film 19", "series:show 10", "movie:film 32", "movie:film 13", "movie:film 45", "movie:film 25", "movie:film 43", "movie:film 12"],
+   ["movie:film 48", "series:show 18", "movie:film 4", "series:show 12", "movie:film 8", "series:show 6", "movie:film 31", "series:show 5", "movie:film 44", "series:show 16", "movie:film 26", "series:show 17", "movie:film 42", "series:show 9", "movie:film 10"],
+   ["series:show 8", "movie:film 37", "series:show 7", "movie:film 32", "series:show 10", "movie:film 30", "series:show 3", "movie:film 19", "series:show 14", "movie:film 7", "series:show 4", "movie:film 45", "movie:film 12", "movie:film 25", "movie:film 17"],
+   ["series:show 19", "movie:film 49", "series:show 12", "movie:film 35", "series:show 16", "movie:film 8", "series:show 6", "movie:film 44", "series:show 9", "movie:film 21", "series:show 17", "movie:film 10", "series:show 18", "movie:film 42", "series:show 5"],
+   ["movie:film 31", "series:show 7", "movie:film 17", "series:show 10", "movie:film 19", "series:show 14", "movie:film 30", "series:show 3", "movie:film 41", "movie:film 32", "movie:film 12", "movie:film 26", "movie:film 39", "movie:film 28", "movie:film 22"],
+   ["series:show 20", "movie:film 50", "series:show 6", "movie:film 42", "series:show 12", "movie:film 10", "series:show 18", "movie:film 44", "series:show 16", "movie:film 35", "series:show 17", "movie:film 13", "series:show 9", "movie:film 49", "movie:film 45"],
+   ["series:show 3", "movie:film 19", "series:show 10", "movie:film 28", "series:show 7", "movie:film 17", "series:show 14", "movie:film 12", "movie:film 26", "movie:film 36", "movie:film 8", "movie:film 39", "movie:film 32", "movie:film 33", "movie:film 37"],
+   ["movie:film 51", "series:show 21", "movie:film 49", "series:show 18", "movie:film 44", "series:show 16", "movie:film 42", "series:show 17", "movie:film 50", "series:show 9", "movie:film 35", "series:show 12", "movie:film 30", "movie:film 7", "movie:film 14"],
+   ["movie:film 8", "series:show 7", "movie:film 32", "series:show 10", "movie:film 19", "series:show 14", "movie:film 28", "movie:film 13", "movie:film 26", "movie:film 12", "movie:film 37", "movie:film 25", "movie:film 36", "movie:film 45", "movie:film 21"],
+   ["series:show 22", "movie:film 52", "series:show 8", "movie:film 39", "series:show 16", "movie:film 17", "series:show 9", "movie:film 35", "series:show 12", "movie:film 30", "series:show 21", "movie:film 44", "series:show 18", "movie:film 49", "series:show 17"],
+   ["movie:film 19", "series:show 14", "movie:film 42", "series:show 10", "movie:film 28", "movie:film 50", "movie:film 25", "movie:film 12", "movie:film 26", "movie:film 21", "movie:film 45", "movie:film 32", "movie:film 33", "movie:film 37", "movie:film 18"],
+   ["movie:film 53", "series:show 23", "series:show 12", "movie:film 17", "series:show 18", "movie:film 52", "series:show 21", "movie:film 49", "series:show 9", "movie:film 44", "series:show 16", "movie:film 30", "series:show 8", "movie:film 35", "series:show 17"],
+   ["movie:film 12", "series:show 10", "movie:film 33", "series:show 14", "movie:film 26", "movie:film 13", "movie:film 27", "movie:film 28", "movie:film 25", "movie:film 32", "movie:film 36", "movie:film 22", "movie:film 43", "movie:film 50", "movie:film 39"],
+   ["movie:film 54", "series:show 24", "series:show 3", "movie:film 52", "series:show 23", "movie:film 42", "series:show 16", "movie:film 35", "series:show 17", "movie:film 49", "series:show 8", "movie:film 44", "series:show 21", "movie:film 17", "series:show 12"],
+   ["movie:film 32", "series:show 10", "movie:film 28", "series:show 18", "movie:film 37", "series:show 14", "movie:film 50", "movie:film 39", "movie:film 26", "movie:film 33", "movie:film 30", "movie:film 20", "movie:film 45", "movie:film 18", "movie:film 27"],
+   ["movie:film 55", "series:show 23", "movie:film 52", "series:show 24", "movie:film 13", "series:show 8", "movie:film 44", "series:show 16", "movie:film 42", "series:show 12", "movie:film 25", "series:show 3", "movie:film 49", "series:show 21", "movie:film 22"],
+   ["movie:film 37", "series:show 18", "movie:film 17", "series:show 17", "movie:film 18", "series:show 14", "movie:film 30", "movie:film 50", "movie:film 39", "movie:film 15", "movie:film 45", "movie:film 43", "movie:film 27", "movie:film 28", "movie:film 36"],
+   ["movie:film 56", "series:show 8", "series:show 12", "series:show 26", "movie:film 49", "series:show 23", "movie:film 52", "series:show 3", "movie:film 35", "series:show 16", "movie:film 21", "series:show 21", "movie:film 44", "series:show 24", "movie:film 20"],
+   ["movie:film 17", "series:show 14", "movie:film 39", "series:show 17", "movie:film 42", "series:show 18", "movie:film 28", "movie:film 30", "movie:film 36", "movie:film 27", "movie:film 13", "movie:film 33", "movie:film 18", "movie:film 25", "movie:film 50"],
+   ["series:show 27", "movie:film 57", "series:show 8", "movie:film 21", "series:show 21", "movie:film 49", "series:show 24", "movie:film 52", "series:show 26", "movie:film 45", "series:show 16", "movie:film 44", "series:show 12", "movie:film 22", "series:show 23"],
+   ["series:show 3", "movie:film 42", "series:show 14", "movie:film 50", "series:show 17", "movie:film 28", "series:show 18", "movie:film 35", "movie:film 39", "movie:film 36", "movie:film 20", "movie:film 30", "movie:film 18", "movie:film 25", "movie:film 27"],
+   ["series:show 28", "movie:film 58", "series:show 23", "movie:film 52", "series:show 8", "movie:film 44", "series:show 16", "movie:film 26", "series:show 12", "movie:film 45", "series:show 24", "movie:film 49", "series:show 21", "movie:film 33", "series:show 26"],
+   ["movie:film 30", "series:show 14", "movie:film 18", "series:show 18", "movie:film 50", "series:show 17", "movie:film 57", "movie:film 29", "movie:film 35", "movie:film 42", "movie:film 27", "movie:film 21", "movie:film 39", "movie:film 28", "movie:film 41"],
+   ["series:show 8", "movie:film 44", "series:show 16", "movie:film 26", "series:show 12", "movie:film 20", "series:show 23", "movie:film 52", "series:show 24", "movie:film 49", "series:show 21", "movie:film 58", "series:show 26", "movie:film 45", "movie:film 43"],
+   ["movie:film 35", "series:show 18", "movie:film 50", "series:show 17", "movie:film 25", "movie:film 39", "movie:film 21", "movie:film 33", "movie:film 28", "movie:film 41", "movie:film 36", "movie:film 42", "movie:film 57", "movie:film 29", "movie:film 27"]
   ]
  }
 }

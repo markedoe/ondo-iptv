@@ -82,8 +82,8 @@ class TelevisionProfilesTest {
         store.saveSettings(settings)
         profiles?.let(store::saveProfiles)
         library?.let { store.saveLibrary(it) }
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = com.markedoe.ondo.Fixtures.metadata())
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
+        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = com.markedoe.ondo.Fixtures.metadata(), now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {
@@ -247,7 +247,7 @@ class TelevisionProfilesTest {
         waitFor { heroPlayFocused() }
         goTo()
         assertFalse("away from Home's top", heroPlayFocused())
-        val snapshot = SyncSnapshot(device = "phone", deleted = mapOf(SyncProfile.KEY_PREFIX + sam.id to System.currentTimeMillis()))
+        val snapshot = SyncSnapshot(device = "phone", deleted = mapOf(SyncProfile.KEY_PREFIX + sam.id to Fixtures.NOW))
         compose.runOnIdle { repository.mergeSync(snapshot, "Phone") }
         waitFor { active().isMain }
         assertEquals(mainKids, active().isKids)
@@ -311,7 +311,7 @@ class TelevisionProfilesTest {
         other.savePlaylists(listOf(Fixtures.playlist))
         other.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, syncDeviceId = "phone"))
         other.saveProfiles(listOf(me, there))
-        val phone = OndoRepository(other, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata())
+        val phone = OndoRepository(other, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         compose.runOnIdle { phone.bootstrap() }
         waitFor { phone.state.value.isReady }
         val snapshot = requireNotNull(compose.runOnIdle { phone.syncSnapshot("Phone") })
@@ -339,6 +339,21 @@ class TelevisionProfilesTest {
         assertEquals("profileSave", focusedTag())
         press(Key.DirectionLeft)
         assertEquals("Cancel is beside it", "profileCancel", focusedTag())
+    }
+
+    /** No name typed yet, so nothing to save: Down reaches Cancel, never a button that is off. */
+    @Test
+    fun aNewProfilesPageWithoutANameReachesCancel() {
+        start(listOf(me), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
+        openSwitcher()
+        pressUntil(Key.DirectionRight) { focusedTag() == "addProfile" }
+        press(Key.DirectionCenter)
+        waitFor { focusedTag() == "profileName" }
+        pressUntil(Key.DirectionDown) { focusedTag() in setOf("profileSave", "profileCancel") }
+        assertEquals("profileCancel", focusedTag())
+        press(Key.DirectionCenter)
+        waitFor { !exists("profileName") }
+        assertEquals("no profile added", listOf(me.id), repository.state.value.profiles.map { it.id })
     }
 
     @Test

@@ -1,16 +1,16 @@
 import Foundation
 
-/// The home carousel: the titles released lately, best first by rating and freshness. A title counts from its release
-/// date, never from the day the provider added it: a movie released in the last `movieDays` days (TMDb's release date),
-/// a series with an episode aired in the last `seriesDays` days (its latest episode or season: a series from 2014 with a
+/// The home carousel's titles: those released lately, and how they rank by rating and freshness. A title counts from its
+/// release date, never from the day the provider added it: a movie released in the last `movieDays` days (TMDb's
+/// release date), a series with an episode aired in the last `seriesDays` days (its latest episode or season: a series from 2014 with a
 /// new episode this week is in; one with nothing new is not). The same rule, constants and tests as the Android core
 /// (`RecentReleases.kt`).
 ///
 /// Each title's score is its weighted rating for new titles (`carouselRating`: few votes, a small prior) plus a freshness
 /// bonus that falls from `freshnessBonus` on its release day to 0 at the end of its window (`freshness`). The titles with
-/// at least `carouselMinimumVotes` votes come first by score, the others after them by date; movies and series take
-/// turns. Fewer titles than the carousel holds: those there are; none: the carousel is empty, never filled with older
-/// titles.
+/// at least `carouselMinimumVotes` votes come first by score, the others after them by date (`rank`). Which of them show
+/// today is `CarouselRotation`'s choice, another each day. Fewer titles than the carousel holds: those there are; none:
+/// the carousel is empty, never filled with older titles.
 public enum RecentReleases {
     /// A movie is in the carousel this many days from its release (today included).
     public static let movieDays = 90
@@ -48,12 +48,19 @@ public enum RecentReleases {
         public var identity: String
         /// A series: its window is `seriesDays`, and the carousel alternates movies and series.
         public var series: Bool
+        /// Its main genre's key (`Genres`), when known: two in a row are avoided.
+        public var genre: String?
+        /// In Continue Watching, without a new episode since: left out of a day's choice
+        /// (`CarouselRotation.leavesOutInProgress`).
+        public var inProgress: Bool
 
         public init(id: String, title: String, released: Int?, average: Double? = nil, votes: Int = 0, categoryID: String = "",
-                    hasArtwork: Bool = true, identity: String? = nil, series: Bool = false) {
+                    hasArtwork: Bool = true, identity: String? = nil, series: Bool = false, genre: String? = nil, inProgress: Bool = false) {
             self.id = id
             self.identity = identity ?? id
             self.series = series
+            self.genre = genre
+            self.inProgress = inProgress
             self.title = title
             self.released = released
             self.average = average
@@ -162,23 +169,20 @@ public enum RecentReleases {
         return addedAt.map { $0 > fetchedAt } ?? false
     }
 
-    /// Up to `size` titles for the carousel at `today` (an epoch day): those released inside their window (`window`), the
-    /// rated ones by `score`, then the others by date, then the title and the id; movies and series take turns, the kind
-    /// of the first one first. Never a title released after `today`, without artwork, of a `hidden` category or without a
-    /// full release date; one title once (`distinctTitles`).
-    public static func pick(_ candidates: [Candidate], today: Int, size: Int, hidden: Set<String> = []) -> [Candidate] {
-        guard size > 0 else { return [] }
+    /// The titles the carousel of `today` (an epoch day) may show: those released inside their window (`window`). Never a
+    /// title released after `today`, without artwork, of a `hidden` category or without a full release date; one title
+    /// once (`distinctTitles`).
+    public static func eligible(_ candidates: [Candidate], today: Int, hidden: Set<String> = []) -> [Candidate] {
         var seen = Set<String>()
         let shown: [Candidate] = candidates.filter { candidate in
             guard let day = candidate.released, day <= today, today - day < window(series: candidate.series),
                   candidate.hasArtwork, !hidden.contains(candidate.categoryID) else { return false }
             return seen.insert(candidate.id).inserted
         }
-        let released: [Candidate] = distinctTitles(shown)
-        return Array(alternate(rank(released, today: today)).prefix(size))
+        return distinctTitles(shown)
     }
 
-    /// `candidates` in the carousel's order before movies and series take turns: by `score`, then by date.
+    /// `candidates` best first: the rated ones by `score`, the others after them by date, then the title and the id.
     public static func rank(_ candidates: [Candidate], today: Int) -> [Candidate] {
         let keyed: [(Candidate, Double?)] = candidates.map { ($0, score($0, today: today)) }
         let sorted = keyed.sorted { (a: (Candidate, Double?), b: (Candidate, Double?)) -> Bool in
@@ -190,19 +194,6 @@ public enum RecentReleases {
             }
         }
         return sorted.map(\.0)
-    }
-
-    /// Movies and series in turn, each kind in its order, the kind of the first one first; the rest of one kind at the end.
-    public static func alternate(_ ranked: [Candidate]) -> [Candidate] {
-        guard let first = ranked.first else { return [] }
-        let leading: [Candidate] = ranked.filter { $0.series == first.series }
-        let other: [Candidate] = ranked.filter { $0.series != first.series }
-        var result: [Candidate] = []
-        for index in 0..<max(leading.count, other.count) {
-            if index < leading.count { result.append(leading[index]) }
-            if index < other.count { result.append(other[index]) }
-        }
-        return result
     }
 
     private static func newestFirst(_ a: Candidate, _ b: Candidate) -> Bool {

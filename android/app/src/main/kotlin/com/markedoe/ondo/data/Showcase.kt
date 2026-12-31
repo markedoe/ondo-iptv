@@ -320,7 +320,7 @@ class Showcase(
     /**
      * Up to [limit] titles for the carousel, by release date and not by the day the provider added them: of the movies
      * released in the last 90 days and the series with an episode in the last 30 ([RecentReleases]), the choice of the [day]
-     * ([CarouselRotation.pick]: never seen first, another each day, a title seen on two days at rest); with no recent
+     * ([CarouselRotation.pick]: never listed first, another each day, a title seen on two days at rest); with no recent
      * release, none (the carousel hides). Only titles with artwork, never one of a hidden category, hidden by name, or
      * watched ([watchedTitles]: a movie, a series watched to its last episode; other titles take their place); one in
      * Continue Watching is not chosen, unless a new episode came out since; each film, and each series, once.
@@ -328,20 +328,27 @@ class Showcase(
     fun heroItems(day: CarouselDay, limit: Int = HERO_TITLES): List<ShowcaseItem> {
         val today = today(day.now)
         val pool = carouselPool(today)
-        return CarouselRotation.pick(pool.candidates, today, limit, day.profileId, day.memory, day.memory.planned(playlistId, today), day.lead, excludedCategoryIds)
+        // Prepared the day before and on screen already: the day's, but for what the viewer started since.
+        val planned = day.memory.planned(playlistId, today).ifEmpty {
+            val started = if (day.ready.isEmpty()) emptySet() else pool.candidates.filter { it.inProgress }.mapTo(HashSet()) { it.identity }
+            day.ready.filterNot { it in started }
+        }
+        return CarouselRotation.pick(pool.candidates, today, limit, day.profileId, day.memory, planned, day.lead, excludedCategoryIds)
             .mapNotNull { pool.byKey[it.id] }
     }
 
     fun heroItems(now: Long, limit: Int = HERO_TITLES): List<ShowcaseItem> = heroItems(CarouselDay(now), limit)
 
     /**
-     * The carousel the day after [day]'s, once [shown] was seen that day: Home kept for the next start has it, so that the
-     * first start of a day opens on other titles.
+     * The carousel the day after [day]'s, [shown] being that day's: Home kept for the next start has it, and the first
+     * start of the next day shows it at once ([CarouselDay.ready]).
      */
     fun nextHeroItems(day: CarouselDay, shown: List<ShowcaseItem>, limit: Int = HERO_TITLES): List<ShowcaseItem> {
         val today = today(day.now)
         val pool = carouselPool(today)
-        val memory = shown.fold(day.memory) { memory, item -> memory.seeing(identity(item), releaseDay(item), item is ShowcaseItem.SeriesItem, today) }
+        val episodes = HashMap<String, Long>()
+        for (item in shown) if (item is ShowcaseItem.SeriesItem) releaseDay(item)?.let { episodes[identity(item)] = it }
+        val memory = day.memory.planning(playlistId, today, shown.map(::identity), episodes)
         return CarouselRotation.pick(pool.candidates, today + 1, limit, day.profileId, memory, hidden = excludedCategoryIds).mapNotNull { pool.byKey[it.id] }
     }
 
@@ -456,9 +463,16 @@ class Showcase(
 
 /**
  * What a day's carousel goes by besides the catalogue: the day ([now], epoch ms), whose it is, what that profile saw of
- * it ([memory]) and the title already on screen as it is first chosen ([lead], its [identity]).
+ * it ([memory]) and, as it is first chosen, what is on screen already: the whole carousel prepared for that day
+ * ([ready]), or the title the player was opened from the day before ([lead]), by their [identity].
  */
-class CarouselDay(val now: Long, val profileId: String = "", val memory: CarouselMemory = CarouselMemory(), val lead: String? = null)
+class CarouselDay(
+    val now: Long,
+    val profileId: String = "",
+    val memory: CarouselMemory = CarouselMemory(),
+    val lead: String? = null,
+    val ready: List<String> = emptyList(),
+)
 
 /** What a title is for the carousel, whatever the provider's entry ([RecentReleases.identity]). */
 val ShowcaseItem.identity: String get() = RecentReleases.identity(title, this is ShowcaseItem.SeriesItem, year)

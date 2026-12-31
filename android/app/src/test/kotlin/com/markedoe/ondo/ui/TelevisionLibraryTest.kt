@@ -88,8 +88,8 @@ class TelevisionLibraryTest {
         store.savePlaylists(playlists)
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
         library?.let(store::saveLibrary)
-        playlists.forEach { store.saveContent(it.id, Fixtures.content.copy(fetchedAt = System.currentTimeMillis())) }
-        repository = OndoRepository(store, FakeHttp(answers), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.Fixtures.metadata())
+        playlists.forEach { store.saveContent(it.id, Fixtures.content.copy(fetchedAt = Fixtures.NOW)) }
+        repository = OndoRepository(store, FakeHttp(answers), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.Fixtures.metadata(), now = { Fixtures.NOW })
         viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {

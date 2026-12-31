@@ -65,8 +65,8 @@ class ProfileSwitchPagesTest {
         store.savePlaylists(listOf(Fixtures.playlist))
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, activeProfileId = active.id, launchProfileId = launch?.id))
         store.saveProfiles(listOf(me, kids))
-        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
-        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata())
+        store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = Fixtures.NOW))
+        repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), mainProfileName = "Me", metadata = Fixtures.metadata(), now = { Fixtures.NOW })
         return OndoViewModel(repository, Labels(), computation = composeTestComputation.let { held?.over(it) ?: it }, minutes = flowOf(Fixtures.NOW))
     }
 

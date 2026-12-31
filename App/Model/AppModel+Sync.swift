@@ -1115,6 +1115,7 @@ extension AppModel {
         for profile in removed {
             libraryWriter.discard(name: profile.libraryDocumentName)
             userStore.remove(name: profile.libraryDocumentName)
+            carousels.remove(profile)
             otherLibraries[profile.id] = nil
             if settings.launchProfileID == profile.id { updateSettings { $0.launchProfileID = nil } }
         }
@@ -1230,6 +1231,7 @@ extension AppModel {
         // Its data, from memory, else from its document: never an empty library saved over it.
         let data = old.id == activeProfile.id ? library : (otherLibraries[from] ?? userStore.load(UserLibrary.self, name: old.libraryDocumentName))
         libraryWriter.discard(name: old.libraryDocumentName)
+        carousels.rename(old, to: renamed)
         if let data {
             try? userStore.save(data, name: renamed.libraryDocumentName)
             userStore.remove(name: old.libraryDocumentName)

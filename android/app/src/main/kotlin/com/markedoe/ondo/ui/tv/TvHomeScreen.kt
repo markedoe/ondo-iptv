@@ -562,7 +562,7 @@ private fun TvHero(
         onIndex((current + 1) % pages.size)
     }
     // The rows with the focus: the frame shows their poster, not the carousel.
-    CarouselPageSeen(page.takeIf { !rowsHaveFocus }, actions.onCarouselSeen)
+    CarouselPageSeen(page.takeIf { !rowsHaveFocus }, actions.onCarouselShown, actions.onCarouselSeen)
     val compact = rowsHaveFocus
     // Past the last button (Right, Left where the buttons run from the right): the next title. Before the first
     // one: the title before. Both wrap around, and the focus stays on the button.
