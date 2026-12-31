@@ -210,15 +210,15 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
 
 /**
  * The small sign that Live diagnostics runs, on the player and over the app's pages: a red dot and "Diagnostics on".
- * Never hidden while a session runs; it takes no focus.
+ * Never hidden while a session runs; it takes no focus. [thin]: for the strip above everything on a TV's player.
  */
 @Composable
-fun LiveDiagnosticsIndicator(modifier: Modifier = Modifier, compact: Boolean = false) {
+fun LiveDiagnosticsIndicator(modifier: Modifier = Modifier, compact: Boolean = false, thin: Boolean = false) {
     val label = stringResource(R.string.live_diagnostics_on)
     Row(
         modifier
             .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50))
-            .padding(horizontal = if (compact) 4.dp else 12.dp, vertical = if (compact) 4.dp else 6.dp)
+            .padding(horizontal = if (compact) 4.dp else 12.dp, vertical = if (thin) 2.dp else if (compact) 4.dp else 6.dp)
             .semantics { contentDescription = label }
             .testTag("liveDiagIndicator"),
         verticalAlignment = Alignment.CenterVertically,
