@@ -368,9 +368,19 @@ class InMemoryMetadataStore : MetadataStore {
  * The catalogue's titles by the words of their names, to find those that title keys ([MetadataKey.title]) stand for:
  * the titles the store credits a person with. Built once per catalogue.
  */
-class MetadataTitles(movies: List<Movie>, series: List<Series>) {
-    private val movies: Map<String, List<Movie>> = movies.groupBy { CatalogueMatcher.key(it.name) }
-    private val series: Map<String, List<Series>> = series.groupBy { CatalogueMatcher.key(it.name) }
+class MetadataTitles(
+    private val movies: List<Movie>,
+    movieKeys: LongArray,
+    private val series: List<Series>,
+    seriesKeys: LongArray,
+) {
+    /** Every title of the catalogue read for it. [movieKeys] and [seriesKeys]: read once per catalogue ([TitleKeys.match]). */
+    constructor(movies: List<Movie>, series: List<Series>) :
+        this(movies, TitleKeys.matches(movies.size) { movies[it].name }, series, TitleKeys.matches(series.size) { series[it].name })
+
+    // Numbers, not a map of words: a map entry, a list and a string per title were a good part of a TV's memory.
+    private val movieRows = RowsByKey(movieKeys)
+    private val seriesRows = RowsByKey(seriesKeys)
 
     /** The movies and series these keys stand for, each once; a movie's year one apart at most when both are known. */
     fun match(keys: Collection<String>): List<TrendingMatch> {
@@ -378,18 +388,50 @@ class MetadataTitles(movies: List<Movie>, series: List<Series>) {
         for (key in keys) {
             val wanted = parse(key) ?: continue
             if (wanted.series) {
-                for (show in series[wanted.words].orEmpty()) {
+                seriesRows.forEach(wanted.words) { row ->
+                    val show = series[row]
                     result.getOrPut("s" + show.id) { TrendingMatch.SeriesMatch(show, TmdbItem(0, TmdbItem.MediaType.TV, show.name, year = show.year)) }
                 }
             } else {
-                for (movie in movies[wanted.words].orEmpty()) {
+                movieRows.forEach(wanted.words) { row ->
+                    val movie = movies[row]
                     val year = movie.year ?: TitleParser.splitYear(movie.name).year
-                    if (wanted.year != null && year != null && !CatalogueMatcher.closeYears(wanted.year, year)) continue
+                    if (wanted.year != null && year != null && !CatalogueMatcher.closeYears(wanted.year, year)) return@forEach
                     result.getOrPut("m" + movie.id) { TrendingMatch.MovieMatch(movie, TmdbItem(0, TmdbItem.MediaType.MOVIE, movie.name, year = year)) }
                 }
             }
         }
         return result.values.toList()
+    }
+
+    /** The rows of each key, in catalogue order: open addressing to a key's first row, then each row's next one. */
+    private class RowsByKey(private val keys: LongArray) {
+        private val first = IntArray(FilmVersions.capacity(keys.size)) { -1 }
+        private val next = IntArray(keys.size) { -1 }
+
+        init {
+            // From the last row to the first: each key's chain is then in catalogue order.
+            for (row in keys.indices.reversed()) {
+                val slot = slotOf(keys[row])
+                next[row] = first[slot]
+                first[slot] = row
+            }
+        }
+
+        private fun slotOf(key: Long): Int {
+            val mask = first.size - 1
+            var slot = FilmVersions.mix((key xor (key ushr 32)).toInt()) and mask
+            while (first[slot] >= 0 && keys[first[slot]] != key) slot = (slot + 1) and mask
+            return slot
+        }
+
+        inline fun forEach(words: String, action: (Int) -> Unit) {
+            var row = first[slotOf(TitleKeys.hash(words))]
+            while (row >= 0) {
+                action(row)
+                row = next[row]
+            }
+        }
     }
 
     private class Wanted(val series: Boolean, val words: String, val year: Int?)

@@ -42,7 +42,7 @@ final class TMDbMetadata {
     @ObservationIgnored var toCheck: [ShowcaseItem] = []
     @ObservationIgnored var checking: Set<String> = []
     @ObservationIgnored var checkTask: Task<Void, Never>?
-    /// The app is in the background: nothing is fetched.
+    /// The app is in the background, or something plays: nothing is fetched.
     @ObservationIgnored var isPaused = false
     @ObservationIgnored let pacer = RequestPacer(interval: TMDbMetadata.requestInterval)
     /// Each title's keys, by its id and the TMDb id its details gave (computing a key reads the title's words).
@@ -55,6 +55,9 @@ final class TMDbMetadata {
     /// Changes when the carousel's fill read or brought release dates (`AppModel.fillCarouselReleases`): Home's carousel
     /// is picked again.
     var carouselRevision = 0
+    /// Changes when what a screen asks for in the background was held (playback, the app in the background) and may be
+    /// asked now: Home's and the grids' tasks run again.
+    var resumeRevision = 0
 }
 
 extension AppModel {
@@ -199,7 +202,12 @@ extension AppModel {
         // What it is about is not known in the app's language (kept in another one, for another title of that name, or
         // before overviews were): asked again as it shows, never ahead for that alone.
         let lacksOverview = tmdbTitle(for: item)?.status == .found && tmdbOverview(for: item) == nil
-        guard hasTMDbKey, !state.isPaused, lacksOverview || !isFresh(metadataKeys(for: item)) else { return }
+        guard hasTMDbKey, lacksOverview || !isFresh(metadataKeys(for: item)) else { return }
+        guard !pageMetadataWaits else {
+            // First in line afterwards.
+            if !isTMDbKeyRefused, !state.attempted.contains(item.id), state.queue.add(item.id, urgent: true) { state.waiting[item.id] = item }
+            return
+        }
         if let running = state.opened[item.id] ?? state.prefetching[item.id] {
             await running.value
             return
@@ -271,17 +279,25 @@ extension AppModel {
         }
     }
 
-    /// The app goes to the background: the requests under way stop (their titles wait for the return).
+    /// The app goes to the background, or something plays: the requests under way stop (their titles wait).
     func pauseMetadataPrefetch() {
         tmdbMetadata.isPaused = true
         for task in tmdbMetadata.prefetching.values { task.cancel() }
         for task in tmdbMetadata.opened.values { task.cancel() }
     }
 
+    /// The app is back, and nothing plays (`RefreshHold.pausesMetadata`: nor did a moment ago).
     func resumeMetadataPrefetch() {
-        guard tmdbMetadata.isPaused else { return }
+        guard tmdbMetadata.isPaused, isInForeground, !refreshHold.pausesMetadata, !holdsRefreshes else { return }
         tmdbMetadata.isPaused = false
         pumpMetadataQueue()
+        if refreshHold.screensAsked {
+            refreshHold.screensAsked = false
+            tmdbMetadata.resumeRevision += 1
+        }
+        let seasons = refreshHold.seasons.values.map { $0 }
+        refreshHold.seasons = [:]
+        for season in seasons { Task { await loadTMDbSeason(of: season.series, season: season.number) } }
     }
 
     /// Another token (or none): titles are asked again with it; without one, nothing waits.
@@ -307,12 +323,16 @@ extension AppModel {
         // Busy a moment ago: asked again the next time the title shows after the pause.
         guard !tmdbMetadata.busy.isBusy() else { return }
         let info: TMDbTitleInfo?
+        let (kind, tmdbID) = (item.contentType, details?.tmdbID)
         do {
-            info = try await client.titleInfo(of: item.contentType, tmdbID: details?.tmdbID, title: title, year: year)
+            info = try await untilPlayback(.metadata, stopsWithCaller: true) {
+                try await client.titleInfo(of: kind, tmdbID: tmdbID, title: title, year: year)
+            }
         } catch {
-            if Task.isCancelled {
-                // The app went to the background: first in line when it comes back.
+            if Task.isCancelled || error is RefreshHold.Stopped {
+                // The app went to the background, or something plays: first in line afterwards.
                 if tmdbMetadata.queue.add(item.id, urgent: true) { tmdbMetadata.waiting[item.id] = item }
+                refreshHold.screensAsked = true
             } else {
                 // TMDb refused or failed: not asked again this session. Out of reach or busy for a moment (429, 5xx): the
                 // next page or card asks again (a series' seasons wait for its TMDb id).
@@ -360,15 +380,21 @@ extension AppModel {
         let asked = "\(series.id)|\(season)"
         guard !tmdbMetadata.seasonsAsked.contains(asked) else { return }
         await loadTMDbMetadata(for: item)
-        guard let id = tmdbTitle(for: item)?.tmdbID, !tmdbMetadata.seasonsAsked.contains(asked) else { return }
+        guard let id = tmdbTitle(for: item)?.tmdbID else {
+            // The series itself is still to be asked about.
+            if pageMetadataWaits, hasTMDbKey { refreshHold.seasons[asked] = (series, season) }
+            return
+        }
+        guard !tmdbMetadata.seasonsAsked.contains(asked) else { return }
         tmdbMetadata.seasonsAsked.insert(asked)
         let key = MetadataKey.season(seriesTMDbID: id, season: season)
         let store = metadataStore
         let stored = await Task.detached(priority: .userInitiated) { store.season(key) }.value
         if let stored { showSeason(stored.episodes, season: season, of: series) }
         if let stored, stored.isFresh() { return }
-        guard hasTMDbKey, !isTMDbKeyRefused, !tmdbMetadata.isPaused, let credential = secrets.get(Keychain.tmdbKey) else {
+        guard hasTMDbKey, !isTMDbKeyRefused, !pageMetadataWaits, let credential = secrets.get(Keychain.tmdbKey) else {
             tmdbMetadata.seasonsAsked.remove(asked)
+            if pageMetadataWaits, hasTMDbKey { refreshHold.seasons[asked] = (series, season) }
             return
         }
         guard !tmdbMetadata.busy.isBusy() else {
@@ -377,10 +403,13 @@ extension AppModel {
         }
         let client = TMDbClient(credential: credential, http: http, language: tmdbLanguage, pacer: tmdbMetadata.pacer)
         do {
-            let episodes = try await client.seasonEpisodes(seriesID: id, season: season)
+            let episodes = try await untilPlayback(.metadata, stopsWithCaller: true) { try await client.seasonEpisodes(seriesID: id, season: season) }
             let row = SeasonEpisodes(key: key, episodes: episodes, fetchedAt: Date())
             await Task.detached(priority: .utility) { store.saveSeason(row) }.value
             showSeason(episodes, season: season, of: series)
+        } catch is RefreshHold.Stopped {
+            tmdbMetadata.seasonsAsked.remove(asked)
+            refreshHold.seasons[asked] = (series, season)
         } catch {
             // Out of reach, busy for a moment (429, 5xx) or cancelled: asked again the next time the season shows, else its
             // stills would stay missing all session. TMDb refused or has no such season: not this session.

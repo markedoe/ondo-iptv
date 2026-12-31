@@ -99,6 +99,9 @@ public enum M3UParser {
                 continue
             }
 
+            // The load was stopped: what is read so far is dropped by the caller (`PlaylistLoader.parse`).
+            if entries.count & 0x3FF == 0, Task.isCancelled { break }
+
             // URL line.
             var urlString = String(decoding: line, as: UTF8.self)
             var headers = pendingHeaders

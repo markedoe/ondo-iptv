@@ -375,10 +375,11 @@ class FilmVersions private constructor(
         fun agreement(a: String, aYear: Int?, b: String, bYear: Int?): Agreement {
             if (!groupable(a) || !groupable(b)) return Agreement.DIFFERENT
             if (aYear != null && bYear != null && aYear != bYear) return Agreement.DIFFERENT
+            if (a == b) return Agreement.SAME
             val first = a.split(' ')
             val second = b.split(' ')
             if (first.filter { isNumber(it) }.sorted() != second.filter { isNumber(it) }.sorted()) return Agreement.DIFFERENT
-            if (a == b || contentWords(a) == contentWords(b)) return Agreement.SAME
+            if (contentWords(a) == contentWords(b)) return Agreement.SAME
             val (short, long) = if (first.size <= second.size) first to second else second to first
             if (long.size > short.size && long.subList(0, short.size) == short) {
                 if (long.drop(short.size).any { it in SEQUEL_WORDS }) return Agreement.DIFFERENT
@@ -441,7 +442,18 @@ class FilmVersions private constructor(
          * Whether a title key can stand for a film: not empty, and not made of the providers' tags only ("4k", "multi",
          * "fr 4k"): such names say nothing of the film.
          */
-        fun groupable(key: String): Boolean = key.isNotEmpty() && !key.split(' ').all(CatalogueMatcher::isTagWord)
+        fun groupable(key: String): Boolean = key.isNotEmpty() && !everyWord(key, CatalogueMatcher::isTagWord)
+
+        /** Whether every word of [key] is one [test] takes: stops at the first that is not, no list of the words made. */
+        private inline fun everyWord(key: String, test: (String) -> Boolean): Boolean {
+            var start = 0
+            while (true) {
+                val end = key.indexOf(' ', start).let { if (it < 0) key.length else it }
+                if (!test(key.substring(start, end))) return false
+                if (end == key.length) return true
+                start = end + 1
+            }
+        }
 
         /** Short words of many languages that say nothing of a film ("the", "le", "de"): "The Matrix" and "The Godfather" share none. */
         private val STOP_WORDS = setOf(
@@ -462,8 +474,10 @@ class FilmVersions private constructor(
          * number of the title, when it is the stream's own year, or the stream has none and it is one (1900 to next year).
          * A title that is a number only stays one ("1917", "2001").
          */
-        fun keyAndYear(name: String, year: Int?, latest: Int = LATEST_YEAR): Pair<String, Int?> {
-            val key = titleKey(name)
+        fun keyAndYear(name: String, year: Int?, latest: Int = LATEST_YEAR): Pair<String, Int?> = yearOfKey(titleKey(name), year, latest)
+
+        /** [keyAndYear] of a name whose [titleKey] is [key]. */
+        private fun yearOfKey(key: String, year: Int?, latest: Int = LATEST_YEAR): Pair<String, Int?> {
             val cut = key.lastIndexOf(' ')
             if (cut < 0) return key to year
             val last = key.substring(cut + 1)
@@ -477,7 +491,7 @@ class FilmVersions private constructor(
         }
 
         /** Rule B's titles: [groupable], and more than a number ("FR - 2021" is "2021"). */
-        private fun groupableByTitle(key: String): Boolean = groupable(key) && !key.split(' ').all { isNumeral(it) }
+        private fun groupableByTitle(key: String): Boolean = groupable(key) && !everyWord(key) { isNumeral(it) }
 
         /**
          * The versions of [movies] (one playlist's). [grouped] false ("Group versions" off): each stream alone, the
@@ -487,8 +501,11 @@ class FilmVersions private constructor(
          * without a year are one group; when it has two or more (with a year, or with an id), it stays alone. Worked out once
          * every stream with a year is placed, so the result does not depend on the order of the rows, and a group never
          * holds two years.
+         *
+         * [titleKeys]: each stream's [titleKey], when it was read already ([TitleKeys]: the titles a refresh did not change);
+         * none is read here then, and the groups are the same.
          */
-        fun of(movies: List<Movie>, grouped: Boolean = true, undated: Boolean = false): FilmVersions {
+        fun of(movies: List<Movie>, grouped: Boolean = true, undated: Boolean = false, titleKeys: Array<String>? = null): FilmVersions {
             if (!grouped || movies.isEmpty()) return none(movies)
             val n = movies.size
             // Titles kept only for the streams compared again later (a cluster's first stream, a title's first stream).
@@ -496,7 +513,7 @@ class FilmVersions private constructor(
             // Each stream's year: its own, or the one its name ends with ("Dune 2021"); -1 until read, 0 none.
             val years = IntArray(n) { -1 }
             fun read(i: Int): String {
-                val (k, year) = keyAndYear(movies[i].name, movies[i].year)
+                val (k, year) = yearOfKey(titleKeys?.get(i) ?: titleKey(movies[i].name), movies[i].year)
                 years[i] = year ?: 0
                 return k
             }
@@ -664,12 +681,6 @@ class FilmVersions private constructor(
             for (g in 0 until groups) if (starts[g + 1] - starts[g] > 1) withVersions++
             return FilmVersions(movies, groupOf, starts, members, idTable(movies), diagnostics.copy(groupsWithVersions = withVersions))
         }
-
-        /**
-         * Changes with the rules above: a grouping kept by an app with other rules ([groups]) is not [restored], it is
-         * made again.
-         */
-        const val RULES = 3
 
         /**
          * The versions of [movies] as [groups] has them ([FilmVersions.groups] of an earlier grouping of the same movies
@@ -929,7 +940,7 @@ class FilmVersions private constructor(
         ): List<VersionChoice> {
             if (versions.isEmpty()) return emptyList()
             val tags = labelTags(versions, categoryName)
-            val known = versions.map { movie -> specs(movie.id)?.takeUnless { it.isEmpty } }
+            val known = versions.mapIndexed { i, movie -> specs(movie.id)?.takeUnless { it.isEmpty }?.labelled(tags[i]) }
             val groups = LinkedHashMap<Triple<List<VersionTag>, String?, String>, MutableList<Int>>()
             for (i in versions.indices) groups.getOrPut(Triple(tags[i], container(versions[i]), nameKey(versions[i].name))) { ArrayList() }.add(i)
             // Versions whose known specs differ (4K measured, 1080p measured) are two chips, whatever their names.
@@ -961,7 +972,9 @@ class FilmVersions private constructor(
             words: VersionWords = VersionWords(),
             specs: (String) -> StreamSpecs? = { null },
         ): List<String> =
-            labels(versions, labelTags(versions, categoryName), versions.map { movie -> specs(movie.id)?.takeUnless { it.isEmpty } }, words)
+            labelTags(versions, categoryName).let { tags ->
+                labels(versions, tags, versions.mapIndexed { i, movie -> specs(movie.id)?.takeUnless { it.isEmpty }?.labelled(tags[i]) }, words)
+            }
 
         /** Where a chip's sound goes: after its picture's words, before its language. */
         private val SOUND_SLOT = VersionAspect.CODEC.ordinal * 2 + 1

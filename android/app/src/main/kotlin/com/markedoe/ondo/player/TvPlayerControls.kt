@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -147,6 +148,7 @@ fun TvPlayerOverlay(
     subtitles: SubtitleSizing? = null,
     episodes: EpisodeList? = null,
     online: OnlineSubtitles? = null,
+    sync: SubtitleSync? = null,
 ) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -179,8 +181,10 @@ fun TvPlayerOverlay(
         if (controls.panel == null && closed != null && controls.shown) takeFocus(buttons.getValue(closed.parent ?: closed))
     }
     val seekBar = !info.live || controls.seekable
+    // Subtitle sync leaves the film clear: neither the buttons nor the veil.
+    val syncing = controls.panel == PlayerPanel.SUBTITLE_SYNC
     Box(modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = controls.shown || controls.peeking, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = !syncing && (controls.shown || controls.peeking), enter = fadeIn(), exit = fadeOut()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -192,7 +196,8 @@ fun TvPlayerOverlay(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.85f)))
-                        .padding(start = TvTokens.EdgeEnd, end = TvTokens.EdgeEnd, top = 72.dp, bottom = TvTokens.EdgeTop),
+                        .padding(start = TvTokens.EdgeEnd, end = TvTokens.EdgeEnd, top = 72.dp, bottom = TvTokens.EdgeTop)
+                        .subtitlesAbove(controls),
                 ) {
                     // The video's time runs left to right in every language.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -223,7 +228,7 @@ fun TvPlayerOverlay(
                 if (controls.skipped != 0) SkipBadge(controls.skipped, Modifier.align(if (controls.skipped < 0) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight))
             }
         }
-        val panel = controls.panel
+        val panel = controls.panel.takeUnless { syncing }
         // A dim veil over the video and the controls while a panel is open.
         AnimatedVisibility(visible = panel != null, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
@@ -255,8 +260,10 @@ fun TvPlayerOverlay(
                 channels = channels,
                 subtitles = subtitles,
                 online = online,
+                sync = sync,
             )
         }
+        if (syncing && sync != null) TvSubtitleSyncLine(sync, controls, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -634,6 +641,7 @@ private fun SidePanel(
     channels: ChannelList?,
     subtitles: SubtitleSizing?,
     online: OnlineSubtitles?,
+    sync: SubtitleSync?,
 ) {
     val first = remember(panel) { FocusRequester() }
     Surface(
@@ -641,7 +649,7 @@ private fun SidePanel(
             .fillMaxHeight()
             .width(400.dp)
             // The remote stays in the panel: Back closes it.
-            .focusProperties { onExit = { if (controls.panel != null) cancelFocusChange() } }
+            .focusProperties { onExit = { if (controls.panel != null && controls.panel != PlayerPanel.SUBTITLE_SYNC) cancelFocusChange() } }
             .focusGroup()
             .then(if (open) Modifier.testTag("tvTrackPanel") else Modifier),
         shape = RectangleShape,
@@ -657,6 +665,7 @@ private fun SidePanel(
             PlayerPanel.SLEEP -> R.string.sleep_timer
             PlayerPanel.CHANNELS -> R.string.channels
             PlayerPanel.ONLINE_SUBTITLES -> R.string.online_subtitles
+            PlayerPanel.SUBTITLE_SYNC -> R.string.subtitle_sync
         }
         Column(Modifier.fillMaxSize().padding(start = 28.dp, top = TvTokens.EdgeTop + 16.dp, end = TvTokens.EdgeEnd, bottom = TvTokens.EdgeTop)) {
             Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 16.dp))
@@ -672,7 +681,9 @@ private fun SidePanel(
             LaunchedEffect(panel, open, online?.choosingLanguage) { if (open && panel == PlayerPanel.ONLINE_SUBTITLES) takeFocus(first) }
             // The list opens on the row in use: a row far down a long list is not drawn yet, and could not take the focus.
             val selectedRow = when (panel) {
-                PlayerPanel.SUBTITLES -> choices.indexOfFirst { it.selected } + 1
+                // Back from Subtitle sync: on its row, after the tracks.
+                PlayerPanel.SUBTITLES -> if (controls.cameBackFrom == PlayerPanel.SUBTITLE_SYNC) choices.size + 1 else choices.indexOfFirst { it.selected } + 1
+                PlayerPanel.SUBTITLE_SYNC -> 0
                 PlayerPanel.AUDIO -> choices.indexOfFirst { it.selected }.coerceAtLeast(0)
                 PlayerPanel.SPEED -> SPEEDS.indexOf(controls.speed).takeIf { it >= 0 } ?: SPEEDS.indexOf(1f)
                 PlayerPanel.MORE -> 0
@@ -686,7 +697,7 @@ private fun SidePanel(
             val list = remember(panel, online?.choosingLanguage) { LazyListState(firstVisibleItemIndex = selectedRow) }
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                 when (panel) {
-                    PlayerPanel.SUBTITLES, PlayerPanel.AUDIO -> tracks(player, controls, type, choices, first, online)
+                    PlayerPanel.SUBTITLES, PlayerPanel.AUDIO -> tracks(player, controls, type, choices, first, online, sync)
                     PlayerPanel.SPEED -> speeds(player, controls, locale, first)
                     PlayerPanel.MORE -> more(controls, scale, subtitles, sleep, statisticsShown, onToggleStatistics, onReportProblem, first)
                     PlayerPanel.ASPECT -> scales(controls, scale, onScale, first)
@@ -694,6 +705,7 @@ private fun SidePanel(
                     PlayerPanel.SLEEP -> sleeps(controls, sleep, first)
                     PlayerPanel.CHANNELS -> channelRows(controls, channelChoices, first) { id -> channels?.onChoose?.invoke(id) }
                     PlayerPanel.ONLINE_SUBTITLES -> online?.let { onlineRows(it, locale, words, first) }
+                    PlayerPanel.SUBTITLE_SYNC -> Unit
                 }
             }
         }
@@ -762,12 +774,15 @@ internal fun trackWords(): TrackWords {
     )
 }
 
-private fun LazyListScope.tracks(player: Player, controls: PlayerControls, type: Int, choices: List<TrackChoice>, first: FocusRequester, online: OnlineSubtitles? = null) {
+private fun LazyListScope.tracks(player: Player, controls: PlayerControls, type: Int, choices: List<TrackChoice>, first: FocusRequester, online: OnlineSubtitles? = null, sync: SubtitleSync? = null) {
     val off = choices.none { it.selected }
     val choose = { choice: TrackChoice? ->
         TrackChoices.choose(player, type, choice)
         controls.closePanel()
     }
+    // Subtitle sync has something to move only while a track shows.
+    val syncs = type == C.TRACK_TYPE_TEXT && sync != null && !off
+    val backOnSync = syncs && controls.cameBackFrom == PlayerPanel.SUBTITLE_SYNC
     if (type == C.TRACK_TYPE_TEXT) {
         item(key = "off") {
             ChoiceRow(stringResource(R.string.off), null, selected = off, tag = "trackOff", modifier = if (off) Modifier.focusRequester(first) else Modifier) { choose(null) }
@@ -775,13 +790,18 @@ private fun LazyListScope.tracks(player: Player, controls: PlayerControls, type:
     }
     choices.forEachIndexed { index, choice ->
         item(key = "track-$index") {
-            val focusFirst = choice.selected || (type == C.TRACK_TYPE_AUDIO && index == 0 && choices.none { it.selected })
+            val focusFirst = (choice.selected && !backOnSync) || (type == C.TRACK_TYPE_AUDIO && index == 0 && choices.none { it.selected })
             // A track this device cannot show keeps its row (the remote passes over it); OK does nothing.
             ChoiceRow(choice.name, choice.detail, selected = choice.selected, tag = "track-$index", modifier = if (focusFirst) Modifier.focusRequester(first) else Modifier) { if (choice.available) choose(choice) }
         }
     }
     if (type == C.TRACK_TYPE_AUDIO) {
         choices.firstOrNull { it.selected }?.let { selected -> item(key = "audioRoute") { AudioRouteLine(player, selected) } }
+    }
+    if (syncs && sync != null) {
+        item(key = "subtitleSync") {
+            MoreRow(stringResource(R.string.subtitle_sync), subtitleSyncValue(sync.offsetMs), Icons.Rounded.Sync, tag = "subtitleSync", modifier = if (backOnSync) Modifier.focusRequester(first) else Modifier) { controls.open(PlayerPanel.SUBTITLE_SYNC) }
+        }
     }
     // Below the stream's own tracks (or the line saying it has none): the subtitle services.
     if (type == C.TRACK_TYPE_TEXT && online != null) {

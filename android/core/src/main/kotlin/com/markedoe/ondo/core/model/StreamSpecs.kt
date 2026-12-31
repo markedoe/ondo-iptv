@@ -111,6 +111,14 @@ data class StreamSpecs(
         )
     }
 
+    /**
+     * These specs as every label says them (a poster, a chip, a page), next to the tags of the name ([nameTags]): a name
+     * saying Dolby Vision stays over a range the provider gives, as its reading can see only the HDR10 base layer; what
+     * the player measured overrules the name. The rule of `FilmVersions.dolbyVisionFallback`.
+     */
+    fun labelled(nameTags: List<VersionTag>): StreamSpecs =
+        if (source != SpecSource.MEASURED && range != null && VersionTag.DOLBY_VISION in nameTags) copy(range = PictureRange.DOLBY_VISION) else this
+
     /** "P8.1", "P5", "P8": its Dolby Vision profile and base layer's compatibility; null when the profile is unknown. */
     val dolbyVisionProfileLabel: String?
         get() = dolbyVisionProfile?.let { profile -> dolbyVisionCompatibility?.let { "P$profile.$it" } ?: "P$profile" }
@@ -413,7 +421,7 @@ data class StreamSpecs(
                 VersionTag.SD in nameTags -> "SD"
                 else -> null
             }
-            val range = if (specs?.range != null) specs.rangeLabel else when {
+            val range = if (specs?.range != null) specs.labelled(nameTags).rangeLabel else when {
                 VersionTag.DOLBY_VISION in nameTags -> "Dolby Vision"
                 VersionTag.HDR in nameTags -> "HDR"
                 else -> null

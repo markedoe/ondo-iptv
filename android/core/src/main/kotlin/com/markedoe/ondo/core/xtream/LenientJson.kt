@@ -10,6 +10,8 @@ import com.markedoe.ondo.core.toStrictDoubleOrNull
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FilterInputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.Json
@@ -139,9 +141,16 @@ internal inline fun <T> JsonElement?.lossyList(decode: (JsonElement) -> T?): Lis
  *   not mean that the panel offers nothing there.
  */
 @OptIn(ExperimentalSerializationApi::class)
-internal fun <T> decodeList(file: File, checkActive: () -> Unit = {}, decode: (JsonElement) -> T?): List<T> = try {
+internal fun <T> decodeList(
+    file: File,
+    checkActive: () -> Unit = {},
+    digest: MessageDigest? = null,
+    known: () -> List<T>? = { null },
+    decode: (JsonElement) -> T?,
+): List<T> = try {
     // kotlinx reads nested arrays recursively: a few kilobytes of `[` would overflow the stack.
-    val checked = object : FilterInputStream(Gzip.decompressingStream(file.inputStream())) {
+    val raw = file.inputStream().let { if (digest == null) it else DigestInputStream(it, digest) }
+    val checked = object : FilterInputStream(Gzip.decompressingStream(raw)) {
         override fun read(): Int {
             checkActive()
             return super.read()
@@ -153,7 +162,7 @@ internal fun <T> decodeList(file: File, checkActive: () -> Unit = {}, decode: (J
         }
     }
     if (jsonNestsDeeperThan(checked)) throw XtreamException.InvalidResponse()
-    BufferedInputStream(Gzip.decompressingStream(file.inputStream()), 64 * 1024).use { input ->
+    known() ?: BufferedInputStream(Gzip.decompressingStream(file.inputStream()), 64 * 1024).use { input ->
         input.mark(4)
         if (!(input.read() == 0xEF && input.read() == 0xBB && input.read() == 0xBF)) input.reset()
         // The first character tells an array from anything else.

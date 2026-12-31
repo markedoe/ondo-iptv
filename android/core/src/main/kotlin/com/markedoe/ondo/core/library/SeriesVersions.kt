@@ -41,6 +41,9 @@ class SeriesVersions private constructor(
 
     val groupCount: Int get() = films.groupCount
 
+    /** Each series' group, in the catalogue's order (null when nothing is grouped), for [restored]. */
+    fun groups(): IntArray? = films.groups()
+
     private fun back(standIn: Movie): Series = series[standIn.xtreamStreamId!!]
 
     /** The group of a series (its first row), or -1 when the catalogue does not list it. */
@@ -113,12 +116,16 @@ class SeriesVersions private constructor(
 
         /**
          * The versions of [series] (one playlist's). [grouped] false ("Group versions" off): each series alone, the
-         * catalogue exactly as it is.
+         * catalogue exactly as it is. [titleKeys]: each series' [FilmVersions.titleKey], when read already.
          */
-        fun of(series: List<Series>, grouped: Boolean = true): SeriesVersions {
+        fun of(series: List<Series>, grouped: Boolean = true, titleKeys: Array<String>? = null): SeriesVersions {
             if (!grouped || series.isEmpty()) return none(series)
-            return SeriesVersions(series, FilmVersions.of(standIns(series), undated = true))
+            return SeriesVersions(series, FilmVersions.of(standIns(series), undated = true, titleKeys = titleKeys))
         }
+
+        /** The versions of [series] from the groups of an earlier grouping of the same ones ([FilmVersions.restored]). */
+        fun restored(series: List<Series>, groups: IntArray): SeriesVersions? =
+            FilmVersions.restored(standIns(series), groups)?.let { SeriesVersions(series, it) }
 
         /**
          * A series' chips, as a film's ([FilmVersions.choices]): what sets each version apart in [words] ("4K Dolby

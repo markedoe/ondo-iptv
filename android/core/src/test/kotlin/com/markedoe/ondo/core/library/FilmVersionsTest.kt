@@ -27,7 +27,7 @@ class FilmVersionsTest {
 
     private fun together(versions: FilmVersions, a: Movie, b: Movie) = versions.groupOf(a.id) == versions.groupOf(b.id)
 
-    /** A grouping kept between two starts (Android: `FilmGroupsFile`) gives the same versions again, without reading a title. */
+    /** A grouping kept between two starts (Android: `CatalogueTitles`) gives the same versions again, without reading a title. */
     @Test
     fun aGroupingKeptIsRestoredAsItWas() {
         val movies = listOf(

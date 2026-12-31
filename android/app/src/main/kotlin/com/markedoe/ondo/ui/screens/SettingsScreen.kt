@@ -92,6 +92,8 @@ data class PlaylistSummary(
     val xtream: Boolean = false,
     /** When the playlist in use was last fetched (null: another playlist, or not loaded yet). */
     val updatedAt: Long? = null,
+    /** Its refresh, asked by the viewer, waits for the player to close. */
+    val refreshWaits: Boolean = false,
 )
 
 data class SettingsUiState(
@@ -591,9 +593,13 @@ internal val TipOutcome.message: Int
         TipOutcome.FAILED -> R.string.tips_failed
     }
 
-/** The playlist's kind and server, and for the one in use when it was last updated ("Updated 3 minutes ago"). */
+/**
+ * The playlist's kind and server, and for the one in use when it was last updated ("Updated 3 minutes ago"), or that the
+ * refresh asked for waits for playback to end.
+ */
 @Composable
 internal fun playlistDetail(playlist: PlaylistSummary): String {
+    if (playlist.refreshWaits) return listOf(playlist.detail, stringResource(R.string.refresh_waits)).filter { it.isNotBlank() }.joinToString(" · ")
     val updatedAt = playlist.updatedAt ?: return playlist.detail
     // Ticks every half minute: "Updated 1 minute ago" right after Refresh, then grows.
     val now by produceState(System.currentTimeMillis(), updatedAt) {

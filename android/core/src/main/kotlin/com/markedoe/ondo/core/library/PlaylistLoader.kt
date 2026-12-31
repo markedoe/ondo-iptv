@@ -60,10 +60,18 @@ class PlaylistLoader(
      */
     private val guideBudgetBytes: Long? = null,
 ) {
-    /** Downloads (or reads) the playlist and returns its content. */
-    suspend fun load(playlist: Playlist): PlaylistContent = when (val source = playlist.source) {
+    /**
+     * Downloads (or reads) the playlist and returns its content. [previous]: the catalogue this one replaces; the lists and
+     * the items that did not change are its own ([reusing]), so that a refresh never holds a second catalogue.
+     */
+    suspend fun load(playlist: Playlist, previous: PlaylistContent = PlaylistContent.EMPTY): PlaylistContent {
+        val content = download(playlist, previous)
+        return if (previous.isEmpty) content else withContext(parsingDispatcher) { content.reusing(previous) }
+    }
+
+    private suspend fun download(playlist: Playlist, previous: PlaylistContent): PlaylistContent = when (val source = playlist.source) {
         is PlaylistSource.Xtream -> {
-            val client = XtreamClient(source.credentials, http, playlist.headers, parsingDispatcher, clock, downloadFolder)
+            val client = XtreamClient(source.credentials, http, playlist.headers, parsingDispatcher, clock, downloadFolder, previous)
             if (playlist.xtreamForceM3u) {
                 // Some panels have a broken JSON API but a working M3U export.
                 val account = try {

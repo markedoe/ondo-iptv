@@ -82,7 +82,7 @@ chaque changement de l'interface.
   **pause du direct** (fenêtre DVR HLS, sinon reprise via l'archive).
 - **Lecteur** : deux moteurs — **AVPlayer** (PiP, AirPlay, HDR) et **VLC** (MKV, AVI, TS…) avec bascule
   automatique —, **films MKV remuxés pour AVPlayer** sur iPhone et iPad (VLC les lit sur Mac), sans transcodage (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, **recherche de
+  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, synchronisation des sous-titres, **recherche de
   sous-titres en ligne** (OpenSubtitles, SubDL et SubSource avec votre clé, vérifiée auprès du service à l'enregistrement, Addic7ed sans clé, désactivé par défaut), format d'image,
   vitesse, minuterie, verrouillage, gestes (iPhone), paysage forcé, reconnexion automatique, bascule vers
   une autre version d'une chaîne morte, erreurs expliquées, écran verrouillé / touches média, raccourcis
@@ -97,7 +97,7 @@ chaque changement de l'interface.
 - **Un film ou un épisode qui s'arrête** est rouvert là où il en était (image figée, connexion coupée, retour du
   réseau), avec une petite ligne « Reconnexion… » ; une autre version n'est lue que si vous dites oui, le changement
   est affiché et peut être annulé ; une source qui reste trop lente n'est pas rouverte sans fin : Ondo demande s'il faut
-  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide non demandées attendent la fin
+  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide attendent la fin
   ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
 - **Diffusion** : **AirPlay** (iPhone, iPad, Mac : la vidéo part vers la TV, pas seulement le son) et
   **Chromecast** (iPhone, iPad).
@@ -239,7 +239,8 @@ chaque changement de l'interface.
   reprise, image dans l'image, commandes multimédia ; une chaîne qui prend du retard revient d'elle-même au
   direct ; les **langues de l'audio et des sous-titres** que vous choisissez servent pour les flux suivants (les
   sous-titres forcés restent affichés avec Désactivé) ; Plus → **Format d'image** (Ajuster, Remplir (rogner),
-  Étirer, gardé pour les vidéos suivantes), **Taille des sous-titres** (de Petite à Très grande, gardée aussi) et
+  Étirer, gardé pour les vidéos suivantes), **Taille des sous-titres** (de Petite à Très grande, gardée aussi),
+  Sous-titres → **Synchronisation des sous-titres** (plus tôt ou plus tard par 0,1 s, gardée pour le film ou l'épisode) et
   **Minuterie de sommeil** (de 15 à 120 minutes, puis le lecteur se
   met en pause) ; erreurs expliquées, **mémoire tampon** réglable pour le direct et pour les films et séries, une
   mémoire tampon qui tient dans la mémoire de l'app (un film 4K se lit sur un boîtier TV),

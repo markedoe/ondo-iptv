@@ -108,6 +108,8 @@ playback](#report-a-playback-problem-android) in memory, never on the disk, and 
 | `stats` (each second while playing or buffering, not paused) | all | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
 | `player.error` | all | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
 | `load.error` | all | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `player.stuck` | Android | the player stands still with enough loaded and no error: `verdict` (STUCK, WITHOUT_SOUND), `aheadMs`, and what each decoder was given, drew or played, and skipped: `videoIn`, `videoOut`, `videoSkipped`, `audioIn`, `audioOut`, `audioSkipped` |
+| `playlist.askedAgain` | Android | a reload of a redirected live playlist was refused (`http`) and the channel's own address asked instead; no `load.error` when it answers |
 | `policy.retry` | Android | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
 | `recovery.error` | all | `RecoveryDriver` hears an error: `fault`, `retryAfterS`, `phase` |
 | `recovery.decision` | all | every decision: `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
@@ -115,10 +117,11 @@ playback](#report-a-playback-problem-android) in memory, never on the disk, and 
 | `watchdog` | all | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | all | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
 | `live.decision` | all | what a channel that stopped does (`LiveRecovery`; `LiveReconnects` on Apple): `cause` (ended, failed, tooLong; behindWindow on Android, stalled on Apple), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (the wait before a reconnection or the next address), `count` and `of` (the reconnections of a channel with one address; with several, all the channel's openings), `played` |
+| `subtitle.sync` | Android | the subtitles moved (Subtitle sync): `offsetMs` (positive: later), `kept` (from an earlier play, not just set), `downloaded` (a downloaded subtitle), `positionMs` |
 | `player.seek` | Android | `ms` until the player is ready again, `toMs` |
 | `startup` | Android | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
-| `rows.built` (50 ms or more) | Android | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups: the versions grouped), `ms`, `scrolling` |
+| `rows.built` (50 ms or more) | Android | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups, seriesGroupsKept: the versions grouped), `ms`, `scrolling` |
 | `metadata`, `images` (every 10 s when any) | Android | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
 | `sync` | Android | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
 | `db.slow` (100 ms or more) | Android | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |

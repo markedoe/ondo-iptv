@@ -20,6 +20,10 @@ and `SourceSwitching` on Apple (`App/Player/`).
 - **A film that stops without an error**: the picture has not moved for 12 seconds and nothing has arrived from the
   network either, or the picture has not moved for 30 seconds whatever arrives. A pause, a seek and the time the
   device slept are not a stall.
+- **A player stuck with its buffer full** (Android, `StuckPlayer`): meant to play, 12 seconds or more loaded ahead (or 2
+  once it stopped loading), and for 8 seconds neither the position nor the decoder moved. ExoPlayer waits like that
+  for good, without an error, when one of its parts never becomes ready. A slow start, a pause, a seek and a decoder
+  still on its way to the picture are none of this. The same rule watches channels and replays.
 - **A film that drips**: once started, the picture stood still 40 seconds in all within the last 90, in short stops
   (it plays a moment, then waits again while the data trickles in). Each stop alone is shorter than the bounds above.
   The first time the same source is opened again; the next time the viewer is asked: about another source or, when there is none to offer,
@@ -42,6 +46,12 @@ and blocks nothing:
    30 s at most), with a random part so that many players do not come back together.
 2. The fourth time the player itself is rebuilt before the source opens again.
 3. After that the error shows, with Retry, which starts the ladder again. The connection is closed behind it.
+
+A player stuck with its buffer full has its own steps, counted apart, each after 5 more seconds stuck: a seek of half a second in what is
+loaded, then a new player (decoders and audio output new too), then the error with the other sources. When a picture shows
+and the decoders' counts say that no sound comes for it, the picture plays without the sound and a line says so: after
+3 seconds if the stream brings none, after the two steps if its decoder gives none. The Audio panel or the next opening
+tries the sound again.
 
 Nothing is tried while the app is not on screen: a wait is cut, the network coming back is only noted, and what was
 waiting is done when the app is back.
@@ -93,13 +103,27 @@ device is offline. Once it plays a minute in a row again
 (not its first picture: a source that stutters and comes back for a moment stays marked), it is forgotten and offered
 in its own place.
 
-## Refreshes wait for the film
+## Refreshes wait for playback
 
-A catalogue or a guide due for its unasked refresh is not downloaded while a film or an episode plays: the download
-would share the provider's connection and the device's network with the stream. It runs 30 seconds after playback
-ends. A refresh the user asks for runs at once, and a refresh already running is not interrupted. Channels hold
-nothing. Nothing waits behind the app either, nor longer than three hours (Apple): a film left paused does not keep
-the catalogue old.
+While a player is open (film, episode, channel or replay; paused, in picture in picture, heard in the background or
+side by side included), no playlist, catalogue, guide or metadata refresh runs, whoever asks for it: it would share
+the provider's connection, the network, the processor and the memory with the stream. A refresh already running when
+playback starts is stopped, and the catalogue and guide on screen and on disk stay whole. What was held or stopped
+runs once, 30 seconds after playback ends; going to another title, episode or channel does not start it. Playback
+holds for as long as it lasts: a channel left on all day keeps its catalogue until it is closed. A session that failed
+(its error on screen), or one paused for more than 30 minutes without interruption, no longer counts as playback: what
+waited then runs, and stops again when playback resumes. Held or stopped for more than 24 hours, it runs as soon as
+playback ends instead of 30 seconds after. Progress and history are still saved. What is missing and needed at once is
+still fetched: a series' episodes, the current programme of the channel being watched. A refresh asked for meanwhile
+says that it waits. Adding a playlist, or changing its address, is not a refresh: it is checked with the provider and
+loaded at once, and only its guide waits for playback to end. A refresh that brings the same playlist saves, rebuilds
+and redraws nothing: only the date of the last update moves.
+
+On Android, the work over a whole catalogue (its versions grouped, the rows of Home and of the tabs worked out) and
+the guide's index wait the same way, and the current programme of a channel comes from the guide kept on the device,
+read once a while after its picture when Ondo opened on that channel. The same playlist downloaded again changes
+nothing: the titles that did not change are kept as they are, in memory and on disk, and nothing made from them is
+made again.
 
 The Xtream catalogue is asked for two lists at a time instead of all six together.
 
@@ -112,7 +136,6 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - Apple: for films and episodes the user agent now goes through the public `AVURLAssetHTTPUserAgentKey`. Other
   playlist headers, and every header of a channel, still go through the `"AVURLAssetHTTPHeaderFieldsKey"` option,
   which AVFoundation does not document. Its use was not widened; replacing it (a resource loader) is to be decided.
-- A refresh already running when a film starts goes on to its end.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
   reconnected by itself at most 5 times in a row, at once the first time, then after 1, 2, 4 and 8 s (with the jitter),
@@ -125,4 +148,10 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   most), a change of address included, and there are 10 at most in all, changes counted. Once a channel has stopped, a minute
   without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
+- On Android, a channel whose address redirects is reloaded where it was led to, as Media3 does; when that place refuses
+  (HTTP 4xx), the same request asks the channel's own address again and goes on from there (`RedirectedPlaylists`): no
+  cut, and no reconnection counted. On Apple, AVFoundation reloads the playlist itself and does not say from which address: a
+  refusal ends in the reconnections above.
+- On Android, a channel or a replay stuck with its buffer full takes the same steps (a small seek, a new player), then the
+  channel's next address, then the error; they start again after a minute of pictures.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.

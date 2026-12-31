@@ -6,13 +6,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class EpgProgram(
     /** XMLTV channel id the programme belongs to. */
-    val channelId: String,
+    @Serializable(with = SharedText::class) val channelId: String,
     val start: Long,
     val end: Long,
     val title: String,
     val description: String? = null,
     val subtitle: String? = null,
-    val category: String? = null,
+    @Serializable(with = SharedText::class) val category: String? = null,
     val iconUrl: String? = null,
     /** `"S02E05"` or the provider's on-screen numbering. */
     val episode: String? = null,

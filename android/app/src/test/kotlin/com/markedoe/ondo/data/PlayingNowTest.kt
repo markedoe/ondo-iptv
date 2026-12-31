@@ -57,6 +57,18 @@ class PlayingNowTest {
         assertNull(CrashLog.read(crash))
     }
 
+    /** The player closing asks for the record to go on the main thread: neither the app's folder nor the file is read there. */
+    @Test
+    fun theRecordIsClearedAndItsFolderFoundOffTheCallersThread() {
+        PlayingNow.save(record, PlayingNow.Record(at = 1_760_000_000_000L, bootCount = 12, details = details))
+        val found = java.util.concurrent.CompletableFuture<Thread>()
+        PlayingNow.clearLater { record.also { found.complete(Thread.currentThread()) } }
+        assertFalse("on the caller's thread", found.get(10, java.util.concurrent.TimeUnit.SECONDS) === Thread.currentThread())
+        val deadline = System.currentTimeMillis() + 10_000
+        while (record.exists() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertFalse("cleared", record.exists())
+    }
+
     /** The app ended without the device restarting: Android's own reason covers it, as before. */
     @Test
     fun aRecordNewerThanTheDevicesStartIsNoRestart() {

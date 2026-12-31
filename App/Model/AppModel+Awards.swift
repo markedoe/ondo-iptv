@@ -71,8 +71,25 @@ extension AppModel {
         loadDownloadedAwards()
         guard settings.updateAwards else { return }
         if let checked = settings.awardsCheckedAt, now.timeIntervalSince(checked) < AwardsUpdate.interval { return }
+        guard !holdsRefreshes else {
+            refreshHold.awards = url
+            return
+        }
+        let checkedBefore = settings.awardsCheckedAt
         updateSettings { $0.awardsCheckedAt = now }
-        guard let data = try? await http.data(from: url, headers: [:]), data.count <= AwardsUpdate.maxSize,
+        let answer: Data?
+        do {
+            let http = self.http
+            answer = try await untilPlayback(.metadata) { try await http.data(from: url, headers: [:]) }
+        } catch is RefreshHold.Stopped {
+            // Not checked: asked again once playback ends.
+            updateSettings { $0.awardsCheckedAt = checkedBefore }
+            refreshHold.awards = url
+            return
+        } catch {
+            answer = nil
+        }
+        guard let data = answer, data.count <= AwardsUpdate.maxSize,
               let catalogue = try? AwardsCatalogue(data: data), catalogue.films.count >= AwardsUpdate.minFilms,
               catalogue.isNewer(than: AwardsCatalogue.current) else { return }
         try? data.write(to: downloadedAwardsURL, options: .atomic)

@@ -57,27 +57,53 @@ class AwardsCatalogue(
      * when a single awarded film has that title.
      */
     fun match(movies: List<Movie>, tmdbIds: Map<String, Int> = emptyMap()): Map<String, List<Entry>> =
-        match(movies.map { Triple(it.id, it.name, it.year) }, films, tmdbIds)
+        match(movies, TitleKeys.matches(movies.size) { movies[it].name }, tmdbIds)
+
+    /** [match], each movie's title read already ([keys]: [TitleKeys.match], once per catalogue). */
+    fun match(movies: List<Movie>, keys: LongArray, tmdbIds: Map<String, Int> = emptyMap()): Map<String, List<Entry>> =
+        match(movies, keys, films, filmsByKey, tmdbIds, { it.id }, { it.year })
 
     /**
      * Awards of the playlist's series, by series id: the same rules as movies, among the awarded series only (a film of
      * the same title is never one of them), by the year the series was first aired and its TMDb TV id.
      */
     fun matchSeries(shows: List<Series>, tmdbIds: Map<String, Int> = emptyMap()): Map<String, List<Entry>> =
-        match(shows.map { Triple(it.id, it.name, it.year) }, series, tmdbIds)
+        matchSeries(shows, TitleKeys.matches(shows.size) { shows[it].name }, tmdbIds)
 
-    private fun match(titles: List<Triple<String, String, Int?>>, list: List<Film>, tmdbIds: Map<String, Int>): Map<String, List<Entry>> {
-        if (list.isEmpty()) return emptyMap()
-        val byTitle = HashMap<String, MutableList<Int>>()
-        val byTmdb = HashMap<Int, Int>()
+    /** [matchSeries], each series' title read already ([keys]). */
+    fun matchSeries(shows: List<Series>, keys: LongArray, tmdbIds: Map<String, Int> = emptyMap()): Map<String, List<Entry>> =
+        match(shows, keys, series, seriesByKey, tmdbIds, { it.id }, { it.year })
+
+    /** The awarded titles' own keys, read once per awards file. */
+    private val filmsByKey: Map<Long, List<Int>> by lazy { byKey(films) }
+    private val seriesByKey: Map<Long, List<Int>> by lazy { byKey(series) }
+
+    private fun byKey(list: List<Film>): Map<Long, List<Int>> {
+        val result = HashMap<Long, MutableList<Int>>()
         list.forEachIndexed { index, film ->
-            film.titles.map(CatalogueMatcher::key).filter { it.isNotEmpty() }.toSet().forEach { byTitle.getOrPut(it) { ArrayList() }.add(index) }
-            film.tmdb?.let { byTmdb[it] = index }
+            film.titles.map(TitleKeys::match).filter { it != 0L }.toSet().forEach { result.getOrPut(it) { ArrayList(1) }.add(index) }
         }
+        return result
+    }
+
+    private inline fun <T> match(
+        titles: List<T>,
+        keys: LongArray,
+        list: List<Film>,
+        byTitle: Map<Long, List<Int>>,
+        tmdbIds: Map<String, Int>,
+        idOf: (T) -> String,
+        yearOf: (T) -> Int?,
+    ): Map<String, List<Entry>> {
+        if (list.isEmpty()) return emptyMap()
+        val byTmdb = HashMap<Int, Int>()
+        if (tmdbIds.isNotEmpty()) list.forEachIndexed { index, film -> film.tmdb?.let { byTmdb[it] = index } }
         val result = HashMap<String, List<Entry>>()
-        for ((id, name, year) in titles) {
+        for (row in titles.indices) {
+            val id = idOf(titles[row])
+            val year = yearOf(titles[row])
             val found = tmdbIds[id]?.let { byTmdb[it] } ?: run {
-                val candidates = byTitle[CatalogueMatcher.key(name)].orEmpty()
+                val candidates = byTitle[keys[row]].orEmpty()
                 if (year != null) candidates.firstOrNull { list[it].year?.let { filmYear -> abs(filmYear - year) <= 1 } == true }
                 else candidates.singleOrNull()
             }

@@ -758,8 +758,6 @@ extension AppModel {
         refreshLocalSync()
         // TMDb's background prefetch too.
         if foreground { resumeMetadataPrefetch() } else { pauseMetadataPrefetch() }
-        // Behind the app nothing waits for the player any more (docs/PLAYBACK-RECOVERY.md).
-        if !foreground { runHeldRefreshes() }
     }
 
     /// Starts or stops looking for devices: only while sync is on and the app in the foreground (every profile syncs).
@@ -955,8 +953,8 @@ extension AppModel {
             if let replacement, activePlaylist?.id == local.id {
                 updateSettings { $0.activePlaylistID = replacement.id }
                 await deletePlaylist(local, recordsSyncDeletion: false)
-                // Nothing is reloaded under the player: the catalogue follows once playback ends (`endSession`).
-                if sessions.isEmpty { await activate(replacement) } else { contentAfterPlayback = .activate }
+                // Nothing is reloaded under the player: the catalogue follows once playback ends (`playbackClosed`).
+                if isPlayingAnything { activatesAfterPlayback = true } else { await activate(replacement) }
             } else {
                 await deletePlaylist(local, recordsSyncDeletion: false)
             }
@@ -1126,6 +1124,7 @@ extension AppModel {
             updateSettings { $0.activeProfileID = main.id }
             updateLibrary { $0 = opened }
             isParentalUnlocked = false
+            liveChoiceID = nil
         }
     }
 

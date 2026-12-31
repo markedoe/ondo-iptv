@@ -285,7 +285,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
     )
     // MKV, MP4…: the format the provider sends (of the version Play plays), as a badge.
     val badges = listOfNotNull(MediaFormat.label((state.version ?: movie).streamUrl))
-    val resumable = state.progress?.let { !it.finished && it.fraction > 0f } == true
+    val resumable = state.progress?.finished == false
     var picking by rememberSaveable { mutableStateOf(false) }
     DetailScaffold(
         title = CatalogueMatcher.displayTitle(movie.name),
@@ -300,7 +300,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
         onBack = actions.onBack,
         onBackdropFailed = actions.onBackdropFailed,
         actions = { metrics ->
-            PlayButton(if (resumable) stringResource(R.string.resume) else stringResource(R.string.play), state.progress.takeIf { resumable }, actions.onPlay)
+            PlayButton(if (resumable) stringResource(R.string.resume) else stringResource(R.string.play), state.progress?.takeIf { resumable && it.fraction > 0f }, actions.onPlay)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 16.dp)) {
                 CircleAction(stringResource(R.string.my_list), myListIcon(state.inMyList), actions.onToggleMyList, state = myListState(state.inMyList))
                 CollectionAction(state.collections) { picking = true }
@@ -403,10 +403,10 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
         onBackdropFailed = actions.onBackdropFailed,
         actions = {
             state.next?.let { next ->
-                val resumable = state.nextProgress?.let { !it.finished && it.fraction > 0f } == true
+                val resumable = state.nextProgress?.finished == false
                 PlayButton(
                     stringResource(if (resumable) R.string.resume_episode else R.string.play_episode, next.code),
-                    state.nextProgress.takeIf { resumable },
+                    state.nextProgress?.takeIf { resumable && it.fraction > 0f },
                     actions.onPlay,
                 )
             }

@@ -82,6 +82,9 @@ public struct UserLibrary: Codable, Hashable, Sendable {
     public var titleTracks: [TitleTracks]
     /// This profile's languages for a title nothing was chosen for (Settings, Player); nil: never set.
     public var trackDefaults: TrackDefaults?
+    /// By how much the viewer moved the subtitles of a film's or an episode's version, the latest first
+    /// (`SubtitleOffsets`): this profile's, on this device only.
+    public var subtitleOffsets: [SubtitleOffset]
 
     public static let maxHistory = 500
 
@@ -114,6 +117,7 @@ public struct UserLibrary: Codable, Hashable, Sendable {
         self.shownCategoryWords = [:]
         self.titleTracks = []
         self.trackDefaults = nil
+        self.subtitleOffsets = []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -121,7 +125,7 @@ public struct UserLibrary: Codable, Hashable, Sendable {
         case favoriteTombstones, listItemTombstones, historyTombstones, historyClearedAt, deletedListIDs
         case reminders, reminderTombstones, hiddenChannels, unhiddenChannels
         case hiddenCategoryTags, shownCategoryTags, hiddenCategoryWords, shownCategoryWords
-        case titleTracks, trackDefaults
+        case titleTracks, trackDefaults, subtitleOffsets
     }
 
     /// Tolerant decoding: data saved by older versions keeps working.
@@ -150,6 +154,7 @@ public struct UserLibrary: Codable, Hashable, Sendable {
         // Entry by entry: a damaged one is left out, the others are kept.
         titleTracks = (try? c.decodeIfPresent(LossyArray<TitleTracks>.self, forKey: .titleTracks))?.elements ?? []
         trackDefaults = try? c.decodeIfPresent(TrackDefaults.self, forKey: .trackDefaults)
+        subtitleOffsets = (try? c.decodeIfPresent(LossyArray<SubtitleOffset>.self, forKey: .subtitleOffsets))?.elements ?? []
     }
 
     public static func categoryKey(playlistID: UUID, categoryID: String) -> String {

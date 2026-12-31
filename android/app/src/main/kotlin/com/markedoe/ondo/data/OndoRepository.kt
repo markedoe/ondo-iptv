@@ -35,10 +35,12 @@ import com.markedoe.ondo.core.library.VersionAspect
 import com.markedoe.ondo.core.library.VersionTag
 import com.markedoe.ondo.core.library.VersionWords
 import com.markedoe.ondo.core.library.PlaylistLoader
+import com.markedoe.ondo.core.library.reusing
 import com.markedoe.ondo.core.library.TmdbClient
 import com.markedoe.ondo.core.library.TmdbEpisode
 import com.markedoe.ondo.core.library.TmdbRating
 import com.markedoe.ondo.core.library.TrendingMatch
+import com.markedoe.ondo.core.model.AccountInfo
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.EpgData
 import com.markedoe.ondo.core.model.EpgProgram
@@ -61,6 +63,7 @@ import com.markedoe.ondo.core.playback.PlaybackAlternates
 import com.markedoe.ondo.core.playback.ProblemReport
 import com.markedoe.ondo.core.playback.SourceCandidate
 import com.markedoe.ondo.core.playback.SourceMemory
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -80,6 +83,7 @@ import com.markedoe.ondo.player.LivePause
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.player.PlaySource
 import com.markedoe.ondo.player.SubtitleSearchHint
+import com.markedoe.ondo.ui.CatalogueTitles
 import com.markedoe.ondo.ui.UiMappers
 import java.io.File
 import java.util.Locale
@@ -93,6 +97,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,9 +118,13 @@ data class OndoState(
     val settings: AppSettings = AppSettings(),
     val playlists: List<SavedPlaylist> = emptyList(),
     val content: PlaylistContent = PlaylistContent.EMPTY,
+    /** The last download of [content] that brought the same titles, if one did ([fetchedAt], [account]). */
+    val checked: CheckedContent? = null,
     val library: LibraryState = LibraryState(),
     val guide: EpgIndex? = null,
     val isLoading: Boolean = false,
+    /** The viewer asked for a refresh that waits for the player to close ([OndoRepository.quiet]): Settings says so. */
+    val refreshWaits: Boolean = false,
     /**
      * The active playlist's saved catalogue is being read (at start, after switching playlists): the splash screen
      * stays a little longer and Home does not call the playlist empty meanwhile.
@@ -209,6 +218,14 @@ data class OndoState(
 
     /** Whether the open profile may change the shared collections: any but a Kids profile, which only sees them. */
     val canEditShared: Boolean get() = SyncSharing.canEdit(activeProfile.isKids)
+
+    /** When [content] was last downloaded, the same titles again included, epoch millis (0 = unknown). */
+    val fetchedAt: Long get() = checkedNow?.fetchedAt ?: content.fetchedAt
+
+    /** The provider's account as last read with the catalogue. */
+    val account: AccountInfo? get() = checkedNow?.account ?: content.account
+
+    private val checkedNow: CheckedContent? get() = checked?.takeIf { it.of == content.fetchedAt }
 
     val activePlaylist: SavedPlaylist? get() = playlists.firstOrNull { it.id == settings.activePlaylistId } ?: playlists.firstOrNull()
     val activePlaylistId: String? get() = activePlaylist?.id
@@ -379,20 +396,27 @@ class OndoRepository(
     private var loadedContent = PlaylistContent.EMPTY
     private var shownContent = PlaylistContent.EMPTY
 
+    /** Whether [loadedContent] is still to be written to the device: the one before it is there meanwhile. Main thread. */
+    private var unsaved = false
+
     /**
      * [content] as the screens show it, in the words of [OndoState.placeholderNames]. Called on the main thread; the
      * renaming walks the whole catalogue, so it runs off it (the remote keeps answering during a refresh).
      */
     private suspend fun shown(content: PlaylistContent): PlaylistContent {
         var names = _state.value.placeholderNames
-        var shown = withContext(parsing) { names.rename(content) }
+        // Titles named by the core are renamed anew: those of the catalogue before, unchanged, stay the same objects.
+        val before = shownContent
+        fun renamed(names: PlaceholderNames) = names.rename(content).let { if (it === content) it else it.reusing(before) }
+        var shown = withContext(parsing) { renamed(names) }
         // The app's language changed meanwhile ([setPlaceholderNames]): in its words.
         while (names != _state.value.placeholderNames) {
             names = _state.value.placeholderNames
-            shown = withContext(parsing) { names.rename(content) }
+            shown = withContext(parsing) { renamed(names) }
         }
         loadedContent = content
         shownContent = shown
+        unsaved = true
         forgetCatalogueFindings()
         return shown
     }
@@ -401,6 +425,7 @@ class OndoRepository(
     private fun forgetContent() {
         loadedContent = PlaylistContent.EMPTY
         shownContent = PlaylistContent.EMPTY
+        unsaved = false
         forgetCatalogueFindings()
         UiMappers.forgetCatalogue()
     }
@@ -530,7 +555,7 @@ class OndoRepository(
                 val awards = withContext(io) { runCatching { source()?.let(AwardsCatalogue::parse) }.getOrNull() }
                 _state.update { it.copy(awards = awards ?: it.awards, awardsPending = false) }
             }
-            awardsDownload?.let { updateAwards(it) }
+            refreshAwards()?.join()
             loadDeadImages()
         }
     }
@@ -584,14 +609,27 @@ class OndoRepository(
         return Stored(settings, playlists, profiles, launch, opened, library, others, lastCrash, household, catalogue)
     }
 
+    private var awardsJob: Job? = null
+
+    /** [updateAwards], or later when the player is open. */
+    private fun refreshAwards(): Job? {
+        val download = awardsDownload ?: return null
+        if (playerOpen) {
+            heldAwards = true
+            return null
+        }
+        return scope.launch { updateAwards(download) }.also { awardsJob = it }
+    }
+
     /** The last download when it is newer than the bundled awards; then, once a week unless turned off, a newer file. */
     private suspend fun updateAwards(download: AwardsDownload) {
         val saved = withContext(io) { runCatching { download.file.takeIf { it.exists() }?.readText()?.let(AwardsCatalogue::parse) }.getOrNull() }
         if (saved != null && saved.isNewerThan(_state.value.awards)) _state.update { it.copy(awards = saved) }
         val settings = _state.value.settings
         if (!settings.updateAwards || now() - settings.awardsCheckedAt < AwardsDownload.INTERVAL) return
+        val answer = loadCatching { withContext(io) { http.get(download.url) } }
         updateSettings { it.copy(awardsCheckedAt = now()) }
-        val text = runCatching { withContext(io) { http.get(download.url) } }.getOrNull()
+        val text = answer.getOrNull()
             ?.takeIf { it.size <= AwardsDownload.MAX_SIZE }?.decodeToString() ?: return
         val catalogue = runCatching { AwardsCatalogue.parse(text) }.getOrNull() ?: return
         if (catalogue.films.size < AwardsDownload.MIN_FILMS || !catalogue.isNewerThan(_state.value.awards)) return
@@ -684,10 +722,9 @@ class OndoRepository(
                 }
                 // On screen before it is written: a large panel's catalogue is tens of megabytes, and Home does not
                 // wait for the device's storage. Written before this returns all the same.
-                val saving = persist { saveContent(saved.id, content) }
+                saveCatalogue(saved.id)
                 loadGuide(saved, content)
                 loadTrending()
-                saving.join()
                 record?.step("save")
                 record?.end("ok")
                 LaunchMarks.timed("add: catalogue saved", started)
@@ -701,6 +738,9 @@ class OndoRepository(
         openJob?.cancel()
         refreshJob?.cancel()
         guideJob?.cancel()
+        // What was put off for the previous playlist with them.
+        heldLoad = null
+        heldGuide = null
         startDetails(playlist.id)
         forgetContent()
         _state.update { it.copy(content = PlaylistContent.EMPTY, guide = null, movieDetails = emptyMap(), seriesDetails = emptyMap(), detailsFailures = emptyMap(), error = null, isLoading = false, isRestoring = true) }
@@ -709,7 +749,7 @@ class OndoRepository(
 
     /** The catalogue downloaded again, and its guide too (the viewer asked: what is kept is not enough). */
     fun refresh() {
-        _state.value.activePlaylist?.let { load(it, "viewer", newGuide = true) }
+        _state.value.activePlaylist?.let { load(it, VIEWER, newGuide = true) }
     }
 
     fun delete(id: String) {
@@ -1096,76 +1136,254 @@ class OndoRepository(
 
     /** The player started [key] (null: something not resumable, a channel). Main thread. */
     fun playbackStarted(key: String?) {
+        playerOpened()
         if (inPlayback && key == playingKey) return
         applyParked()
         inPlayback = true
         playingKey = key
-        // What was put off for the player stays put off.
-        heldJob?.cancel()
-        heldJob = null
+        guideForTheChannel()
     }
+
+    // MARK: Nothing refreshed under the player (docs/PLAYBACK-RECOVERY.md)
 
     /**
-     * A refresh nobody asked for (the catalogue older than the viewer's choice, the guide no longer recent) waits while
-     * a film, an episode or a replay plays: it would download from the same provider, on the same link, and work in the
-     * same memory as the stream (docs/PLAYBACK-RECOVERY.md). It starts [REFRESH_AFTER_PLAYBACK_MS] after playback ends.
-     * A refresh the viewer asks for never waits, nor one already running when playback starts; a channel holds nothing
-     * (its guide stays fresh under it). Main thread.
+     * The player is open: a film, an episode, a replay or a channel; paused, in picture in picture or behind the app included.
+     * False once its session failed, or has played nothing for [IDLE_PLAYER_MS] in a row ([letGo]), until it plays again.
      */
-    private var refreshHeld = false
+    private var playerOpen = false
 
-    /** A film, an episode or a replay plays ([playingKey]; a channel has none). */
-    private val holdsForPlayback: Boolean get() = inPlayback && playingKey != null
+    /** Counts [IDLE_PLAYER_MS] while the open player plays nothing. */
+    private var idleJob: Job? = null
 
-    /** The guide's download put off by playback: run after it unless a refresh of the catalogue, which loads it, runs. */
-    private var heldGuide: (() -> Unit)? = null
+    private val _quiet = MutableStateFlow(true)
+
+    /**
+     * Whether heavy work may run: false from the player's opening until [REFRESH_AFTER_PLAYBACK_MS] after it closed. The
+     * view model's work over a whole catalogue follows it too.
+     */
+    val quiet: StateFlow<Boolean> = _quiet.asStateFlow()
+
+    /** A refresh of the playlist put off or stopped by the player: what asked for it, and whether the guide is asked again too. */
+    private class HeldLoad(val playlistId: String, val trigger: String, val newGuide: Boolean)
+
+    private var heldLoad: HeldLoad? = null
+        set(value) {
+            field = value
+            noteHeld()
+            // The viewer's own refresh says that it waits ([OndoState.refreshWaits]).
+            val waits = value?.trigger == VIEWER
+            if (_state.value.refreshWaits != waits) _state.update { it.copy(refreshWaits = waits) }
+        }
+
+    /** The guide's loading put off or stopped by the player: true when it is to be downloaded however recent the kept one. */
+    private var heldGuide: Boolean? = null
+        set(value) {
+            field = value
+            noteHeld()
+        }
+    private var heldTrending = false
+        set(value) {
+            field = value
+            noteHeld()
+        }
+    private var heldAwards = false
+        set(value) {
+            field = value
+            noteHeld()
+        }
     private var heldJob: Job? = null
-    private var playbackEndedAt: Long? = null
 
-    /** Whether a refresh was put off by playback and still waits (tests, and the Home header's indicator stays off). */
-    internal val holdsRefresh: Boolean get() = refreshHeld || heldGuide != null
+    /** Since when something waits, stopped again included, until it ran to its end ([heldRan]); null: nothing does. */
+    private var heldSince: Long? = null
 
-    /** No film or episode plays, and none stopped playing in the last [REFRESH_AFTER_PLAYBACK_MS]. */
-    private fun mayRefreshUnasked(): Boolean {
-        if (holdsForPlayback) return false
-        val since = playbackEndedAt?.let { now() - it } ?: return true
-        return since < 0 || since >= REFRESH_AFTER_PLAYBACK_MS
+    private fun noteHeld() {
+        if (heldSince == null && holdsRefresh) heldSince = now()
     }
 
-    /** What was put off runs once playback has been over for [REFRESH_AFTER_PLAYBACK_MS]. */
-    private fun scheduleHeld() {
-        if (holdsForPlayback || heldJob?.isActive == true || !holdsRefresh) return
-        val since = playbackEndedAt?.let { now() - it } ?: REFRESH_AFTER_PLAYBACK_MS
-        val wait = (REFRESH_AFTER_PLAYBACK_MS - since).coerceIn(0, REFRESH_AFTER_PLAYBACK_MS)
-        heldJob = scope.launch {
-            delay(wait)
-            heldJob = null
-            if (holdsForPlayback) return@launch
-            val guide = heldGuide
-            heldGuide = null
-            val due = if (refreshHeld) staleRefresh() else null
-            refreshHeld = false
-            // A catalogue downloaded again loads its guide itself.
-            if (due != null) load(due, "afterPlayback") else guide?.invoke()
+    /** What was held ran to its end, and nothing else waits. */
+    private fun heldRan() {
+        if (!holdsRefresh) heldSince = null
+    }
+
+    /** The refresh running ([load]), and whether its catalogue is on screen already (what is left is to save it). */
+    private class RunningLoad(val held: HeldLoad, var shown: Boolean = false)
+
+    private var runningLoad: RunningLoad? = null
+
+    /** Whether something was put off by the player and still waits (tests). */
+    internal val holdsRefresh: Boolean get() = heldLoad != null || heldGuide != null || heldTrending || heldAwards
+
+    /**
+     * The player opens: whatever asked for them, no playlist, guide, trending titles or awards are downloaded,
+     * read or worked out under it: they share the provider, the network and the memory of the stream. Those running stop
+     * now, before it fills its buffer; the documents they were writing stay as they were ([AppStore]). What was put off or
+     * stopped runs once after it ([scheduleHeld]). Main thread.
+     */
+    fun playerOpened() {
+        // What was put off stays put off: another title, or the next episode, starts nothing in between.
+        heldJob?.cancel()
+        heldJob = null
+        if (playerOpen) return
+        playerOpen = true
+        countIdle()
+        _quiet.value = false
+        runningLoad?.let { running ->
+            refreshJob?.cancel()
+            if (running.shown) {
+                heldGuide = (heldGuide ?: false) || running.held.newGuide
+                heldTrending = true
+            } else {
+                heldLoad = running.held
+                _state.update { it.copy(isLoading = false) }
+            }
+        }
+        stopGuide()
+        if (trendingJob?.isActive == true) {
+            trendingJob?.cancel()
+            trendingLoadedFor = null
+            heldTrending = true
+        }
+        if (awardsJob?.isActive == true) {
+            awardsJob?.cancel()
+            heldAwards = true
         }
     }
 
-    /**
-     * The player stopped: what another device sent meanwhile for its item applies now, if it is the later, and a
-     * catalogue sync changed meanwhile follows. Main thread.
-     */
-    fun playbackEnded() {
-        if (!inPlayback) return
-        applyParked()
-        if (playingKey != null) playbackEndedAt = now()
-        inPlayback = false
-        playingKey = null
-        scheduleHeld()
+    /** The open player plays, or no longer does (paused, waiting, at its end). Main thread. */
+    fun playerPlaying(playing: Boolean) {
+        if (playing) {
+            playerOpened()
+            idleJob?.cancel()
+            idleJob = null
+        } else if (playerOpen && idleJob == null) {
+            countIdle()
+        }
+    }
+
+    /** The open player gave up on its title (the error is on screen): nothing plays, what it put off runs. Main thread. */
+    fun playerFailed() = letGo()
+
+    private fun countIdle() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(IDLE_PLAYER_MS)
+            letGo()
+        }
+    }
+
+    /** Nothing plays any more, the player closed or not: what it put off runs in a while, unless it plays again. */
+    private fun letGo() {
+        idleJob?.cancel()
+        idleJob = null
+        if (!playerOpen) return
+        playerOpen = false
+        if (channelGuide) {
+            guideJob?.cancel()
+            channelGuide = false
+        }
         if (contentFollowsSync) {
             contentFollowsSync = false
             followSyncedPlaylist(contentBeforeSync)
             contentBeforeSync = null
         }
+        scheduleHeld()
+    }
+
+    /**
+     * What the player put off runs once it has been closed for [REFRESH_AFTER_PLAYBACK_MS]: the return to Home stays smooth.
+     * At once when it has waited for more than [HELD_TOO_LONG_MS].
+     */
+    private fun scheduleHeld() {
+        if (playerOpen || heldJob?.isActive == true || (_quiet.value && !holdsRefresh)) return
+        // Without a catalogue on screen (its download was stopped), nothing is smoother for waiting.
+        val tooLong = heldSince?.let { now() - it > HELD_TOO_LONG_MS } == true
+        val wait = if (tooLong || (heldLoad != null && _state.value.content.isEmpty)) 0 else REFRESH_AFTER_PLAYBACK_MS
+        heldJob = scope.launch {
+            delay(wait)
+            heldJob = null
+            _quiet.value = true
+            runHeld()
+        }
+    }
+
+    private fun runHeld() {
+        val load = heldLoad
+        val guide = heldGuide
+        val trending = heldTrending
+        val awards = heldAwards
+        heldLoad = null
+        heldGuide = null
+        heldTrending = false
+        heldAwards = false
+        if (awards) refreshAwards()
+        val playlist = _state.value.activePlaylist ?: return heldRan()
+        val due = when {
+            load == null || load.playlistId != playlist.id -> null
+            load.trigger == STALE -> staleRefresh()
+            else -> playlist
+        }
+        when {
+            // A catalogue downloaded again loads its guide and its trending titles itself.
+            due != null -> load(due, "afterPlayback", newGuide = load?.newGuide == true || guide == true)
+            _state.value.content.isEmpty -> heldRan()
+            else -> {
+                val content = loadedContent
+                // The catalogue is on screen: stopped again, what is left is the same.
+                val running = RunningLoad(HeldLoad(playlist.id, "afterPlayback", newGuide = guide == true), shown = true)
+                runningLoad = running
+                refreshJob = scope.launch {
+                    if (unsaved) saveCatalogue(playlist.id)
+                    if (guide != null) loadGuide(playlist, content, download = guide)
+                    if (trending) loadTrending()
+                    heldRan()
+                }.also { job -> job.invokeOnCompletion { if (runningLoad === running) runningLoad = null } }
+            }
+        }
+    }
+
+    /**
+     * A channel plays and no guide is in memory (Ondo opened on it): the one kept on the device is read for its current
+     * programme, a while after its picture; never downloaded under it.
+     */
+    private fun guideForTheChannel() {
+        if (channelGuide) {
+            guideJob?.cancel()
+            channelGuide = false
+        }
+        val waits = heldGuide ?: return
+        val playlist = _state.value.activePlaylist ?: return
+        if (!playerOpen || !inPlayback || playingKey != null || _state.value.guide != null) return
+        channelGuide = true
+        val sources = guideSources(playlist, loadedContent)
+        guideJob = scope.launch {
+            delay(CHANNEL_GUIDE_DELAY_MS)
+            val kept = withContext(io) { store.loadGuide(playlist.id) { ensureActive() } }?.takeIf { it.sources == sources } ?: return@launch
+            val guide = withContext(guideWork) { EpgIndex(kept.data) }
+            if (_state.value.activePlaylistId != playlist.id) return@launch
+            _state.update { it.copy(guide = guide) }
+            // Recent: nothing is left to do once the player closes.
+            if (!waits && heldGuide == false && now() - kept.data.fetchedAt in 0 until GUIDE_FRESH_MS) heldGuide = null
+        }
+    }
+
+    /** Whether [guideJob] is the one of [guideForTheChannel]. Main thread. */
+    private var channelGuide = false
+
+    /**
+     * Playback stopped (the player closed, or left the screen): what another device sent meanwhile for its item applies
+     * now, if it is the later. Main thread.
+     */
+    fun playbackEnded() {
+        if (!inPlayback) return
+        applyParked()
+        inPlayback = false
+        playingKey = null
+    }
+
+    /** The player closed for good: what it put off runs in a while, and a catalogue sync changed meanwhile follows. Main thread. */
+    fun playerClosed() {
+        playbackEnded()
+        letGo()
     }
 
     private fun applyParked() {
@@ -1314,7 +1532,7 @@ class OndoRepository(
             ).also { committedBySync = SyncData.changes(it) }
         }
         fun follow() {
-            if (inPlayback) {
+            if (playerOpen) {
                 // Nothing is reloaded under the player: the catalogue follows once playback ends.
                 if (!contentFollowsSync) contentBeforeSync = before
                 contentFollowsSync = true
@@ -1491,18 +1709,13 @@ class OndoRepository(
         val state = _state.value
         val playlist = state.activePlaylist ?: return null
         if (state.isLoading || state.isRestoring || openJob?.isActive == true || refreshJob?.isActive == true) return null
-        if (state.content.isEmpty || !isStale(state.content.fetchedAt)) return null
+        if (state.content.isEmpty || !isStale(state.fetchedAt)) return null
         return playlist
     }
 
-    /** A refresh nobody asked for: now, or once playback is over ([refreshHeld]). */
+    /** A refresh nobody asked for: now, or once the player has been closed a while ([load]). */
     private fun refreshUnasked(playlist: SavedPlaylist) {
-        if (mayRefreshUnasked()) {
-            load(playlist, "stale")
-        } else {
-            refreshHeld = true
-            scheduleHeld()
-        }
+        load(playlist, STALE)
     }
 
     /**
@@ -1529,6 +1742,16 @@ class OndoRepository(
         if (keys.isEmpty() || (audio == null && subtitles == null && !subtitlesOff)) return
         val at = now()
         updatePlaybackLibrary { it.copy(titleTracks = TrackMemory.remember(it.titleTracks, keys, audio, subtitles, subtitlesOff, at)) }
+    }
+
+    /** How far the subtitles of the stream [key] (`SubtitleOffsets.key`) were moved, in milliseconds; 0: never. */
+    fun subtitleOffset(key: String?): Int = SubtitleOffsets.of(playbackLibrary().subtitleOffsets, key)
+
+    /** The subtitles of the stream [key] moved by [ms], kept in the library of the profile playback belongs to. */
+    fun rememberSubtitleOffset(key: String, ms: Int) {
+        if (subtitleOffset(key) == ms) return
+        val at = now()
+        updatePlaybackLibrary { it.copy(subtitleOffsets = SubtitleOffsets.remember(it.subtitleOffsets, key, ms, at)) }
     }
 
     /** The open profile's languages for a title nothing was chosen for (Settings, Player). */
@@ -1610,13 +1833,15 @@ class OndoRepository(
                 reading?.second?.cancel()
                 withContext(io) { store.loadContent(playlist.id) }
             }
+            val checked = if (cached == null) null else withContext(io) { store.loadChecked(playlist.id) }
             // Another playlist was opened while this one was read: its catalogue must not replace that one (and that
             // one's opening ends the restoring).
             if (_state.value.activePlaylistId != playlist.id) return@launch
             record?.step("read")
             if (cached != null) {
                 val shown = shown(cached)
-                _state.update { it.copy(content = shown, isRestoring = false) }
+                unsaved = false
+                _state.update { it.copy(content = shown, checked = checked, isRestoring = false) }
                 record?.step("names")
                 record?.titles(cached)
                 LaunchMarks.mark("catalogue read")
@@ -1625,43 +1850,107 @@ class OndoRepository(
             }
             record?.end(if (cached == null) "none" else "ok")
             // Without a catalogue there is nothing to show: downloaded at once. An old one waits for the player.
-            if (cached == null) load(playlist, "missing") else if (isStale(cached.fetchedAt)) refreshUnasked(playlist)
+            if (cached == null) load(playlist, "missing") else if (isStale(_state.value.fetchedAt)) refreshUnasked(playlist)
         }.also { job -> job.invokeOnCompletion { record?.end("canceled") } }
     }
 
-    /** [trigger]: what asked for it, for Live diagnostics. */
+    /**
+     * The catalogue downloaded again, then its guide: one after the other, never both in memory at once. [trigger]: what
+     * asked for it. Under the full-screen player it waits, whoever asked; [STALE] and a sync's also for the half minute
+     * after ([scheduleHeld]).
+     */
     private fun load(playlist: SavedPlaylist, trigger: String, newGuide: Boolean = false) {
+        val asked = HeldLoad(playlist.id, trigger, newGuide)
+        if (playerOpen || (!_quiet.value && (trigger == STALE || trigger == "sync"))) {
+            // One download for all that asked: due whatever the catalogue's age unless its age alone asked, and with the
+            // guide when one of them wanted it.
+            val waiting = heldLoad?.takeIf { it.playlistId == playlist.id }
+            heldLoad = if (waiting == null) asked else HeldLoad(playlist.id, if (waiting.trigger == STALE || trigger == VIEWER) trigger else waiting.trigger, waiting.newGuide || newGuide)
+            _state.update { it.copy(isLoading = false, isRestoring = false) }
+            scheduleHeld()
+            return
+        }
         // This download is the one that was waiting, if one was.
-        refreshHeld = false
+        heldLoad = null
         heldGuide = null
         refreshJob?.cancel()
-        val record = RefreshRecord.start("playlist", trigger, inPlayback)
+        // The guide being loaded gives way: it comes again after the catalogue, whatever becomes of that.
+        val guide = stopGuide()
+        heldGuide = null
+        val record = RefreshRecord.start("playlist", trigger, playerOpen)
+        val running = RunningLoad(asked)
+        runningLoad = running
         refreshJob = scope.launch {
             _state.update { it.copy(isLoading = true, isRestoring = false, error = null) }
-            loadCatching { withContext(io) { loader(record = record).load(playlist.toCorePlaylist()) } }
-                .onSuccess { content ->
-                    record?.loaded(content)
-                    if (_state.value.activePlaylistId == playlist.id) {
-                        val shown = shown(content)
-                        _state.update { it.copy(content = shown, isLoading = false) }
-                        record?.step("names")
-                        loadGuide(playlist, content, download = newGuide)
-                        loadTrending()
-                    } else {
-                        _state.update { it.copy(isLoading = false) }
-                    }
-                    // Written once it is on screen, as a playlist added is ([add]); not for a playlist deleted meanwhile
-                    // (its deletion took its files away).
-                    persist { if (_state.value.playlists.any { it.id == playlist.id }) saveContent(playlist.id, content) }.join()
+            val error = download(playlist, record, running)
+            if (error == null) {
+                if (_state.value.activePlaylistId == playlist.id) {
+                    if (unsaved) saveCatalogue(playlist.id)
                     record?.step("save")
-                    record?.end("ok")
+                    loadGuide(playlist, loadedContent, download = newGuide || guide == true)
+                    loadTrending()
                 }
-                .onFailure { error ->
-                    record?.end("failed", error)
-                    // The error of a playlist that is no longer shown is not this one's.
-                    _state.update { if (it.activePlaylistId == playlist.id) it.copy(isLoading = false, error = LoadError.of(error)) else it.copy(isLoading = false) }
-                }
-        }.also { job -> job.invokeOnCompletion { record?.end("canceled") } }
+                record?.end("ok")
+            } else {
+                record?.end("failed", error)
+                // The error of a playlist that is no longer shown is not this one's.
+                _state.update { if (it.activePlaylistId == playlist.id) it.copy(isLoading = false, error = LoadError.of(error)) else it.copy(isLoading = false) }
+                if (guide != null && _state.value.activePlaylistId == playlist.id) loadGuide(playlist, loadedContent, download = guide)
+            }
+            heldRan()
+        }.also { job ->
+            job.invokeOnCompletion {
+                record?.end("canceled")
+                if (runningLoad === running) runningLoad = null
+            }
+        }
+    }
+
+    /**
+     * Downloads [playlist] and shows it; the error, if it failed. The titles that did not change stay the objects they are
+     * (`PlaylistLoader.load`); when none did, the catalogue itself stays, and nothing made from it is made again.
+     */
+    private suspend fun download(playlist: SavedPlaylist, record: RefreshRecord?, running: RunningLoad): Throwable? {
+        val previous = loadedContent
+        val content = loadCatching { withContext(io) { loader(record = record).load(playlist.toCorePlaylist(), previous) } }
+            .getOrElse { return it }
+        record?.loaded(content)
+        if (_state.value.activePlaylistId != playlist.id) {
+            _state.update { it.copy(isLoading = false) }
+            return null
+        }
+        if (content.holdsSameAs(previous) && loadedContent === previous) {
+            record?.put("unchanged" to true)
+            val checked = CheckedContent(previous.fetchedAt, content.fetchedAt, content.account)
+            _state.update { it.copy(checked = checked, isLoading = false) }
+            persist { if (_state.value.playlists.any { it.id == playlist.id }) saveChecked(playlist.id, checked) }
+        } else {
+            val shown = shown(content)
+            _state.update { it.copy(content = shown, checked = null, isLoading = false) }
+        }
+        running.shown = true
+        record?.step("names")
+        return null
+    }
+
+    /**
+     * Writes the catalogue on screen, once it is there; not for a playlist deleted meanwhile (its deletion took its files
+     * away). Stopped with its caller: the one saved before stays whole, and this one is written later.
+     */
+    private suspend fun saveCatalogue(playlistId: String) {
+        val content = loadedContent
+        val written = withContext(writer) {
+            if (_state.value.playlists.none { it.id == playlistId }) return@withContext false
+            try {
+                store.saveContent(playlistId, content) { ensureActive() }
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false // a full disk: the app goes on, as for the other documents ([persist])
+            }
+        }
+        if (written && loadedContent === content) unsaved = false
     }
 
     /**
@@ -1673,21 +1962,45 @@ class OndoRepository(
     private fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, download: Boolean = false) {
         val core = playlist.toCorePlaylist()
         if (core.epgUrls.isEmpty() && content.providerEpgUrls.isEmpty()) return
+        // Under the player, neither downloaded nor read and indexed.
+        if (playerOpen) {
+            heldGuide = (heldGuide ?: false) || download
+            guideForTheChannel()
+            return
+        }
         val sources = guideSources(playlist, content)
         // A newer catalogue or another playlist replaces the guide being loaded.
         guideJob?.cancel()
         val load = guideLoads.incrementAndGet()
         _guideLoading.value = true
-        val record = RefreshRecord.start("guide", if (download) "viewer" else "catalogue", inPlayback)
+        guideDownload = download
+        val record = RefreshRecord.start("guide", if (download) "viewer" else "catalogue", playerOpen)
         guideJob = scope.launch { loadGuide(playlist, content, core, sources, download, record) }.also { job ->
             job.invokeOnCompletion { record?.end("canceled") }
             // However it ends (shown, failed, cancelled before it started); not when a newer load took over meanwhile.
-            job.invokeOnCompletion { if (guideLoads.get() == load) _guideLoading.value = false }
+            job.invokeOnCompletion {
+                if (guideLoads.get() == load) {
+                    _guideLoading.value = false
+                    guideDownload = null
+                }
+            }
         }
     }
 
+    /** What the guide being loaded was asked for (true: to be downloaded however recent the kept one); null: none is. Main thread. */
+    private var guideDownload: Boolean? = null
+
+    /** Stops the guide being loaded, which then waits ([heldGuide]); what it was asked for, null when none was. Main thread. */
+    private fun stopGuide(): Boolean? {
+        val download = guideDownload ?: return null
+        guideJob?.cancel()
+        guideDownload = null
+        heldGuide = (heldGuide ?: false) || download
+        return download
+    }
+
     private suspend fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, core: Playlist, sources: String, download: Boolean, record: RefreshRecord?) {
-        suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) }?.takeIf { it.sources == sources }
+        suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) { ensureActive() } }?.takeIf { it.sources == sources }
         suspend fun show(data: EpgData) {
             val guide = withContext(guideWork) { EpgIndex(data) }
             if (_state.value.activePlaylistId == playlist.id) _state.update { it.copy(guide = guide) }
@@ -1703,13 +2016,12 @@ class OndoRepository(
                 return
             }
         }
-        // No guide is downloaded under the player unless the viewer asked: the kept one, however old, shows meanwhile,
-        // and the download follows once playback is over.
-        if (!download && !mayRefreshUnasked()) {
+        // The player just closed: the kept one, however old, shows meanwhile, and the download follows ([scheduleHeld]).
+        if (!download && !_quiet.value) {
             kept()?.let { show(it.data) }
             record?.end("heldForPlayback")
             if (_state.value.activePlaylistId == playlist.id) {
-                heldGuide = { if (_state.value.activePlaylistId == playlist.id) loadGuide(playlist, content) }
+                heldGuide = heldGuide ?: false
                 scheduleHeld()
             }
             return
@@ -1723,13 +2035,27 @@ class OndoRepository(
         val data = loadCatching { withContext(guideWork) { loader(files = guideFiles, record = record).loadEpg(core, content).data } }.getOrNull()
         record?.step("load")
         if (data != null && data.programs.isNotEmpty()) {
+            // Kept first: stopped after that (a film starts), it is read again rather than downloaded again.
+            withContext(writer) { keepGuide(playlist.id, StoredGuide(sources, data)) { ensureActive() } }
+            guideDownload = guideDownload?.let { false }
+            record?.step("save")
             show(data)
             record?.end("ok")
-            persist { saveGuide(playlist.id, StoredGuide(sources, data)) }
         } else {
             // Out of reach, or nothing came: the kept guide, however old, rather than none.
             (kept()?.data ?: data)?.let { show(it) }
             record?.end("failed")
+        }
+    }
+
+    /** Not for a playlist deleted meanwhile; a full disk keeps the app running. Stopped, the guide kept before stays whole. */
+    private fun keepGuide(playlistId: String, guide: StoredGuide, checkActive: () -> Unit) {
+        if (_state.value.playlists.none { it.id == playlistId }) return
+        try {
+            store.saveGuide(playlistId, guide, checkActive)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
         }
     }
 
@@ -2496,7 +2822,7 @@ class OndoRepository(
         val state = _state.value
         val playlist = state.activePlaylist ?: return null
         // The panel's time zone: an Xtream archive is asked for in the panel's own time.
-        val item = PlaybackFactory(playlist.toCorePlaylist(), state.content.account).catchupItem(channel, start, end, title, artworkUrl, now) ?: return null
+        val item = PlaybackFactory(playlist.toCorePlaylist(), state.account).catchupItem(channel, start, end, title, artworkUrl, now) ?: return null
         return PlayRequest(
             title = item.title,
             subtitle = item.subtitle,
@@ -2698,6 +3024,8 @@ class OndoRepository(
         }
     }
 
+    private var trendingJob: Job? = null
+
     /** TMDb's trending movies and series that the playlist has, asked again after [TRENDING_FRESH_MS]. */
     fun loadTrending(force: Boolean = false) {
         val state = _state.value
@@ -2705,9 +3033,14 @@ class OndoRepository(
         if (state.settings.tmdbToken == null || state.tmdbRefused || state.content.movies.isEmpty() && state.content.series.isEmpty()) return
         val loaded = trendingLoadedFor
         if (!force && loaded != null && loaded.first == playlist && now() - loaded.second < TRENDING_FRESH_MS) return
+        if (playerOpen) {
+            heldTrending = true
+            trendingLoadedFor = null
+            return
+        }
         val request = playlist to now()
         trendingLoadedFor = request
-        scope.launch {
+        trendingJob = scope.launch {
             val items = tmdb { trending() }
             // Another one asked meanwhile (another playlist or token): the end of that one counts.
             val last = trendingLoadedFor === request
@@ -2798,10 +3131,14 @@ class OndoRepository(
 
     /**
      * The same, waited for, and not shown on screen: a title prepared while Ondo is open (Settings, "Prepare new
-     * titles"). Kept on the device like the others; false when it was already asked this session.
+     * titles"). Kept on the device like the others; false when it was already asked this session. [known]: its keys in
+     * the store ([MetadataKey.all]) when the caller has them; else read off the main thread (its name's regular
+     * expressions, for hundreds of titles one after the other).
      */
-    suspend fun prepareTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long? = null): Boolean {
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long? = null, known: List<String>? = null): Boolean {
+        // Asked already: its name is not read for that.
+        if (key in metadataAsked || key in metadataPrepared) return false
+        val keys = known ?: withContext(matching) { MetadataKey.all(series, tmdbId, title, year) }
         // Not marked as asked for the screen: the title's page, opened later, shows what was kept.
         if (keys.isEmpty() || key in metadataAsked || !metadataPrepared.add(key)) return false
         tmdbMetadata(key, keys, series, tmdbId, title, year, ahead = true, client = tmdbClient() ?: return false, show = false, changedAt = changedAt)
@@ -2813,9 +3150,8 @@ class OndoRepository(
      * provider changed the title ([changedAt], epoch seconds: a series' new episode) since TMDb was; true when TMDb's
      * answer, now kept, has a release date.
      */
-    suspend fun prepareTmdbRelease(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long?): Boolean {
-        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, changedAt)) return false
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbRelease(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long?, keys: List<String>): Boolean {
+        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, changedAt, keys)) return false
         return withContext(io) { runCatching { metadata.titles(keys).values.any { !it.releaseDate.isNullOrEmpty() } }.getOrDefault(false) }
     }
 
@@ -2835,9 +3171,8 @@ class OndoRepository(
      * [prepareTmdbMetadata] for a grid sorted by rating ([com.markedoe.ondo.core.library.RatingFill]): true when it was
      * asked and TMDb's answer, now kept, has a rating.
      */
-    suspend fun prepareTmdbRating(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?): Boolean {
-        if (!prepareTmdbMetadata(key, series, tmdbId, title, year)) return false
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbRating(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, keys: List<String>): Boolean {
+        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, known = keys)) return false
         return withContext(io) { runCatching { metadata.titles(keys).values.any { it.rating != null } }.getOrDefault(false) }
     }
 
@@ -3113,7 +3448,9 @@ class OndoRepository(
         if (content.movies.isEmpty() && content.series.isEmpty()) return null
         metadataTitles?.let { (known, titles) -> if (known === content) return titles }
         titleIndexBuilds.incrementAndGet()
-        return withContext(matching) { MetadataTitles(content.movies, content.series) }
+        return withContext(matching) {
+            MetadataTitles(content.movies, CatalogueTitles.films(content.movies).matches, content.series, CatalogueTitles.shows(content.series).matches)
+        }
             .also { if (_state.value.content === content) metadataTitles = content to it }
     }
 
@@ -3157,6 +3494,21 @@ class OndoRepository(
 
         /** How long after playback ends a refresh it put off starts. */
         const val REFRESH_AFTER_PLAYBACK_MS = 30_000L
+
+        /** How long an open player that plays nothing, without a break, still holds the refreshes. */
+        internal const val IDLE_PLAYER_MS = 30 * 60_000L
+
+        /** Held for longer, a refresh runs as soon as nothing plays, not [REFRESH_AFTER_PLAYBACK_MS] later. */
+        internal const val HELD_TOO_LONG_MS = 24 * HOUR_MS
+
+        /** What asked for a refresh: the catalogue is older than the viewer's choice; whether it still is, is asked again. */
+        private const val STALE = "stale"
+
+        /** The viewer asked (Refresh in Settings, Retry). */
+        private const val VIEWER = "viewer"
+
+        /** A channel's first picture comes before the kept guide is read for it ([guideForTheChannel]). */
+        internal const val CHANNEL_GUIDE_DELAY_MS = 10_000L
 
         /** A series' other versions looked into for the same episode, when one stops (a request each at most). */
         const val MAX_EPISODE_VERSIONS = 3

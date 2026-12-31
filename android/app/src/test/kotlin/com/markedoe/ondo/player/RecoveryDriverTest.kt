@@ -262,6 +262,41 @@ class RecoveryDriverTest {
         assertEquals(1, player.rebuilt)
     }
 
+    /** Stuck with its buffer full: its two steps even after reconnections, then the error; forgotten after a good minute. */
+    @Test
+    fun aStuckPlayerIsMovedThenRebuiltThenTheErrorShows() = runTest {
+        val player = Player()
+        val driver = driver(player)
+        driver.opened(0)
+        var at = play(driver, 0, 8_000)
+        repeat(2) {
+            driver.error(RecoveryFault.CONNECTION)
+            advanceTimeBy(5_000)
+            runCurrent()
+        }
+        assertEquals(2, player.opens.size)
+        driver.error(RecoveryFault.STUCK)
+        runCurrent()
+        assertEquals("the same player first, its connection kept", 1, player.prepared)
+        assertTrue(player.connected)
+        at = play(driver, at, 10_000)
+        driver.error(RecoveryFault.STUCK)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(1, player.rebuilt)
+        at = play(driver, at, 70_000)
+        driver.error(RecoveryFault.STUCK)
+        runCurrent()
+        assertEquals("a good minute: from the first step again", 2, player.prepared)
+        driver.error(RecoveryFault.STUCK)
+        advanceTimeBy(RecoveryDriver.GAP_MS)
+        runCurrent()
+        assertEquals(2, player.rebuilt)
+        assertTrue(player.gaveUp.isEmpty())
+        driver.error(RecoveryFault.STUCK)
+        assertEquals(listOf(RecoveryFault.STUCK), player.gaveUp)
+    }
+
     /** Try Again: the same source, where the film was, its tries from nothing. */
     @Test
     fun tryAgainOpensTheSameSourceWhereTheFilmWas() = runTest {

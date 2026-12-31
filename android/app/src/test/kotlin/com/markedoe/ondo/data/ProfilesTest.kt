@@ -533,7 +533,7 @@ class ProfilesTest {
         // Sam deleted while the film still plays: its saves go nowhere, never into the main profile.
         repository.deleteProfile(sam.id)
         repository.recordProgress(key("3"), 4_000.0, 6_000.0)
-        repository.playbackEnded()
+        repository.playerClosed()
         assertEquals(600.0, repository.state.value.library.progress(key("3"))!!.position, 0.0)
         assertEquals(600.0, disk().loadLibrary().progress(key("3"))!!.position, 0.0)
     }

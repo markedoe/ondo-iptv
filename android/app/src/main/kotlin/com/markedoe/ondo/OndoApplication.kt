@@ -29,7 +29,7 @@ import com.markedoe.ondo.core.net.OkHttpClientAdapter
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.AwardsDownload
 import com.markedoe.ondo.data.CrashLog
-import com.markedoe.ondo.data.FilmGroupsFile
+import com.markedoe.ondo.data.TitleFiles
 import com.markedoe.ondo.data.LaunchMarks
 import com.markedoe.ondo.data.LocalSync
 import com.markedoe.ondo.data.OndoRepository
@@ -72,8 +72,8 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
             PlayingNow.recordRestart(crashFile, about, it, bootAt = now - SystemClock.elapsedRealtime(), bootCount = bootCount())
         }
         CrashLog.install(crashFile, about)
-        // A catalogue's films grouped once, not at each start: the groups are kept next to the saved catalogue.
-        com.markedoe.ondo.ui.UiMappers.filmGroups = FilmGroupsFile(filesDir.resolve("ondo").resolve(FilmGroupsFile.FILE_NAME), BuildConfig.VERSION_CODE)
+        // A catalogue's titles are read once, not at each start: what was found is kept next to the saved catalogue.
+        com.markedoe.ondo.ui.CatalogueTitles.files = titleFiles
         // The launch's moments in the system log, counted from the process's start (durations only).
         LaunchMarks.sink = { android.util.Log.i(LaunchMarks.TAG, it) }
         // A build with Live diagnostics keeps its launch, its latest refreshes and the last minutes of playback for the session to come (docs/DIAGNOSTICS.md).
@@ -89,6 +89,8 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         // Nothing is made for it here: only a prompter that exists is told.
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event -> processEvent(event) })
     }
+
+    private val titleFiles by lazy { TitleFiles(filesDir.resolve("ondo")) }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -212,7 +214,7 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
 
     val repository: OndoRepository by lazy {
         OndoRepository(
-            store = AppStore(filesDir.resolve("ondo")),
+            store = AppStore(filesDir.resolve("ondo"), titles = titleFiles),
             http = OkHttpClientAdapter(okHttp),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             awardsSource = { assets.open("awards.json").bufferedReader().use { it.readText() } },
