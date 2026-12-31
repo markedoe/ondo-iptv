@@ -78,6 +78,7 @@ import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvTextInput
+import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.isTelevision
 import com.markedoe.ondo.ui.tv.keepsToItsLine
 
@@ -264,7 +265,7 @@ fun LazyGridScope.collectionRows(rows: List<CollectionRow>, onOpen: (String) -> 
         ListItem(
             headlineContent = { Text(stringResource(R.string.new_collection), color = MaterialTheme.colorScheme.primary) },
             leadingContent = { Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            modifier = Modifier.focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onNew).testTag("newCollection"),
+            modifier = Modifier.focusMemory("collection:new").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onNew).testTag("newCollection"),
         )
     }
     items(rows, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { row ->
@@ -277,7 +278,7 @@ fun LazyGridScope.collectionRows(rows: List<CollectionRow>, onOpen: (String) -> 
                     Text(row.count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            modifier = Modifier.focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onOpen(row.id) }.testTag("collection-${row.name}"),
+            modifier = Modifier.focusMemory("collection:${row.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onOpen(row.id) }.testTag("collection-${row.name}"),
         )
     }
     if (rows.isEmpty()) {
@@ -388,7 +389,7 @@ private fun LazyGridScope.posters(title: Int, posters: List<ShowcaseItem>, onOpe
 @Composable
 private fun ChannelLine(row: ChannelRow, onPlay: (ChannelRow) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onPlay(row) }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().focusMemory("channel:${row.channel.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onPlay(row) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

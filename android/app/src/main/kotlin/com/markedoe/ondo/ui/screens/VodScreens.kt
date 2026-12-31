@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.markedoe.ondo.ui.components.LocalShowsMyList
 import com.markedoe.ondo.ui.tv.rememberTabListState
@@ -209,8 +210,9 @@ const val TV_ROW_LENGTH = 10
 fun VodScreen(state: VodUiState, actions: VodActions) {
     // The first card's title: the one the focus starts on when the tab opens, with what the tab's state holds of it.
     // The focused poster below its row's name, at the same place at every press.
-    TvHeaderAbove(state.headerTitle, lead = SHELF_TITLE_ROOM, ready = state.header) { modifier, top, underHeader ->
-        VodRows(state, actions, modifier, top, underHeader)
+    val list = rememberTabListState()
+    TvHeaderAbove(state.headerTitle, lead = SHELF_TITLE_ROOM, ready = state.header, list = list) { modifier, top, underHeader ->
+        VodRows(state, actions, list, modifier, top, underHeader)
     }
 }
 
@@ -219,14 +221,13 @@ private val SHELF_TITLE_ROOM = 56.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, top: Dp, underHeader: Boolean) {
+private fun VodRows(state: VodUiState, actions: VodActions, list: LazyListState, modifier: Modifier, top: Dp, underHeader: Boolean) {
     val metrics = rememberShelfMetrics()
     val television = isTelevision()
     val width = if (underHeader) TvHeaderPosterWidth else metrics.posterWidth
     val wideWidth = if (underHeader) TvHeaderWideCardWidth else metrics.wideCardWidth
     // On a TV a row shows its first titles, then a See all card: the remote reaches it by going on along the row.
     val rowLength = if (television) TV_ROW_LENGTH else Int.MAX_VALUE
-    val list = rememberTabListState()
     // Under the header, the row with the focus is brought whole into view.
     var focusedRow by remember { mutableStateOf<Any?>(null) }
     fun Modifier.row(key: Any): Modifier = if (underHeader) onFocusChanged { if (it.hasFocus) focusedRow = key } else this

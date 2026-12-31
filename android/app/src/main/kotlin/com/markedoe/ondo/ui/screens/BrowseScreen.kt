@@ -43,6 +43,7 @@ import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvHeaderAbove
 import com.markedoe.ondo.ui.tv.TvSortChoice
+import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.upToTheSortChip
 import com.markedoe.ondo.ui.tv.TV_GRID_COLUMNS
 import com.markedoe.ondo.ui.tv.KeptForTheRemote
@@ -160,7 +161,7 @@ private fun FestivalLink(festival: String, onFestival: (String) -> Unit) {
     ListItem(
         headlineContent = { Text(awardGroupName(festival), color = MaterialTheme.colorScheme.primary) },
         leadingContent = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        modifier = Modifier.focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable { onFestival(festival) }.testTag("festival"),
+        modifier = Modifier.focusMemory("festival").focusFrame(RoundedCornerShape(12.dp), grow = 1f).clickable { onFestival(festival) }.testTag("festival"),
     )
 }
 

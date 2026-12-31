@@ -1,6 +1,8 @@
 package com.markedoe.ondo.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
@@ -377,6 +379,8 @@ fun TvHeaderAbove(
     sort: TvSortChoice? = null,
     /** What the page's state holds of [fallback] for the header ([TitleHeader]), worked out with it: shown at once. */
     ready: TitleHeader? = null,
+    /** The rows' list, whose first row then keeps it at its very top ([TvPinnedScrolling]); not for a grid. */
+    list: LazyListState? = null,
     content: @Composable (modifier: Modifier, top: Dp, underHeader: Boolean) -> Unit,
 ) {
     val headers = if (isTelevision()) LocalTitleHeaders.current else null
@@ -431,7 +435,19 @@ fun TvHeaderAbove(
                 // Home's keeps the 5 % ([TvPinnedScrolling]'s edge): wherever a scroll lands the focused card, grown it
                 // stays clear of the screen's bottom. Kept as room outside the list instead, it moved the list's own
                 // edge up into the growth of a row left where the page opened it, and cut its poster.
-                if (byRows) content(rest, UNDER_HEADER_TOP, true) else TvPinnedHeaderList(lead, edge = FOCUS_GROWTH_ROOM) { content(rest, UNDER_HEADER_TOP, true) }
+                if (byRows) {
+                    content(rest, UNDER_HEADER_TOP, true)
+                } else {
+                    // The first row rests where the page opens it, the list at its top, on the way back up too: its poster,
+                    // grown, ends within the list there.
+                    TvPinnedHeaderList(
+                        lead,
+                        edge = FOCUS_GROWTH_ROOM,
+                        firstEdge = 0.dp,
+                        firstEnd = { list?.firstItemEnd() ?: 0f },
+                        scrolled = { list?.downFromTop() },
+                    ) { content(rest, UNDER_HEADER_TOP, true) }
+                }
             }
             // Last: over the posters, and its Back before the page's.
             if (sorting && chips != null) {
@@ -446,6 +462,15 @@ fun TvHeaderAbove(
             }
         }
     }
+}
+
+/** How far down the list is, in pixels, while its first item is the first in view; null further down. */
+private fun LazyListState.downFromTop(): Float? =
+    Snapshot.withoutReadObservation { firstVisibleItemScrollOffset.toFloat().takeIf { firstVisibleItemIndex == 0 } }
+
+/** Where the list's first item ends with the list at its top, while that item shows; 0 otherwise. */
+private fun LazyListState.firstItemEnd(): Float = Snapshot.withoutReadObservation {
+    layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { (layoutInfo.beforeContentPadding + it.size).toFloat() } ?: 0f
 }
 
 /** How far a focused poster (2:3, [TvTokens.PosterWidth] wide) is drawn past its place's end, grown by its focus. */

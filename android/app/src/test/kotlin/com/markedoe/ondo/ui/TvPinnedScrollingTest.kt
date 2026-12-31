@@ -47,6 +47,22 @@ class TvPinnedScrollingTest {
         }
     }
 
+    /**
+     * A list that stops short of the screen's bottom, its first row where the page opens it: the card, grown, ends inside
+     * the list, though within its edge. Up brings it back to that place, not up to the lead as the rows below.
+     */
+    @Test
+    fun theFirstRowUnderAHeaderRestsWhereThePageOpenedIt() {
+        var down: Float? = 14f
+        val tab = TvPinnedScrolling(lead = 112f, edge = 17.76f, firstEnd = { 596f }, firstEdge = 0f) { down }
+        // At the top, the card's place is 112; grown (17.76 past its end), it ends at 573.76 of 578.
+        assertEquals(-14f, tab.calculateScrollDistance(offset = 98f, size = 444f, containerSize = 578f), 0.01f)
+        down = 0f
+        assertEquals(0f, tab.calculateScrollDistance(offset = 112f, size = 444f, containerSize = 578f), 0f)
+        // The row below still keeps the edge.
+        assertEquals(700f - (578f - 17.76f - 17.76f - 444f), tab.calculateScrollDistance(offset = 700f, size = 444f, containerSize = 578f), 0.01f)
+    }
+
     /** On a tall window a short second row shows whole with the list at its top too: it has its one place all the same. */
     @Test
     fun aSecondRowWholeWithTheListAtItsTopStillGoesToTheLead() {

@@ -196,20 +196,22 @@ private class SeenOrder(var order: List<String>)
  * 0, so "already whole in view: stay" left the row wherever it first showed whole, lower or higher with the frames'
  * pace, the row above it still half on screen. Its grown frame ([CARD_FOCUS_SCALE]) stays at least [edge] pixels above
  * the list's bottom. A list that runs to the screen's bottom keeps the 5 % a TV may crop as its [edge]: a focused card
- * never touches the screen's bottom.
+ * never touches the screen's bottom. [firstEdge]: the first row's own, with the list at its top, where nothing scrolled it
+ * as the page opened: a list that stops short of the screen's bottom needs none.
  */
 @ExperimentalFoundationApi
 class TvPinnedScrolling(
     private val lead: Float,
     private val edge: Float = 0f,
     private val firstEnd: () -> Float = { 0f },
+    private val firstEdge: Float = edge,
     private val scrolled: () -> Float? = { null },
 ) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         // Where the card's own end may come at most: its frame drawn grown around its middle stays above the edge.
         val end = containerSize - edge - size * CARD_FOCUS_SPILL
         val down = scrolled()
-        if (down != null && offset + down < firstEnd() && offset + down + size <= end) return if (down == 0f) 0f else -down
+        if (down != null && offset + down < firstEnd() && offset + down + size <= end + edge - firstEdge) return if (down == 0f) 0f else -down
         return offset - lead.coerceAtMost((end - size).coerceAtLeast(0f))
     }
 }
@@ -256,7 +258,8 @@ fun TvPageTopList(edge: Dp, scrolled: () -> Float?, content: @Composable () -> U
 
 /**
  * [content]'s list scrolls as [TvPinnedScrolling] says on a TV, the focused card [lead] below its top and clear of
- * [edge] at its bottom ([scrolled]: how far down the list is, when known; [firstEnd]: where its first item ends), or with [byRows] as [TvRowPivotScrolling]
+ * [edge] at its bottom ([scrolled]: how far down the list is, when known; [firstEnd]: where its first item ends;
+ * [firstEdge]: the first row's [edge], the list at its top), or with [byRows] as [TvRowPivotScrolling]
  * says, the focused row's start at [lead]; elsewhere, as it is.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -265,6 +268,7 @@ fun TvPinnedHeaderList(
     lead: Dp,
     byRows: Boolean = false,
     edge: Dp = 0.dp,
+    firstEdge: Dp = edge,
     firstEnd: () -> Float = { 0f },
     scrolled: () -> Float? = { null },
     content: @Composable () -> Unit,
@@ -276,9 +280,12 @@ fun TvPinnedHeaderList(
     val density = LocalDensity.current
     val pixels = with(density) { lead.toPx() }
     val edgePixels = with(density) { edge.toPx() }
+    val firstEdgePixels = with(density) { firstEdge.toPx() }
     val down by rememberUpdatedState(scrolled)
     val end by rememberUpdatedState(firstEnd)
-    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels, firstEnd = { end() }) { down() } }
+    val spec = remember(pixels, edgePixels, firstEdgePixels, byRows) {
+        if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels, firstEnd = { end() }, firstEdge = firstEdgePixels) { down() }
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
@@ -686,11 +693,25 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val mode = LocalInputModeManager.current.inputMode
     val memory = LocalFocusMemory.current
     val bar = LocalTvTopBar.current
+    val currentBar by rememberUpdatedState(bar)
+    // The page is back, and nothing pressed since: the remote is on the item the viewer left, whatever took the focus as
+    // the page over it went (the top bar takes it when the item that had it leaves the screen).
+    LaunchedEffect(memory?.returns) {
+        if (memory == null || memory.returns == 0) return@LaunchedEffect
+        repeat(RETURN_CHECKS) { check ->
+            delay(RETURN_CHECK_MS)
+            if (memory.moved || memory.away || currentBar?.browsing == true) return@LaunchedEffect
+            if (hasFocus || memory.focusLast() || check < RETURN_CHECKS - 1) return@repeat
+            // That item is not on the page any more.
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) memory.given()
+        }
+    }
     // Again when the item with the focus leaves the page with it ([FocusMemory.dropped]).
     LaunchedEffect(mode, memory?.drops) {
         // The page's own first item (or the one to come back to) takes it first; the content may still be loading.
         repeat(50) {
             delay(100)
+            if (memory?.closed == true) return@repeat
             // A page opened as the remote moves along the top bar leaves the focus there (OK on its tab goes in).
             if (hasFocus || bar?.browsing == true) return@LaunchedEffect
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
@@ -700,8 +721,21 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         }
         if (!hasFocus) Diag.event(DiagEvent.FOCUS, "what" to Word("nowhere"), "screen" to Word(Diag.screen))
     }
-    Box(modifier.focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()) { content() }
+    Box(
+        modifier
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown) memory?.moved = true
+                false
+            }
+            .focusRequester(requester)
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .focusGroup(),
+    ) { content() }
 }
+
+/** How many times, and how often, a page that came back looks whether the remote is on it ([FocusEntry]). */
+private const val RETURN_CHECKS = 10
+private const val RETURN_CHECK_MS = 50L
 
 /**
  * Where the focus was on a page, kept across navigation: back from a detail page, the remote lands on the card it
@@ -719,7 +753,8 @@ class FocusMemory(key: String? = null) {
         private set
 
     fun focused(key: String) {
-        if (leaving) return
+        // On the way back ([comingBack]), a place the viewer moves to counts already.
+        if (leaving && !(coming && moved)) return
         last = key
         chosen = true
         // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
@@ -733,11 +768,58 @@ class FocusMemory(key: String? = null) {
      */
     internal var leaving = false
 
+    /**
+     * The page left the screen before it was ever whole on it (Back pressed as it faded in): its first item, still loading
+     * then, no longer takes the focus, which goes back to the page under it.
+     */
+    internal var closed = false
+
+    /** Not on screen (another page over it, or Ondo in the background): it takes no focus back until it starts again. */
+    internal var away = false
+
+    /** A key was pressed since the page came back: the remote stays where the viewer takes it. */
+    internal var moved = false
+
+    /** On its way back, the page over it still fading out ([comingBack]). */
+    internal var coming = false
+
+    /** How many times the page came back with an item to give the focus back to ([FocusEntry] sees to it). */
+    internal var returns: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * The page over this one closes, before its fade ends (Back pressed as that page faded in: this one was never taken
+     * down): [last] takes the focus at once, as it does on a page built anew, rather than once the closing page takes the
+     * focus away with it and the top bar gets it.
+     */
+    internal fun comingBack() {
+        if (!leaving) return
+        coming = true
+        giveBack()
+    }
+
     /** The page shown again without being built anew (Back from a page that opened over it): [last] takes the focus. */
     internal fun cameBack() {
         if (!leaving) return
         leaving = false
-        if (chosen) last?.let { restore = it }
+        val movedOn = coming && moved
+        coming = false
+        if (!movedOn) giveBack()
+    }
+
+    private fun giveBack() {
+        val key = last?.takeIf { chosen } ?: return
+        restore = key
+        moved = false
+        returns++
+    }
+
+    /** The focus to [last] now, while it is on screen and no other item waits for it ([handTo]); whether it took it. */
+    internal fun focusLast(): Boolean {
+        if (restore != null && restore != last) return false
+        val took = runCatching { lastOnScreen()?.requestFocus() == true }.getOrDefault(false)
+        if (took) restore = null
+        return took
     }
 
     /**
@@ -835,11 +917,21 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
         var shown = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
+                Lifecycle.Event.ON_START -> {
+                    memory.away = false
+                    memory.closed = false
+                    if (shown) memory.comingBack()
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     shown = true
                     memory.cameBack()
                 }
                 Lifecycle.Event.ON_PAUSE -> if (shown) memory.leaving = true
+                Lifecycle.Event.ON_STOP -> {
+                    memory.away = true
+                    memory.coming = false
+                    if (!shown) memory.closed = true
+                }
                 else -> Unit
             }
         }
@@ -867,6 +959,7 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
     val bar = LocalTvTopBar.current
     LaunchedEffect(restoring, television, mode, memory?.drops) {
         val wanted = when {
+            memory?.closed == true -> false
             // The remote moving along the tabs stays on the bar while each page opens.
             bar?.browsing == true -> false
             // Still wanted when the effect runs: a key pressed since may have called the hand-over off.
