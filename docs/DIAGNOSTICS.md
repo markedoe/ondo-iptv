@@ -93,6 +93,7 @@ playback](#report-a-playback-problem-android) in memory, never on the disk, and 
 | `session.start` | all | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (every 10 s) | all | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
 | `memory.blocked` (player open) | Android | a garbage collection the whole app waited for, what plays too: `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (what the player's buffer holds) and `limitMb` (what it may) |
+| `screen.mode` (TV before Android 12, setting on) | Android | the display mode for a film: `filmRate`, `source` (`stream`, `pictures`, `known`), `width`, `height`, `beforeHz`, `askedHz` (absent when the screen stays as it is), `obtainedHz`, `tookMs` |
 | `memory.full` (player open) | Android | the buffer is full below its best and the memory has no room to try more; once until the next collection: `usedMb`, `maxMb`, `bufferMb`, `limitMb`, `positionMs`, `aheadMs` |
 | `memory.trim`, `thermal` | Android | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | all | `network` (as in `session.start`), `validated`, `downKbps` |

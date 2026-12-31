@@ -2,6 +2,7 @@ package com.markedoe.ondo.player
 
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.player.FrameRateMatching.Plan
+import com.markedoe.ondo.player.FrameRateMatching.ScreenMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +35,53 @@ class FrameRateMatchingTest {
         assertEquals("not allowed: seamless only", Plan.SEAMLESS, FrameRateMatching.plan(23.976f, long = true, refreshRate = 60f, refreshRates = tv, viewerAllows = false))
         assertEquals("already even", Plan.SEAMLESS, FrameRateMatching.plan(30f, long = true, refreshRate = 60f, refreshRates = tv, viewerAllows = true))
         assertEquals("no mode for it", Plan.SEAMLESS, FrameRateMatching.plan(24f, long = true, refreshRate = 60f, refreshRates = listOf(60f), viewerAllows = true))
+    }
+
+    private fun mode(id: Int, rate: Float, width: Int = 1920) = ScreenMode(id, width, width * 9 / 16, rate)
+
+    /** A box's modes: those of a 4K TV first, then the ones it shows its menus at. */
+    private val modes = listOf(
+        mode(1, 60f, 3840), mode(2, 24f, 3840), mode(3, 23.976f, 3840),
+        mode(4, 60f), mode(5, 59.94f), mode(6, 50f), mode(7, 24f), mode(8, 23.976f),
+    )
+
+    @Test
+    fun theModeThatFitsTheFilmBestAtTheScreensOwnSize() {
+        val cases = listOf<Triple<Double?, Int, Int>>(
+            // rate of the film, the screen's own mode, the mode for it
+            Triple(24_000 / 1001.0, 4, 8),
+            Triple(24.0, 4, 7),
+            Triple(25.0, 4, 6),
+            Triple(50.0, 4, 6),
+            Triple(30_000 / 1001.0, 5, 5),
+            // Even on 60 Hz but for a picture in a thousand: no black screen for it.
+            Triple(30_000 / 1001.0, 4, 4),
+            Triple(60_000 / 1001.0, 4, 4),
+            Triple(30.0, 4, 4),
+            Triple(60.0, 4, 4),
+            Triple(24.0, 6, 7),
+            Triple(24_000 / 1001.0, 1, 3),
+            // None fits at this size, and a rate not known.
+            Triple(25.0, 1, 1),
+            Triple(null, 4, 4),
+        )
+        for ((rate, own, expected) in cases) {
+            val ordinary = modes.first { it.id == own }
+            assertEquals("$rate on ${ordinary.refreshRate} Hz", expected, FrameRateMatching.modeFor(rate, ordinary, ordinary, modes).id)
+        }
+        val ordinary = modes[3]
+        assertEquals("only 24 Hz for a 23.976 film", 7, FrameRateMatching.modeFor(24_000 / 1001.0, ordinary, ordinary, modes - modes[7]).id)
+        assertEquals("a multiple", 9, FrameRateMatching.modeFor(24.0, ordinary, ordinary, listOf(ordinary, mode(9, 120f))).id)
+        assertEquals("the next film at the same rate", 8, FrameRateMatching.modeFor(24_000 / 1001.0, ordinary, modes[7], modes).id)
+        assertEquals("then one at 25", 6, FrameRateMatching.modeFor(25.0, ordinary, modes[7], modes).id)
+        assertEquals("then one not known", 4, FrameRateMatching.modeFor(null, ordinary, modes[7], modes).id)
+    }
+
+    @Test
+    fun theAppChoosesTheModeOnATvBeforeAndroid12Only() {
+        for (sdk in 26..30) assertTrue("Android API $sdk", FrameRateMatching.choosesMode(television = true, sdk = sdk))
+        assertFalse(FrameRateMatching.choosesMode(television = true, sdk = 31))
+        assertFalse("a phone", FrameRateMatching.choosesMode(television = false, sdk = 30))
     }
 
     @Test

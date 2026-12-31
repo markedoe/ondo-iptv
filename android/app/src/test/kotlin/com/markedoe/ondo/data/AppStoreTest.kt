@@ -146,8 +146,10 @@ class AppStoreTest {
         assertEquals(AppSettings(activePlaylistId = "p1", updateAwards = false), settings)
         assertEquals(0, settings.liveBuffer)
         assertEquals(0, settings.vodBuffer)
+        assertFalse("the screen goes black for a moment: only if asked for", settings.matchFrameRate)
 
-        AppStore(folder.root).saveSettings(settings.copy(liveBuffer = 3, vodBuffer = 10))
+        AppStore(folder.root).saveSettings(settings.copy(liveBuffer = 3, vodBuffer = 10, matchFrameRate = true))
+        assertTrue(AppStore(folder.root).loadSettings().matchFrameRate)
         assertEquals(3, AppStore(folder.root).loadSettings().liveBuffer)
         assertEquals(10, AppStore(folder.root).loadSettings().vodBuffer)
     }

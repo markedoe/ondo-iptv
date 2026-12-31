@@ -1792,6 +1792,8 @@ class OndoRepository(
 
     fun setVodBuffer(seconds: Int) = updateSettings { it.copy(vodBuffer = seconds) }
 
+    fun setMatchFrameRate(match: Boolean) = updateSettings { it.copy(matchFrameRate = match) }
+
     fun setAutoRefreshHours(hours: Int) = updateSettings { it.copy(autoRefreshHours = hours) }
 
     /** Older than the viewer's choice of automatic refresh (never, with "only when asked"). */
@@ -2942,6 +2944,7 @@ class OndoRepository(
             kind = ProblemReport.kind(item),
             liveBuffer = state.settings.liveBuffer,
             vodBuffer = state.settings.vodBuffer,
+            matchFrameRate = state.settings.matchFrameRate,
             channelId = channel.id,
             replayStart = start,
         )
@@ -3001,6 +3004,7 @@ class OndoRepository(
             kind = ProblemReport.kind(item),
             liveBuffer = _state.value.settings.liveBuffer,
             vodBuffer = _state.value.settings.vodBuffer,
+            matchFrameRate = _state.value.settings.matchFrameRate,
         )
     }
 

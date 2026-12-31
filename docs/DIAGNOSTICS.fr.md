@@ -101,6 +101,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `session.start` | tous | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (toutes les 10 s) | tous | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
 | `memory.blocked` (lecteur ouvert) | Android | un nettoyage de la mémoire que toute l'app a attendu, la lecture aussi : `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (ce que tient la réserve du lecteur) et `limitMb` (ce qu'elle peut tenir) |
+| `screen.mode` (TV avant Android 12, réglage activé) | Android | le mode d'affichage pour un film : `filmRate`, `source` (`stream`, `pictures`, `known`), `width`, `height`, `beforeHz`, `askedHz` (absent quand l'écran reste comme il est), `obtainedHz`, `tookMs` |
 | `memory.full` (lecteur ouvert) | Android | la réserve est pleine sous sa meilleure taille et la mémoire n'a pas la place d'en essayer plus ; une fois jusqu'au prochain nettoyage : `usedMb`, `maxMb`, `bufferMb`, `limitMb`, `positionMs`, `aheadMs` |
 | `memory.trim`, `thermal` | Android | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
 | `network.available`, `network.lost`, `network.capabilities` | tous | `network` (comme dans `session.start`), `validated`, `downKbps` |

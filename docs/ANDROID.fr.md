@@ -323,6 +323,12 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   toutes les 30 s et supprimé quand la lecture s'arrête normalement (`data/PlayingNow.kt`) ; trouvé au démarrage
   suivant, après un redémarrage de l'appareil, il devient le dernier plantage (« the device restarted during
   playback »).
+- **Fréquence d'image** sur une TV avant Android 12 : rien au départ. Avec Réglages → Lecteur → Adapter à la cadence du
+  film, un film, un épisode ou un replay demande le mode d'affichage de même définition qui lui va le mieux (sa propre
+  fréquence, sinon un multiple, sinon 24 Hz pour 23,976) par `preferredDisplayModeId`, et le lecteur attend l'écran, 5 s au
+  plus ; l'écran revient à son mode quand le lecteur se ferme. La fréquence est celle du flux, ou lue sur les 3,2 premières
+  secondes d'images si elle manque ou peut être arrondie ; inconnue, rien ne change (`player/FrameRateMatching.kt`,
+  `player/FilmRate.kt`).
 - **Fréquence d'image** sur une TV Android 12 ou plus : un film, un épisode ou un replay demande à l'écran sa propre
   fréquence avec `Surface.setFrameRate(…, CHANGE_FRAME_RATE_ALWAYS)`, comme Google le recommande pour les films ;
   Android ne change que si le spectateur a réglé la TV pour adapter sa fréquence au contenu, et le lecteur attend

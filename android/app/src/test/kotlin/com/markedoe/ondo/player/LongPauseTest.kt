@@ -190,10 +190,12 @@ class LongPauseTest {
     }
 
     private fun pauseForLong() {
-        scenario!!.onActivity { view(it).player!!.pause() }
-        // The player's thread hears of the pause before half an hour passes at once, or the film plays on through it.
-        val playing: ExoPlayer = read { ReflectionHelpers.callInstanceMethod(it, "getPlayer") }
-        shadowOf(playing.playbackLooper).idle()
+        scenario!!.onActivity {
+            val exoPlayer = view(it).player as ExoPlayer
+            exoPlayer.pause()
+            // Its own thread has paused before the clock moves: those minutes would count as played.
+            exoPlayer.createMessage { _, _ -> }.send().blockUntilDelivered()
+        }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OndoRepository.IDLE_PLAYER_MS + 1_000))
         assertEquals("rests", Player.STATE_IDLE, player().playbackState)
         // Its loading threads give the last blocks back a moment later.
@@ -277,6 +279,34 @@ class LongPauseTest {
         press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         waitFor("it plays again") { player().isPlaying }
         assertEquals("$asked", 1, asked.size)
+    }
+
+    /** A subtitle downloaded while it rests opens nothing: Play does, with it. */
+    @Test
+    fun aSubtitleChosenWhileItRestsOpensNothing() {
+        open(film)
+        pauseForLong()
+        val file = java.io.File(app.cacheDir, "a.srt").apply { writeText("1\n00:00:01,000 --> 00:00:50,000\nHarbor\n") }
+        scenario!!.onActivity { it.loadSubtitle(null, com.markedoe.ondo.data.ChosenSubtitle(file.path, "en", "srt", "Service")) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        assertEquals(Player.STATE_IDLE, player().playbackState)
+        assertEquals("$asked", 0, asked.size)
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        waitFor("it plays again") { player().isPlaying }
+        assertEquals("with the subtitle", 1, player().currentMediaItem!!.localConfiguration!!.subtitleConfigurations.size)
+    }
+
+    /** Another source chosen while it rests opens alone: not the one before first. */
+    @Test
+    fun anotherSourceChosenWhileItRestsOpensAlone() {
+        open(film)
+        val other = PlaySource("b", "HD · French", listOf(server.url("/other.wav").toString()), com.markedoe.ondo.core.playback.AlternateSource.Kind.QUALITY)
+        val switching = read { ReflectionHelpers.getField<SourceSwitching>(it, "switching") }
+        scenario!!.onActivity { switching.known(PlaySource("a", "Full HD · French", film.urls), listOf(other)) }
+        pauseForLong()
+        scenario!!.onActivity { switching.choose(other) }
+        waitFor("it plays") { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)); player().isPlaying }
+        assertEquals("$asked", setOf("/other.wav"), asked.toSet())
     }
 
     /** Refused as it opens again: recovery takes it from there, and the film plays once the provider agrees. */

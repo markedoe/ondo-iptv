@@ -183,6 +183,7 @@ class DiagnosticsPrivacyTest {
         MainThreadWatch(session).stalled(400, listOf(Thread.currentThread().stackTrace))
         FocusMemory().dropped()
         Diag.event(DiagEvent.ROWS, "rows" to listOf(listOf(Title(badTitle), Word("shown"), 3)))
+        Diag.event(DiagEvent.SCREEN_MODE, "filmRate" to 24.0, "source" to Word("pictures"), "beforeHz" to 60f, "askedHz" to 24f, "obtainedHz" to 24f, "tookMs" to 900L)
         Diag.event(DiagEvent.SEARCH, "query" to Title(badTitle), "movies" to 1)
         ContentReport(session).send(state, FilmVersions.of(state.content.movies), SeriesVersions.none(), emptyMap())
         val playing = request.copy(progressKey = "p|MOVIE|x0|")
