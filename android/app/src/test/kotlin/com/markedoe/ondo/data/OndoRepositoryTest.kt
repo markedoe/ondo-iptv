@@ -3,6 +3,7 @@ package com.markedoe.ondo.data
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.PlaceholderNames
 import com.markedoe.ondo.core.model.EpgProgram
+import com.markedoe.ondo.core.model.PackedPrograms
 import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.net.HttpException
 import com.markedoe.ondo.core.sync.SyncPlaylist
@@ -430,7 +431,7 @@ class OndoRepositoryTest {
         // thread of its own to wait for in real time.
         fun TestScope.launch(): OndoRepository {
             val test = StandardTestDispatcher(testScheduler)
-            return OndoRepository(AppStore(folder.root), http, backgroundScope, now = { time.get() }, io = test, parsing = test, guideWork = test, guideFiles = test)
+            return OndoRepository(AppStore(folder.root), http, backgroundScope, now = { time.get() }, io = test, parsing = test, guideWork = test, guideFiles = test, downloadFolder = folder.root.resolve("downloads"))
         }
         fun TestScope.until(what: String, done: () -> Boolean) {
             repeat(10_000) {
@@ -444,6 +445,8 @@ class OndoRepositoryTest {
             check(folder.root.listFiles().orEmpty().any { it.name.startsWith("guide-") && it.name.endsWith(".json") }) { "the guide was not saved" }
         }
         suspend fun OndoRepository.programme() = awaitState { it.guide != null }.let { state ->
+            // Its texts out of the app's memory, downloaded or kept: a film needs that memory.
+            for (list in state.guide!!.data.programs.values) assertFalse("in memory", (list as PackedPrograms).inMemory)
             state.guide!!.programs(state.content.channels.single()).map { it.title }
         }
 
@@ -485,6 +488,15 @@ class OndoRepositoryTest {
         assertEquals(listOf("Evening News"), fourth.programme())
         until("the old guide was not asked for again") { http.guides.size >= 4 }
         assertEquals(4, http.guides.size)
+
+        // Its document cut short on the device: downloaded again, never an error.
+        val document = folder.root.listFiles().orEmpty().single { it.name.startsWith("guide-") && it.name.endsWith(".json") }
+        document.writeBytes(document.readBytes().let { it.copyOf(it.size / 2) })
+        answers[guideUrl] = guide(EpgProgram("news.test", time.get() - 30 * 60_000, time.get() + 3_600_000, "Late News"))
+        val fifth = launch()
+        fifth.bootstrap()
+        assertEquals(listOf("Late News"), fifth.programme())
+        assertEquals(5, http.guides.size)
     }
 
     /**

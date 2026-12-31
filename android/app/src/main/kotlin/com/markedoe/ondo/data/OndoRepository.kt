@@ -1425,7 +1425,7 @@ class OndoRepository(
         guideJob = scope.launch {
             delay(CHANNEL_GUIDE_DELAY_MS)
             val kept = withContext(io) { store.loadGuide(playlist.id) { ensureActive() } }?.takeIf { it.sources == sources } ?: return@launch
-            val guide = withContext(guideWork) { EpgIndex(kept.data) }
+            val guide = withContext(guideWork) { indexed(kept.data) }
             if (_state.value.activePlaylistId != playlist.id) return@launch
             _state.update { it.copy(guide = guide) }
             // Recent: nothing is left to do once the player closes.
@@ -2056,6 +2056,9 @@ class OndoRepository(
         }
     }
 
+    /** [data] ready for the screens, its texts out of the app's memory: under a film, a guide weighs next to nothing. Not on the main thread. */
+    private fun indexed(data: EpgData): EpgIndex = EpgIndex(if (downloadFolder == null) data else data.onDisk(downloadFolder))
+
     /** What the guide being loaded was asked for (true: to be downloaded however recent the kept one); null: none is. Main thread. */
     private var guideDownload: Boolean? = null
 
@@ -2071,7 +2074,7 @@ class OndoRepository(
     private suspend fun loadGuide(playlist: SavedPlaylist, content: PlaylistContent, core: Playlist, sources: String, download: Boolean, record: RefreshRecord?) {
         suspend fun kept(): StoredGuide? = withContext(io) { store.loadGuide(playlist.id) { ensureActive() } }?.takeIf { it.sources == sources }
         suspend fun show(data: EpgData) {
-            val guide = withContext(guideWork) { EpgIndex(data) }
+            val guide = withContext(guideWork) { indexed(data) }
             if (_state.value.activePlaylistId == playlist.id) _state.update { it.copy(guide = guide) }
             record?.step("index")
             record?.put("programs" to data.programCount)

@@ -1,5 +1,6 @@
 package com.markedoe.ondo.core.model
 
+import java.io.File
 import kotlinx.serialization.Serializable
 
 /** A `<channel>` entry of an XMLTV file. */
@@ -14,7 +15,7 @@ data class EpgChannel(
 @Serializable
 data class EpgData(
     val channels: Map<String, EpgChannel> = emptyMap(),
-    val programs: Map<String, List<EpgProgram>> = emptyMap(),
+    @Serializable(with = ProgramsSerializer::class) val programs: Map<String, List<EpgProgram>> = emptyMap(),
     /** Epoch millis (0 = unknown). */
     val fetchedAt: Long = 0L,
 ) {
@@ -44,7 +45,7 @@ data class EpgData(
             for (program in incoming) {
                 if (!taken.overlaps(program)) combined.add(program)
             }
-            mergedPrograms[id] = combined.sortedBy { it.start }
+            mergedPrograms[id] = PackedPrograms.of(combined.sortedBy { it.start })
         }
         return copy(channels = mergedChannels, programs = mergedPrograms)
     }
@@ -54,10 +55,13 @@ data class EpgData(
         val kept = LinkedHashMap<String, List<EpgProgram>>()
         for ((id, list) in programs) {
             val remaining = list.filter { it.end >= before }
-            if (remaining.isNotEmpty()) kept[id] = remaining
+            if (remaining.isNotEmpty()) kept[id] = PackedPrograms.of(remaining)
         }
         return copy(programs = kept)
     }
+
+    /** The same guide with its programmes' texts out of the app's memory ([PackedPrograms.onDisk]). */
+    fun onDisk(folder: File): EpgData = copy(programs = PackedPrograms.onDisk(programs, folder))
 
     companion object {
         val EMPTY = EpgData()
