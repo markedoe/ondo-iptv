@@ -112,21 +112,21 @@ retenue), elle est oubliée et proposée à sa place.
 
 ## Les actualisations attendent la fin de la lecture
 
-Tant qu'un lecteur est ouvert (film, épisode, chaîne ou replay ; en pause, en image dans l'image, en arrière-plan ou
-en multivue compris), aucune actualisation de playlist, de catalogue, de guide ou de métadonnées ne tourne, quelle que
-soit son origine : elle partagerait la connexion du fournisseur, le réseau, le processeur et la mémoire avec le flux.
-Une actualisation déjà en cours quand la lecture commence est arrêtée ; le catalogue et le guide affichés et
-enregistrés restent entiers. Ce qui a été retenu ou arrêté s'exécute une fois, 30 secondes après la fin de la
-lecture ; passer à un autre titre, épisode ou chaîne ne le lance pas. La lecture retient tout aussi longtemps qu'elle
-dure : une chaîne laissée toute la journée garde son catalogue jusqu'à sa fermeture. Une lecture en échec (son erreur
-à l'écran), ou en pause depuis plus de 30 minutes sans interruption, ne compte plus comme une lecture : ce qui
-attendait s'exécute alors, et s'arrête de nouveau quand la lecture reprend. Ce qui est retenu ou arrêté depuis plus de
-24 heures s'exécute dès la fin de la lecture au lieu de 30 secondes après. La progression et l'historique restent
-enregistrés. Ce qui manque et sert tout de suite est toujours demandé : les épisodes d'une série, le programme en
-cours de la chaîne regardée. Une actualisation demandée entre-temps indique qu'elle attend. Ajouter une playlist, ou
-changer son adresse, n'est pas une actualisation : elle est vérifiée auprès du fournisseur et chargée tout de suite ;
-seul son guide attend la fin de la lecture. Une actualisation qui rapporte la même playlist n'enregistre, ne
-reconstruit et ne redessine rien : seule la date de dernière mise à jour change.
+Tant qu'une lecture est en cours, ou en pause depuis peu (film, épisode, chaîne ou replay ; en image dans l'image, en
+arrière-plan ou en multivue compris), aucune actualisation de playlist, de catalogue, de guide ou de métadonnées ne
+tourne, quelle que soit son origine : elle partagerait la connexion du fournisseur, le réseau, le processeur et la
+mémoire avec le flux. Une actualisation déjà en cours quand la lecture commence est arrêtée ; le catalogue et le guide
+affichés et enregistrés restent entiers. Ce qui a été retenu ou arrêté s'exécute une fois, 30 secondes après la fin de
+la lecture ; passer à un autre titre, épisode ou chaîne ne le lance pas. Un film ou une chaîne en cours de lecture les
+retient aussi longtemps que dure la lecture. Un lecteur en erreur, ou resté en pause ou à la fin de son film pendant
+30 minutes sans interruption, ne les retient plus : ce qui attendait s'exécute, et s'arrête de nouveau si la lecture
+reprend. Une actualisation qui attend depuis plus d'un jour s'exécute dès qu'une lecture se termine, sans les 30
+secondes. La progression et l'historique restent enregistrés. Ce qui manque et sert tout de suite est toujours
+demandé : les épisodes d'une série, le programme en cours de la chaîne regardée. Une actualisation demandée
+entre-temps indique qu'elle attend. Ajouter une playlist, ou changer son adresse, n'est pas une actualisation : elle
+est vérifiée auprès du fournisseur et chargée tout de suite ; seul son guide attend la fin de la lecture. Une
+actualisation qui rapporte la même playlist n'enregistre, ne reconstruit et ne redessine rien : seule la date de
+dernière mise à jour change.
 
 Sur Android, le travail sur tout un catalogue (ses versions regroupées, les rangées de l'accueil et des onglets
 calculées) et l'index du guide attendent de la même façon, et le programme en cours d'une chaîne vient du guide gardé

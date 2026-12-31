@@ -1,5 +1,6 @@
 package com.markedoe.ondo.player
 
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.children
@@ -12,11 +13,14 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -50,6 +54,27 @@ class PlayerClosingTest {
         controller.pause()
         assertEquals("stopped as it leaves the screen", Player.STATE_IDLE, player.playbackState)
         controller.stop().destroy()
+    }
+
+    /**
+     * Waiting for the network, however long, is playback: no refresh takes it back from the film. Paused, it counts the half
+     * hour (`OndoRepository.IDLE_PLAYER_MS`).
+     */
+    @Test
+    fun aFilmThatWaitsForTheNetworkHoldsTheRefreshesAPausedOneDoesNotForLong() {
+        val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request)).setup()
+        val player = playerOf(controller.get())
+        assertTrue(app.repository.playerOpenNow.value)
+        assertTrue("waits", player.playWhenReady && player.playbackState != Player.STATE_ENDED)
+        assertTrue("held as one that plays", !app.repository.countsIdlePlayer)
+        player.pause()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("counts as paused", app.repository.countsIdlePlayer)
+        player.play()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("plays again", app.repository.countsIdlePlayer)
+        controller.pause().stop().destroy()
+        assertFalse(app.repository.playerOpenNow.value)
     }
 
     /** Something over the player (a system dialog) pauses the activity: the film stays opened. */
