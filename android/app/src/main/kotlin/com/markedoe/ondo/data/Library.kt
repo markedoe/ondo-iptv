@@ -1,6 +1,7 @@
 package com.markedoe.ondo.data
 
 import com.markedoe.ondo.core.model.HistoryEntry
+import com.markedoe.ondo.core.playback.SubtitleOffset
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -177,6 +178,11 @@ data class LibraryState(
     val titleTracks: List<TitleTracks> = emptyList(),
     /** This profile's languages for a title nothing was chosen for (Settings, Player); null: never set. */
     val trackDefaults: TrackDefaults? = null,
+    /**
+     * How far the viewer moved the subtitles of each stream (Subtitle sync, `SubtitleOffsets`), the latest first: this
+     * profile's, on this device only, as [titleTracks].
+     */
+    val subtitleOffsets: List<SubtitleOffset> = emptyList(),
 ) {
     /** The selection of [id]; null when there is none. */
     fun selection(id: String): SyncSelection? = selections.firstOrNull { it.id == id }

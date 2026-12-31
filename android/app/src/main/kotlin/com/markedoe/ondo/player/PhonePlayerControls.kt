@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -174,6 +175,7 @@ fun PhonePlayerOverlay(
     onWatchLive: () -> Unit = {},
     subtitles: SubtitleSizing? = null,
     online: OnlineSubtitles? = null,
+    sync: SubtitleSync? = null,
 ) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -221,6 +223,8 @@ fun PhonePlayerOverlay(
     // The level being changed with a slide, shown while the finger moves.
     var levelShown by remember { mutableStateOf<LevelKind?>(null) }
     var level by remember { mutableFloatStateOf(0f) }
+    // Subtitle sync leaves the film clear: neither the buttons nor a sheet.
+    val syncing = controls.panel == PlayerPanel.SUBTITLE_SYNC
 
     Box(
         modifier
@@ -314,7 +318,7 @@ fun PhonePlayerOverlay(
                 }
             },
     ) {
-        AnimatedVisibility(visible = controls.shown && !locked, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = controls.shown && !locked && !syncing, enter = fadeIn(), exit = fadeOut()) {
             Controls(player, controls, info, sleep, channels, onClose, onPictureInPicture, onRestart, onWatchLive, onLock = {
                 controls.locked = true
                 controls.hide()
@@ -359,9 +363,10 @@ fun PhonePlayerOverlay(
         levelShown?.let { kind ->
             LevelIndicator(kind, level, Modifier.align(Alignment.Center))
         }
+        if (syncing && sync != null) PhoneSubtitleSyncLine(sync, controls, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing))
     }
     // The lists, in a sheet from the bottom.
-    controls.panel?.let { panel ->
+    controls.panel?.takeUnless { syncing }?.let { panel ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { controls.closePanel() },
@@ -370,7 +375,7 @@ fun PhonePlayerOverlay(
             contentColor = Color.White,
             modifier = Modifier.testTag("playerSheet"),
         ) {
-            PanelContent(panel, player, controls, statisticsShown, onToggleStatistics, onReportProblem, scale, onScale, sleep, channels, subtitles, online)
+            PanelContent(panel, player, controls, statisticsShown, onToggleStatistics, onReportProblem, scale, onScale, sleep, channels, subtitles, online, sync)
         }
     }
 }
@@ -706,6 +711,7 @@ private fun PanelContent(
     channels: ChannelList?,
     subtitles: SubtitleSizing?,
     online: OnlineSubtitles?,
+    sync: SubtitleSync?,
 ) {
     val title = when (panel) {
         PlayerPanel.SUBTITLES -> R.string.subtitles
@@ -717,6 +723,7 @@ private fun PanelContent(
         PlayerPanel.SLEEP -> R.string.sleep_timer
         PlayerPanel.CHANNELS -> R.string.channels
         PlayerPanel.ONLINE_SUBTITLES -> R.string.online_subtitles
+        PlayerPanel.SUBTITLE_SYNC -> R.string.subtitle_sync
     }
     val words = trackWords()
     LaunchedEffect(panel) { if (panel == PlayerPanel.ONLINE_SUBTITLES) online?.start() }
@@ -730,7 +737,7 @@ private fun PanelContent(
         val list = remember(panel) { LazyListState(firstVisibleItemIndex = (channelChoices.indexOfFirst { it.playing } - 2).coerceAtLeast(0)) }
         LazyColumn(state = list) {
             when (panel) {
-                PlayerPanel.SUBTITLES, PlayerPanel.AUDIO -> trackRows(player, controls, type, choices, online)
+                PlayerPanel.SUBTITLES, PlayerPanel.AUDIO -> trackRows(player, controls, type, choices, online, sync)
                 PlayerPanel.SPEED -> speedRows(player, controls, locale)
                 PlayerPanel.MORE -> moreRows(controls, scale, subtitles, sleep, statisticsShown, onToggleStatistics, onReportProblem)
                 PlayerPanel.ASPECT -> scaleRows(controls, scale, onScale)
@@ -738,12 +745,13 @@ private fun PanelContent(
                 PlayerPanel.SLEEP -> sleepRows(controls, sleep)
                 PlayerPanel.CHANNELS -> channelRows(controls, channelChoices) { id -> channels?.onChoose?.invoke(id) }
                 PlayerPanel.ONLINE_SUBTITLES -> online?.let { onlineSheetRows(it, locale, words) }
+                PlayerPanel.SUBTITLE_SYNC -> Unit
             }
         }
     }
 }
 
-private fun LazyListScope.trackRows(player: Player, controls: PlayerControls, type: Int, choices: List<TrackChoice>, online: OnlineSubtitles? = null) {
+private fun LazyListScope.trackRows(player: Player, controls: PlayerControls, type: Int, choices: List<TrackChoice>, online: OnlineSubtitles? = null, sync: SubtitleSync? = null) {
     val choose = { choice: TrackChoice? ->
         TrackChoices.choose(player, type, choice)
         controls.closePanel()
@@ -762,6 +770,11 @@ private fun LazyListScope.trackRows(player: Player, controls: PlayerControls, ty
                 else -> R.string.no_audio
             }
             Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).testTag("tracksHint"))
+        }
+    }
+    if (type == C.TRACK_TYPE_TEXT && sync != null && choices.any { it.selected }) {
+        item(key = "subtitleSync") {
+            SheetRow(Icons.Rounded.Sync, stringResource(R.string.subtitle_sync), subtitleSyncValue(sync.offsetMs), tag = "subtitleSync") { controls.open(PlayerPanel.SUBTITLE_SYNC) }
         }
     }
     if (type == C.TRACK_TYPE_TEXT && online != null) {

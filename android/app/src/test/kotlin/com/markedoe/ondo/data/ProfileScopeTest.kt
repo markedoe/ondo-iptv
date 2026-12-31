@@ -243,6 +243,16 @@ class ProfileScopeTest {
             read = { library.titleTracks.firstOrNull()?.let { it.key to it.audio?.language } },
         ),
         PerProfile(
+            name = "subtitles moved for a stream",
+            syncs = false,
+            set = {
+                val request = requireNotNull(repository.playRequest(state.content.movies.first()))
+                repository.rememberSubtitleOffset(requireNotNull(request.progressKey), -500)
+                repository.playbackEnded()
+            },
+            read = { library.subtitleOffsets.firstOrNull()?.let { it.key to it.ms } },
+        ),
+        PerProfile(
             name = "selections",
             set = { repository.saveSelection(null, "Nineties", listOf("decade:1990"), all = false, tabs = listOf("movie")) },
             read = { library.selections.firstOrNull { it.name == "Nineties" }?.let { it.id to it.tags } },

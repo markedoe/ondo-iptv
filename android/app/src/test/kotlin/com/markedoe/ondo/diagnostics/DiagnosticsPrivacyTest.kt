@@ -224,6 +224,7 @@ class DiagnosticsPrivacyTest {
             Player.DISCONTINUITY_REASON_SEEK,
         )
         player.onPlaybackStateChanged(time, Player.STATE_READY)
+        player.subtitleSync(-500, kept = false, downloaded = true)
 
         // The load error policy's answers.
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), 1))

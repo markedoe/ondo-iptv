@@ -115,6 +115,10 @@ class PlayerDiagnostics(
         )
     }
 
+    /** The subtitles are moved by [offsetMs] (positive: later): set by the viewer, or [kept] from an earlier play. */
+    fun subtitleSync(offsetMs: Int, kept: Boolean, downloaded: Boolean) =
+        event(DiagEvent.SUBTITLE_SYNC, "offsetMs" to offsetMs, "kept" to kept, "downloaded" to downloaded, "positionMs" to player?.currentPosition)
+
     /** The stats line, once a second while the player plays or waits for data, until [stop]. */
     fun start(scope: CoroutineScope) {
         ticker?.cancel()

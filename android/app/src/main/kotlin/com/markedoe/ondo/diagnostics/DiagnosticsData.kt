@@ -56,6 +56,7 @@ enum class DiagEvent(val wire: String) {
     SOURCE_SWITCH("source.switch"),
     LIVE_DECISION("live.decision"),
     SEEK("player.seek"),
+    SUBTITLE_SYNC("subtitle.sync"),
     STARTUP("startup"),
     REFRESH_START("refresh.start"),
     REFRESH_END("refresh.end"),

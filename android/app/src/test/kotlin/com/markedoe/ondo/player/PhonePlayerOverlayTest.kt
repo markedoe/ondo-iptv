@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.data.VideoScale
 import com.markedoe.ondo.ui.theme.OndoTheme
 import org.junit.Assert.assertEquals
@@ -71,6 +72,7 @@ class PhonePlayerOverlayTest {
     )
 
     private var chosen: String? = null
+    private var offset by androidx.compose.runtime.mutableIntStateOf(0)
     private var subtitleSize by mutableStateOf(com.markedoe.ondo.data.SubtitleSize.NORMAL)
     private var restarted = 0
     private var wentLive = 0
@@ -90,6 +92,7 @@ class PhonePlayerOverlayTest {
                     scale = scale, onScale = { scale = it }, sleep = sleep, levels = levels, onClose = {}, onPictureInPicture = {},
                     channels = channels, onRestart = { restarted++ }, onWatchLive = { wentLive++ },
                     subtitles = SubtitleSizing(subtitleSize) { subtitleSize = it },
+                    sync = SubtitleSync(offset, onMove = { later, repeat -> offset = SubtitleOffsets.moved(offset, later, repeat) }, onReset = { offset = 0 }).takeIf { !info.live },
                 )
             }
         }
@@ -115,6 +118,49 @@ class PhonePlayerOverlayTest {
         settle()
         assertFalse(exists("phonePlayerControls"))
     }
+
+    /** Subtitle sync: Earlier, Later, Reset and Done over the film, without the buttons; a tap on the box is not the film's. */
+    @Test
+    fun theSubtitlesAreMovedOverTheFilm() {
+        start()
+        compose.runOnIdle {
+            TrackChoices.choose(movie, androidx.media3.common.C.TRACK_TYPE_TEXT, TrackChoices.of(movie.currentTracks, androidx.media3.common.C.TRACK_TYPE_TEXT, words, java.util.Locale.US).first())
+            controls.show(PlayerPanel.SUBTITLES)
+        }
+        settle()
+        compose.onNodeWithTag("subtitleSync").performClick()
+        settle()
+        assertFalse(exists("phonePlayerControls"))
+        assertFalse(exists("playerSheet"))
+        repeat(2) { compose.onNodeWithTag("subtitleSyncLater").performClick() }
+        compose.waitForIdle()
+        assertEquals(200, offset)
+        repeat(3) { compose.onNodeWithTag("subtitleSyncEarlier").performClick() }
+        compose.waitForIdle()
+        assertEquals(-100, offset)
+        assertTrue("the box stays", exists("phoneSubtitleSync"))
+        compose.onNodeWithTag("subtitleSyncReset").performClick()
+        compose.waitForIdle()
+        assertEquals(0, offset)
+        compose.onNodeWithTag("subtitleSyncDone").performClick()
+        settle()
+        assertFalse(exists("phoneSubtitleSync"))
+    }
+
+    /** A live channel's Subtitles have no Subtitle sync. */
+    @Test
+    fun aLiveChannelsSubtitlesAreNotMoved() {
+        start(info = PlayerInfo("World Report", null, live = true))
+        compose.runOnIdle {
+            TrackChoices.choose(movie, androidx.media3.common.C.TRACK_TYPE_TEXT, TrackChoices.of(movie.currentTracks, androidx.media3.common.C.TRACK_TYPE_TEXT, words, java.util.Locale.US).first())
+            controls.show(PlayerPanel.SUBTITLES)
+        }
+        settle()
+        assertTrue(exists("track-0"))
+        assertFalse(exists("subtitleSync"))
+    }
+
+    private val words = TrackWords({ "Track $it" }, "Forced", "SDH", "Commentary", "Audio description", "Mono", "Stereo", "Unsupported")
 
     @Test
     fun aDoubleTapOnASideSkipsTenSecondsThatWay() {

@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -102,7 +103,6 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.SeekParameters
@@ -137,6 +137,7 @@ import com.markedoe.ondo.core.playback.PlaybackRecovery
 import com.markedoe.ondo.core.playback.RecoveryFault
 import com.markedoe.ondo.core.playback.PlaybackSample
 import com.markedoe.ondo.core.playback.ProblemReport
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -421,6 +422,15 @@ class PlayerActivity : ComponentActivity() {
     private var sideLoaded: com.markedoe.ondo.data.ChosenSubtitle? = null
     private var sideLoadPending = false
 
+    /** Subtitles → Subtitle sync: how far the subtitles of the stream playing are moved, and the key it is kept under. */
+    private val subtitleShift = SubtitleShift()
+    @VisibleForTesting
+    internal var subtitleOffsetMs by mutableIntStateOf(0)
+        private set
+    private var subtitleOffsetKey: String? = null
+    private var subtitleOffsetRequest: PlayRequest? = null
+    private var subtitleOffsetJob: Job? = null
+
     /** The downloaded subtitle was just loaded or found for the title: chosen whatever the selection says. */
     private var sideLoadFresh = false
 
@@ -557,6 +567,11 @@ class PlayerActivity : ComponentActivity() {
                     tracksPlanned = false
                     planTracks(opened, opened.currentTracks)
                 }
+                // And the offset of its subtitles, unless the viewer moved them meanwhile.
+                if (subtitleOffsetMs == 0 && subtitleOffsetJob == null) {
+                    subtitleOffsetRequest = null
+                    restoreSubtitleOffset()
+                }
             }
         }
         // Opened again alone, before the catalogue was read (the settings may be read already): an episode's series, Up
@@ -628,6 +643,7 @@ class PlayerActivity : ComponentActivity() {
                                 subtitles = SubtitleSizing(sizeOfSubtitles, repository::setSubtitleSize),
                                 episodes = episodes,
                                 online = online,
+                                sync = subtitleSync(),
                             )
                         }
                     }
@@ -694,6 +710,7 @@ class PlayerActivity : ComponentActivity() {
                             onWatchLive = ::watchLive,
                             subtitles = SubtitleSizing(sizeOfSubtitles, repository::setSubtitleSize),
                             online = online,
+                            sync = subtitleSync(),
                         )
                     }
                     // Not over the Episodes row, which offers the next episode too.
@@ -887,6 +904,56 @@ class PlayerActivity : ComponentActivity() {
         repository.rememberTracks(trackKeys(), chosen.audio, chosen.subtitles, chosen.subtitlesOff)
     }
 
+    /** Subtitles → Subtitle sync; not on a live channel, where nothing is kept of a stream. */
+    private fun subtitleSync(): SubtitleSync? = if (request.isLive) null else SubtitleSync(
+        subtitleOffsetMs,
+        onMove = { later, repeat -> moveSubtitles(SubtitleOffsets.moved(subtitleOffsetMs, later, repeat)) },
+        onReset = { moveSubtitles(0) },
+    )
+
+    /** The subtitles moved to [ms], seen at once; kept once the viewer stops ([SUBTITLE_OFFSET_SETTLES_MS]). */
+    @VisibleForTesting
+    internal fun moveSubtitles(ms: Int) {
+        if (ms == subtitleOffsetMs) return
+        subtitleOffsetMs = ms
+        subtitleShift.set(ms, player)
+        subtitleOffsetJob?.cancel()
+        subtitleOffsetJob = lifecycleScope.launch {
+            delay(SUBTITLE_OFFSET_SETTLES_MS)
+            keepSubtitleOffset()
+        }
+    }
+
+    /** The offset the viewer just set, if any is still to keep, kept for its stream. */
+    private fun keepSubtitleOffset() {
+        subtitleOffsetJob ?: return
+        subtitleOffsetJob = null
+        subtitleOffsetKey?.let { repository.rememberSubtitleOffset(it, subtitleOffsetMs) }
+        reporter.note("subtitles: moved by $subtitleOffsetMs ms")
+        diagnostics?.subtitleSync(subtitleOffsetMs, kept = false, downloaded = subtitleDownloadedShows())
+    }
+
+    /** The stream that opens has its subtitles where the viewer left them; one opened again (a retry) keeps what it has. */
+    private fun restoreSubtitleOffset() {
+        val key = if (request.isLive) null else SubtitleOffsets.key(request.progressKey, switching.current?.takeIf { switching.switched }?.id)
+        if (request === subtitleOffsetRequest && key == subtitleOffsetKey) return
+        settleSubtitleOffset()
+        subtitleOffsetRequest = request
+        subtitleOffsetKey = key
+        subtitleOffsetMs = repository.subtitleOffset(key)
+        subtitleShift.set(subtitleOffsetMs, player)
+        if (subtitleOffsetMs != 0) diagnostics?.subtitleSync(subtitleOffsetMs, kept = true, downloaded = sideLoaded != null)
+    }
+
+    /** What waits to be kept is, now: another stream opens, or the player leaves the screen. */
+    private fun settleSubtitleOffset() {
+        val waiting = subtitleOffsetJob ?: return
+        waiting.cancel()
+        keepSubtitleOffset()
+    }
+
+    private fun subtitleDownloadedShows(): Boolean = player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true
+
     /** The device's languages, the first first ("fr", "en"). */
     /** The online search for what plays now, and the subtitle downloaded for it earlier. */
     private fun startOnlineSubtitles() {
@@ -913,6 +980,8 @@ class PlayerActivity : ComponentActivity() {
         sideLoaded = chosen
         sideLoadFresh = true
         sideLoadPending = true
+        // Another file, with its own timing: the offset was the previous subtitles'.
+        moveSubtitles(0)
         reporter.note("subtitles: one downloaded from ${chosen.label} (${chosen.format})")
         val position = exoPlayer.currentPosition
         health.restart()
@@ -1141,7 +1210,7 @@ class PlayerActivity : ComponentActivity() {
             .setTransferListener(ByteCounter(AtomicLong().also { receivedBytes = it }))
         request.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.let { http.setUserAgent(it.value) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val renderers = ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)).apply {
@@ -1407,6 +1476,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun play(index: Int, startMs: Long) {
         val url = playingUrls.getOrNull(index) ?: return
+        restoreSubtitleOffset()
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive })
         // A stream that starts (another title, or another address after an error): an earlier error is over.
@@ -1453,6 +1523,7 @@ class PlayerActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun switchTo(next: PlayRequest, ended: Boolean = false) {
         saveProgress(ended)
+        settleSubtitleOffset()
         diagnostics?.asked(if (next.isLive) "zap" else "next")
         request = next
         // The channel zapped to is the one to open again from the recent apps.
@@ -2283,6 +2354,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        settleSubtitleOffset()
         saveProgress()
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.
@@ -2390,6 +2462,9 @@ class PlayerActivity : ComponentActivity() {
 
         /** Where the subtitles sit while the TV's controls show: above them (a fraction of the video's height). */
         private const val RAISED_SUBTITLES = 0.3f
+
+        /** The viewer stopped moving the subtitles: the offset is kept. */
+        private const val SUBTITLE_OFFSET_SETTLES_MS = 1_000L
 
         /** Narrower than this (in dp, the shorter side), a phone. */
         private const val TABLET_WIDTH_DP = 600
