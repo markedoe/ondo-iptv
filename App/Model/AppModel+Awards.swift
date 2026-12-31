@@ -71,7 +71,7 @@ extension AppModel {
         loadDownloadedAwards()
         guard settings.updateAwards else { return }
         if let checked = settings.awardsCheckedAt, now.timeIntervalSince(checked) < AwardsUpdate.interval { return }
-        guard !isPlayingAnything else {
+        guard !holdsRefreshes else {
             refreshHold.awards = url
             return
         }

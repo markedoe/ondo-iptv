@@ -32,7 +32,13 @@ final class PlayerController: NSObject {
     /// Set by `load`, and by recovery (PlayerController+Recovery), which keeps the title and changes its address or place.
     var item: PlaybackItem?
     /// Set by the engines' observers, and when an MKV film can be neither remuxed nor played (PlayerController+Remux).
-    var state: State = .idle
+    var state: State = .idle {
+        didSet { if state != oldValue { stateChanged() } }
+    }
+    /// Since when it has been paused, or at the end, without interruption (`isAtRest`).
+    @ObservationIgnored private(set) var stillSince: ContinuousClock.Instant?
+    /// The state changed, or a Chromecast took the title or gave it back; not when the player is emptied.
+    @ObservationIgnored var onStateChange: (() -> Void)?
     /// Set by the engines' clocks, and by a change of source (PlayerController+Recovery), which keeps the film's place.
     var currentTime: Double = 0
     private(set) var duration: Double = 0
@@ -155,7 +161,12 @@ final class PlayerController: NSObject {
     /// The item plays on a Chromecast, this player paused: no question about its source is asked here, where an answer
     /// would start the playback beside the TV's.
     @ObservationIgnored var isCasting = false {
-        didSet { if isCasting, !oldValue { castingStarted() } }
+        didSet {
+            guard isCasting != oldValue else { return }
+            if isCasting { castingStarted() }
+            if stillSince != nil { stillSince = .now }
+            onStateChange?()
+        }
     }
     /// A new `recovery` (tests give one without jitter).
     @ObservationIgnored var makeRecovery: () -> PlaybackRecovery = { PlaybackRecovery() }
@@ -286,6 +297,14 @@ final class PlayerController: NSObject {
 
     deinit {
         if let rateObserver { NotificationCenter.default.removeObserver(rateObserver) }
+    }
+
+    private func stateChanged() {
+        switch state {
+        case .paused, .ended: if stillSince == nil { stillSince = .now }
+        default: stillSince = nil
+        }
+        if state != .idle { onStateChange?() }
     }
 
     var isLive: Bool { item?.isLive ?? false }
