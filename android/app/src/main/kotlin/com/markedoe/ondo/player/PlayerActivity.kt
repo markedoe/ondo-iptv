@@ -2143,17 +2143,16 @@ class PlayerActivity : ComponentActivity() {
             "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${targetBytes / MEGABYTE} MB",
         )
         val context = applicationContext
-        val file = applicationContext.playingNowFile
         PlayingNow.later {
             val details = (lines + PlaybackDetails.system(context)).joinToString("\n")
-            PlayingNow.save(file, PlayingNow.Record(System.currentTimeMillis(), context.bootCount(), details))
+            PlayingNow.save(context.playingNowFile, PlayingNow.Record(System.currentTimeMillis(), context.bootCount(), details))
         }
     }
 
     /** Playback stopped as it should: no record is left for the next start. */
     private fun clearPlayingNow() {
-        val file = applicationContext.playingNowFile
-        PlayingNow.later { PlayingNow.clear(file) }
+        val context = applicationContext
+        PlayingNow.clearLater { context.playingNowFile }
     }
 
     private fun copyReport(report: String) {
