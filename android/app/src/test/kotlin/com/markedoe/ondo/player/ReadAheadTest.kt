@@ -896,12 +896,15 @@ class ReadAheadTest {
     /** The film's start was kept aside, and is in the reserve too: nothing to wait for between the two. */
     @Test
     fun aNewPlayerThatReadsPastTheKeptStartFindsTheRest() {
+        // At the real pace: the wait that must not be is a second.
+        val ahead = ReadAhead(store) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }
+        fun held() = checkNotNull(ahead.playing(null, 0)).aheadBytes
         store.memory = 32L * MB
         server.length = 60L * MB
         ahead.film(address)
-        val source = opened()
+        val source = opened(from = ahead.factory { Nothing }.createDataSource())
         plays(source, 0, 50_000)
-        eventually("its first piece") { state().aheadBytes >= 3L * MB }
+        eventually("its first piece") { held() >= 3L * MB }
         source.close()
         opened(at = server.length - 100_000, from = source)
         plays(source, server.length - 100_000, 100_000)
@@ -909,15 +912,16 @@ class ReadAheadTest {
         // The film from its first pieces: the reserve starts where what is kept ends.
         opened(at = 2L * MB, from = source)
         plays(source, 2L * MB, MB.toLong())
-        eventually("full") { state().aheadBytes >= 20 * MB }
+        eventually("full") { held() >= 20 * MB }
         source.close()
         val asked = server.starts.size
         ahead.film(address, keep = true)
-        val again = opened()
+        val again = opened(from = ahead.factory { Nothing }.createDataSource())
         val longest = plays(again, 0, 6L * MB)
         assertEquals(asked, server.starts.size)
-        assertTrue("$longest ms", longest < 1_000 * SCALE)
+        assertTrue("$longest ms", longest < 500)
         again.close()
+        ahead.close()
     }
 
     private companion object {
