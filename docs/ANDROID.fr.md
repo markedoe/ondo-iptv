@@ -30,6 +30,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   s'arrête est rouvert là où il en était ; une autre version est demandée, affichée et annulable.
   Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
   soit son origine.
+- **Une réserve pour les films** ([READ-AHEAD.fr.md](READ-AHEAD.fr.md)) : lue en avance du lecteur, hors de la mémoire de
+  l'application, pour qu'une coupure du fournisseur n'arrête pas le film.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
