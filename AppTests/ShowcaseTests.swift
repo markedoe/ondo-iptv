@@ -350,8 +350,8 @@ final class ShowcaseTests: XCTestCase {
         release(.movie(try movie("Coming Soon", in: model)), in: model, daysAgo: -30)
         release(.movie(try movie("Hidden New Film", in: model)), in: model, daysAgo: 1)
         release(.movie(try movie("Old Classic", in: model)), in: model, daysAgo: 1, backdrop: false)
-        XCTAssertEqual(model.heroItems(limit: 5).map(\.title), ["This Year Film", "Old Show"],
-                       "the newest by date (no votes): a series from three years ago with a new season is in; one with nothing new for three months, a release to come, a hidden category and a title without artwork are out")
+        XCTAssertEqual(Set(model.heroItems(limit: 5).map(\.title)), ["This Year Film", "Old Show"],
+                       "in the day's order, whichever it is: a series from three years ago with a new season is in; one with nothing new for three months, a release to come, a hidden category and a title without artwork are out")
     }
 
     func testTheProvidersFullReleaseDateCountsAndAYearAloneDoesNot() async throws {
