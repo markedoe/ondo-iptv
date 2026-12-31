@@ -20,12 +20,13 @@ struct RecoveryPill: View {
 /// The question about another source (docs/PLAYBACK-RECOVERY.md): the film is never switched without the viewer's yes.
 /// It covers a corner of the picture only; the source playing keeps being tried while it shows.
 struct SwitchPromptCard: View {
-    let source: PlaySource
+    /// `SourceSwitching.question`: not responding, or too slow.
+    let question: String
     var onSwitch: () -> Void
     var onKeepTrying: () -> Void
 
     var body: some View {
-        SourceQuestionCard(text: Text("This source isn't responding. Switch to \(source.offeredLabel)?"), action: Text("Switch"),
+        SourceQuestionCard(text: question, action: Text("Switch"),
                            actionIdentifier: "switchAccept", onAction: onSwitch, onKeepTrying: onKeepTrying)
     }
 }
@@ -33,17 +34,18 @@ struct SwitchPromptCard: View {
 /// The same question about a source too slow, when there is no other one to offer: Try Again (it opens again), or Keep
 /// trying.
 struct SlowSourceCard: View {
+    let question: String
     var onTryAgain: () -> Void
     var onKeepTrying: () -> Void
 
     var body: some View {
-        SourceQuestionCard(text: Text("This source is too slow: the video keeps stopping."), action: Text("Try Again"),
+        SourceQuestionCard(text: question, action: Text("Try Again"),
                            actionIdentifier: "slowTryAgain", onAction: onTryAgain, onKeepTrying: onKeepTrying)
     }
 }
 
 private struct SourceQuestionCard: View {
-    let text: Text
+    let text: String
     let action: Text
     let actionIdentifier: String
     var onAction: () -> Void
@@ -51,7 +53,7 @@ private struct SourceQuestionCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            text
+            Text(verbatim: text)
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

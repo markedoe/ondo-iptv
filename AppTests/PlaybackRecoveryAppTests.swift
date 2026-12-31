@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import IPTVCore
 @testable import Ondo
@@ -335,6 +336,8 @@ final class PlaybackRecoveryAppTests: XCTestCase {
     func testAWaitForTheNetworkEndsWithoutOneAndTheNetworkBackTriesAgain() async throws {
         let waits = Waits()
         let controller = waitingForNetwork(waits, deviceHasNetwork: false)
+        var failed = 0
+        controller.onSourceFailed = { _, _ in failed += 1 }
         try await settle { waits.asked.count == 1 }
         waits.end()
         try await settle { waits.asked.count == 2 }
@@ -351,10 +354,20 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         }
         XCTAssertTrue(controller.isFailed)
         XCTAssertEqual(controller.recovery?.phase, .gaveUp)
+        // Before the fix the outage marked a good source as one that failed lately.
+        XCTAssertEqual(failed, 0, "no network: nothing is held against the source")
         // The network really back: the error is tried again once.
         controller.networkChanged(true)
         XCTAssertEqual(controller.recovery?.phase, .recovering)
         XCTAssertFalse(controller.isFailed)
+        // It fails with the network up: the source's.
+        for _ in 0..<5 where !controller.isFailed {
+            controller.recoveryTask?.cancel()
+            controller.recoveryOpened()
+            _ = controller.recover(from: .connection, saying: ("Network problem", .network))
+        }
+        XCTAssertTrue(controller.isFailed)
+        XCTAssertEqual(failed, 1)
         controller.stop()
         waits.end()
     }
@@ -420,8 +433,9 @@ final class PlaybackRecoveryAppTests: XCTestCase {
 
     /// A film whose title has `others` as other sources, already looked up: nothing here waits for a task. The device's
     /// own network says nothing.
-    private func playing(others: [PlaySource]) -> PlayerController {
+    private func playing(others: [PlaySource], reconnects: Bool = true) -> PlayerController {
         let controller = player()
+        controller.autoRetry = reconnects
         controller.monitorsNetwork = false
         controller.load(film())
         controller.recoveryTask?.cancel()
@@ -471,6 +485,153 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         // It plays well again: the question closes.
         for _ in 0..<130 { half(controller, moving: true) }
         XCTAssertFalse(controller.sources.asks)
+    }
+
+    /// Before the fix a source too slow was said not to respond. The question says why it is asked, and VoiceOver says it
+    /// when it comes (nothing did).
+    func testTheQuestionSaysWhyAndIsAnnounced() {
+        let slow = playing(others: [hd])
+        var said: [String] = []
+        slow.sources.announce = { said.append($0) }
+        XCTAssertTrue(drip(slow) { slow.sources.asks })
+        XCTAssertEqual(slow.sources.question, String(localized: "This source is too slow. Switch to \(hd.offeredLabel)?"))
+        XCTAssertEqual(said, [slow.sources.question ?? "nothing"])
+        slow.sources.offer(slow: true)
+        XCTAssertEqual(said.count, 1, "once")
+        slow.sources.keepTrying()
+        XCTAssertNil(slow.sources.question)
+
+        let alone = playing(others: [])
+        alone.sources.announce = { said.append($0) }
+        XCTAssertTrue(drip(alone) { alone.sources.asks })
+        XCTAssertEqual(said.last, String(localized: "This source is too slow: the video keeps stopping."))
+
+        let silent = playing(others: [hd])
+        silent.sources.announce = { said.append($0) }
+        for _ in 0..<2 {
+            silent.recoveryTask?.cancel()
+            silent.recoveryOpened()
+            XCTAssertTrue(silent.recover(from: .timeout, saying: ("Network problem", .network)))
+        }
+        XCTAssertEqual(said.last, String(localized: "This source isn't responding. Switch to \(hd.offeredLabel)?"))
+        XCTAssertEqual(said.count, 3)
+    }
+
+    /// Before the fix the question stayed up while the film played on a Chromecast, and its buttons started the playback
+    /// here beside the TV's.
+    func testNothingIsAskedWhileCasting() {
+        let controller = playing(others: [hd])
+        XCTAssertTrue(drip(controller) { controller.sources.asks })
+        controller.isCasting = true
+        XCTAssertFalse(controller.sources.asks, "withdrawn")
+        XCTAssertFalse(drip(controller) { controller.sources.asks }, "and none asked")
+        for _ in 0..<2 {
+            controller.recoveryTask?.cancel()
+            controller.recoveryOpened()
+            _ = controller.recover(from: .timeout, saying: ("Network problem", .network))
+        }
+        XCTAssertFalse(controller.sources.asks)
+        // Back on this device, the source still in question is asked about.
+        controller.isCasting = false
+        XCTAssertTrue(drip(controller) { controller.sources.asks })
+        // The way back from a change goes too.
+        controller.sources.accept()
+        XCTAssertNotNil(controller.sources.notice)
+        controller.isCasting = true
+        XCTAssertNil(controller.sources.notice)
+    }
+
+    /// The TV has the film playing here, another one, or nothing.
+    func testCastingIsFollowedByItem() {
+        let controller = player()
+        let item = film()
+        controller.followCasting(item.id, playing: item)
+        XCTAssertTrue(controller.isCasting)
+        controller.followCasting("another", playing: item)
+        XCTAssertFalse(controller.isCasting)
+        controller.followCasting(nil, playing: nil)
+        XCTAssertFalse(controller.isCasting, "nothing cast, nothing playing")
+    }
+
+    /// Before the fix the wait before a film opened again emptied the player, which closed picture in picture. A failure
+    /// there is never handed to VLC either.
+    func testAFilmShownElsewhereKeepsItsItemThroughTheWaits() async throws {
+        let waits = Waits()
+        let controller = player()
+        controller.monitorsNetwork = false
+        controller.recoverySleep = { await waits.wait($0) }
+        controller.showsElsewhereForTests = true
+        controller.load(film())
+        controller.itemPlayed = true
+        let item = try XCTUnwrap(controller.player.currentItem)
+        NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
+        try await settle { controller.recoveryNotice != nil }
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 1, of: 4))
+        XCTAssertEqual(controller.activeEngine, .apple)
+        XCTAssertFalse(controller.forceVLCForItem)
+        XCTAssertTrue(controller.player.currentItem === item, "held during the wait")
+        XCTAssertEqual(controller.player.rate, 0)
+        // The wait for the network, then the error: held as well.
+        controller.recoveryOpened()
+        controller.networkChanged(false)
+        XCTAssertTrue(controller.recover(from: .connection, saying: ("Network problem", .network)))
+        XCTAssertEqual(controller.recoveryNotice, .waitingForNetwork)
+        XCTAssertTrue(controller.player.currentItem === item)
+        controller.networkChanged(true)
+        for _ in 0..<6 where !controller.isFailed {
+            controller.recoveryTask?.cancel()
+            controller.recoveryOpened()
+            _ = controller.recover(from: .connection, saying: ("Network problem", .network))
+        }
+        XCTAssertTrue(controller.isFailed)
+        XCTAssertTrue(controller.player.currentItem === item)
+        controller.stop()
+        waits.end()
+    }
+
+    /// Before the fix, with automatic reconnection off, a film that stalled kept its spinner for good: no text, no Try
+    /// Again.
+    func testWithAutomaticReconnectionOffAStalledFilmShowsTheError() async throws {
+        let controller = player()
+        controller.monitorsNetwork = false
+        controller.autoRetry = false
+        controller.load(film())
+        controller.state = .playing
+        controller.currentTime = 900
+        for _ in 0..<20 { half(controller, moving: true) }
+        // A pause is no stall.
+        controller.state = .paused
+        for _ in 0..<200 { half(controller, moving: false) }
+        XCTAssertEqual(controller.state, .paused)
+        controller.state = .playing
+        for _ in 0..<40 { half(controller, moving: false) }
+        XCTAssertFalse(controller.isFailed, "not before the limit")
+        for _ in 0..<40 where !controller.isFailed { half(controller, moving: false) }
+        XCTAssertEqual(controller.state, .failed(message: String(localized: "The provider's server cannot be reached."), attribution: .provider))
+        XCTAssertNil(controller.recoveryTask, "nothing is opened again by itself")
+        try await settle { !controller.sources.alternates.isEmpty }
+        XCTAssertEqual(controller.sources.alternates.map(\.id), ["hd", "en"], "listed under Try Again")
+        controller.retry()
+        XCTAssertEqual(controller.state, .loading)
+        XCTAssertEqual(controller.item?.startPosition, 910, "where the film was")
+
+        // A gap in the network, no byte at all, may end by itself: before the fix it was the error after 12 s.
+        let quiet = playing(others: [], reconnects: false)
+        for _ in 0..<20 { half(quiet, moving: true) }
+        for _ in 0..<50 { half(quiet, moving: false, receiving: false) }
+        XCTAssertFalse(quiet.isFailed, "25 s without a byte")
+        for _ in 0..<4 { half(quiet, moving: true) }
+        for _ in 0..<70 where !quiet.isFailed { half(quiet, moving: false, receiving: false) }
+        XCTAssertTrue(quiet.isFailed)
+
+        // One that never starts too.
+        let silent = player()
+        silent.monitorsNetwork = false
+        silent.autoRetry = false
+        silent.load(film())
+        silent.state = .loading
+        for _ in 0..<80 where !silent.isFailed { half(silent, moving: false) }
+        XCTAssertTrue(silent.isFailed)
     }
 
     /// Before the fix a slow source with nothing else to offer left only the spinner: it is asked about too.

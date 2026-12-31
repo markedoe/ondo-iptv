@@ -1,4 +1,4 @@
-• Uma série oferecida em várias versões (idioma, 4K…) agora aparece uma vez só, com as versões para escolher na página dela
-• O áudio e as legendas escolhidos ficam guardados por série (cada próximo episódio começa com eles) e por filme (as outras versões usam os mesmos se tiverem esse idioma)
-• Novo em Configurações, Player: Idioma do áudio e Idioma das legendas, por perfil, para títulos ainda sem escolha
-• Novo em Configurações, Sobre: Avaliar o Ondo, para avaliá-lo no Google Play
+• Você pode ocultar o carrossel do Início (Configurações, Ordem das fileiras)
+• Fonte lenta num filme ou episódio? O player avisa e pergunta: esperar, ou trocar para outra versão, se houver. Nada muda sem você
+• O que não consegue voltar termina com uma mensagem clara e Tentar novamente, sem tentativas sem fim. Canais ao vivo que caem reconectam sozinhos
+• Séries com várias versões lembram o que você viu em cada uma, e as versões de um título são mais bem agrupadas

@@ -76,6 +76,35 @@ final class StoredDetailsTests: XCTestCase {
         XCTAssertEqual(keptSeries.seasons.first?.episodes.count, 2)
     }
 
+    /// Before the fix a series kept without an episode (a provider's flat list the app could not read yet) stayed empty
+    /// for half a day after the update. It is asked for again; one that is really empty, once while the playlist is open.
+    func testASeriesKeptWithoutEpisodesIsAskedForAgainOnce() async throws {
+        let panel = try FakePanel()
+        let base = try await panel.server.start()
+        let model = await launch()
+        try await model.addPlaylist(Playlist(
+            name: "Panel", source: .xtream(XtreamCredentials(server: base, username: "viewer", password: "secret")), autoRefreshHours: 0
+        ))
+        let series = try XCTUnwrap(model.content.series.first)
+        func keepEmpty() {
+            model.seriesDetailsCache[series.id] = SeriesDetails(info: MediaDetails(title: series.name), seasons: [])
+            model.seriesDetailsFetchedAt[series.id] = .now
+        }
+        await model.storedDetailsLoaded()
+        keepEmpty()
+        let read = try await model.details(for: series)
+        XCTAssertEqual(read.seasons.first?.episodes.count, 1)
+        XCTAssertEqual(panel.calls("get_series_info"), 1)
+
+        panel.hasNoEpisodes = true
+        keepEmpty()
+        for _ in 0..<3 {
+            let details = try await model.details(for: series)
+            XCTAssertTrue(details.seasons.allSatisfy { $0.episodes.isEmpty })
+        }
+        XCTAssertEqual(panel.calls("get_series_info"), 2, "asked once, not at each opening")
+    }
+
     func testDeletingThePlaylistDeletesItsDetails() async throws {
         let panel = try FakePanel()
         let base = try await panel.server.start()
@@ -104,11 +133,17 @@ final class StoredDetailsTests: XCTestCase {
 private final class FakePanel: @unchecked Sendable {
     private let lock = NSLock()
     private var down = false
+    private var withoutEpisodes = false
     private(set) var server: LocalHTTPServer!
 
     var isDown: Bool {
         get { lock.withLock { down } }
         set { lock.withLock { down = newValue } }
+    }
+
+    var hasNoEpisodes: Bool {
+        get { lock.withLock { withoutEpisodes } }
+        set { lock.withLock { withoutEpisodes = newValue } }
     }
 
     init() throws {
@@ -135,6 +170,8 @@ private final class FakePanel: @unchecked Sendable {
         case "get_series": return .json(#"[{"num":1,"name":"Harbor Lights","series_id":9001,"category_id":"20"}]"#)
         case "get_vod_info":
             return .json(#"{"info":{"name":"Quiet Water","plot":"A lake.","backdrop_path":["http://img.example.com/wide.jpg"]},"movie_data":{"stream_id":5001,"name":"Quiet Water","container_extension":"mp4"}}"#)
+        case "get_series_info" where hasNoEpisodes:
+            return .json(#"{"seasons":[],"info":{"name":"Harbor Lights"},"episodes":[]}"#)
         case "get_series_info":
             let episode = #"{"id":"7001","episode_num":1,"title":"Pilot","container_extension":"mkv","info":{"movie_image":"http://img.example.com/still.jpg"}}"#
             let added = #"{"id":"7002","episode_num":2,"title":"Second","container_extension":"mkv"}"#

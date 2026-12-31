@@ -48,6 +48,9 @@ struct HomeView: View {
         .toolbar { toolbar }
         .sheet(isPresented: $showingSettings) {
             NavigationStack { SettingsView() }
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                .liveDiagnosticsMark()
+                #endif
         }
         .sheet(isPresented: $choosingLanguages, onDismiss: { model.dismissTagSuggestion() }) {
             CategoryManagerSheet(type: .movie, isPresented: $choosingLanguages)
@@ -104,6 +107,17 @@ struct HomeView: View {
 
             ForEach(rows, id: \.self) { key in
                 row(key, metrics: metrics)
+            }
+
+            if model.homeAllHidden {
+                Text("Everything on Home is hidden. Choose what to show in Settings, Row Order.")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, metrics.gutter)
+                    .padding(.vertical, 40)
+                    .accessibilityIdentifier("homeAllHidden")
             }
 
             reminders

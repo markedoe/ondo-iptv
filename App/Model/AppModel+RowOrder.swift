@@ -135,6 +135,9 @@ extension AppModel {
     /// (one `HomeView`); an empty row shows nothing.
     func homeRowKeysShown() -> [String] { arrangedHomeRows().filter { !$0.hidden }.map(\.key) }
 
+    /// The viewer hid the carousel and every row: Home then says where to show them again instead of staying blank.
+    var homeAllHidden: Bool { homeCarouselHidden && homeRowKeysShown().isEmpty }
+
     /// All movies (or series): the `limit` latest additions, each film once, as the grid of the whole catalogue lists
     /// them (the same list, kept once per catalogue and order: no other copy of the catalogue).
     func allTitles(_ type: ContentType, limit: Int) -> [ShowcaseItem] {

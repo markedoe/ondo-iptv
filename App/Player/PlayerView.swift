@@ -49,6 +49,8 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+                // Also when the cast ends elsewhere (the TV's remote, the connection lost).
+                .onChange(of: cast.castingItemID) { _, _ in followCasting() }
             VideoSurface(controller: controller)
                 .ignoresSafeArea()
             #if canImport(VLCKitSPM)
@@ -137,6 +139,9 @@ struct PlayerView: View {
                 numberEntryOverlay
             }
         }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        .liveDiagnosticsMark()
+        #endif
         .focusedSceneValue(\.playbackSession, session)
         // VoiceOver: the escape gesture closes the player; on iPhone and iPad a two-finger double tap
         // plays or pauses (the Mac has no magic tap).
@@ -202,6 +207,9 @@ struct PlayerView: View {
         }
         .onAppear {
             if cast.isConnected { castCurrentItem() }
+            #if DEBUG
+            UITestFixture.ask(controller.sources)
+            #endif
         }
         #if os(macOS)
         .background(WindowReader { window.attach($0) })
@@ -243,10 +251,12 @@ struct PlayerView: View {
                 SwitchNoticeCard(change: change) { controller.sources.back() }
             }
             Spacer()
-            if let source = controller.sources.prompt, !failed {
-                SwitchPromptCard(source: source, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
-            } else if controller.sources.tooSlow, !failed {
-                SlowSourceCard(onTryAgain: { controller.sources.tryAgain() }, onKeepTrying: { controller.sources.keepTrying() })
+            if let question = controller.sources.question, !failed {
+                if controller.sources.tooSlow {
+                    SlowSourceCard(question: question, onTryAgain: { controller.sources.tryAgain() }, onKeepTrying: { controller.sources.keepTrying() })
+                } else {
+                    SwitchPromptCard(question: question, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
+                }
             }
         }
         .padding(.top, controlsVisible ? 70 : 16)
@@ -272,7 +282,7 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.8))
                     .frame(maxWidth: 460)
                 HStack {
-                    Button("Retry") { controller.retry() }
+                    Button("Try Again") { controller.retry() }
                         .buttonStyle(.ondoProminent)
                     if session.isTimeshifted {
                         Button("Back to Live") { session.returnToLive() }
@@ -662,10 +672,17 @@ struct PlayerView: View {
         if cast.cast(item, from: controller.isLive ? nil : controller.currentTime) {
             controller.pause()
         }
+        followCasting()
+    }
+
+    /// Tells the player whether its item plays on the TV instead.
+    private func followCasting() {
+        controller.followCasting(cast.castingItemID, playing: session.playingItem)
     }
 
     private func stopCasting() {
         let position = cast.stopCasting()
+        followCasting()
         if let position, !controller.isLive { controller.seek(to: position) }
         controller.play()
     }

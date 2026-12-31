@@ -4,9 +4,13 @@
 
 When playback fails on one TV and nowhere else (the player buffers or reconnects in a loop), the problem report is
 not enough: it shows the end, not the loop. Live diagnostics sends what the player does, as it does it, to Ondo's
-diagnostics relay, where a developer watches it live, with the app's speed, its pages and what it made of the catalogue. **Only two kinds of build have it**: an Android build made
-on purpose for internal testing, and Apple's internal TestFlight edition. Every other build is made without it: no
-setting, no code screen, no address. The rest of this page describes the Android app.
+diagnostics relay, where a developer watches it live. The Android app also sends its speed, its pages and the content:
+titles, categories, playlists' names, searches and what is watched. The iPhone, iPad and Mac app sends playback events
+only, never a title. Neither ever sends a login, a password or an address.
+
+**Only two kinds of build have it**, both for internal testers: an Android build made on purpose, and Apple's internal
+TestFlight edition. Every other build, the stores' included, is made without it: no setting, no code screen, no address. External TestFlight groups receive the App Store edition, so they do not have it
+either. This page describes both apps; what differs on Apple devices is [below](#iphone-ipad-and-mac).
 
 ## For the viewer
 
@@ -51,61 +55,63 @@ the queue and is sent again. A batch it refuses as too large (413) or malformed 
 later batch (`batch.rejected`), and the session goes on.
 
 Each event is `{"t": <ms since the session started>, "type": …, …fields}`; the relay adds `seq` and `rx` (the time it
-received it). The launch and the refreshes happen before the code is typed: a build with diagnostics keeps the first 30
+received it). On Android, the launch and the refreshes happen before the code is typed: a build with diagnostics keeps the first 30
 events of its launch and the last 60 others (`startup`, `refresh.*`, `rows.built`, the slow reads) in memory, never on the
 disk, and a session begins with them, their `t` below zero.
 
-| Event | Fields |
-|---|---|
-| `session.start` | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
-| `memory` (every 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
-| `memory.trim`, `thermal` | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
-| `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
-| `player.created` | a new player (each title, each rebuild) |
-| `stream.open` | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hash of the item's internal key), `stream` (below), `address` / `addresses` (which of the title's addresses), `positionMs` |
-| `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED): every change |
-| `buffering.start`, `buffering.end` | `positionMs`; `durationMs`, `to` |
-| `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
-| `player.discontinuity` | `reason`, `fromMs`, `toMs` |
-| `format.video`, `format.audio` | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
-| `format.chosen` | the same, with `track` and `reason`: the bitrate and resolution the player chose to load |
-| `tracks` | `groups`: each group's `type`, `count` and selected format |
-| `decoder.video`, `decoder.audio` | `name`, `initMs` |
-| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `after` (open, zap, next) and `sinceAskedMs` (from the key pressed), `sinceOpenMs`; `width`, `height`; `count`, `elapsedMs`; `bufferMs`, `sinceFeedMs` |
-| `stats` (each second while playing or buffering, not paused) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
-| `player.error` | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
-| `load.error` | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
-| `policy.retry` | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
-| `recovery.error` | `RecoveryDriver` hears an error: `fault`, `retryAfterS`, `phase` |
-| `recovery.decision` | every decision: `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
-| `recovery.retry`, `recovery.step` | a retry and its `delayMs`; the step taken once the wait is over |
-| `watchdog` | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
-| `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
-| `live.decision` | what a channel that stopped does (`LiveRecovery`): `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
-| `player.seek` | `ms` until the player is ready again, `toMs` |
-| `startup` | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
-| `refresh.start`, `refresh.end` | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
-| `rows.built` (50 ms or more) | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups: the versions grouped), `ms`, `scrolling` |
-| `metadata`, `images` (every 10 s when any) | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
-| `sync` | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
-| `db.slow` (100 ms or more) | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |
-| `frames`, `keys` (every 5 s while something moves, for one screen) | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
-| `key.slow` (over 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs` |
-| `main.stall` (over 250 ms) | `screen`, `ms`, `scrolling`, `stacks`: where the main thread was, one or two times (class and method names, line numbers) |
-| `page.open`, `page.state`, `page.close`, `page.stuck` | `page` (its kind), `title` (a film's or a series' page); `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs`; `state`, `openMs`; `page.stuck`: nothing to show 5 s after it opened |
-| `rows` | Home's rows when they change: `carousel` (its count), `pending` (what is still worked out), `rows`: each one's name, whether it is shown, empty or hidden, and its count |
-| `focus` | the remote's focus: `what` (lost: its item left the page; placed: put on the page's first item; nowhere: the page took none for 5 s), `screen` |
-| `search` | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (how many found), `first` (three titles) |
-| `content.summary` | per `kind` (movies, series, channels): `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (none from the provider), `tmdbKept` (found on TMDb by the app) |
-| `content.labels` | what the names say: `found` (how many titles have each label: UHD, HDR, MULTI, VOSTFR…), `without` (how many have none for the quality, range, language, subtitles), `soundInName` (names that tell their sound, which the app does not read) |
-| `content.categories` | `from`, `items`: each category's name, the tag read from it, its count, whether it is hidden |
-| `content.groups` | the versions grouped: `titles`, `groups`, `sizes` (how many groups of each size), `suspects`, `apart` |
-| `content.suspects` | groups that look wrong: why (many: over 12 versions; years: more than a year apart; ids: different films on TMDb; episode: an episode among the films), the size, then for each of 8 versions its name, year, TMDb id and category's place in `content.categories` |
-| `content.apart` | two groups of one title that may be one: why (undated, sameYear), then the first version of each, as above |
-| `content.titles` | as many titles as fit, those of several versions first: the name the app shows (empty when it is the provider's), then for each version its name, its labels and its category's place; at the end, `several`, `sent`, `of` |
-| `playback.match` (10 s into each stream) | what the app said: `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` and `firstWhy` (whether it is the version offered first, and why), `shown` (the badges) and `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched`; what the stream holds: `found` (size, range, codec, sound), `audio` and `text` (10 tracks at most: language, codec, channels, selected / unsupported / default / forced, name), `tracksWhy` (stream, remembered, setting, viewer); `mismatch`: quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
-| `queue.dropped` | `events` lost because the queue was full |
-| `batch.rejected` | `events` dropped because the relay refused their request, `reason` (tooLarge, bad) |
+"All" is Android, iPhone, iPad and Mac. The fields are Android's; [Apple's differences](#iphone-ipad-and-mac) are below.
+
+| Event | Sent by | Fields |
+|---|---|---|
+| `session.start` | all | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
+| `memory` (every 10 s) | all | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
+| `memory.trim`, `thermal` | Android | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
+| `network.available`, `network.lost`, `network.capabilities` | all | `network` (as in `session.start`), `validated`, `downKbps` |
+| `player.created` | all | a new player (each title, each rebuild) |
+| `stream.open` | all | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hash of the item's internal key), `stream` (below), `address` / `addresses` (which of the title's addresses), `positionMs` |
+| `player.state` | all | `from`, `state` (IDLE, BUFFERING, READY, ENDED): every change |
+| `buffering.start`, `buffering.end` | all | `positionMs`; `durationMs`, `to` |
+| `player.playWhenReady`, `player.isPlaying`, `player.suppression` | all; `player.suppression`: Android | `value`, `reason` |
+| `player.discontinuity` | all | `reason`, `fromMs`, `toMs` |
+| `format.video`, `format.audio` | Android | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
+| `format.chosen` | all | the same, with `track` and `reason`: the bitrate and resolution the player chose to load |
+| `tracks` | all | `groups`: each group's `type`, `count` and selected format |
+| `decoder.video`, `decoder.audio` | Android | `name`, `initMs` |
+| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | all; `audio.underrun`: Android | `after` (open, zap, next) and `sinceAskedMs` (from the key pressed), `sinceOpenMs`; `width`, `height`; `count`, `elapsedMs`; `bufferMs`, `sinceFeedMs` |
+| `stats` (each second while playing or buffering, not paused) | all | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
+| `player.error` | all | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
+| `load.error` | all | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `policy.retry` | Android | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
+| `recovery.error` | all | `RecoveryDriver` hears an error: `fault`, `retryAfterS`, `phase` |
+| `recovery.decision` | all | every decision: `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
+| `recovery.retry`, `recovery.step` | all | a retry and its `delayMs`; the step taken once the wait is over |
+| `watchdog` | all | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
+| `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | all | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
+| `live.decision` | Android | what a channel that stopped does (`LiveRecovery`): `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
+| `player.seek` | Android | `ms` until the player is ready again, `toMs` |
+| `startup` | Android | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
+| `refresh.start`, `refresh.end` | Android | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
+| `rows.built` (50 ms or more) | Android | `rows` (home, movies, series; filmGroups, filmGroupsKept, seriesGroups: the versions grouped), `ms`, `scrolling` |
+| `metadata`, `images` (every 10 s when any) | Android | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
+| `sync` | Android | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
+| `db.slow` (100 ms or more) | Android | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |
+| `frames`, `keys` (every 5 s while something moves, for one screen) | Android | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
+| `key.slow` (over 200 ms) | Android | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs` |
+| `main.stall` (over 250 ms) | Android | `screen`, `ms`, `scrolling`, `stacks`: where the main thread was, one or two times (class and method names, line numbers) |
+| `page.open`, `page.state`, `page.close`, `page.stuck` | Android | `page` (its kind), `title` (a film's or a series' page); `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs`; `state`, `openMs`; `page.stuck`: nothing to show 5 s after it opened |
+| `rows` | Android | Home's rows when they change: `carousel` (its count), `pending` (what is still worked out), `rows`: each one's name, whether it is shown, empty or hidden, and its count |
+| `focus` | Android | the remote's focus: `what` (lost: its item left the page; placed: put on the page's first item; nowhere: the page took none for 5 s), `screen` |
+| `search` | Android | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (how many found), `first` (three titles) |
+| `content.summary` | Android | per `kind` (movies, series, channels): `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (none from the provider), `tmdbKept` (found on TMDb by the app) |
+| `content.labels` | Android | what the names say: `found` (how many titles have each label: UHD, HDR, MULTI, VOSTFR…), `without` (how many have none for the quality, range, language, subtitles), `soundInName` (names that tell their sound, which the app does not read) |
+| `content.categories` | Android | `from`, `items`: each category's name, the tag read from it, its count, whether it is hidden |
+| `content.groups` | Android | the versions grouped: `titles`, `groups`, `sizes` (how many groups of each size), `suspects`, `apart` |
+| `content.suspects` | Android | groups that look wrong: why (many: over 12 versions; years: more than a year apart; ids: different films on TMDb; episode: an episode among the films), the size, then for each of 8 versions its name, year, TMDb id and category's place in `content.categories` |
+| `content.apart` | Android | two groups of one title that may be one: why (undated, sameYear), then the first version of each, as above |
+| `content.titles` | Android | as many titles as fit, those of several versions first: the name the app shows (empty when it is the provider's), then for each version its name, its labels and its category's place; at the end, `several`, `sent`, `of` |
+| `playback.match` (10 s into each stream) | Android | what the app said: `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` and `firstWhy` (whether it is the version offered first, and why), `shown` (the badges) and `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched`; what the stream holds: `found` (size, range, codec, sound), `audio` and `text` (10 tracks at most: language, codec, channels, selected / unsupported / default / forced, name), `tracksWhy` (stream, remembered, setting, viewer); `mismatch`: quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
+| `queue.dropped` | all | `events` lost because the queue was full |
+| `batch.rejected` | all | `events` dropped because the relay refused their request, `reason` (tooLarge, bad) |
 
 A **stream** is `{"id": …, "scheme": …, "ext": …}`: `id` is the first 12 hex digits of SHA-256 over this
 session's random salt, kept in memory only, and the address (the same stream keeps its id within a session, never
@@ -114,17 +120,40 @@ across sessions; nobody without the salt can test an address against it), `schem
 ### Never sent
 
 The addresses of streams and playlists, the host, the login, the password, the query string, any path, e-mail addresses,
-API keys. Titles, categories, playlists' names, searches and what is watched **are** sent, and the screen says so. It is
-checked last, before a batch leaves (`DiagnosticsJson`): the hosts, logins, query values and path parts of what played,
-of every playlist and of the keys saved in the app, the domains above each host and the catalogue's stream hosts are masked wherever they would show. In a title (`Title`), what looks
-like an address, a login, an e-mail or a key is masked too, and its own signs stay ("Copper Valley: Night / Day?"). Any
+API keys: on no platform. On iPhone, iPad and Mac, no title, category or name either ([below](#iphone-ipad-and-mac)).
+
+On Android, titles, categories, playlists' names, searches and what is watched **are** sent, and the screen says so. What
+leaves is checked last, before a batch goes (`DiagnosticsJson`): the hosts, logins, query values and path parts of what played,
+of every playlist and of the keys saved in the app, the domains above each host and the catalogue's stream hosts
+are masked wherever they would show. In a title (`Title`), what looks like
+an address, a login, an e-mail or a key is masked too, and its own signs stay ("Copper Valley: Night / Day?"). Any
 other string that could still hold an address (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, `host:port`, `www.`) is replaced by
 `[removed]`. The stream's own strings are sent only when they look like what they are (`StreamWords`): a BCP-47 language
 tag, an RFC 6381 codecs string, a MIME type, a decoder's name. Error messages are never read: only code names and class
 names. Every kind of event is one entry of `DiagEvent`; `DiagnosticsPrivacyTest` puts the address, host, username,
 password and query of a fake Xtream stream in all of them, in titles too, and checks that none is in the batches.
 
-## Cost
+## iPhone, iPad and Mac
+
+The internal TestFlight edition has the same switch, codes and relay as Android, and sends playback events only: the
+rows marked "all" above, without a title or any other name. What differs:
+
+- **Leaving the screen** is, on iPhone and iPad, the app going to the background and, on a Mac, all its windows hidden,
+  minimised, closed or covered. Picture in picture keeps the session, but its window cannot show the red dot.
+- **A player already open** when the session starts is followed at once.
+- `session.start` has `app`, `versionCode`, `model` (`iPhone16,1`), `system` (iOS, iPadOS, macOS), `systemVersion` and
+  `tv` (false); `memory` has `usedMb`; `network.capabilities` has `network` only (wifi, ethernet, cellular, other, none).
+- `stream.open` has no `title` or `subtitle` and adds `engine`: `AVPlayer`, `AVPlayer remux` (an MKV film converted on the device) or `VLC`.
+- An error is where it comes from and its number (`NSURL -1011`), in `code` and `causes`; `load.error` has `code` and
+  `http`. VLC does not say why it failed (`VLC 0`), and gives no bitrate and no end of what is loaded.
+- `format.chosen` has `track` and `bitrate`; `tracks` has the count of audio and subtitle tracks; `recovery.error` has
+  no `retryAfterS`; `stats` has no `receivedBps`, `loading`, `loadingMs` or `loads`; `video.firstFrame` has no field.
+
+**No title, login or address** holds by the types: an event is made of numbers, the app's own enums, error numbers, versions and models
+of a checked shape and a stream's hash, never of a free string (`DiagEvent`). `DiagnosticsPrivacyTests` makes one event of
+each kind from a fake Xtream address, its login, a title and an error that holds them, and finds none of them in the batches.
+
+## Cost (Android)
 
 Off (the default), nothing is made: no session, no listener on the player, no timer, nothing read at launch. In an
 ordinary build `Diag` keeps nothing either; in a build with diagnostics only the short list of its launch and refreshes is.
@@ -172,6 +201,12 @@ find the run from the version code (its number is the code minus 1000) and refus
 cannot read (`.github/scripts/diagnostics_build.py`). The next ordinary build replaces it in internal testing and goes to
 closed testing as usual. The Play Console has no such check: never promote this build by hand there.
 
+On Apple devices, each push to `main` builds the internal TestFlight edition with it: `release.yml` gives the secret to
+that edition's builds only, and fastlane writes it in their Info.plist, then takes it out. The code is under
+`#if TESTFLIGHT_DOWNLOADS || DEBUG` and the texts are in `Diagnostics.xcstrings`, which Release builds leave out unless the
+TestFlight edition asks for it; `check_app_store.py` and a look inside the built app in CI keep both out of the App Store
+edition.
+
 ```sh
 ONDO_DIAGNOSTICS_RELAY=https://<relay> ./gradlew :app:assembleDebug
 ```
@@ -191,3 +226,6 @@ bundle and in the app's traffic. Give the relay an address that says nothing pri
   its stream.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt`: the settings and the
   indicator.
+- Apple: `App/Diagnostics/` (the session, the queue, the events, the relay's client),
+  `App/Player/PlayerDiagnostics.swift` (what a player tells) and `App/Features/Settings/LiveDiagnosticsView.swift` (the
+  settings and the indicator).

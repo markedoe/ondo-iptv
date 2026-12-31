@@ -132,3 +132,4 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
   chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.
+- Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.

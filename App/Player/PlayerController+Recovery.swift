@@ -38,6 +38,7 @@ extension PlayerController {
             sourcesKnown = false
             sources.reset()
         }
+        stallWatch = item.isLive || autoRetry ? nil : Self.makeStallWatch()
         guard !item.isLive, !item.isCatchup, autoRetry else {
             recovery = nil
             stopNetworkMonitor()
@@ -54,9 +55,20 @@ extension PlayerController {
         sourcesTask = nil
         sourcesKnown = false
         recovery = nil
+        stallWatch = nil
         recoveryNotice = nil
         stopNetworkMonitor()
         sources.reset()
+    }
+
+    /// Automatic reconnection off: the watchdogs of `PlaybackRecovery`, allowed no try, so that their first answer is to
+    /// give up. Only stalls are told to it.
+    private static func makeStallWatch() -> PlaybackRecovery {
+        var rules = PlaybackRecovery.Rules()
+        rules.maxActions = 0
+        // Nothing opens the film again: a gap in the network is given the whole bound to end by itself.
+        rules.quietStallBound = rules.stallBound
+        return PlaybackRecovery(rules: rules)
     }
 
     /// A recovery with nothing held against the source, that knows whether the network is there.
@@ -88,7 +100,9 @@ extension PlayerController {
     /// The stream is opened (the first time, or again): its watchdogs start from now. `position`: where it opens when
     /// that is not the item's resume point (played again from the start).
     func recoveryOpened(at position: Double? = nil) {
-        guard let item, recovery != nil else { return }
+        guard let item else { return }
+        stallWatch?.opened(now: clock, position: position ?? Self.resumeStart(for: item) ?? 0)
+        guard recovery != nil else { return }
         // Played again after its end: watched like a new playback.
         if recovery?.phase == .finished { recovery = freshRecovery() }
         recovery?.opened(now: clock, position: position ?? Self.resumeStart(for: item) ?? 0)
@@ -97,7 +111,7 @@ extension PlayerController {
 
     /// Twice a second (PlayerController+Health): the watchdogs, and the line over the picture goes once it moves again.
     func sampleRecovery(receivedBytes: Int) {
-        guard recovery != nil, item != nil else { return }
+        guard recovery != nil || stallWatch != nil, item != nil else { return }
         let now = clock
         let held = recoverySampledAt.map { now - $0 > Self.heldSeconds } ?? false
         recoverySampledAt = now
@@ -110,9 +124,17 @@ extension PlayerController {
         // An engine that counts no byte yet (AVPlayer before its first log entry) says nothing of the network: only the
         // long bound applies then, not the one for a picture and a network both still.
         let bytes = receivedBytes > 0 ? Int64(receivedBytes) : -Int64((now * 10).rounded())
+        guard recovery != nil else {
+            let answer = stallWatch?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay)
+            if answer?.kind == .giveUp { stalledForGood(answer?.fault) }
+            return
+        }
         // Until the resume point is reached the position shown stands still: nothing has played yet.
         let wasWell = recovery?.playedWell ?? false
         let action = recovery?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay) ?? RecoveryAction.none
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.watchdog(action, receivedBytes: receivedBytes)
+        #endif
         perform(action)
         // A minute in a row since it opened, not its first picture: no longer a source that failed lately.
         if !wasWell, recovery?.playedWell == true, let item {
@@ -142,11 +164,25 @@ extension PlayerController {
         }
     }
 
+    /// Automatic reconnection off, and the picture stood still too long: the error with Try Again, where the film was, and
+    /// its other sources, instead of a spinner for good.
+    private func stalledForGood(_ fault: RecoveryFault?) {
+        note("stalled (\(fault?.rawValue ?? "?")), automatic reconnection off")
+        keepPositionForFallback()
+        closeForWait()
+        let failure = failureShown(for: fault)
+        state = .failed(message: failure.message, attribution: failure.attribution)
+        lookUpSources()
+    }
+
     /// An engine reported an error on a film or an episode: true when recovery takes it (false for a channel).
     func recover(from fault: RecoveryFault, saying message: (String, ErrorAttribution)) -> Bool {
         guard recovery != nil else { return false }
         lastFailure = (message: message.0, attribution: message.1)
         note("recovery: \(fault.rawValue)")
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.heard(fault)
+        #endif
         perform(recovery?.error(now: clock, fault: fault) ?? RecoveryAction.none)
         return true
     }
@@ -195,6 +231,9 @@ extension PlayerController {
 
     /// Does the one thing recovery answered.
     func perform(_ action: RecoveryAction) {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.decided(action)
+        #endif
         switch action.kind {
         case .none:
             // Once: the reason holds from sample to sample.
@@ -210,18 +249,20 @@ extension PlayerController {
             recoveryTask?.cancel()
             recoveryNotice = nil
             keepRecoveryPosition()
-            closeEngines()
+            closeForWait()
             let failure = failureShown(for: action.fault)
             state = .failed(message: failure.message, attribution: failure.attribution)
-            // Kept for this playlist a while: this source is asked about last when another title's stops.
-            if let item { onSourceFailed?(item, sources.current?.id) }
+            // Kept for this playlist a while: this source is asked about last when another title's stops. Not when the
+            // device has no network (the wait for it ran out): that says nothing of the source.
+            let offline = !networkAvailable && !deviceHasNetwork()
+            if let item, !offline { onSourceFailed?(item, sources.current?.id) }
             // The error takes the question's place, with the other sources under Retry.
             sources.withdraw()
         case .waitForNetwork:
             note("recovery: waiting for the network")
             recoveryTask?.cancel()
             keepRecoveryPosition()
-            closeEngines()
+            closeForWait()
             state = .loading
             recoveryNotice = .waitingForNetwork
             waitForNetwork()
@@ -229,12 +270,15 @@ extension PlayerController {
             note("recovery: \(action.kind.rawValue.lowercased()) \(action.attempt)/\(action.of) in \(String(format: "%.1f", action.after)) s")
             keepRecoveryPosition()
             let busy = action.fault == .httpBusy && action.after >= 5
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            diagnostics?.retries(action, in: max(action.after, Self.recoveryGap))
+            #endif
             reopen(after: max(action.after, Self.recoveryGap), rebuilding: action.kind == .rebuild,
                    notice: .reconnecting(attempt: action.attempt, of: action.of), countsDown: busy)
         }
         // After every action, as on Android: evidence against the source, the viewer may be asked. It keeps being tried
-        // meanwhile.
-        if recovery?.offersAlternate == true {
+        // meanwhile. On a Chromecast nothing is asked: the reason, if it still holds, is asked about once it is over.
+        if recovery?.offersAlternate == true, !isCasting || isFailed {
             recoverySuspected = true
             lookUpSources()
         }
@@ -249,6 +293,23 @@ extension PlayerController {
         recoverySuspected = false
     }
 
+    /// Whether `item`, playing here, is the one the TV has (`castingItemID`): this player waits beside it.
+    func followCasting(_ castingItemID: String?, playing item: PlaybackItem?) {
+        isCasting = castingItemID != nil && castingItemID == item?.id
+    }
+
+    /// The TV plays the film now: a question, or the way back from a change, would start this player beside it.
+    func castingStarted() {
+        guard !isFailed else { return }
+        sources.withdraw()
+        sources.dismissNotice()
+        // One still being prepared is dropped too (`askAboutSource`), and may come again with the next evidence.
+        if recoverySuspected {
+            recovery?.questionWithdrawn()
+            recoverySuspected = false
+        }
+    }
+
     /// What the player holds already covers the way to `target`: a seek there leaves a slow source as the viewer kept it.
     func holdsVideo(to target: Double) -> Bool {
         guard activeEngine == .apple, target >= currentTime, let ranges = player.currentItem?.loadedTimeRanges else { return false }
@@ -260,11 +321,11 @@ extension PlayerController {
         target >= from && ranges.contains { $0.0 <= from + 0.5 && target <= $0.1 }
     }
 
-    /// Closes what plays, waits, then opens the item's address again. `rebuilding`: from its first engine (a new
-    /// player), not the one that took over.
+    /// Closes what plays (`closeForWait`), waits, then opens the item's address again. `rebuilding`: from its first engine
+    /// (a new player), not the one that took over.
     private func reopen(after wait: Double, rebuilding: Bool, notice: RecoveryNotice?, countsDown: Bool = false) {
         recoveryTask?.cancel()
-        closeEngines()
+        closeForWait()
         state = .loading
         candidateIndex = 0
         if rebuilding { forceVLCForItem = false }
@@ -280,6 +341,10 @@ extension PlayerController {
             }
             guard !Task.isCancelled, let self, self.item != nil else { return }
             if countsDown { self.recoveryNotice = notice }
+            self.candidateIndex = self.nextCandidate(from: 0) ?? 0
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            self.diagnostics?.opensAgain(retrying: notice != nil)
+            #endif
             self.loadCurrentCandidate()
         }
     }
@@ -351,7 +416,7 @@ extension PlayerController {
 
     /// The question, not over the error; a slow source is asked about even with no other one to offer.
     private func askAboutSource() {
-        if !isFailed { sources.offer(slow: recovery?.asksSlow == true) }
+        if !isFailed, !isCasting { sources.offer(slow: recovery?.asksSlow == true) }
     }
 
     /// A film or an episode: what has other sources to ask about, with or without automatic reconnection.

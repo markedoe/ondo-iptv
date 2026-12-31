@@ -1,4 +1,7 @@
 name: Release
+# rerun_unacquired.py reads what a run is from this title (GitHub does not give a run's inputs): only a TestFlight
+# delivery is ever started again by itself, never a run "for App Review" (a tag, target submit, target release with submit).
+run-name: "Release: ${{ inputs.target || github.ref_name }}${{ inputs.target && inputs.target != 'release' && inputs.target != 'submit' && format(', {0} edition', inputs.edition) || '' }}${{ inputs.target == 'builds' && inputs.external && ', external testers' || '' }}${{ (github.event_name == 'push' || inputs.target == 'submit' || (inputs.target == 'release' && inputs.submit)) && ', for App Review' || '' }}"
 
 # A version tag (v1.2.0, pushed by a human or created by Ship, ship.yml, which then starts this workflow from the tag
 # with target release and submit: the user's go, CLAUDE.md) releases iOS and macOS: App Store edition builds, the listing, and
@@ -274,6 +277,8 @@ jobs:
         env:
           WAIT_FOR_PROCESSING: ${{ env.TARGET == 'release' }}
           AFTER_BUILD_NUMBER: ${{ steps.ios_app_store.outputs.build }}
+          # Live diagnostics' relay, for the TestFlight edition alone (fastlane, with_diagnostics_relay).
+          ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -297,6 +302,8 @@ jobs:
         env:
           WAIT_FOR_PROCESSING: ${{ env.TARGET == 'release' }}
           AFTER_BUILD_NUMBER: ${{ steps.mac_app_store.outputs.build }}
+          # Live diagnostics' relay, for the TestFlight edition alone (fastlane, with_diagnostics_relay).
+          ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -479,7 +486,8 @@ jobs:
       - name: Start the TestFlight edition build
         run: |
           # GitHub keeps one waiting run per group and a new one replaces it: a run already waiting (a newer tag's
-          # release, a push's TestFlight builds) is never pushed out; it gives the testers a TestFlight edition build.
+          # release, a push's TestFlight builds) is never pushed out. Once the queue is empty, rerun-unacquired.yml
+          # looks whether main's newest commit got its TestFlight edition after this release, and starts it otherwise.
           waiting=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --limit 20 --json status \
             --jq '[.[] | select(.status == "queued" or .status == "pending" or .status == "waiting" or .status == "requested")] | length')
           if [ "$waiting" -gt 0 ]; then

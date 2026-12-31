@@ -2,7 +2,7 @@
 
 **English** · [Français](ANDROID.fr.md)
 
-## Status (version 2.3.1, December 2026)
+## Status (version 2.4.0, December 2026)
 
 The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEASE-ANDROID.md):
 

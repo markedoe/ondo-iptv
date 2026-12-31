@@ -453,6 +453,10 @@ struct SettingsView: View {
                 Text("Backups contain your playlists (including logins), My List, collections and history. Keep them private.")
             }
 
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            DiagnosticsSection()
+            #endif
+
             TipsSection(tips: model.tips)
 
             Section("About") {

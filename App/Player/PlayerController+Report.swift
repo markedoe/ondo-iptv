@@ -29,11 +29,20 @@ extension PlayerController {
     func noteAttempt(_ url: URL, engine: String) {
         let format = Self.container(of: url).map { " (.\($0))" } ?? ""
         note("address \(candidateIndex + 1) of \(max(candidates.count, 1))\(format) with \(engine)")
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        if let item, let diagnostics {
+            let played: DiagEvent.Engine = engine == "AVPlayer" ? .avPlayer : engine.hasPrefix("VLC") ? .vlc : .remux
+            diagnostics.opened(item, url: url, engine: played, index: candidateIndex, of: candidates.count)
+        }
+        #endif
     }
 
     func noteSeek(from origin: Double, to target: Double) {
         note("seek from \(Self.seconds(origin)) to \(Self.seconds(target)) s")
         seekWatch.start(at: clock, target: target, from: origin)
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.moved(from: origin, to: target)
+        #endif
     }
 
     /// Called twice a second: the state when it changed (errors included).
@@ -48,6 +57,9 @@ extension PlayerController {
     func noteTimings(_ sample: PlaybackSample, freezesBefore: Int) {
         if let wait = startWatch.sample(clock: sample.clock, position: sample.mediaTime) {
             log.add("picture moving after \(Self.seconds(wait)) s", at: sample.clock)
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            diagnostics?.pictureMoved()
+            #endif
         }
         if let wait = seekWatch.sample(clock: sample.clock, position: sample.mediaTime) {
             log.add("seek done after \(Self.seconds(wait)) s", at: sample.clock)
@@ -128,8 +140,8 @@ extension PlayerController {
         String(format: "%.1f", value)
     }
 
-    /// The system and the device model ("iPhone16,1", "Mac15,3"), for the playback and download reports.
-    static var system: String {
+    /// The device model ("iPhone16,1", "Mac15,3").
+    static var deviceModel: String {
         #if os(macOS)
         let key = "hw.model"
         #else
@@ -139,7 +151,12 @@ extension PlayerController {
         sysctlbyname(key, nil, &size, nil, 0)
         var bytes = [CChar](repeating: 0, count: max(size, 1))
         sysctlbyname(key, &bytes, &size, nil, 0)
-        let model = String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        return String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    /// The system and the device model, for the playback and download reports.
+    static var system: String {
+        let model = deviceModel
         #if canImport(UIKit)
         return "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion), \(model)"
         #else

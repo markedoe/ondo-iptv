@@ -4,10 +4,15 @@
 
 Quand la lecture échoue sur un seul téléviseur (le lecteur met en mémoire tampon ou se reconnecte en boucle), le
 rapport de problème ne suffit pas : il montre la fin, pas la boucle. Le diagnostic en direct envoie ce que fait le
-lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct, avec la vitesse de l'app, ses pages et ce qu'elle a fait du catalogue. **Seules deux
-sortes de build l'ont** : un build Android fait exprès pour le test interne, et l'édition TestFlight interne d'Apple.
-Tous les autres builds sont faits sans lui : ni réglage, ni écran de code, ni adresse. Le reste de cette page décrit
-l'app Android.
+lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct. L'app Android
+envoie aussi sa vitesse, ses pages et le contenu : titres, catégories, noms des playlists, recherches et ce qui est
+regardé. L'app iPhone, iPad et Mac n'envoie que des événements de lecture, jamais un titre. Aucune n'envoie jamais un
+identifiant de connexion, un mot de passe ou une adresse.
+
+**Seules deux sortes de build l'ont**, toutes deux pour les testeurs internes : un build Android fait exprès, et l'édition
+TestFlight interne d'Apple. Tous les autres builds, ceux des stores compris, sont faits sans lui : ni réglage, ni écran de code, ni adresse. Les groupes externes de
+TestFlight reçoivent l'édition App Store et ne l'ont donc pas non plus. Cette page décrit les deux apps ; ce qui diffère
+sur les appareils Apple est [plus bas](#iphone-ipad-et-mac).
 
 ## Pour l'utilisateur
 
@@ -53,62 +58,65 @@ trop gros (413) ou mal formé (400) est abandonné, compté, signalé dans un lo
 continue.
 
 Chaque événement est `{"t": <ms depuis le début de la session>, "type": …, …champs}` ; le relais ajoute `seq` et `rx`
-(l'heure de réception). Le lancement et les
+(l'heure de réception). Sur Android, le lancement et les
 actualisations ont lieu avant la saisie du code : un build de diagnostic garde en mémoire, jamais sur le disque, les 30
 premiers événements de son lancement et les 60 derniers autres (`startup`, `refresh.*`, `rows.built`, les lectures lentes),
 et une session commence par eux, avec un `t` négatif.
 
-| Événement | Champs |
-|---|---|
-| `session.start` | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
-| `memory` (toutes les 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
-| `memory.trim`, `thermal` | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
-| `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
-| `player.created` | un nouveau lecteur (chaque titre, chaque reconstruction) |
-| `stream.open` | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
-| `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED) : chaque changement |
-| `buffering.start`, `buffering.end` | `positionMs` ; `durationMs`, `to` |
-| `player.playWhenReady`, `player.isPlaying`, `player.suppression` | `value`, `reason` |
-| `player.discontinuity` | `reason`, `fromMs`, `toMs` |
-| `format.video`, `format.audio` | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
-| `format.chosen` | les mêmes, avec `track` et `reason` : le débit et la résolution que le lecteur a choisi de charger |
-| `tracks` | `groups` : le `type`, le `count` et le format choisi de chaque groupe |
-| `decoder.video`, `decoder.audio` | `name`, `initMs` |
-| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | `after` (open, zap, next) et `sinceAskedMs` (depuis la touche pressée), `sinceOpenMs` ; `width`, `height` ; `count`, `elapsedMs` ; `bufferMs`, `sinceFeedMs` |
-| `stats` (chaque seconde en lecture ou en mise en mémoire tampon, pas en pause) | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (les octets vraiment reçus depuis la ligne précédente), `bandwidthBps` (l'estimation de Media3, seulement une fois fondée sur des données : elle est faite à la fin d'un transfert, et un film ou une chaîne est un seul transfert), `loading`, `loadingMs` et `loads` (le temps passé à charger depuis la ligne précédente, et le nombre de départs) |
-| `player.error` | `code` (nom du code de `PlaybackException`), `causes` (noms de classe de la chaîne des causes), `http`, `positionMs` |
-| `load.error` | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
-| `policy.retry` | la réponse de `StreamLoadErrorPolicy` : `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
-| `recovery.error` | `RecoveryDriver` reçoit une erreur : `fault`, `retryAfterS`, `phase` |
-| `recovery.decision` | chaque décision : `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
-| `recovery.retry`, `recovery.step` | un nouvel essai et son `delayMs` ; l'étape faite une fois l'attente finie |
-| `watchdog` | les échantillons ont vu un blocage : `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
-| `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | les questions et changements de source, par type (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
-| `live.decision` | ce que fait une chaîne qui s'est arrêtée (`LiveRecovery`) : `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
-| `player.seek` | `ms` jusqu'à ce que le lecteur soit prêt, `toMs` |
-| `startup` | un moment du lancement : `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (depuis le départ du processus), `tookMs` |
-| `refresh.start`, `refresh.end` | `refresh` (catalogue : celui enregistré est lu ; playlist ; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling` ; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, chaque étape (`readMs`, `loadMs` : téléchargement et lecture, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
-| `rows.built` (50 ms ou plus) | `rows` (home, movies, series ; filmGroups, filmGroupsKept, seriesGroups : les versions regroupées), `ms`, `scrolling` |
-| `metadata`, `images` (toutes les 10 s s'il y en a) | titres demandés à TMDb : `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed` ; images : `memory`, `disk`, `network`, `failed`, `canceled`, et les mêmes durées pour celles qui n'étaient pas en mémoire |
-| `sync` | une session avec un autre appareil : `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
-| `db.slow` (100 ms ou plus) | `query` (le nom de la fonction, ou le type du document), `action`, `ms`, `bytes`, `main` (sur le fil principal) |
-| `frames`, `keys` (toutes les 5 s quand quelque chose bouge, pour un écran) | `screen` (le type de page, Player) ; `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (plus de deux rafraîchissements de l'écran), `frozen` (plus de 700 ms), `uiP95Ms`, `uiMaxMs` (la part du fil principal), `lost` ; touches `vertical`, `horizontal`, `other`, le temps de la touche à l'image qui la montre (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
-| `key.slow` (plus de 200 ms) | `screen`, `key` (up, down, left, right, ok, back, channel, other : jamais quelle lettre), `ms`, `handledMs` |
-| `main.stall` (plus de 250 ms) | `screen`, `ms`, `scrolling`, `stacks` : où était le fil principal, une ou deux fois (noms de classes et de méthodes, numéros de ligne) |
-| `page.open`, `page.state`, `page.close`, `page.stuck` | `page` (son type), `title` (la page d'un film ou d'une série) ; `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs` ; `state`, `openMs` ; `page.stuck` : rien à montrer 5 s après son ouverture |
-| `rows` | les rangées de l'accueil quand elles changent : `carousel` (son nombre), `pending` (ce qui est encore en calcul), `rows` : le nom de chacune, si elle est affichée, vide ou masquée (shown, empty, hidden), et son nombre |
-| `focus` | le focus de la télécommande : `what` (lost : son élément a quitté la page ; placed : mis sur le premier élément de la page ; nowhere : la page n'en a pris aucun pendant 5 s), `screen` |
-| `search` | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (combien de trouvés), `first` (trois titres) |
-| `content.summary` | par `kind` (movies, series, channels) : `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (aucun du fournisseur), `tmdbKept` (trouvés sur TMDb par l'app) |
-| `content.labels` | ce que disent les noms : `found` (combien de titres ont chaque étiquette : UHD, HDR, MULTI, VOSTFR…), `without` (combien n'en ont aucune pour la qualité, la plage dynamique, la langue, les sous-titres), `soundInName` (les noms qui disent leur son, que l'app ne lit pas) |
-| `content.categories` | `from`, `items` : le nom de chaque catégorie, l'étiquette lue dedans, son nombre, si elle est masquée |
-| `content.groups` | les versions regroupées : `titles`, `groups`, `sizes` (combien de groupes de chaque taille), `suspects`, `apart` |
-| `content.suspects` | les groupes qui semblent faux : pourquoi (many : plus de 12 versions ; years : plus d'un an d'écart ; ids : des films différents sur TMDb ; episode : un épisode parmi les films), la taille, puis pour 8 versions au plus le nom, l'année, l'id TMDb et la place de la catégorie dans `content.categories` |
-| `content.apart` | deux groupes d'un même titre qui n'en font peut-être qu'un : pourquoi (undated, sameYear), puis la première version de chacun, comme ci-dessus |
-| `content.titles` | autant de titres qu'il en tient, ceux à plusieurs versions d'abord : le nom affiché par l'app (vide quand c'est celui du fournisseur), puis pour chaque version son nom, ses étiquettes et la place de sa catégorie ; à la fin, `several`, `sent`, `of` |
-| `playback.match` (10 s après le début de chaque flux) | ce que l'app disait : `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` et `firstWhy` (si c'est la version proposée d'abord, et pourquoi), `shown` (les badges) et `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched` ; ce que le flux contient : `found` (taille, plage dynamique, codec, son), `audio` et `text` (10 pistes au plus : langue, codec, canaux, selected / unsupported / default / forced, nom), `tracksWhy` (stream, remembered, setting, viewer) ; `mismatch` : quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
-| `queue.dropped` | `events` perdus parce que la file était pleine |
-| `batch.rejected` | `events` abandonnés parce que le relais a refusé leur requête, `reason` (tooLarge, bad) |
+« Tous », c'est Android, iPhone, iPad et Mac. Les champs sont ceux d'Android ; [ce qui diffère chez
+Apple](#iphone-ipad-et-mac) est plus bas.
+
+| Événement | Envoyé par | Champs |
+|---|---|---|
+| `session.start` | tous | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
+| `memory` (toutes les 10 s) | tous | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
+| `memory.trim`, `thermal` | Android | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
+| `network.available`, `network.lost`, `network.capabilities` | tous | `network` (comme dans `session.start`), `validated`, `downKbps` |
+| `player.created` | tous | un nouveau lecteur (chaque titre, chaque reconstruction) |
+| `stream.open` | tous | `content` (live, replay, episode, vod), `title`, `subtitle`, `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
+| `player.state` | tous | `from`, `state` (IDLE, BUFFERING, READY, ENDED) : chaque changement |
+| `buffering.start`, `buffering.end` | tous | `positionMs` ; `durationMs`, `to` |
+| `player.playWhenReady`, `player.isPlaying`, `player.suppression` | tous ; `player.suppression` : Android | `value`, `reason` |
+| `player.discontinuity` | tous | `reason`, `fromMs`, `toMs` |
+| `format.video`, `format.audio` | Android | `mime`, `container`, `codecs`, `bitrate`, `peakBitrate`, `width`, `height`, `fps`, `channels`, `sampleRate`, `language` |
+| `format.chosen` | tous | les mêmes, avec `track` et `reason` : le débit et la résolution que le lecteur a choisi de charger |
+| `tracks` | tous | `groups` : le `type`, le `count` et le format choisi de chaque groupe |
+| `decoder.video`, `decoder.audio` | Android | `name`, `initMs` |
+| `video.firstFrame`, `video.size`, `video.droppedFrames`, `audio.underrun` | tous ; `audio.underrun` : Android | `after` (open, zap, next) et `sinceAskedMs` (depuis la touche pressée), `sinceOpenMs` ; `width`, `height` ; `count`, `elapsedMs` ; `bufferMs`, `sinceFeedMs` |
+| `stats` (chaque seconde en lecture ou en mise en mémoire tampon, pas en pause) | tous | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (les octets vraiment reçus depuis la ligne précédente), `bandwidthBps` (l'estimation de Media3, seulement une fois fondée sur des données : elle est faite à la fin d'un transfert, et un film ou une chaîne est un seul transfert), `loading`, `loadingMs` et `loads` (le temps passé à charger depuis la ligne précédente, et le nombre de départs) |
+| `player.error` | tous | `code` (nom du code de `PlaybackException`), `causes` (noms de classe de la chaîne des causes), `http`, `positionMs` |
+| `load.error` | tous | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `policy.retry` | Android | la réponse de `StreamLoadErrorPolicy` : `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
+| `recovery.error` | tous | `RecoveryDriver` reçoit une erreur : `fault`, `retryAfterS`, `phase` |
+| `recovery.decision` | tous | chaque décision : `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
+| `recovery.retry`, `recovery.step` | tous | un nouvel essai et son `delayMs` ; l'étape faite une fois l'attente finie |
+| `watchdog` | tous | les échantillons ont vu un blocage : `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
+| `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | tous | les questions et changements de source, par type (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
+| `live.decision` | Android | ce que fait une chaîne qui s'est arrêtée (`LiveRecovery`) : `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs`, `count`, `of`, `played` |
+| `player.seek` | Android | `ms` jusqu'à ce que le lecteur soit prêt, `toMs` |
+| `startup` | Android | un moment du lancement : `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (depuis le départ du processus), `tookMs` |
+| `refresh.start`, `refresh.end` | Android | `refresh` (catalogue : celui enregistré est lu ; playlist ; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling` ; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, chaque étape (`readMs`, `loadMs` : téléchargement et lecture, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
+| `rows.built` (50 ms ou plus) | Android | `rows` (home, movies, series ; filmGroups, filmGroupsKept, seriesGroups : les versions regroupées), `ms`, `scrolling` |
+| `metadata`, `images` (toutes les 10 s s'il y en a) | Android | titres demandés à TMDb : `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed` ; images : `memory`, `disk`, `network`, `failed`, `canceled`, et les mêmes durées pour celles qui n'étaient pas en mémoire |
+| `sync` | Android | une session avec un autre appareil : `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
+| `db.slow` (100 ms ou plus) | Android | `query` (le nom de la fonction, ou le type du document), `action`, `ms`, `bytes`, `main` (sur le fil principal) |
+| `frames`, `keys` (toutes les 5 s quand quelque chose bouge, pour un écran) | Android | `screen` (le type de page, Player) ; `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (plus de deux rafraîchissements de l'écran), `frozen` (plus de 700 ms), `uiP95Ms`, `uiMaxMs` (la part du fil principal), `lost` ; touches `vertical`, `horizontal`, `other`, le temps de la touche à l'image qui la montre (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
+| `key.slow` (plus de 200 ms) | Android | `screen`, `key` (up, down, left, right, ok, back, channel, other : jamais quelle lettre), `ms`, `handledMs` |
+| `main.stall` (plus de 250 ms) | Android | `screen`, `ms`, `scrolling`, `stacks` : où était le fil principal, une ou deux fois (noms de classes et de méthodes, numéros de ligne) |
+| `page.open`, `page.state`, `page.close`, `page.stuck` | Android | `page` (son type), `title` (la page d'un film ou d'une série) ; `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs` ; `state`, `openMs` ; `page.stuck` : rien à montrer 5 s après son ouverture |
+| `rows` | Android | les rangées de l'accueil quand elles changent : `carousel` (son nombre), `pending` (ce qui est encore en calcul), `rows` : le nom de chacune, si elle est affichée, vide ou masquée (shown, empty, hidden), et son nombre |
+| `focus` | Android | le focus de la télécommande : `what` (lost : son élément a quitté la page ; placed : mis sur le premier élément de la page ; nowhere : la page n'en a pris aucun pendant 5 s), `screen` |
+| `search` | Android | `query`, `filtered`, `ms`, `movies`, `series`, `channels` (combien de trouvés), `first` (trois titres) |
+| `content.summary` | Android | par `kind` (movies, series, channels) : `playlist`, `count`, `categories`, `emptyCategories`, `hiddenCategories`, `withoutCategory`, `withoutPicture`, `withoutYear`, `withoutTmdbId` (aucun du fournisseur), `tmdbKept` (trouvés sur TMDb par l'app) |
+| `content.labels` | Android | ce que disent les noms : `found` (combien de titres ont chaque étiquette : UHD, HDR, MULTI, VOSTFR…), `without` (combien n'en ont aucune pour la qualité, la plage dynamique, la langue, les sous-titres), `soundInName` (les noms qui disent leur son, que l'app ne lit pas) |
+| `content.categories` | Android | `from`, `items` : le nom de chaque catégorie, l'étiquette lue dedans, son nombre, si elle est masquée |
+| `content.groups` | Android | les versions regroupées : `titles`, `groups`, `sizes` (combien de groupes de chaque taille), `suspects`, `apart` |
+| `content.suspects` | Android | les groupes qui semblent faux : pourquoi (many : plus de 12 versions ; years : plus d'un an d'écart ; ids : des films différents sur TMDb ; episode : un épisode parmi les films), la taille, puis pour 8 versions au plus le nom, l'année, l'id TMDb et la place de la catégorie dans `content.categories` |
+| `content.apart` | Android | deux groupes d'un même titre qui n'en font peut-être qu'un : pourquoi (undated, sameYear), puis la première version de chacun, comme ci-dessus |
+| `content.titles` | Android | autant de titres qu'il en tient, ceux à plusieurs versions d'abord : le nom affiché par l'app (vide quand c'est celui du fournisseur), puis pour chaque version son nom, ses étiquettes et la place de sa catégorie ; à la fin, `several`, `sent`, `of` |
+| `playback.match` (10 s après le début de chaque flux) | Android | ce que l'app disait : `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` et `firstWhy` (si c'est la version proposée d'abord, et pourquoi), `shown` (les badges) et `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched` ; ce que le flux contient : `found` (taille, plage dynamique, codec, son), `audio` et `text` (10 pistes au plus : langue, codec, canaux, selected / unsupported / default / forced, nom), `tracksWhy` (stream, remembered, setting, viewer) ; `mismatch` : quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
+| `queue.dropped` | tous | `events` perdus parce que la file était pleine |
+| `batch.rejected` | tous | `events` abandonnés parce que le relais a refusé leur requête, `reason` (tooLarge, bad) |
 
 Un **flux** est `{"id": …, "scheme": …, "ext": …}` : `id` est formé des 12 premiers chiffres hexadécimaux du SHA-256
 du sel aléatoire de cette session, gardé en mémoire seulement, et de l'adresse (le même flux garde son id pendant une
@@ -118,11 +126,15 @@ session, jamais d'une session à l'autre ; sans le sel, personne ne peut tester 
 ### Jamais envoyé
 
 Les adresses des flux et des playlists, l'hôte, l'identifiant, le mot de passe, les paramètres, aucun chemin, les
-adresses e-mail, les clés d'API. Les titres, les catégories, les noms des playlists, les recherches et ce qui est regardé
-**sont** envoyés, et l'écran le dit. C'est vérifié en dernier, avant le départ d'un lot (`DiagnosticsJson`) : les hôtes,
+adresses e-mail, les clés d'API : sur aucune plateforme. Sur iPhone, iPad et Mac, aucun titre, aucune catégorie ni aucun
+nom non plus ([plus bas](#iphone-ipad-et-mac)).
+
+Sur Android, les titres, les catégories, les noms des playlists, les recherches et ce qui est regardé **sont** envoyés, et
+l'écran le dit. Ce qui part est vérifié en dernier, avant le départ d'un lot (`DiagnosticsJson`) : les hôtes,
 identifiants, valeurs de paramètres et parties de chemin de ce qui a été lu, de toutes les playlists et des clés
-enregistrées dans l'app, les domaines dont dépend chaque hôte et les hôtes des flux du catalogue sont masqués partout où ils apparaîtraient. Dans un titre (`Title`), ce qui ressemble à une
-adresse, un identifiant, un e-mail ou une clé est masqué aussi, et ses propres signes restent (« Copper Valley: Night /
+enregistrées dans l'app, les domaines dont dépend chaque hôte et les hôtes des flux du catalogue sont masqués partout où
+ils apparaîtraient. Dans un titre (`Title`), ce qui ressemble à une adresse,
+un identifiant, un e-mail ou une clé est masqué aussi, et ses propres signes restent (« Copper Valley: Night /
 Day? »). Toute autre chaîne qui pourrait encore contenir une adresse (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`,
 `hôte:port`, `www.`) est remplacée par `[removed]`. Les chaînes du flux lui-même ne sont envoyées que si elles ont la
 forme attendue (`StreamWords`) : une étiquette de langue BCP-47, une chaîne de codecs RFC 6381, un type MIME, un nom de
@@ -130,7 +142,30 @@ décodeur. Les messages d'erreur ne sont jamais lus : seulement les noms de code
 est une entrée de `DiagEvent` ; `DiagnosticsPrivacyTest` met l'adresse, l'hôte, l'identifiant, le mot de passe et les
 paramètres d'un faux flux Xtream dans chacun, titres compris, et vérifie qu'aucun n'est dans les lots.
 
-## Coût
+## iPhone, iPad et Mac
+
+L'édition TestFlight interne a le même interrupteur, les mêmes codes et le même relais qu'Android, et n'envoie que des
+événements de lecture : les lignes marquées « tous » ci-dessus, sans titre ni aucun autre nom. Ce qui diffère :
+
+- **Quitter l'écran**, c'est, sur iPhone et iPad, l'app qui passe en arrière-plan et, sur Mac, toutes ses fenêtres
+  masquées, réduites, fermées ou recouvertes. L'image dans l'image garde la session, mais sa fenêtre ne peut pas montrer
+  le point rouge.
+- **Un lecteur déjà ouvert** quand la session démarre est suivi aussitôt.
+- `session.start` a `app`, `versionCode`, `model` (`iPhone16,1`), `system` (iOS, iPadOS, macOS), `systemVersion` et `tv`
+  (false) ; `memory` a `usedMb` ; `network.capabilities` n'a que `network` (wifi, ethernet, cellular, other, none).
+- `stream.open` n'a ni `title` ni `subtitle` et ajoute `engine` : `AVPlayer`, `AVPlayer remux` (un film MKV converti sur l'appareil) ou `VLC`.
+- Une erreur est son origine et son numéro (`NSURL -1011`), dans `code` et `causes` ; `load.error` a `code` et `http`.
+  VLC ne dit pas pourquoi il a échoué (`VLC 0`) et ne donne ni débit ni fin de ce qui est chargé.
+- `format.chosen` a `track` et `bitrate` ; `tracks` a le nombre de pistes audio et de sous-titres ; `recovery.error` n'a
+  pas `retryAfterS` ; `stats` n'a ni `receivedBps`, ni `loading`, ni `loadingMs`, ni `loads` ; `video.firstFrame` n'a
+  aucun champ.
+
+**Ni titre, ni identifiant, ni adresse** : les types l'assurent. Un événement est fait de nombres, des énumérations de l'app, de numéros d'erreur,
+de versions et de modèles à la forme vérifiée et du hachage d'un flux, jamais d'une chaîne libre (`DiagEvent`).
+`DiagnosticsPrivacyTests` fait un événement de chaque type à partir d'une fausse adresse Xtream, de son identifiant, d'un
+titre et d'une erreur qui les contient, et n'en retrouve aucun dans les lots.
+
+## Coût (Android)
 
 Désactivé (par défaut), rien n'est créé : aucune session, aucun écouteur sur le lecteur, aucun minuteur, rien de
 lu au lancement. Dans un build ordinaire, `Diag` ne garde rien non plus ; dans un build de diagnostic, seulement la courte
@@ -184,6 +219,12 @@ tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scrip
 ordinaire suivant le remplace en test interne et va en test fermé comme d'habitude. La Play Console n'a pas ce
 contrôle : n'y promouvez jamais ce build à la main.
 
+Sur les appareils Apple, chaque push sur `main` construit l'édition TestFlight interne avec elle : `release.yml` ne donne
+le secret qu'aux builds de cette édition, et fastlane l'écrit dans leur Info.plist, puis l'en retire. Le code est sous
+`#if TESTFLIGHT_DOWNLOADS || DEBUG` et les textes sont dans `Diagnostics.xcstrings`, que les builds Release laissent de côté
+sauf si l'édition TestFlight le demande ; `check_app_store.py` et un contrôle de l'app construite, en CI, gardent les deux
+hors de l'édition App Store.
+
 ```sh
 ONDO_DIAGNOSTICS_RELAY=https://<relais> ./gradlew :app:assembleDebug
 ```
@@ -203,3 +244,6 @@ bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien 
   d'un titre face à son flux.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt` : les réglages et
   l'indicateur.
+- Apple : `App/Diagnostics/` (la session, la file, les événements, le client du relais),
+  `App/Player/PlayerDiagnostics.swift` (ce que dit un lecteur) et `App/Features/Settings/LiveDiagnosticsView.swift` (les
+  réglages et l'indicateur).

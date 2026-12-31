@@ -32,6 +32,7 @@ GitHub Actions*, then *Actions → Website → Run workflow*. The site is publis
 | `ASC_ISSUER_ID` | Issuer ID (UUID shown at the top of *Users and Access → Integrations → App Store Connect API*) |
 | `ASC_KEY_P8` | the whole content of the `AuthKey_XXXX.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines (the base64 of the file is also accepted) |
 | `DEVELOPMENT_TEAM` | Team ID, 10 characters (*developer.apple.com → Account → Membership details*) |
+| `ONDO_DIAGNOSTICS_RELAY` | optional, shared with Android (only its builds with *diagnostics* ticked): the address of the diagnostics relay ([DIAGNOSTICS.md](DIAGNOSTICS.md)). Only the TestFlight edition's build receives it; without it, that build has no *Settings → Diagnostics* |
 
 Never put the `.p8` in the repository (`secrets/` and `*.p8` are ignored by git).
 
@@ -176,7 +177,8 @@ user-selected files).
      the same version still waiting for review is withdrawn first: the new build replaces it. The Mac is
      released even when iOS fails (two independent versions). Then the TestFlight edition of the tag is built again
      for the testers, unless another *Release* run is already waiting (a newer tag's, a push's builds): it is not
-     replaced. The same tag sends Android to closed testing (RELEASE-ANDROID.md).
+     replaced, and *Runner not given* starts that build once the queue is empty if none delivered it ([CI.md](CI.md)).
+     The same tag sends Android to closed testing (RELEASE-ANDROID.md).
    - **Ship, after each green night: the standing go** (CLAUDE.md). The *Ship* workflow (`ship.yml`, every day at
      13:17 and 19:17 UTC, some hours after the night's runs; `.github/scripts/ship.py`) does what a tag push does, by itself,
      when every gate holds, and otherwise ships nothing and says why in its log and summary:
@@ -207,7 +209,8 @@ user-selected files).
      tag**, with no new tag, when the tag is on the night's history and carries that version, it passed the notes and
      shipped-change gates against the tag before it (a baseline tag never does, so Ship never releases it), the
      platform's long tests passed on its commit and the queues are idle:
-     - Apple: only if **no *Release* run ever ran on the tag** (one running: Ship waits; one passed: nothing to do; one
+     - Apple: only if **no *Release* run ever ran on the tag** (one running: Ship waits; one passed: nothing to
+       start, but App Store Connect is still read and a version Apple rejected since turns the Ship run red; one
        failed: see below), Apple's gates hold and App Store
        Connect has no version of that number past preparation on iOS or macOS (waiting, in review, approved, live,
        rejected or withdrawn: a human). By hand: `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true`;

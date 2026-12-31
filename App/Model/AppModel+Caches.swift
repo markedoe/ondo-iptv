@@ -42,6 +42,7 @@ extension AppModel {
         seriesDetailsCache = [:]
         movieDetailsFetchedAt = [:]
         seriesDetailsFetchedAt = [:]
+        emptySeriesAsked = []
         versionFetchedIDs = []
         failedVersionIDs = []
         detailsFailures = [:]

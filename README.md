@@ -92,7 +92,8 @@ interface changes.
   issue. Movie and series pages show the format their provider sends.
 - **A film or an episode that stops** is opened again where it was (a stall, a cut connection, the network coming
   back), with a small "Reconnecting…" line; another version is only played if you say yes, the change is shown and can
-  be undone, and unasked playlist and guide refreshes wait for the end
+  be undone; a source that stays too slow is not reopened endlessly: Ondo asks whether to try again or keep it as it is;
+  and unasked playlist and guide refreshes wait for the end
   ([docs/PLAYBACK-RECOVERY.md](docs/PLAYBACK-RECOVERY.md)).
 - **Casting**: **AirPlay** (iPhone, iPad, Mac: the video goes to the TV, not only the sound) and
   **Chromecast** (iPhone, iPad).

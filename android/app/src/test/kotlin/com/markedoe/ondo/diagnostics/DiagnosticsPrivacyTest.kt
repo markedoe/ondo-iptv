@@ -1,5 +1,6 @@
 package com.markedoe.ondo.diagnostics
 
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -62,6 +63,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
@@ -309,6 +311,25 @@ class DiagnosticsPrivacyTest {
         assertTrue("the error's code name and cause classes are kept", all.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") && all.contains("InvalidResponseCodeException"))
         assertTrue("the HTTP status is kept", all.contains("\"http\":403"))
         assertTrue("a MIME type is kept", all.contains("video/avc"))
+    }
+
+    /** It was sent as `type`, which is the event's own name: the relay never had it. */
+    @Test
+    fun theNetworksKindIsSent() {
+        val sent = mutableListOf<String>()
+        val sink = object : DiagnosticsSink {
+            override val isOn = true
+
+            override fun event(type: DiagEvent, vararg fields: Pair<String, Any?>) {
+                sent += DiagnosticsJson.event(DiagnosticsEvent(0, type, fields)).toString()
+            }
+        }
+        val wifi = ShadowNetworkCapabilities.newInstance()
+        shadowOf(wifi).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        DeviceFacts.networkCallback(sink).onCapabilitiesChanged(ShadowNetwork.newInstance(1), wifi)
+        val event = Json.parseToJsonElement(sent.single()).jsonObject
+        assertEquals("network.capabilities", event["type"]!!.jsonPrimitive.content)
+        assertEquals("wifi", event["network"]!!.jsonPrimitive.content)
     }
 
     @Test

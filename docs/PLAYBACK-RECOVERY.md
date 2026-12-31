@@ -123,3 +123,4 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   gives way to the next, which has its own reconnections (10 at most in all). Once a channel has stopped, a minute
   without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
+- On Apple, a live channel that stands still for 12 s counts as one its provider closed.

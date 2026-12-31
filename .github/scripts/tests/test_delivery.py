@@ -223,6 +223,18 @@ class DeliverTests(WorkflowScriptTestCase):
         self.assertEqual(dispatched, [], output)
         self.assertIn("already waiting", output)
 
+    def test_a_version_apple_closed_is_not_built(self):
+        # ship.py train answers 3: nothing starts. Any other failure of the check lets the delivery go.
+        self.commit("first", "App/OndoApp.swift")
+        self.commit("change", "App/Model/AppModel.swift")
+        script = self.repository / ".github/scripts/ship.py"
+        script.parent.mkdir(parents=True)
+        for code, started in ((3, []), (0, [TESTFLIGHT]), (1, [TESTFLIGHT])):
+            with self.subTest(code=code):
+                script.write_text(f"import sys\nsys.exit({code} if sys.argv[1:] == ['train'] else 9)\n", encoding="utf-8")
+                output, dispatched = self.deliver("CI", "change", {"ci.yml": [green(self.commits["change"]), green(self.commits["first"])]})
+                self.assertEqual(dispatched, started, output)
+
     def test_a_change_to_android_goes_to_internal_testing(self):
         self.commit("first", "android/app/src/main/Main.kt")
         self.commit("change", "android/core/src/main/Core.kt")
