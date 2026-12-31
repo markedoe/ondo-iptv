@@ -3,8 +3,6 @@ package com.markedoe.ondo.ui.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +36,6 @@ import com.markedoe.ondo.ui.screens.title
  * goes through (OK chooses one or leaves it), "All tags" as a row like Settings', then Save and Delete. Back closes the
  * page without saving.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
     val draft = rememberSaveable(state.id, saver = draftSaver(state)) { SelectionDraft(state) }
@@ -124,17 +121,16 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
 }
 
 /** A group of chips under its title. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipGroup(title: String, chips: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = TvTokens.Accent, modifier = Modifier.padding(bottom = 8.dp))
-        FlowRow(Modifier.keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
+        TvWrappedLines(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
     }
 }
 
 /** A chip the remote reaches, as every other ([TvChip]): OK chooses it or leaves it. */
 @Composable
 private fun ChoiceChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
-    TvChip(label, onClick = onClick, modifier = Modifier.testTag(tag).semantics { selected = chosen }, selected = chosen)
+    TvChip(label, onClick = onClick, modifier = Modifier.onAWrappedLine().testTag(tag).semantics { selected = chosen }, selected = chosen)
 }
