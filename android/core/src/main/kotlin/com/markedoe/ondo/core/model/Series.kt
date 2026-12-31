@@ -34,7 +34,7 @@ data class Series(
     val id: String,
     val name: String,
     val coverUrl: String? = null,
-    val categoryId: String,
+    @Serializable(with = SharedText::class) val categoryId: String,
     val plot: String? = null,
     val rating: Double? = null,
     val year: Int? = null,

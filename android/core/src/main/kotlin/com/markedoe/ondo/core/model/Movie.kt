@@ -8,7 +8,7 @@ data class Movie(
     val id: String,
     val name: String,
     val posterUrl: String? = null,
-    val categoryId: String,
+    @Serializable(with = SharedText::class) val categoryId: String,
     val streamUrl: String,
     val rating: Double? = null,
     val year: Int? = null,
@@ -16,7 +16,7 @@ data class Movie(
     val addedAt: Long? = null,
     val plot: String? = null,
     val xtreamStreamId: Int? = null,
-    val containerExtension: String? = null,
+    @Serializable(with = SharedText::class) val containerExtension: String? = null,
     val headers: HttpHeaders? = null,
     /** The film's TMDb id as the provider's list gives it (Xtream `tmdb`), a positive number only; see `FilmVersions`. */
     val tmdbId: Int? = null,

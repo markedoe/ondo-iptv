@@ -9,7 +9,7 @@ data class Channel(
     val name: String,
     val number: Int? = null,
     val logoUrl: String? = null,
-    val categoryId: String,
+    @Serializable(with = SharedText::class) val categoryId: String,
     val streamUrl: String,
     /** `tvg-id` / Xtream `epg_channel_id`. */
     val epgId: String? = null,
