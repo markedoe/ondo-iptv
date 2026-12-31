@@ -1,0 +1,726 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A diagnostics code is 6 digits.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un code de diagnostic compte 6 chiffres."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un código de diagnóstico tiene 6 dígitos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um código de diagnóstico tem 6 dígitos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断码为 6 位数字。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتكوّن رمز التشخيص من 6 أرقام."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान कोड 6 अंकों का होता है।"
+          }
+        }
+      }
+    },
+    "Ask for a diagnostics code; it works once, for 10 minutes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandez un code de diagnostic ; il sert une fois, pendant 10 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pide un código de diagnóstico; sirve una vez, durante 10 minutos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peça um código de diagnóstico; ele funciona uma vez, por 10 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请索取诊断码；它只能使用一次，有效期 10 分钟。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اطلب رمز تشخيص؛ يعمل مرة واحدة لمدة 10 دقائق."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान कोड माँगें; यह एक बार, 10 मिनट के लिए काम करता है।"
+          }
+        }
+      }
+    },
+    "Code accepted: live diagnostics is on.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code accepté : le diagnostic en direct est activé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código aceptado: el diagnóstico en directo está activado."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código aceito: o diagnóstico ao vivo está ativado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断码已接受：实时诊断已开启。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم قبول الرمز: التشخيص المباشر مفعّل."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कोड स्वीकार हुआ: लाइव निदान चालू है।"
+          }
+        }
+      }
+    },
+    "Diagnostics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشخيص"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान"
+          }
+        }
+      }
+    },
+    "Diagnostics code": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code de diagnostic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de diagnóstico"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de diagnóstico"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断码"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز التشخيص"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान कोड"
+          }
+        }
+      }
+    },
+    "Diagnostics on": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic activé"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico activado"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico ativado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断已开启"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشخيص مفعّل"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान चालू"
+          }
+        }
+      }
+    },
+    "Live diagnostics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic en direct"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico en directo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico ao vivo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时诊断"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشخيص المباشر"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "लाइव निदान"
+          }
+        }
+      }
+    },
+    "Live diagnostics stopped: the relay ended this session.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostic en direct arrêté : le relais a mis fin à cette session."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico en directo detenido: el relé terminó esta sesión."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico ao vivo parado: o relay encerrou esta sessão."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时诊断已停止：中继结束了此会话。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقّف التشخيص المباشر: أنهى المُرحِّل هذه الجلسة."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "लाइव निदान रुक गया: रिले ने यह सेशन खत्म कर दिया।"
+          }
+        }
+      }
+    },
+    "Live diagnostics stopped: the relay holds no more for this session.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le diagnostic en direct s’est arrêté : le relais n’accepte plus rien pour cette session."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diagnóstico en directo se detuvo: el relé ya no admite más para esta sesión."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O diagnóstico ao vivo parou: o relay não aceita mais nada nesta sessão."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时诊断已停止：中继无法再为此会话保存更多内容。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف التشخيص المباشر: لم يعد المُرحِّل يقبل المزيد لهذه الجلسة."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "लाइव निदान रुक गया: रिले इस सेशन के लिए और कुछ नहीं रख सकता।"
+          }
+        }
+      }
+    },
+    "Live diagnostics turned itself off when Ondo left the screen.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le diagnostic en direct s’est désactivé tout seul quand Ondo a quitté l’écran."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diagnóstico en directo se desactivó solo cuando Ondo salió de la pantalla."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O diagnóstico ao vivo se desativou sozinho quando o Ondo saiu da tela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ondo 离开屏幕时，实时诊断已自动关闭。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعطّل التشخيص المباشر تلقائيًا عند مغادرة Ondo للشاشة."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ondo के स्क्रीन से हटने पर लाइव निदान अपने-आप बंद हो गया।"
+          }
+        }
+      }
+    },
+    "Only playback events are sent: never addresses, logins or titles.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls des événements de lecture sont envoyés : jamais d’adresses, d’identifiants ni de titres."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se envían eventos de reproducción: nunca direcciones, datos de acceso ni títulos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só são enviados eventos de reprodução: nunca endereços, logins ou títulos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只发送播放事件：绝不发送地址、登录信息或标题。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُرسَل أحداث التشغيل فقط: لا عناوين ولا بيانات دخول ولا عناوين أعمال أبدًا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "केवल प्लेबैक की घटनाएँ भेजी जाती हैं: कभी कोई पता, लॉगिन या शीर्षक नहीं।"
+          }
+        }
+      }
+    },
+    "Sending. It turns itself off when Ondo leaves the screen or when you turn it off here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi en cours. Il se désactive quand Ondo quitte l’écran ou quand vous le désactivez ici."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando. Se desactiva cuando Ondo sale de la pantalla o cuando lo desactivas aquí."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando. Ele se desativa quando o Ondo sai da tela ou quando você o desativa aqui."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送。Ondo 离开屏幕或你在此处关闭时，它会自动关闭。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الإرسال. يتوقف تلقائيًا عندما يغادر Ondo الشاشة أو عندما توقفه هنا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "भेजा जा रहा है। Ondo के स्क्रीन से हटने पर या यहाँ बंद करने पर यह अपने आप बंद हो जाता है।"
+          }
+        }
+      }
+    },
+    "Sends the player's events to Ondo's diagnostics relay while it is on, to find out why a stream stops or loops. Off until you turn it on with a diagnostics code; it turns itself off as soon as Ondo leaves the screen.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie les événements du lecteur au relais de diagnostic d’Ondo tant qu’il est activé, pour comprendre pourquoi un flux s’arrête ou tourne en boucle. Désactivé tant que vous ne l’activez pas avec un code de diagnostic ; il se désactive dès qu’Ondo quitte l’écran."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía los eventos del reproductor al relé de diagnóstico de Ondo mientras está activado, para saber por qué una transmisión se detiene o se repite. Desactivado hasta que lo actives con un código de diagnóstico; se desactiva en cuanto Ondo sale de la pantalla."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envia os eventos do player ao relay de diagnóstico do Ondo enquanto está ativado, para descobrir por que uma transmissão para ou fica em loop. Desativado até você ativá-lo com um código de diagnóstico; ele se desativa assim que o Ondo sai da tela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启期间将播放器事件发送到 Ondo 的诊断中继，以查明流为何停止或循环。默认关闭，需用诊断码开启；Ondo 一离开屏幕便自动关闭。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرسل أحداث المشغّل إلى مُرحِّل التشخيص الخاص بـ Ondo ما دام مفعّلًا، لمعرفة سبب توقف البث أو تكراره. معطّل إلى أن تفعّله برمز تشخيص؛ ويتوقف تلقائيًا بمجرد أن يغادر Ondo الشاشة."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "चालू रहने तक प्लेयर के इवेंट Ondo के निदान रिले को भेजता है, ताकि पता चले कि कोई स्ट्रीम क्यों रुकती है या दोहराती है। निदान कोड से चालू करने तक बंद रहता है; Ondo के स्क्रीन से हटते ही अपने आप बंद हो जाता है।"
+          }
+        }
+      }
+    },
+    "Session code": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code de session"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de sesión"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código da sessão"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话代码"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز الجلسة"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सेशन कोड"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بدء"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "शुरू करें"
+          }
+        }
+      }
+    },
+    "The diagnostics relay could not be reached. Check the connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le relais de diagnostic est injoignable. Vérifiez la connexion et réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con el relé de diagnóstico. Comprueba la conexión e inténtalo de nuevo."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível acessar o relay de diagnóstico. Verifique a conexão e tente de novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接诊断中继。请检查网络连接后重试。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الوصول إلى مُرحِّل التشخيص. تحقّق من الاتصال وحاول مجددًا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निदान रिले तक नहीं पहुँचा जा सका। कनेक्शन जाँचें और फिर कोशिश करें।"
+          }
+        }
+      }
+    },
+    "This code is wrong, already used or expired. Ask for a new one.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce code est faux, déjà utilisé ou expiré. Demandez-en un nouveau."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este código es incorrecto, ya se usó o caducó. Pide uno nuevo."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este código está errado, já foi usado ou expirou. Peça um novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此诊断码错误、已使用或已过期。请索取新的诊断码。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الرمز خاطئ أو مستخدم أو منتهي الصلاحية. اطلب رمزًا جديدًا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह कोड गलत है, पहले इस्तेमाल हो चुका है या समाप्त हो गया है। नया कोड माँगें।"
+          }
+        }
+      }
+    },
+    "Too many tries, try again later.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop d’essais, réessayez plus tard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiados intentos, inténtalo más tarde."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentativas demais, tente mais tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尝试次数过多，请稍后再试。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محاولات كثيرة جدًا، حاول لاحقًا."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बहुत ज़्यादा कोशिशें, बाद में फिर कोशिश करें।"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

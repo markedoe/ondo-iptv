@@ -132,6 +132,9 @@ extension PlayerController {
         // Until the resume point is reached the position shown stands still: nothing has played yet.
         let wasWell = recovery?.playedWell ?? false
         let action = recovery?.progress(now: now, position: currentTime, receivedBytes: bytes, wantsToPlay: wantsToPlay) ?? RecoveryAction.none
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.watchdog(action, receivedBytes: receivedBytes)
+        #endif
         perform(action)
         // A minute in a row since it opened, not its first picture: no longer a source that failed lately.
         if !wasWell, recovery?.playedWell == true, let item {
@@ -177,6 +180,9 @@ extension PlayerController {
         guard recovery != nil else { return false }
         lastFailure = (message: message.0, attribution: message.1)
         note("recovery: \(fault.rawValue)")
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.heard(fault)
+        #endif
         perform(recovery?.error(now: clock, fault: fault) ?? RecoveryAction.none)
         return true
     }
@@ -225,6 +231,9 @@ extension PlayerController {
 
     /// Does the one thing recovery answered.
     func perform(_ action: RecoveryAction) {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.decided(action)
+        #endif
         switch action.kind {
         case .none:
             // Once: the reason holds from sample to sample.
@@ -261,6 +270,9 @@ extension PlayerController {
             note("recovery: \(action.kind.rawValue.lowercased()) \(action.attempt)/\(action.of) in \(String(format: "%.1f", action.after)) s")
             keepRecoveryPosition()
             let busy = action.fault == .httpBusy && action.after >= 5
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            diagnostics?.retries(action, in: max(action.after, Self.recoveryGap))
+            #endif
             reopen(after: max(action.after, Self.recoveryGap), rebuilding: action.kind == .rebuild,
                    notice: .reconnecting(attempt: action.attempt, of: action.of), countsDown: busy)
         }
@@ -330,6 +342,9 @@ extension PlayerController {
             guard !Task.isCancelled, let self, self.item != nil else { return }
             if countsDown { self.recoveryNotice = notice }
             self.candidateIndex = self.nextCandidate(from: 0) ?? 0
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            self.diagnostics?.opensAgain(retrying: notice != nil)
+            #endif
             self.loadCurrentCandidate()
         }
     }

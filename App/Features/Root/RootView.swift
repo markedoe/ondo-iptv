@@ -129,6 +129,9 @@ struct PlaylistStateGate<Content: View>: View {
             }
             .sheet(isPresented: $showingSettings) {
                 NavigationStack { SettingsView() }
+                    #if TESTFLIGHT_DOWNLOADS || DEBUG
+                    .liveDiagnosticsMark()
+                    #endif
             }
         default:
             content()
@@ -340,6 +343,9 @@ struct SidebarRootView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 NavigationStack { SettingsView() }
+                    #if TESTFLIGHT_DOWNLOADS || DEBUG
+                    .liveDiagnosticsMark()
+                    #endif
                     .tint(.white)
             }
             #endif

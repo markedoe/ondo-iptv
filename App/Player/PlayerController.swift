@@ -128,6 +128,10 @@ final class PlayerController: NSObject {
     @ObservationIgnored var seekWatch = MovementWatch()
     @ObservationIgnored var dataWatch = DataRateWatch()
     @ObservationIgnored var loggedState = ""
+    #if TESTFLIGHT_DOWNLOADS || DEBUG
+    /// Live diagnostics (docs/DIAGNOSTICS.md): what this player says to the session running, nil while it is off.
+    @ObservationIgnored var diagnostics: PlayerDiagnostics?
+    #endif
     /// What a film or an episode does when it stops (PlayerController+Recovery, docs/PLAYBACK-RECOVERY.md): watched for
     /// stalls, opened again after a wait, never switched to another source by itself. Nil for a channel or a replay,
     /// which keep their own retries, and when Settings' automatic reconnection is off.
@@ -237,6 +241,9 @@ final class PlayerController: NSObject {
         sources.note = { [weak self] text in self?.note(text) }
         sources.onKeepTrying = { [weak self] in self?.recovery?.keepTrying() }
         sources.onTryAgain = { [weak self] in self?.retry() }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        sources.diagnostics = { [weak self] in self?.diagnostics }
+        #endif
         player.allowsExternalPlayback = true
         #if os(iOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -341,6 +348,9 @@ final class PlayerController: NSObject {
         guard let item, candidateIndex < candidates.count else { return }
         heldItem = nil
         state = .loading
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        attachDiagnostics()
+        #endif
         retryTask?.cancel()
         stallTask?.cancel()
         stopRemux()
@@ -567,6 +577,9 @@ final class PlayerController: NSObject {
         } else {
             guard let wait = liveReconnects.next() else {
                 note("live reconnections: gave up after \(liveReconnects.total)")
+                #if TESTFLIGHT_DOWNLOADS || DEBUG
+                diagnostics?.decided(RecoveryAction(.giveUp, attempt: liveReconnects.total, of: LiveReconnects.totalLimit))
+                #endif
                 stopLive(failure: failure)
                 return nil
             }
@@ -574,12 +587,18 @@ final class PlayerController: NSObject {
             delay = wait
             if failure != nil { candidateIndex = 0 }
         }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.retries(RecoveryAction(.reconnect, after: delay, attempt: liveReconnects.count, of: LiveReconnects.limit), in: delay)
+        #endif
         // Paused by the viewer, the sleep timer or a cast: it opens again paused, at the channel's edge.
         state = playsWhenReady ? .loading : .paused
         retryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self else { return }
             self.candidateIndex = self.nextCandidate(from: self.candidateIndex) ?? self.nextCandidate(from: 0) ?? 0
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            self.diagnostics?.opensAgain(retrying: true)
+            #endif
             self.loadCurrentCandidate()
         }
         return delay
@@ -753,6 +772,9 @@ extension PlayerController {
         statusObservation = nil
         state = .idle
         item = nil
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        detachDiagnostics()
+        #endif
     }
 
     private func didPlayToEnd() {
@@ -1131,6 +1153,9 @@ extension PlayerController {
     /// Picture in Picture started or stopped (PlayerController+PictureInPicture).
     func pictureInPictureChanged(_ active: Bool) {
         isPictureInPictureActive = active
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        LiveDiagnostics.shared.pictureInPictureChanged()
+        #endif
         onPictureInPictureChange?(active)
     }
 
@@ -1338,6 +1363,9 @@ extension PlayerController {
     }
 
     private func handleVLCFailure() {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.vlcFailed()
+        #endif
         if isLive { liveReconnects.stopped() }
         if candidateIndex + 1 < candidates.count {
             candidateIndex += 1

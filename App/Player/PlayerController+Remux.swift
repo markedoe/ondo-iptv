@@ -156,6 +156,9 @@ extension PlayerController {
     /// What AVPlayer said when it failed, for the log: its error, the one beneath, and the last entries of the item's
     /// error log (their addresses left out).
     func noteAppleFailure(_ error: Error?, item: AVPlayerItem) {
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.failed(error, item: item)
+        #endif
         guard let error = error as NSError? else {
             note("AVPlayer failed without an error")
             return

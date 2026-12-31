@@ -55,6 +55,9 @@ struct MultiviewView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .overlay(alignment: .topLeading) { toolbar }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        .liveDiagnosticsMark()
+        #endif
         .environment(\.colorScheme, .dark)
         .sheet(item: $picker) { request in
             MultiviewChannelPicker { channel in

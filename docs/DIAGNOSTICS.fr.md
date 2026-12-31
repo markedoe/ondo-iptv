@@ -6,8 +6,9 @@ Quand la lecture échoue sur un seul téléviseur (le lecteur met en mémoire ta
 rapport de problème ne suffit pas : il montre la fin, pas la boucle. Le diagnostic en direct envoie ce que fait le
 lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct. **Seules deux
 sortes de build l'ont** : un build Android fait exprès pour le test interne, et l'édition TestFlight interne d'Apple.
-Tous les autres builds sont faits sans lui : ni réglage, ni écran de code, ni adresse. Le reste de cette page décrit
-l'app Android.
+Tous les autres builds sont faits sans lui : ni réglage, ni écran de code, ni adresse. Les groupes externes de
+TestFlight reçoivent l'édition App Store et ne l'ont donc pas non plus. Cette page décrit les deux apps ; ce qui diffère
+sur les appareils Apple est [plus bas](#iphone-ipad-et-mac).
 
 ## Pour l'utilisateur
 
@@ -59,7 +60,7 @@ Chaque événement est `{"t": <ms depuis le début de la session>, "type": …, 
 |---|---|
 | `session.start` | `app`, `versionCode`, `model` (fabricant et modèle), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (toutes les 10 s) | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` |
-| `network.available`, `network.lost`, `network.capabilities` | `type`, `validated`, `downKbps` |
+| `network.available`, `network.lost`, `network.capabilities` | `network` (comme dans `session.start`), `validated`, `downKbps` |
 | `player.created` | un nouveau lecteur (chaque titre, chaque reconstruction) |
 | `stream.open` | `content` (live, replay, episode, vod), `item` (hachage de la clé interne de l'élément), `stream` (plus bas), `address` / `addresses` (laquelle des adresses du titre), `positionMs` |
 | `player.state` | `from`, `state` (IDLE, BUFFERING, READY, ENDED) : chaque changement |
@@ -103,6 +104,30 @@ noms de code et de classe. Chaque type d'événement est une entrée de `DiagEve
 produire chacun par la partie de l'app qui le produit, avec l'adresse, l'hôte, l'identifiant, le mot de passe, les
 paramètres et le titre d'un faux flux Xtream, et vérifie qu'aucun n'est dans les lots.
 
+## iPhone, iPad et Mac
+
+L'édition TestFlight interne a le même interrupteur, les mêmes codes, le même relais et les mêmes noms d'événements
+qu'Android. Ce qui diffère :
+
+- **Quitter l'écran**, c'est, sur iPhone et iPad, l'app qui passe en arrière-plan et, sur Mac, toutes ses fenêtres
+  masquées, réduites, fermées ou recouvertes. L'image dans l'image garde la session, mais sa fenêtre ne peut pas montrer
+  le point rouge.
+- **Un lecteur déjà ouvert** quand la session démarre est suivi aussitôt.
+- `session.start` a `app`, `versionCode`, `model` (`iPhone16,1`), `system` (iOS, iPadOS, macOS), `systemVersion` et `tv`
+  (false) ; `memory` a `usedMb` ; `network.capabilities` n'a que `network` (wifi, ethernet, cellular, other, none).
+- `stream.open` ajoute `engine` : `AVPlayer`, `AVPlayer remux` (un film MKV converti sur l'appareil) ou `VLC`.
+- Une erreur est son origine et son numéro (`NSURL -1011`), dans `code` et `causes` ; `load.error` a `code` et `http`.
+  VLC ne dit pas pourquoi il a échoué (`VLC 0`) et ne donne ni débit ni fin de ce qui est chargé.
+- `format.chosen` a `track` et `bitrate` ; `tracks` a le nombre de pistes audio et de sous-titres ; `recovery.error` n'a
+  pas `retryAfterS` ; `stats` n'a pas `loading`.
+- Il n'y a ni `loading.*`, ni `player.suppression`, ni `format.video`, ni `format.audio`, ni `decoder.*`, ni
+  `audio.underrun`, ni `policy.retry` : le lecteur du système et VLC n'ont rien de tel à dire.
+
+**Jamais envoyé** tient par les types : un événement est fait de nombres, des énumérations de l'app, de numéros d'erreur,
+de versions et de modèles à la forme vérifiée et du hachage d'un flux, jamais d'une chaîne libre (`DiagEvent`).
+`DiagnosticsPrivacyTests` fait un événement de chaque type à partir d'une fausse adresse Xtream, de son identifiant, d'un
+titre et d'une erreur qui les contient, et n'en retrouve aucun dans les lots.
+
 ## Coût
 
 Désactivé (par défaut), rien n'est créé : aucune session, aucun écouteur sur le lecteur, aucun minuteur, rien de
@@ -140,6 +165,12 @@ tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scrip
 ordinaire suivant le remplace en test interne et va en test fermé comme d'habitude. La Play Console n'a pas ce
 contrôle : n'y promouvez jamais ce build à la main.
 
+Sur les appareils Apple, chaque push sur `main` construit l'édition TestFlight interne avec elle : `release.yml` ne donne
+le secret qu'aux builds de cette édition, et fastlane l'écrit dans leur Info.plist, puis l'en retire. Le code est sous
+`#if TESTFLIGHT_DOWNLOADS || DEBUG` et les textes sont dans `Diagnostics.xcstrings`, que les builds Release laissent de côté
+sauf si l'édition TestFlight le demande ; `check_app_store.py` et un contrôle de l'app construite, en CI, gardent les deux
+hors de l'édition App Store.
+
 ```sh
 ONDO_DIAGNOSTICS_RELAY=https://<relais> ./gradlew :app:assembleDebug
 ```
@@ -156,3 +187,6 @@ bundle et dans le trafic de l'app. Donnez au relais une adresse qui ne dit rien 
   statistiques, créés par `PlayerActivity` seulement pendant une session.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt` : les réglages et
   l'indicateur.
+- Apple : `App/Diagnostics/` (la session, la file, les événements, le client du relais),
+  `App/Player/PlayerDiagnostics.swift` (ce que dit un lecteur) et `App/Features/Settings/LiveDiagnosticsView.swift` (les
+  réglages et l'indicateur).
