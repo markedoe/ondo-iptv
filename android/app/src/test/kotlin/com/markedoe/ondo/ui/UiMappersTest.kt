@@ -224,10 +224,10 @@ class UiMappersTest {
 
     /**
      * A title's score is one, wherever Home shows it: the carousel's facts, the frame's header with the focus on its
-     * poster, and the poster's badge; what TMDb said this time, else what the device kept of it.
+     * poster, and the poster's badge; on its page too; what TMDb said this time, else what the device kept of it.
      */
     @Test
-    fun aTitlesTmdbScoreIsTheSameInTheCarouselTheHeaderAndItsBadge() {
+    fun aTitlesTmdbScoreIsTheSameInTheCarouselTheHeaderItsBadgeAndItsPage() {
         val kept = Fixtures.kept().mapValues { (_, title) -> title.copy(voteAverage = 7.04, voteCount = 100) }
         val answered = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, kept).hero.first().item.key
         val state = Fixtures.state().copy(tmdbRatings = mapOf(answered to TmdbRating(6.96, 200)))
@@ -238,6 +238,11 @@ class UiMappersTest {
             val badge = badges.getValue(page.item.key)
             assertEquals("${page.item.title}: the header", badge, UiMappers.titleHeader(state, page.item, kept[page.item.key], Locale.US).tmdbRating)
             assertTrue("${page.item.title}: the badge says $badge, the carousel ${page.meta}", page.meta.split(" · ").contains("TMDb $badge"))
+            val votes = when (val item = page.item) {
+                is ShowcaseItem.MovieItem -> UiMappers.movieDetail(state, item.movie, Locale.US, kept = kept).votes
+                is ShowcaseItem.SeriesItem -> UiMappers.seriesDetail(state, item.series, null, null, Locale.US, kept = kept).votes
+            }
+            assertEquals("${page.item.title}: its page", badge, votes?.let { UiMappers.formatScore(it.average, Locale.US) })
         }
     }
 

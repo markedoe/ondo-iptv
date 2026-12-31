@@ -608,6 +608,13 @@ object UiMappers {
     fun tmdbScore(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): Double? =
         (tmdbRating(state, item) ?: kept?.rating)?.average?.takeIf { it > 0 }
 
+    /**
+     * TMDb's rating of [item] with its votes, as the featured title's facts and a title's page say it: the score of its
+     * badge ([tmdbScore]), what the device [kept] when TMDb did not answer this time.
+     */
+    private fun shownRating(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): TmdbRating? =
+        (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }
+
     /** A score out of 10 as the header and the posters show it: "7.8", "7,8" in French. */
     fun formatScore(value: Double, locale: Locale): String = String.format(locale, "%.1f", value.coerceIn(0.0, 10.0))
 
@@ -657,7 +664,7 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
-            ratingFact(details?.rating ?: item.rating, (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }, labels.locale, counted = false),
+            ratingFact(details?.rating ?: item.rating, shownRating(state, item, kept), labels.locale, counted = false),
             // Last: a line too short for it all cuts the genre, never the rating.
             genre,
         ).joinToString(" · ")
@@ -1359,7 +1366,7 @@ object UiMappers {
     /**
      * A movie's page: its details, and its film's versions as badges ([MovieDetailUiState.versions]) with [selected] (one
      * the viewer picked on the page), else the default version ([defaultVersion]), the one Play plays and whose progress
-     * shows.
+     * shows. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun movieDetail(
         state: OndoState,
@@ -1368,6 +1375,7 @@ object UiMappers {
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
         specWords: StreamSpecs.Words = StreamSpecs.Words(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
     ): MovieDetailUiState {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
@@ -1383,7 +1391,7 @@ object UiMappers {
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(state.movieDetails[movie.id]?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             progress = progress(showcase.progress(version)),
             // A film is watched once one of its versions is.
             watched = films(state).versions(movie).any { showcase.progress(it)?.isFinished == true },
@@ -1400,7 +1408,7 @@ object UiMappers {
     /**
      * A series' page: its versions as badges ([SeriesDetailUiState.versions]) with [selected] (one the viewer picked on the
      * page), else the default version ([defaultSeriesVersion]); the page shows that version's seasons, episodes and
-     * progress, and its Play, My List and marks act on it.
+     * progress, and its Play, My List and marks act on it. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun seriesDetail(
         state: OndoState,
@@ -1410,6 +1418,7 @@ object UiMappers {
         locale: Locale = Locale.getDefault(),
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
     ): SeriesDetailUiState {
         val showcase = showcase(state)
         val versions = visibleSeriesVersions(state, listed)
@@ -1431,7 +1440,7 @@ object UiMappers {
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(details?.info?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             seasons = seasons,
             selectedSeason = selectedSeason ?: next?.second?.number,
             next = next?.first,

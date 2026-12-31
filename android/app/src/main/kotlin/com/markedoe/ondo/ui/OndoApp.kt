@@ -101,6 +101,7 @@ import com.markedoe.ondo.ui.components.LocalPosterMyList
 import com.markedoe.ondo.ui.components.LocalShowsMyList
 import com.markedoe.ondo.ui.components.LocalWatchedTitles
 import com.markedoe.ondo.ui.components.LocalPosterScores
+import com.markedoe.ondo.ui.components.posterScore
 import com.markedoe.ondo.ui.components.PosterMyList
 import com.markedoe.ondo.ui.components.TMDB_API_PAGE
 import com.markedoe.ondo.ui.model.ShowcaseItem
@@ -832,8 +833,10 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     var infoFor by remember(id) { mutableStateOf<String?>(null) }
     val versionWords = remember(locale) { context.resources.versionWords() }
     val specWords = remember(locale) { context.resources.specWords() }
-    val detail by produceKept<MovieDetailUiState?>("movie", null, state, id, locale, picked) {
-        withContext(Dispatchers.Default) { UiMappers.movie(state, id)?.let { UiMappers.movieDetail(state, it, locale, picked, versionWords, specWords) } }
+    // Again once its poster's score is known: the page says the same.
+    val score = posterScore("m-$id")
+    val detail by produceKept<MovieDetailUiState?>("movie", null, state, id, locale, picked, score) {
+        withContext(Dispatchers.Default) { UiMappers.movie(state, id)?.let { UiMappers.movieDetail(state, it, locale, picked, versionWords, specWords, viewModel.keptFactsNow(state)) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)
@@ -885,8 +888,10 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     // The version picked on the page (a badge), else the series' default version (UiMappers.seriesDetail).
     var picked by rememberSaveable(id) { mutableStateOf<String?>(null) }
     val versionWords = remember(locale) { context.resources.versionWords() }
-    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked) {
-        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords) } }
+    // Again once its poster's score is known: the page says the same.
+    val score = posterScore("s-$id")
+    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked, score) {
+        withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords, viewModel.keptFactsNow(state)) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)
