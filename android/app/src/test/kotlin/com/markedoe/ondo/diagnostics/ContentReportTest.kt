@@ -52,8 +52,8 @@ class ContentReportTest {
 
     private fun JsonArray.word(place: Int): String = this[place].jsonPrimitive.content
 
-    private fun movie(index: Int, name: String, category: String = "1", tmdbId: Int? = null) =
-        Movie(id = "$index", name = name, categoryId = category, streamUrl = "https://example.com/$index.mkv", tmdbId = tmdbId)
+    private fun movie(index: Int, name: String, category: String = "1", year: Int? = null) =
+        Movie(id = "$index", name = name, categoryId = category, streamUrl = "https://example.com/$index.mkv", year = year)
 
     private fun state(movies: List<Movie>) = OndoState(
         content = PlaylistContent(movies = movies, movieCategories = listOf(MediaCategory("1", "FR - Films", ContentType.MOVIE), MediaCategory("2", "Empty shelf", ContentType.MOVIE))),
@@ -65,7 +65,7 @@ class ContentReportTest {
     fun theCatalogueIsCountedAndItsDoubtfulGroupsAreListed() = runTest {
         val state = state(
             listOf(
-                movie(0, "Quiet Harbor (2019) MULTI"), movie(1, "Quiet Harbor (2019) 4K"),
+                movie(0, "Quiet Harbor (2019) MULTI", year = 2019), movie(1, "Quiet Harbor (2019) 4K", year = 2019),
                 // Without a year: left apart from the two above.
                 movie(2, "Quiet Harbor"),
                 movie(3, "Lantern Road S01E02"),
@@ -98,7 +98,7 @@ class ContentReportTest {
 
     @Test
     fun theTitlesStopAtTheBudgetAndAreSentOnce() = runTest {
-        val state = state(List(3_000) { movie(it, "Harbor number $it مدينة (2019)") })
+        val state = state(List(3_000) { movie(it, "Harbor number $it lights مدينة (2019)") })
         val report = ContentReport(sink, budget = 40_000)
         report.send(state)
         val end = of(DiagEvent.CONTENT_TITLES).last()
