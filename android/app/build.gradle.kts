@@ -14,7 +14,11 @@ val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "com.markedoe.ondo"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.markedoe.ondo"
@@ -111,7 +115,7 @@ val robolectricJars by tasks.registering(Sync::class) {
 dependencies {
     implementation(libs.ondo.core)
 
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7") // SDK 35
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7") // SDK 35
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)

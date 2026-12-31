@@ -21,11 +21,10 @@ CATALOG = ANDROID / "gradle" / "libs.versions.toml"
 
 # Robolectric's SDK level -> android-all-instrumented version, from DefaultSdkProvider of each Robolectric release
 # (robolectric/src/main/java/org/robolectric/plugins/DefaultSdkProvider.java: "<android>-robolectric-<build>-i" +
-# PREINSTRUMENTED_VERSION, 7 in 4.17). A new Robolectric release changes them: add its table here when the catalog
+# PREINSTRUMENTED_VERSION, 7 in 4.18.1). A new Robolectric release changes them: add its table here when the catalog
 # moves to it.
 ANDROID_ALL = {
-    "4.17": {
-        23: "6.0.1_r3-robolectric-r1-i7",
+    "4.18.1": {
         24: "7.0.0_r1-robolectric-r1-i7",
         25: "7.1.0_r7-robolectric-r1-i7",
         26: "8.0.0_r4-robolectric-r1-i7",
@@ -37,9 +36,9 @@ ANDROID_ALL = {
         32: "12.1-robolectric-8229987-i7",
         33: "13-robolectric-9030017-i7",
         34: "14-robolectric-10818077-i7",
-        35: "15-robolectric-13954326-i7",
-        36: "16-robolectric-13921718-i7",
-        37: "17-robolectric-15733970-i7",
+        35: "15-robolectric-14663667-2-i7",
+        36: "16-robolectric-13921718-2-i7",
+        37: "17-robolectric-16653203-i7",
     },
 }
 
@@ -169,8 +168,8 @@ class ParserTest(unittest.TestCase):
             properties_sdks("minSdk=30\n")
 
     def test_a_new_level_needs_its_jar(self):
-        needed = {ANDROID_ALL["4.17"][level] for level in {35, 34}}
-        self.assertFalse(needed <= {"15-robolectric-13954326-i7"})
+        needed = {ANDROID_ALL["4.18.1"][level] for level in {35, 34}}
+        self.assertFalse(needed <= {"15-robolectric-14663667-2-i7"})
 
 
 class RobolectricOfflineTest(unittest.TestCase):
