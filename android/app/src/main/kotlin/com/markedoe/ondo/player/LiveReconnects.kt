@@ -7,7 +7,7 @@ import kotlin.random.Random
 /**
  * The reconnections a live channel makes by itself (its server closed it, it failed after it played), the rule of the
  * Apple app's `LiveReconnects`: the first at once (a short drop costs the viewer nothing), then each after a wait on the
- * schedule of [PlaybackRecovery] (`baseDelay` doubled each time, at most `maxDelay`, times a jitter so that many players do
+ * schedule of [PlaybackRecovery] (`baseDelay` doubled each time, at most [LONGEST_WAIT], times a jitter so that many players do
  * not come back to a provider at the same instant). The waits follow the channel's openings, a change of address included:
  * a provider that refuses a second connection is not asked faster because the channel has two addresses. At most [LIMIT]
  * in a row for an address, [TOTAL] for the channel. They are forgotten after `freshAfter` of pictures moving in a row, not
@@ -85,7 +85,7 @@ class LiveReconnects(private val jitter: () -> Double = { 0.8 + Random.nextDoubl
         total += 1
         if (total == 1) return 0.0
         var delay = rules.baseDelay
-        repeat(total - 2) { delay = min(rules.maxDelay, delay * 2) }
+        repeat(total - 2) { delay = min(LONGEST_WAIT, delay * 2) }
         return delay * jitter()
     }
 
@@ -95,6 +95,9 @@ class LiveReconnects(private val jitter: () -> Double = { 0.8 + Random.nextDoubl
 
         /** The same for a channel with several addresses, all of them together, the changes of address counted. */
         const val TOTAL = 10
+
+        /** The longest wait before an opening, in seconds, before the jitter: a channel is live, the viewer waits for it. */
+        const val LONGEST_WAIT = 8.0
 
         /** An address its server closed this many times gives way to the next one. */
         const val CLOSES = 2
