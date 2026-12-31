@@ -1,5 +1,7 @@
-• You can hide Home's carousel (Settings, Row Order)
-• When a film or episode's source is slow, the player says so and asks whether to keep waiting or switch to another version, if there is one. Nothing switches without you
-• Playback that cannot resume now ends with a clear message and Try Again instead of trying for ever, and live channels reconnect faster
+• Subtitles too early or too late? Subtitle sync in the player shifts them while the film plays, and Ondo remembers it for that title (subtitle files, and streams the VLC engine plays)
+• With TMDb, overviews are shown in your language when TMDb has one
+• A film, an episode, a replay or a channel that freezes is started again by itself. When it cannot resume, a clear message says why, with Try Again
+• Nothing refreshes while you watch: playlists and the guide wait until playback ends
+• When the source of a film or episode is slow, the player says so and asks whether to keep waiting or switch to another version, if there is one. Nothing switches without you
+• Home's carousel can be hidden (Settings, Row Order)
 • For a series in several versions, what you have watched is remembered for each version, and versions of a same title are grouped better
-• The same episode offered twice now shows once

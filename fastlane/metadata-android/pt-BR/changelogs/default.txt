@@ -1,4 +1,6 @@
-• Você pode ocultar o carrossel do Início (Configurações, Ordem das fileiras)
-• Fonte lenta num filme ou episódio? O player avisa e pergunta: esperar, ou trocar para outra versão, se houver. Nada muda sem você
-• O que não consegue voltar termina com uma mensagem clara e Tentar novamente, sem tentativas sem fim. Canais ao vivo que caem reconectam sozinhos
-• Séries com várias versões lembram o que você viu em cada uma, e as versões de um título são mais bem agrupadas
+• Sincronização das legendas: ajuste no player as que chegam antes ou depois
+• Com o TMDb, sinopses no seu idioma
+• Um filme ou canal congelado volta sozinho. Se a fonte está lenta, você escolhe: esperar ou trocar de versão
+• Nada é atualizado enquanto você assiste
+• Na TV, Início, Filmes e Séries rolam com mais fluidez
+• O carrossel pode ser ocultado (Configurações, Ordem das fileiras)

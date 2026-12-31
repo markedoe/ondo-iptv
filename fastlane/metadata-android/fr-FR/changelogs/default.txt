@@ -1,4 +1,6 @@
-• Le carrousel de l'accueil se masque (Réglages, Ordre des rangées)
-• Source d'un film ou épisode lente ? Le lecteur le dit et demande : patienter, ou passer à une autre version s'il y en a une. Rien ne change sans vous
-• Une lecture impossible à reprendre finit par un message clair et Réessayer, pas des essais sans fin. Les chaînes en direct coupées se reconnectent seules
-• Séries en plusieurs versions : le visionnage est retenu pour chacune, et les versions d'un titre sont mieux regroupées
+• Synchronisation des sous-titres : décalez-les dans le lecteur s'ils sont en avance ou en retard
+• Avec TMDb, les résumés dans votre langue
+• Un film ou une chaîne figés repartent seuls. Source lente : à vous de choisir, patienter ou changer de version
+• Rien ne s'actualise pendant la lecture
+• Sur TV, Accueil, Films et Séries défilent mieux
+• Le carrousel se masque (Réglages, Ordre des rangées)
