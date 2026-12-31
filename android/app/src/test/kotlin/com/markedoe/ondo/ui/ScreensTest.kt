@@ -146,7 +146,7 @@ class ScreensTest {
 
     @Test
     fun settingsHaveLiveDiagnosticsOnlyInABuildThatHasIt() {
-        fun live(address: String) = LiveDiagnostics(address, { _, _ -> RelayClaim(ClaimAnswer.REFUSED) }, { _, _, _, _ -> RelayAnswer.SENT })
+        fun live(address: String) = LiveDiagnostics(address, { _, _ -> RelayClaim(ClaimAnswer.REFUSED) }, { _, _, _, _ -> RelayAnswer.SENT }, clock = { 0L })
         val state = UiMappers.settings(Fixtures.state(), "1.0.0") { if (it) "Xtream Codes" else "M3U playlist" }
         var actions by mutableStateOf(SettingsActions(liveDiagnostics = live("")))
         compose.setContent { OndoTheme { SettingsScreen(state, actions) } }
