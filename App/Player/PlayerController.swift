@@ -192,6 +192,13 @@ final class PlayerController: NSObject {
     /// The item kept, paused, while what is shown over AirPlay or in picture in picture waits to open again
     /// (`closeForWait`): its own late failure, end or clock says nothing any more.
     @ObservationIgnored private weak var heldItem: AVPlayerItem?
+    /// AVPlayer showed the item moving: shown elsewhere, it is no longer handed to VLC (`keepsOffVLC`).
+    @ObservationIgnored var itemPlayed = false
+    /// This class pauses the player for its own needs, not the viewer (`rateChanged`).
+    @ObservationIgnored private var pausesItself = false
+    @ObservationIgnored private var rateObserver: NSObjectProtocol?
+    /// VLC's last sample of a channel (`record`).
+    @ObservationIgnored var lastLiveSample: PlaybackSample?
     /// Tests: whether the picture is shown elsewhere (`showsElsewhere`), in place of AirPlay's and picture in picture's.
     @ObservationIgnored var showsElsewhereForTests: Bool?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
@@ -241,6 +248,10 @@ final class PlayerController: NSObject {
             let status = player.timeControlStatus
             Task { @MainActor in self?.timeControlStatusChanged(status) }
         }
+        rateObserver = NotificationCenter.default.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { [weak self] note in
+            let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String
+            MainActor.assumeIsolated { self?.rateChanged(asked: reason == AVPlayer.RateDidChangeReason.setRateCalled.rawValue) }
+        }
         externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
             let active = player.isExternalPlaybackActive
             Task { @MainActor in self?.isExternalPlaybackActive = active }
@@ -250,6 +261,10 @@ final class PlayerController: NSObject {
                 self?.tick(time)
             }
         }
+    }
+
+    deinit {
+        if let rateObserver { NotificationCenter.default.removeObserver(rateObserver) }
     }
 
     var isLive: Bool { item?.isLive ?? false }
@@ -288,7 +303,9 @@ final class PlayerController: NSObject {
         sessionSubtitlesOff = false
         candidates = item.candidateURLs
         candidateIndex = 0
+        itemPlayed = false
         liveReconnects = makeLiveReconnects()
+        lastLiveSample = nil
         currentTime = item.startPosition ?? 0
         duration = 0
         audioTracks = []
@@ -427,9 +444,7 @@ final class PlayerController: NSObject {
         noteAppleFailure(error, item: playerItem)
         keepPositionForFallback()
         if restartRemuxIfItsServerFailed() { return }
-        // AirPlay and picture in picture show this player's own picture. VLC draws in the app only, so it is no fallback:
-        // it would leave the TV connected without a picture, or close the picture in picture window.
-        let elsewhere = showsElsewhere
+        if isLive { liveReconnects.stopped() }
         let onTV = isExternalPlaybackActive || player.isExternalPlaybackActive
         // 1. Next candidate URL (e.g. `.m3u8` variant of a `.ts` stream, other catch-up endpoint).
         if let next = nextCandidate(from: candidateIndex + 1) {
@@ -437,8 +452,9 @@ final class PlayerController: NSObject {
             loadCurrentCandidate()
             return
         }
-        // 1b. Format AVFoundation cannot play: hand the stream over to VLC.
-        if !elsewhere, PlayerEngine.isVLCAvailable && enginePreference == .automatic && !forceVLCForItem {
+        // 1b. Format AVFoundation cannot play: hand the stream over to VLC, which draws in the app only: never while a
+        // TV shows this player's picture, nor in picture in picture once the item played there.
+        if !onTV, !keepsOffVLC, PlayerEngine.isVLCAvailable && enginePreference == .automatic && !forceVLCForItem {
             forceVLCForItem = true
             candidateIndex = 0
             loadCurrentCandidate()
@@ -454,6 +470,8 @@ final class PlayerController: NSObject {
             reconnectLive(failure: (message, attribution))
             return
         }
+        // Play in the picture in picture window then tries again (`rateChanged`).
+        if showsElsewhere { holdItem() }
         state = .failed(message: message, attribution: attribution)
         if onTV { return }
         // Automatic reconnection off: the other sources of a film are still listed under Retry.
@@ -510,11 +528,15 @@ final class PlayerController: NSObject {
         loadCurrentCandidate()
     }
 
-    /// The first address from `start` that may open now, nil when none is left. While the picture is shown elsewhere
-    /// (`showsElsewhere`), those that need VLC are passed over.
+    /// The first address from `start` that may open now, nil when none is left: those that need VLC are passed over while
+    /// `keepsOffVLC`.
     func nextCandidate(from start: Int) -> Int? {
-        candidates.indices.first { $0 >= start && !(showsElsewhere && needsVLC(candidates[$0])) }
+        candidates.indices.first { $0 >= start && !(keepsOffVLC && needsVLC(candidates[$0])) }
     }
+
+    /// VLC draws in the app only: taking over, it would close the picture in picture window, or leave the TV without a
+    /// picture. An item that never played (the next channel or episode) may be one only VLC plays: it gets it.
+    var keepsOffVLC: Bool { itemPlayed && showsElsewhere }
 
     /// VLC would open `url`, not AVPlayer (itself, or through the MKV remux).
     private func needsVLC(_ url: URL) -> Bool {
@@ -523,8 +545,9 @@ final class PlayerController: NSObject {
     }
 
     /// A live channel opened again by itself (closed by the provider, stalled, failed after opening): what plays is
-    /// closed, then it opens again after `LiveReconnects`' wait. Past its limit without a good stretch of playback, the
-    /// error with Retry (`failure`, else that the channel keeps stopping); with automatic reconnection off, that error at
+    /// closed, then it opens again after `LiveReconnects`' wait, at the same address; closed twice, at the next one; after
+    /// a `failure`, which every address had, at the first. Past its limit without a good stretch of playback, the
+    /// error with Try Again (`failure`, else that the channel keeps stopping); with automatic reconnection off, that error at
     /// once. A paused channel stays paused. The wait, nil when it gave up or for a film.
     @discardableResult
     func reconnectLive(failure: (String, ErrorAttribution)? = nil) -> Double? {
@@ -532,26 +555,31 @@ final class PlayerController: NSObject {
         closeForWait()
         guard autoRetry else {
             note("live stream stopped, automatic reconnection off")
-            let (message, attribution) = failure
-                ?? (String(localized: "This channel stopped: the provider may have closed it, or the connection limit is reached."), .provider)
-            state = .failed(message: message, attribution: attribution)
+            stopLive(failure: failure)
             return nil
         }
-        guard let delay = liveReconnects.next() else {
-            note("live reconnections: gave up after \(LiveReconnects.limit)")
-            let (message, attribution) = failure
-                ?? (String(localized: "This channel keeps stopping: the provider may have closed it, or the connection limit is reached."), .provider)
-            state = .failed(message: message, attribution: attribution)
-            return nil
+        liveReconnects.stopped()
+        var delay: Double = 0
+        if failure == nil, liveReconnects.leavesAddress, let next = nextCandidate(from: candidateIndex + 1) {
+            note("live stream stopped again: next address")
+            liveReconnects.nextAddress()
+            candidateIndex = next
+        } else {
+            guard let wait = liveReconnects.next() else {
+                note("live reconnections: gave up after \(liveReconnects.total)")
+                stopLive(failure: failure)
+                return nil
+            }
+            note("live reconnection \(liveReconnects.count) of \(LiveReconnects.limit) in \(String(format: "%.1f", wait)) s")
+            delay = wait
+            if failure != nil { candidateIndex = 0 }
         }
-        note("live reconnection \(liveReconnects.count) of \(LiveReconnects.limit) in \(String(format: "%.1f", delay)) s")
-        candidateIndex = 0
         // Paused by the viewer, the sleep timer or a cast: it opens again paused, at the channel's edge.
         state = playsWhenReady ? .loading : .paused
         retryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self else { return }
-            self.candidateIndex = self.nextCandidate(from: 0) ?? 0
+            self.candidateIndex = self.nextCandidate(from: self.candidateIndex) ?? self.nextCandidate(from: 0) ?? 0
             self.loadCurrentCandidate()
         }
         return delay
@@ -570,7 +598,16 @@ final class PlayerController: NSObject {
     // MARK: - Transport
 
     func play() {
+        if isFailed {
+            retry()
+            return
+        }
         playsWhenReady = true
+        if let heldItem, heldItem === player.currentItem {
+            // It opens again in a moment, and plays then.
+            state = .loading
+            return
+        }
         if activeEngine == .vlc {
             playVLC()
             return
@@ -598,6 +635,53 @@ final class PlayerController: NSObject {
             player.pause()
         }
         reportProgress(force: true)
+    }
+
+    /// AVKit (the picture in picture window, the TV's remote) and the system drive the AVPlayer without `play()` and
+    /// `pause()`: what was asked there is kept for the next opening. A rate above zero always means play. A player that
+    /// stopped was paused by the viewer only when nothing else explains it (`isPauseOfTheViewer`): in doubt, it plays.
+    /// `asked`: the rate was set, not changed by an interruption or the background.
+    private func rateChanged(asked: Bool) {
+        // The rate now, not the one when the notification left: a late one says nothing.
+        guard activeEngine == .apple, !pausesItself, let playing = player.currentItem else { return }
+        guard player.rate > 0 else {
+            if playsWhenReady, asked, isPauseOfTheViewer(playing) { playsWhenReady = false }
+            return
+        }
+        playsWhenReady = true
+        guard playing === heldItem else { return }
+        if isFailed {
+            // Play over the error, in the picture in picture window: Try Again, once AVKit's own call is over.
+            Task { [weak self] in
+                guard let self, self.isFailed else { return }
+                self.retry()
+            }
+        } else {
+            state = .loading
+        }
+    }
+
+    private func isPauseOfTheViewer(_ playing: AVPlayerItem) -> Bool {
+        guard state == .playing || state == .paused || state == .loading else { return false }
+        guard playing !== heldItem, playing.status == .readyToPlay, playing.error == nil else { return false }
+        // Out of data.
+        if playing.isPlaybackBufferEmpty, !playing.isPlaybackLikelyToKeepUp { return false }
+        // At its end.
+        let total = playing.duration.seconds
+        return !(total.isFinite && playing.currentTime().seconds >= total - 1)
+    }
+
+    /// Pauses the player for this class's own needs: no pause of the viewer's.
+    private func pauseItself() {
+        pausesItself = true
+        player.pause()
+        pausesItself = false
+    }
+
+    /// Ends what AVPlayer plays, its connection included.
+    func emptyPlayer() {
+        pauseItself()
+        player.replaceCurrentItem(with: nil)
     }
 
     func togglePlayPause() {
@@ -669,8 +753,7 @@ extension PlayerController {
         healthTask?.cancel()
         stopRecovery()
         sleepTimerEnd = nil
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        emptyPlayer()
         stopVLC()
         stopRemux()
         activeEngine = .apple
@@ -736,7 +819,10 @@ extension PlayerController {
             pendingStart = nil
         }
         if seconds.isFinite {
-            if isLive, seconds > currentTime, player.timeControlStatus == .playing { liveReconnects.moved(now: clock) }
+            if seconds > currentTime, player.timeControlStatus == .playing {
+                itemPlayed = true
+                if isLive { liveReconnects.moved(now: clock) }
+            }
             currentTime = seconds
         }
         if let playerItem = player.currentItem {
@@ -768,6 +854,11 @@ extension PlayerController {
     private func timeControlStatusChanged(_ status: AVPlayer.TimeControlStatus) {
         guard activeEngine == .apple else { return }
         defer { updateNowPlaying() }
+        if let heldItem, heldItem === player.currentItem {
+            // It waits to open again: what the held item does is not the state of the channel or the film.
+            isBuffering = false
+            return
+        }
         switch status {
         case .playing:
             isBuffering = false
@@ -1082,8 +1173,7 @@ extension PlayerController {
     func closeEngines() {
         retryTask?.cancel()
         stallTask?.cancel()
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        emptyPlayer()
         stopVLC()
         stopRemux()
         isBuffering = false
@@ -1104,10 +1194,11 @@ extension PlayerController {
         isBuffering = false
     }
 
-    /// Keeps the player's item, paused, until the next opening replaces it (`closeForWait`).
+    /// Keeps the player's item, paused, until the next opening replaces it (`closeForWait`). AVFoundation has no way to end
+    /// the item's connection and keep the item: only a remuxed film's is closed meanwhile (`stopRemux`).
     func holdItem() {
-        player.pause()
         heldItem = player.currentItem
+        pauseItself()
     }
 
     private func shouldUseVLC(for url: URL) -> Bool {
@@ -1256,6 +1347,7 @@ extension PlayerController {
     }
 
     private func handleVLCFailure() {
+        if isLive { liveReconnects.stopped() }
         if candidateIndex + 1 < candidates.count {
             candidateIndex += 1
             loadCurrentCandidate()
@@ -1273,8 +1365,7 @@ extension PlayerController {
     }
 
     private func startVLC(url: URL, item: PlaybackItem) {
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        emptyPlayer()
         activeEngine = .vlc
         let backend = vlc()
         pendingStart = Self.resumeStart(for: item)

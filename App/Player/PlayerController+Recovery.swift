@@ -66,6 +66,8 @@ extension PlayerController {
     private static func makeStallWatch() -> PlaybackRecovery {
         var rules = PlaybackRecovery.Rules()
         rules.maxActions = 0
+        // Nothing opens the film again: a gap in the network is given the whole bound to end by itself.
+        rules.quietStallBound = rules.stallBound
         return PlaybackRecovery(rules: rules)
     }
 
@@ -277,6 +279,11 @@ extension PlayerController {
         sources.withdraw()
         recovery?.questionWithdrawn()
         recoverySuspected = false
+    }
+
+    /// Whether `item`, playing here, is the one the TV has (`castingItemID`): this player waits beside it.
+    func followCasting(_ castingItemID: String?, playing item: PlaybackItem?) {
+        isCasting = castingItemID != nil && castingItemID == item?.id
     }
 
     /// The TV plays the film now: a question, or the way back from a change, would start this player beside it.

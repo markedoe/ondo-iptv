@@ -674,7 +674,7 @@ struct PlayerView: View {
 
     /// Tells the player whether its item plays on the TV instead.
     private func followCasting() {
-        controller.isCasting = cast.castingItemID != nil && cast.castingItemID == session.playingItem?.id
+        controller.followCasting(cast.castingItemID, playing: session.playingItem)
     }
 
     private func stopCasting() {

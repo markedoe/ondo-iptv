@@ -22,6 +22,7 @@ extension PlayerController {
                 if let sample { self.record(sample) }
                 // The watchdogs of a film or an episode (PlayerController+Recovery), with or without an engine's sample.
                 self.sampleRecovery(receivedBytes: sample?.receivedBytes ?? 0)
+                self.sampleLive()
             }
         }
     }
@@ -41,6 +42,13 @@ extension PlayerController {
         health.add(sample)
         noteTimings(sample, freezesBefore: freezes)
         guard activeEngine == .vlc else { return }
+        if isLive, state == .playing {
+            if let last = lastLiveSample,
+               sample.displayedPictures > last.displayedPictures || sample.consumedBytes > last.consumedBytes {
+                liveReconnects.showsLife()
+            }
+            lastLiveSample = sample
+        }
         #if canImport(VLCKitSPM)
         // A provider (or a connection) whose stop used up the buffer gets a longer one from the next item on.
         if isLive && liveBufferSetting == 0 {

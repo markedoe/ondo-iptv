@@ -433,8 +433,9 @@ final class PlaybackRecoveryAppTests: XCTestCase {
 
     /// A film whose title has `others` as other sources, already looked up: nothing here waits for a task. The device's
     /// own network says nothing.
-    private func playing(others: [PlaySource]) -> PlayerController {
+    private func playing(others: [PlaySource], reconnects: Bool = true) -> PlayerController {
         let controller = player()
+        controller.autoRetry = reconnects
         controller.monitorsNetwork = false
         controller.load(film())
         controller.recoveryTask?.cancel()
@@ -540,6 +541,18 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         XCTAssertNil(controller.sources.notice)
     }
 
+    /// The TV has the film playing here, another one, or nothing.
+    func testCastingIsFollowedByItem() {
+        let controller = player()
+        let item = film()
+        controller.followCasting(item.id, playing: item)
+        XCTAssertTrue(controller.isCasting)
+        controller.followCasting("another", playing: item)
+        XCTAssertFalse(controller.isCasting)
+        controller.followCasting(nil, playing: nil)
+        XCTAssertFalse(controller.isCasting, "nothing cast, nothing playing")
+    }
+
     /// Before the fix the wait before a film opened again emptied the player, which closed picture in picture. A failure
     /// there is never handed to VLC either.
     func testAFilmShownElsewhereKeepsItsItemThroughTheWaits() async throws {
@@ -549,6 +562,7 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         controller.recoverySleep = { await waits.wait($0) }
         controller.showsElsewhereForTests = true
         controller.load(film())
+        controller.itemPlayed = true
         let item = try XCTUnwrap(controller.player.currentItem)
         NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
         try await settle { controller.recoveryNotice != nil }
@@ -600,6 +614,15 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         controller.retry()
         XCTAssertEqual(controller.state, .loading)
         XCTAssertEqual(controller.item?.startPosition, 910, "where the film was")
+
+        // A gap in the network, no byte at all, may end by itself: before the fix it was the error after 12 s.
+        let quiet = playing(others: [], reconnects: false)
+        for _ in 0..<20 { half(quiet, moving: true) }
+        for _ in 0..<50 { half(quiet, moving: false, receiving: false) }
+        XCTAssertFalse(quiet.isFailed, "25 s without a byte")
+        for _ in 0..<4 { half(quiet, moving: true) }
+        for _ in 0..<70 where !quiet.isFailed { half(quiet, moving: false, receiving: false) }
+        XCTAssertTrue(quiet.isFailed)
 
         // One that never starts too.
         let silent = player()

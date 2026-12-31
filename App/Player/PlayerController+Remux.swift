@@ -26,8 +26,7 @@ extension PlayerController {
             // Picture in picture closes with an empty player: what it shows stays, paused, while the film opens.
             holdItem()
         } else {
-            player.pause()
-            player.replaceCurrentItem(with: nil)
+            emptyPlayer()
         }
         noteAttempt(url, engine: "the system player (MKV remuxed)")
         let headers = item.headers.dictionary
@@ -83,7 +82,7 @@ extension PlayerController {
     /// The remux could not start: VLC plays the film, unless the Apple engine is chosen, which cannot open the MKV file
     /// itself (AVPlayer would fail with a message about Xtream's HLS format): a message names the engines that can.
     func remuxFailed(_ error: Error) {
-        if enginePreference != .apple, showsElsewhere {
+        if enginePreference != .apple, keepsOffVLC {
             // VLC draws in the app only: the picture in picture window would close.
             note("remux not possible (\(error)), in picture in picture")
             let message = String(localized: "Playback failed.")
