@@ -11,13 +11,10 @@ import IPTVCore
 final class PlaybackRecoveryAppTests: XCTestCase {
     private let playlistID = UUID()
     private var controllers: [PlayerController] = []
-    private var folders: [URL] = []
 
     override func tearDown() async throws {
         for controller in controllers { controller.stop() }
         controllers = []
-        for folder in folders { try? FileManager.default.removeItem(at: folder) }
-        folders = []
     }
 
     private func address(_ name: String) -> URL { URL(string: "http://127.0.0.1:9/\(name)")! }
@@ -745,89 +742,5 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         let none = PlayerController.filmHeaders(["Referer": "http://example.com/"])
         XCTAssertEqual(none.agent, defaultIPTVUserAgent)
         XCTAssertEqual(none.fields, ["Referer": "http://example.com/"])
-    }
-
-    // MARK: Refreshes
-
-    /// A model whose catalogue (one film) is due for its refresh, the provider's list having gained a film since, and
-    /// the session of a film that plays (not started: nothing is opened for real). The refresh is held.
-    private func modelHoldingARefresh() async throws -> (AppModel, Playlist, PlaybackSession) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OndoRecovery-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        folders.append(folder)
-        let file = folder.appendingPathComponent("list.m3u")
-        let one = "#EXTM3U\n#EXTINF:6000 group-title=\"Movies\",Glass City (2024)\nhttp://127.0.0.1:9/glass.mp4\n"
-        try Data(one.utf8).write(to: file)
-        let model = AppModel(storageRoot: folder, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
-        await model.bootstrap()
-        try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 24))
-        XCTAssertEqual(model.content.movies.count, 1)
-        // The provider's list gained a film, and the catalogue is due.
-        try Data((one + "#EXTINF:6000 group-title=\"Movies\",Quiet Water (2023)\nhttp://127.0.0.1:9/quiet.mp4\n").utf8).write(to: file)
-        var due = try XCTUnwrap(model.activePlaylist)
-        due.lastRefreshedAt = Date(timeIntervalSinceNow: -48 * 3_600)
-        model.refreshAfterPlayback = .milliseconds(100)
-
-        // A film's session, not started: nothing is opened for real.
-        var playing = film()
-        playing.reference.playlistID = due.id
-        let session = PlaybackSession(queue: [playing], index: 0)
-        model.sessions[session.id] = session
-        await model.activate(due)
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(model.content.movies.count, 1, "nothing under the player")
-        XCTAssertEqual(model.heldRefresh, due.id)
-        return (model, due, session)
-    }
-
-    /// A catalogue due for its refresh is not downloaded while a film plays (it was, under the stream), and is once the
-    /// film has been over for a while.
-    func testADueRefreshWaitsForTheFilmAndFollowsIt() async throws {
-        let (model, _, session) = try await modelHoldingARefresh()
-        model.endSession(session)
-        try await settle { model.content.movies.count == 2 }
-        XCTAssertEqual(model.content.movies.count, 2, "once the film is over")
-        XCTAssertNil(model.heldRefresh)
-
-        // A channel holds nothing.
-        var channel = film()
-        channel.isLive = true
-        let live = PlaybackSession(queue: [channel], index: 0)
-        model.sessions[live.id] = live
-        XCTAssertFalse(model.holdsUnaskedRefresh())
-        model.sessions[live.id] = nil
-    }
-
-    /// The hold was only released by the end of the session: a film left paused behind the app, or for days, kept the
-    /// catalogue old for as long. Behind the app nothing waits.
-    func testNothingWaitsForTheFilmBehindTheApp() async throws {
-        let (model, _, session) = try await modelHoldingARefresh()
-        model.setInForeground(false)
-        XCTAssertFalse(model.holdsUnaskedRefresh())
-        try await settle { model.content.movies.count == 2 }
-        XCTAssertEqual(model.content.movies.count, 2, "the session is still there")
-        XCTAssertNotNil(model.sessions[session.id])
-        XCTAssertNil(model.heldRefresh)
-        model.setInForeground(true)
-        model.sessions[session.id] = nil
-    }
-
-    /// Nor longer than the cap (three hours; shortened here), with the film still open on screen.
-    func testARefreshWaitsNoLongerThanItsCap() async throws {
-        let (model, due, session) = try await modelHoldingARefresh()
-        XCTAssertTrue(model.holdsUnaskedRefresh())
-        XCTAssertEqual(model.maxRefreshHold, .seconds(3 * 3_600))
-        // The same hold, with a cap that is over: asked again, it waits no more.
-        model.heldRefresh = nil
-        model.heldSince = nil
-        model.heldCapTask?.cancel()
-        model.heldCapTask = nil
-        model.maxRefreshHold = .milliseconds(150)
-        await model.activate(due)
-        XCTAssertEqual(model.heldRefresh, due.id)
-        try await settle { model.content.movies.count == 2 }
-        XCTAssertEqual(model.content.movies.count, 2)
-        XCTAssertNotNil(model.sessions[session.id])
-        model.sessions[session.id] = nil
     }
 }

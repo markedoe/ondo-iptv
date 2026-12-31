@@ -307,10 +307,10 @@ final class LocalSyncTests: XCTestCase {
         XCTAssertTrue(applied)
         XCTAssertTrue(model.playlists.isEmpty)
         XCTAssertFalse(model.content.channels.isEmpty, "nothing is emptied under the player")
-        XCTAssertEqual(model.contentAfterPlayback, .activate)
+        XCTAssertTrue(model.activatesAfterPlayback)
 
         model.sessions[session.id] = nil
-        await model.followSyncedContent(.activate)
+        await model.followSyncedContent()
         XCTAssertTrue(model.content.channels.isEmpty)
     }
 

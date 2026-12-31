@@ -1391,6 +1391,46 @@
         }
       }
     },
+    "A playlist cannot be loaded while something plays. Close the player, then try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une playlist ne peut pas être chargée pendant une lecture. Fermez le lecteur, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede cargar una playlist mientras algo se reproduce. Cierra el reproductor y vuelve a intentarlo."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível carregar uma playlist enquanto algo está em reprodução. Feche o player e tente de novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放时无法载入播放列表。请关闭播放器后重试。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن تحميل قائمة تشغيل أثناء التشغيل. أغلق المشغّل ثم حاول مرة أخرى."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कुछ चलते समय प्लेलिस्ट लोड नहीं हो सकती। प्लेयर बंद करें, फिर दोबारा कोशिश करें।"
+          }
+        }
+      }
+    },
     "API Read Access Token": {
       "localizations": {
         "fr": {
@@ -18037,6 +18077,46 @@
         }
       }
     },
+    "This playlist loads once playback ends.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette playlist se charge à la fin de la lecture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta playlist se carga cuando termine la reproducción."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta playlist é carregada quando a reprodução terminar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放结束后将载入此播放列表。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُحمَّل قائمة التشغيل هذه بعد انتهاء التشغيل."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह प्लेलिस्ट प्लेबैक खत्म होने पर लोड होती है।"
+          }
+        }
+      }
+    },
     "This source is too slow: the video keeps stopping.": {
       "localizations": {
         "fr": {
@@ -18153,6 +18233,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "आपकी टिप के लिए धन्यवाद!"
+          }
+        }
+      }
+    },
+    "Updates wait until playback ends.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les mises à jour attendent la fin de la lecture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las actualizaciones esperan a que termine la reproducción."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As atualizações esperam o fim da reprodução."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放结束后才会更新。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنتظر التحديثات انتهاء التشغيل."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अपडेट प्लेबैक खत्म होने का इंतज़ार करते हैं।"
           }
         }
       }

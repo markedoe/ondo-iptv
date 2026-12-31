@@ -310,7 +310,7 @@ struct SettingsView: View {
                     Label("Days of guide: \(model.settings.epgDaysAhead)", systemImage: "calendar")
                 }
                 Button {
-                    model.loadEPG(force: true)
+                    model.refreshGuide()
                 } label: {
                     HStack {
                         Label("Refresh TV Guide", systemImage: "arrow.clockwise")

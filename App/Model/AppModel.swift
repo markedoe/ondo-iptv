@@ -5,6 +5,8 @@ import Observation
 enum LoadPhase: Equatable {
     case idle
     case loading(String)
+    /// Nothing to show yet: it is downloaded once playback ends (`RefreshHold`).
+    case waiting(String)
     case loaded
     case failed(message: String, attribution: ErrorAttribution)
 
@@ -55,21 +57,29 @@ struct ContentIndex: Sendable {
 
     init() {}
 
+    /// The build of a refresh stopped by playback ends early: its task is cancelled, and what it made is dropped
+    /// (`AppModel.untilPlayback`).
     init(content: PlaylistContent) {
         channelsByCategory = Dictionary(grouping: content.channels, by: \.categoryID)
         moviesByCategory = Dictionary(grouping: content.movies, by: \.categoryID)
         seriesByCategory = Dictionary(grouping: content.series, by: \.categoryID)
+        if Task.isCancelled { return }
         channelsByID = Dictionary(content.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         moviesByID = Dictionary(content.movies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         seriesByID = Dictionary(content.series.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if Task.isCancelled { return }
         channelsByMatchKey = Dictionary(grouping: content.channels, by: { TextNormalizer.channelMatchKey($0.name) })
             .filter { $0.value.count > 1 && !$0.key.isEmpty }
         for (key, versions) in channelsByMatchKey {
             for channel in versions { matchKeyByChannelID[channel.id] = key }
         }
+        if Task.isCancelled { return }
         search = SearchEngine(content: content)
+        if Task.isCancelled { return }
         films = FilmVersions.of(content.movies)
+        if Task.isCancelled { return }
         shows = SeriesVersions.of(content.series)
+        if Task.isCancelled { return }
         titleTags = TitleTags(content: content)
     }
 }
@@ -195,16 +205,9 @@ final class AppModel {
     /// The profile each item played was started in (`playbackKey`): its progress goes there, whichever profile is open
     /// when it is saved, and nowhere once that profile is deleted.
     @ObservationIgnored var playbackProfiles: [String: UUID] = [:]
-    /// What sync changed in the playlist in use while something played: the catalogue follows once playback ends
-    /// (`endSession`, `followSyncedContent`), never under the player.
-    @ObservationIgnored var contentAfterPlayback: ContentAfterPlayback?
-
-    enum ContentAfterPlayback: Equatable {
-        /// The playlist in use became another one (or none): it is opened then.
-        case activate
-        /// The address or login of this playlist changed: its catalogue is downloaded again then.
-        case reload(UUID)
-    }
+    /// Sync made another playlist the one in use (or left none) while something played: it is opened once playback ends
+    /// (`playbackClosed`, `followSyncedContent`), never under the player.
+    @ObservationIgnored var activatesAfterPlayback = false
 
     /// Also used by sync (`AppModel+Sync`), when a profile deleted elsewhere goes.
     @ObservationIgnored let libraryWriter: LibraryWriter
@@ -244,17 +247,8 @@ final class AppModel {
     @ObservationIgnored var seriesDetailsCache: [String: SeriesDetails] = [:]
     /// The sources that failed lately, per playlist, on this device only (AppModel+Sources).
     @ObservationIgnored var sourceMemories: [UUID: SourceMemory] = [:]
-    /// The playlist whose daily refresh, and the one whose guide, wait for a film or an episode to end
-    /// (`holdsUnaskedRefresh`).
-    @ObservationIgnored var heldRefresh: UUID?
-    @ObservationIgnored var heldGuide: UUID?
-    @ObservationIgnored var heldRefreshTask: Task<Void, Never>?
-    /// How long after a film or an episode ends what waited for it starts (tests shorten it).
-    @ObservationIgnored var refreshAfterPlayback: Duration = .seconds(30)
-    /// Since when something waits, and the longest it does: a film left paused for days holds nothing back for days.
-    @ObservationIgnored var heldSince: ContinuousClock.Instant?
-    @ObservationIgnored var heldCapTask: Task<Void, Never>?
-    @ObservationIgnored var maxRefreshHold: Duration = .seconds(3 * 3_600)
+    /// The refreshes that wait for playback to end, and those under way (AppModel+RefreshHold).
+    @ObservationIgnored let refreshHold = RefreshHold()
     /// What each title is tagged with for the selections, worked out once per catalogue and what is known of it
     /// (AppModel+Selections).
     @ObservationIgnored var selectionTagsCache: SelectionTags?
@@ -618,10 +612,14 @@ final class AppModel {
         if !force, let loaded = trendingLoadedFor, loaded.playlist == playlist.id, Date().timeIntervalSince(loaded.date) < 6 * 3600 {
             return
         }
-        let language = Locale.preferredLanguages.first ?? "en-US"
+        guard !screenMetadataWaits() else { return }
+        let client = TMDbClient(credential: credential, http: http, language: Locale.preferredLanguages.first ?? "en-US")
         let items: [TMDbItem]
         do {
-            items = try await TMDbClient(credential: credential, http: http, language: language).trending()
+            items = try await untilPlayback(.metadata, stopsWithCaller: true) { try await client.trending() }
+        } catch is RefreshHold.Stopped {
+            refreshHold.screensAsked = true
+            return
         } catch {
             noteTMDbFailure(error, credential: credential)
             return
@@ -641,16 +639,17 @@ final class AppModel {
 
     // MARK: - Playlists
 
-    /// Downloads the playlist once to validate it, then saves and activates it.
+    /// Downloads the playlist once to validate it, then saves and activates it. Refused while something plays
+    /// (`RefreshHold.Stopped`): the form says so and keeps what was typed.
     func addPlaylist(_ playlist: Playlist) async throws {
         let loader = self.loader
-        let fresh = try await Task.detached { try await loader.load(playlist) }.value
+        let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
         var stored = playlist
         stored.lastRefreshedAt = Date()
         playlists.append(stored)
         savePlaylists()
         notePlaylistChangedForSync(stored.id)
-        await saveContentCache(fresh, for: stored.id)
+        await keepContentCache(fresh, for: stored.id)
         if settings.lockAdultCategoriesAutomatically {
             lockAdultCategories(playlistID: stored.id, content: fresh)
         }
@@ -672,7 +671,7 @@ final class AppModel {
         savePlaylists()
         if recordsSyncChange { notePlaylistEditedForSync(from: previous, to: playlist) }
         if let fresh {
-            await saveContentCache(fresh, for: playlist.id)
+            await keepContentCache(fresh, for: playlist.id)
             if settings.lockAdultCategoriesAutomatically {
                 lockAdultCategories(playlistID: playlist.id, content: fresh)
             }
@@ -693,11 +692,8 @@ final class AppModel {
             if let fresh {
                 await apply(fresh, for: playlist)
                 phase = .loaded
-            } else if !recordsSyncChange, !sessions.isEmpty {
-                // Changed on another device while something plays here: nothing is reloaded under the player.
-                if contentAfterPlayback == nil { contentAfterPlayback = .reload(playlist.id) }
-                return
             } else {
+                // While something plays here (changed on another device): it waits, with its guide, for playback to end.
                 await refreshContent(of: playlist, silent: false)
             }
             loadEPG(for: playlist, force: true)
@@ -741,9 +737,9 @@ final class AppModel {
         }
         if settings.activePlaylistID == playlist.id || activePlaylist == nil {
             updateSettings { $0.activePlaylistID = playlists.first?.id }
-            if !recordsSyncDeletion, !sessions.isEmpty {
+            if !recordsSyncDeletion, isPlayingAnything {
                 // Deleted on another device while something plays here: nothing is reloaded under the player.
-                contentAfterPlayback = .activate
+                activatesAfterPlayback = true
             } else if let next = activePlaylist {
                 await activate(next)
             } else {
@@ -771,19 +767,13 @@ final class AppModel {
         epgPhase = .idle
     }
 
-    /// Playback ended after sync changed the playlist in use (`contentAfterPlayback`): the catalogue follows now, for
-    /// the playlist in use as it is now.
-    func followSyncedContent(_ change: ContentAfterPlayback) async {
+    /// Playback ended after sync changed the playlist in use (`activatesAfterPlayback`): the one in use now opens.
+    func followSyncedContent() async {
         guard let playlist = activePlaylist else {
             showNoPlaylist()
             return
         }
-        if change == .reload(playlist.id) {
-            await refreshContent(of: playlist, silent: false)
-            loadEPG(for: playlist, force: true)
-        } else {
-            await activate(playlist)
-        }
+        await activate(playlist)
     }
 
     func movePlaylists(fromOffsets source: IndexSet, toOffset destination: Int) {
@@ -837,14 +827,13 @@ final class AppModel {
 
         if hasCache && !forceRefresh && playlist.needsRefresh() {
             // The cached catalogue is on screen: its guide and the last channel do not wait for the daily
-            // refresh, which goes on behind.
+            // refresh, which goes on behind; it waits while something plays, and for the moment after.
             loadEPG(for: playlist, force: false)
-            if holdsUnaskedRefresh() {
-                heldRefresh = playlist.id
-                refreshHeld()
-                return
+            if refreshHold.isResting {
+                refreshHold.addCatalogue(playlist.id)
+            } else {
+                Task { await refreshContent(of: playlist, silent: true) }
             }
-            Task { await refreshContent(of: playlist, silent: true) }
             return
         }
         if forceRefresh || !hasCache || playlist.needsRefresh() {
@@ -854,92 +843,97 @@ final class AppModel {
         loadEPG(for: playlist, force: false)
     }
 
-    /// A refresh nobody asked for (the daily one of the catalogue, a guide no longer recent) waits while a film or an
-    /// episode plays: it would download from the same provider, on the same link, as the stream
-    /// (docs/PLAYBACK-RECOVERY.md). It starts `refreshAfterPlayback` after the last one ends (`runHeldRefreshes`). A
-    /// refresh the viewer asks for never waits, nor one already running when playback starts; a channel holds nothing.
-    /// Nothing waits behind the app either (`setInForeground`), nor longer than `maxRefreshHold`: a film left paused, or
-    /// a player left open, must not keep the catalogue old for days.
-    func holdsUnaskedRefresh() -> Bool {
-        guard isInForeground else { return false }
-        if let heldSince, ContinuousClock.now - heldSince >= maxRefreshHold { return false }
-        return sessions.values.contains { session in
-            guard let item = session.playingItem else { return false }
-            return !item.isLive
+    /// Something plays from now on (film, episode, channel, replay; paused, in picture in picture or heard behind the
+    /// app included): every refresh under way stops, its memory goes with it, and it waits for playback to end like
+    /// those asked for meanwhile. What is on screen and on disk stays as it was before that refresh, whole. The progress
+    /// indicators stop.
+    func playbackOpened() {
+        let hold = refreshHold
+        hold.task?.cancel()
+        hold.task = nil
+        hold.isResting = false
+        let running = hold.running.values.map { $0 }
+        hold.running = [:]
+        for stop in running { stop() }
+        let downloads = hold.downloads.values.map { $0 }
+        hold.downloads = [:]
+        for download in downloads { holdCatalogue(of: download.playlistID) }
+        if isRefreshing { isRefreshing = false }
+        if let guide = hold.guideDownload {
+            hold.guideDownload = nil
+            holdGuide(of: guide.playlistID, isForced: guide.isForced)
+        }
+        hold.pausesMetadata = true
+        pauseMetadataPrefetch()
+    }
+
+    /// The playlist's catalogue is downloaded once playback ends; the one on screen stays, and without one the screen
+    /// says what it waits for instead of turning a progress indicator.
+    private func holdCatalogue(of playlistID: UUID) {
+        refreshHold.addCatalogue(playlistID)
+        guard activePlaylist?.id == playlistID else { return }
+        if content.isEmpty {
+            phase = .waiting(String(localized: "This playlist loads once playback ends."))
+        } else if phase != .loaded {
+            phase = .loaded
         }
     }
 
-    /// Something waits for the player from now: at most `maxRefreshHold`.
-    func refreshHeld() {
-        if heldSince == nil { heldSince = .now }
-        guard heldCapTask == nil else { return }
-        let longest = maxRefreshHold
-        heldCapTask = Task { [weak self] in
-            try? await Task.sleep(for: longest)
-            guard !Task.isCancelled, let self else { return }
-            self.heldCapTask = nil
-            self.runHeldRefreshes()
-        }
-    }
-
-    /// Playback ended (or the app left the screen, or the wait was long enough): what waited starts after
-    /// `refreshAfterPlayback`, unless a film or an episode plays again.
-    func runHeldRefreshes() {
-        guard heldRefresh != nil || heldGuide != nil, !holdsUnaskedRefresh() else { return }
-        heldRefreshTask?.cancel()
-        let wait = refreshAfterPlayback
-        heldRefreshTask = Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            guard !Task.isCancelled, let self, !self.holdsUnaskedRefresh() else { return }
-            let catalogue = self.heldRefresh
-            let guide = self.heldGuide
-            self.heldRefresh = nil
-            self.heldGuide = nil
-            self.heldSince = nil
-            self.heldCapTask?.cancel()
-            self.heldCapTask = nil
-            guard let playlist = self.activePlaylist else { return }
-            if playlist.id == catalogue {
-                await self.refreshContent(of: playlist, silent: true)
-            }
-            if playlist.id == guide, self.activePlaylist?.id == playlist.id {
-                self.loadEPG(for: playlist, force: false)
-            }
-        }
+    private func holdGuide(of playlistID: UUID, isForced: Bool) {
+        refreshHold.addGuide(playlistID, isForced: isForced)
+        if activePlaylist?.id == playlistID, epgPhase != .loaded { epgPhase = .loaded }
     }
 
     func refreshActivePlaylist() async {
         guard let playlist = activePlaylist else { return }
+        noteRefreshWaits()
         await refreshContent(of: playlist, silent: !content.isEmpty)
         loadEPG(for: playlist, force: true)
     }
 
-    private func refreshContent(of playlist: Playlist, silent: Bool) async {
-        // Refreshed now, asked for or not: nothing waits for the player any more.
-        if heldRefresh == playlist.id { heldRefresh = nil }
+    /// Downloads the playlist's catalogue again, unless something plays, whoever asks: it then waits (`RefreshHold`), as
+    /// one that playback stops on the way. Nothing is shown or kept of it before it is whole.
+    func refreshContent(of playlist: Playlist, silent: Bool) async {
+        guard !isPlayingAnything else {
+            holdCatalogue(of: playlist.id)
+            return
+        }
+        let hold = refreshHold
+        hold.catalogues.removeAll { $0 == playlist.id }
+        let id = UUID()
+        hold.downloads[id] = RefreshHold.Download(playlistID: playlist.id, isShown: true)
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            hold.downloads[id] = nil
+            isRefreshing = hold.downloads.values.contains(where: \.isShown)
+        }
         if !silent { phase = .loading(String(localized: "Downloading playlist…")) }
         do {
             let loader = self.loader
-            let fresh = try await Task.detached { try await loader.load(playlist) }.value
+            let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
             // Unchanged since the last load (most daily refreshes): nothing to save, and nothing to redraw.
-            let unchanged = activePlaylist?.id == playlist.id
-                ? await Task.detached(priority: .utility) { [current = rawContent] in fresh == current }.value
-                : false
+            var unchanged = false
+            if activePlaylist?.id == playlist.id {
+                let current = rawContent
+                unchanged = try await untilPlayback(.catalogue, priority: .utility) { fresh == current }
+            }
             // Deleted meanwhile: nothing to keep (Clear Cache only knows the playlists there are).
             guard playlists.contains(where: { $0.id == playlist.id }) else { return }
-            if !unchanged { await saveContentCache(fresh, for: playlist.id) }
+            if !unchanged { try await saveContentCache(fresh, for: playlist.id) }
+            if settings.lockAdultCategoriesAutomatically {
+                lockAdultCategories(playlistID: playlist.id, content: fresh)
+            }
+            if !unchanged, activePlaylist?.id == playlist.id { try await apply(fresh, for: playlist, stopsForPlayback: true) }
+            // Refreshed once it is on screen: one stopped before stays due.
             if let position = playlists.firstIndex(where: { $0.id == playlist.id }) {
                 playlists[position].lastRefreshedAt = Date()
                 savePlaylists()
             }
-            if settings.lockAdultCategoriesAutomatically {
-                lockAdultCategories(playlistID: playlist.id, content: fresh)
-            }
             guard activePlaylist?.id == playlist.id else { return }
-            if !unchanged { await apply(fresh, for: playlist) }
             phase = .loaded
+        } catch is RefreshHold.Stopped {
+            // `playbackOpened` has put it with what waits.
+            if isPlayingAnything { holdCatalogue(of: playlist.id) }
         } catch {
             let attribution = ErrorAttribution.classify(error)
             let message = error.localizedDescription
@@ -952,19 +946,33 @@ final class AppModel {
         }
     }
 
+    /// A catalogue already on the device or just downloaded: always applied.
     private func apply(_ newContent: PlaylistContent, for playlist: Playlist) async {
+        try? await apply(newContent, for: playlist, stopsForPlayback: false)
+    }
+
+    /// `stopsForPlayback`: a refresh, whose build stops when something plays (`RefreshHold.Stopped`); the catalogue on
+    /// screen is replaced at once, at the end, or not at all.
+    private func apply(_ newContent: PlaylistContent, for playlist: Playlist, stopsForPlayback: Bool) async throws {
         let edits = playlist.channelEdits
-        let (edited, built, tags) = await Task.detached {
+        let build: @Sendable () -> (PlaylistContent, ContentIndex, CategoryTagIndex) = {
             // The names IPTVCore gives in English where the provider gives none read in the app's language on screen,
             // in search and in the lists; `rawContent` and the saved catalogue keep IPTVCore's.
             let edited = PlaceholderNames.app().renaming(newContent.applying(edits))
             return (edited, ContentIndex(content: edited), CategoryTagIndex(content: edited))
-        }.value
+        }
+        let made: (PlaylistContent, ContentIndex, CategoryTagIndex)
+        if stopsForPlayback {
+            made = try await untilPlayback(.catalogue) { build() }
+        } else {
+            made = await Task.detached { build() }.value
+        }
+        let (edited, built, tags) = made
         // While the catalogue was being built, another playlist may have been opened (its catalogue must
         // not be replaced by this one), or this one edited (build again with the current edits).
         guard let current = activePlaylist, current.id == playlist.id else { return }
         guard current.channelEdits == edits else {
-            await apply(newContent, for: current)
+            try await apply(newContent, for: current, stopsForPlayback: stopsForPlayback)
             return
         }
         rawContent = newContent
@@ -991,19 +999,41 @@ final class AppModel {
         }
     }
 
-    private func saveContentCache(_ content: PlaylistContent, for id: UUID) async {
+    /// Written whole or not at all: stopped by playback, the catalogue kept before stays.
+    private func saveContentCache(_ content: PlaylistContent, for id: UUID) async throws {
         let store = cacheStore
         let name = "content-\(id.uuidString)"
-        await Task.detached(priority: .utility) { try? store.save(content, name: name) }.value
+        try await untilPlayback(.catalogue, priority: .utility) {
+            do {
+                try store.save(content, name: name, stopsWhenCancelled: true)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A full disk: the catalogue is still shown, and downloaded again at the next launch.
+            }
+        }
+    }
+
+    /// Keeps the catalogue of a playlist just added or edited; one that playback stops is downloaded again after it.
+    private func keepContentCache(_ content: PlaylistContent, for id: UUID) async {
+        do {
+            try await saveContentCache(content, for: id)
+        } catch {
+            refreshHold.addCatalogue(id)
+        }
     }
 
     // MARK: - Guide
 
     func loadEPG(for playlist: Playlist? = nil, force: Bool) {
         guard let playlist = playlist ?? activePlaylist else { return }
+        // Something plays and the guide is on screen: nothing to read, it waits.
+        if isPlayingAnything, !epg.isEmpty, playlist.id == activePlaylist?.id {
+            holdGuide(of: playlist.id, isForced: force)
+            return
+        }
         epgTask?.cancel()
         let store = cacheStore
-        let loader = self.loader
         let name = "epg-\(playlist.id.uuidString)"
         let content = self.content
         let daysAhead = settings.epgDaysAhead
@@ -1021,29 +1051,51 @@ final class AppModel {
                 epgPhase = .loaded
                 return
             }
-            // Nobody asked: the guide kept shows while a film or an episode plays, and the download follows it.
-            if !force, cached != nil, holdsUnaskedRefresh() {
-                heldGuide = playlist.id
-                refreshHeld()
-                epgPhase = .loaded
+            // The guide kept shows while something plays, whoever asks for a newer one; unasked, also for the moment after.
+            if isPlayingAnything || (!force && cached != nil && refreshHold.isResting) {
+                holdGuide(of: playlist.id, isForced: force)
                 return
             }
-            let daysBack = min(max(content.channels.compactMap { $0.catchup?.days }.max() ?? 1, 1), 14)
-            let window = EPGFilter.standard(daysBack: daysBack, daysAhead: daysAhead)
-            let loading = Task.detached { await loader.loadEPG(for: playlist, content: content, window: window) }
-            // Opening another playlist cancels this load: the downloads stop instead of finishing unseen.
-            let result = await withTaskCancellationHandler { await loading.value } onCancel: { loading.cancel() }
+            await downloadGuide(for: playlist, content: content, daysAhead: daysAhead, force: force, hasKept: cached != nil)
+        }
+    }
+
+    /// The guide's download, in `epgTask`: opening another playlist cancels it, and playback stops it (it then waits).
+    private func downloadGuide(for playlist: Playlist, content: PlaylistContent, daysAhead: Int, force: Bool, hasKept: Bool) async {
+        let hold = refreshHold
+        if hold.guide == playlist.id { hold.guide = nil }
+        let id = UUID()
+        hold.guideDownload = (id, playlist.id, force)
+        defer { if hold.guideDownload?.id == id { hold.guideDownload = nil } }
+        let store = cacheStore
+        let loader = self.loader
+        let name = "epg-\(playlist.id.uuidString)"
+        let overrides = playlist.epgChannelOverrides
+        let daysBack = min(max(content.channels.compactMap { $0.catchup?.days }.max() ?? 1, 1), 14)
+        let window = EPGFilter.standard(daysBack: daysBack, daysAhead: daysAhead)
+        do {
+            let result = try await untilPlayback(.guide, stopsWithCaller: true) {
+                let result = await loader.loadEPG(for: playlist, content: content, window: window)
+                // Stopped between two sources: what the first gave is not the guide.
+                try Task.checkCancellation()
+                return result
+            }
             guard !Task.isCancelled, activePlaylist?.id == playlist.id else { return }
             if !result.data.programs.isEmpty {
                 let data = result.data
-                epg = await Task.detached { EPGIndex(data: data, overrides: overrides) }.value
-                Task.detached(priority: .utility) { try? store.save(data, name: name) }
+                epg = try await untilPlayback(.guide) { EPGIndex(data: data, overrides: overrides) }
                 epgPhase = .loaded
-            } else if let failure = result.failures.values.first, cached == nil {
+                try await untilPlayback(.guide, priority: .utility) { _ = try? store.save(data, name: name, stopsWhenCancelled: true) }
+            } else if let failure = result.failures.values.first, !hasKept {
                 epgPhase = .failed(message: failure.localizedDescription, attribution: ErrorAttribution.classify(failure))
             } else {
                 epgPhase = .loaded
             }
+        } catch is RefreshHold.Stopped {
+            // `playbackOpened` has put it with what waits.
+            if isPlayingAnything, !Task.isCancelled { holdGuide(of: playlist.id, isForced: force) }
+        } catch {
+            // Another playlist was opened: its own guide follows.
         }
     }
 
@@ -1374,14 +1426,29 @@ extension AppModel {
 
     /// Downloads a playlist that is not open, as adding it does: its catalogue is ready when it is opened, and its
     /// adult categories are locked like those of any added playlist.
-    private func prefetchCatalogue(of playlist: Playlist) async {
+    /// While something plays, it waits.
+    func prefetchCatalogue(of playlist: Playlist) async {
+        guard !isPlayingAnything else {
+            refreshHold.addCatalogue(playlist.id)
+            return
+        }
+        let hold = refreshHold
+        let id = UUID()
+        hold.downloads[id] = RefreshHold.Download(playlistID: playlist.id, isShown: false)
+        defer { hold.downloads[id] = nil }
         let loader = self.loader
-        // Deleted meanwhile: nothing to keep.
-        guard let fresh = try? await Task.detached(operation: { try await loader.load(playlist) }).value,
-              playlists.contains(where: { $0.id == playlist.id }) else { return }
-        await saveContentCache(fresh, for: playlist.id)
-        if settings.lockAdultCategoriesAutomatically {
-            lockAdultCategories(playlistID: playlist.id, content: fresh)
+        do {
+            let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
+            // Deleted meanwhile: nothing to keep.
+            guard playlists.contains(where: { $0.id == playlist.id }) else { return }
+            try await saveContentCache(fresh, for: playlist.id)
+            if settings.lockAdultCategoriesAutomatically {
+                lockAdultCategories(playlistID: playlist.id, content: fresh)
+            }
+        } catch {
+            // Stopped by playback, it waits already (`playbackOpened`); failed, opening the playlist downloads it.
+            if error is RefreshHold.Stopped, isPlayingAnything { hold.addCatalogue(playlist.id) }
+            return
         }
         guard let position = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         playlists[position].lastRefreshedAt = Date()

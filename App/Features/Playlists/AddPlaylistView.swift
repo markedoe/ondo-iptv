@@ -334,7 +334,8 @@ struct AddPlaylistView: View {
             }
             dismiss()
         } catch {
-            errorAttribution = ErrorAttribution.classify(error)
+            // Refused while something plays: nobody's fault.
+            errorAttribution = error is RefreshHold.Stopped ? nil : ErrorAttribution.classify(error)
             errorMessage = error.localizedDescription
         }
     }

@@ -105,6 +105,13 @@ struct PlaylistStateGate<Content: View>: View {
                 Text(message).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .waiting(let message) where model.content.isEmpty:
+            ContentUnavailableView {
+                Label(message, systemImage: "hourglass")
+            } actions: {
+                waysOut
+            }
+            .sheet(isPresented: $showingSettings) { settings }
         case .failed(let message, let attribution) where model.content.isEmpty:
             ContentUnavailableView {
                 Label(attribution.label, systemImage: attribution.systemImage)
@@ -115,27 +122,34 @@ struct PlaylistStateGate<Content: View>: View {
                     Task { await model.refreshActivePlaylist() }
                 }
                 .buttonStyle(.ondoProminent)
-                // This screen replaces every tab: the way out (another playlist, the login to fix) must be here.
-                if model.playlists.count > 1 {
-                    Menu("Switch Playlist") {
-                        ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { playlist in
-                            Button(playlist.name) { Task { await model.activate(playlist) } }
-                        }
-                    }
-                }
-                #if os(iOS)
-                Button("Settings") { showingSettings = true }
-                #endif
+                waysOut
             }
-            .sheet(isPresented: $showingSettings) {
-                NavigationStack { SettingsView() }
-                    #if TESTFLIGHT_DOWNLOADS || DEBUG
-                    .liveDiagnosticsMark()
-                    #endif
-            }
+            .sheet(isPresented: $showingSettings) { settings }
         default:
             content()
         }
+    }
+
+    /// These screens replace every tab: the way out (another playlist, the login to fix) must be here.
+    @ViewBuilder
+    private var waysOut: some View {
+        if model.playlists.count > 1 {
+            Menu("Switch Playlist") {
+                ForEach(model.playlists.filter { $0.id != model.activePlaylist?.id }) { playlist in
+                    Button(playlist.name) { Task { await model.activate(playlist) } }
+                }
+            }
+        }
+        #if os(iOS)
+        Button("Settings") { showingSettings = true }
+        #endif
+    }
+
+    private var settings: some View {
+        NavigationStack { SettingsView() }
+            #if TESTFLIGHT_DOWNLOADS || DEBUG
+            .liveDiagnosticsMark()
+            #endif
     }
 }
 

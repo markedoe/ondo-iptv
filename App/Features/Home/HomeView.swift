@@ -32,12 +32,12 @@ struct HomeView: View {
         }
         .background(Color.appBackground)
         .refreshable { await model.refreshActivePlaylist() }
-        .task(id: "\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)") {
+        .task(id: "\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.tmdbMetadata.resumeRevision)") {
             await model.loadTrending()
         }
         // The carousel's release dates: what the store kept at once, then (with a TMDb token) those it lacks, in the
         // background at TMDb's pace, while Home is on screen.
-        .task(id: "carousel-\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.homeCarouselHidden)") {
+        .task(id: "carousel-\(model.content.fetchedAt.timeIntervalSince1970)-\(model.hasTMDbKey)-\(model.homeCarouselHidden)-\(model.tmdbMetadata.resumeRevision)") {
             await model.fillCarouselReleases()
         }
         .task(id: prefetchKey(hero)) {
@@ -318,7 +318,7 @@ struct HomeView: View {
     // MARK: - Details prefetch
 
     private func prefetchKey(_ hero: [ShowcaseItem]) -> String {
-        hero.map(\.id).joined(separator: ",") + "|\(model.content.fetchedAt.timeIntervalSince1970)|" + firstResumeCards().map(\.id).joined(separator: ",")
+        hero.map(\.id).joined(separator: ",") + "|\(model.content.fetchedAt.timeIntervalSince1970)|\(model.tmdbMetadata.resumeRevision)|" + firstResumeCards().map(\.id).joined(separator: ",")
     }
 
     /// The first cards of the movies and series in progress: the ones on screen.
@@ -332,7 +332,7 @@ struct HomeView: View {
         let resume = firstResumeCards().compactMap { model.showcaseItem(for: $0) }
         model.prefetchMetadata(hero + resume)
         for item in hero + resume where model.cachedDetails(for: item) == nil {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !model.screenMetadataWaits() else { return }
             _ = await model.loadDetails(for: item)
         }
     }

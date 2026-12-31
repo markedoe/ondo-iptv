@@ -51,6 +51,7 @@ extension AppModel {
             bannerMessage = String(localized: "Multiview shows up to 4 channels. Close one to add another.")
         } else {
             multiview.add(item) { session in configureMultiviewTile(session) }
+            playbackOpened()
         }
         #if os(iOS)
         if let current = playbackRequest {
@@ -75,6 +76,7 @@ extension AppModel {
     func closeMultiview() {
         multiview.stopAll()
         isMultiviewPresented = false
+        playbackClosed()
     }
 
     /// Opens a tile in the regular player, with the tile's channel list for zapping.
@@ -342,6 +344,7 @@ extension AppModel {
         if let pip = pictureInPictureSession { endSession(pip) }
         #endif
         sessions[session.id] = session
+        playbackOpened()
         session.start(from: program)
         playbackRequest = session
     }
@@ -358,11 +361,7 @@ extension AppModel {
         if pictureInPictureSession === session { pictureInPictureSession = nil }
         if playbackRequest === session { playbackRequest = nil }
         applyParkedProgress()
-        runHeldRefreshes()
-        if sessions.isEmpty, let change = contentAfterPlayback {
-            contentAfterPlayback = nil
-            Task { await followSyncedContent(change) }
-        }
+        playbackClosed()
         // Where the movie or episode was left goes to the other devices once playback ends (not at every save).
         if session.current?.isLive == false { syncSoon() }
         notePlaybackEndedForRatePrompt(failed: failed)

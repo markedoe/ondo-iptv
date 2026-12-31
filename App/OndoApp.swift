@@ -122,7 +122,7 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("r", modifiers: [.command])
             Button("Refresh TV Guide") {
-                model.loadEPG(force: true)
+                model.refreshGuide()
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
         }

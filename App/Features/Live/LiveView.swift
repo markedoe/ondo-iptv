@@ -93,14 +93,14 @@ struct EPGStatusButton: View {
             ProgressView().controlSize(.small)
         case .failed(let message, _):
             Button {
-                model.loadEPG(force: true)
+                model.refreshGuide()
             } label: {
                 Label("Guide unavailable", systemImage: "exclamationmark.arrow.circlepath")
             }
             .help(message)
         default:
             Button {
-                model.loadEPG(force: true)
+                model.refreshGuide()
             } label: {
                 Label("Refresh Guide", systemImage: "arrow.clockwise")
             }
