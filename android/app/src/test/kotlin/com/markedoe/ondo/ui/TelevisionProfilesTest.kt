@@ -26,6 +26,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.core.model.Profile
+import com.markedoe.ondo.core.sync.SyncProfile
+import com.markedoe.ondo.core.sync.SyncSnapshot
 import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.FakeHttp
@@ -208,6 +210,71 @@ class TelevisionProfilesTest {
         press(Key.DirectionCenter)
         waitFor { active().id == sam.id && exists("hero") && heroPlayFocused() }
     }
+
+    /** Nor is the place left in the Movies and Series tabs the new profile's: each opens on its first card. */
+    @Test
+    fun aSwitchOpensTheNewProfilesTabsAtTheirFirstCard() {
+        start(listOf(me, sam.copy(pinHash = null)), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = me.id))
+        fun open(tab: TopLevel): String {
+            pressUntil(Key.DirectionUp, max = 40) { focusedTag().startsWith("tab") }
+            pressUntil(Key.DirectionLeft) { focusedTag() == TopLevel.HOME.tag }
+            pressUntil(Key.DirectionRight) { focusedTag() == tab.tag }
+            press(Key.DirectionCenter)
+            waitFor { exists("vod") && !focusedTag().startsWith("tab") }
+            settle(1_000)
+            return focused()
+        }
+        val tabs = listOf(TopLevel.MOVIES, TopLevel.SERIES)
+        val first = tabs.associateWith { tab ->
+            val card = open(tab)
+            press(Key.DirectionRight)
+            assertTrue("$tab: on to another card", focused() != card)
+            card
+        }
+        // The same profile finds its place again.
+        assertTrue("the place kept in the Movies tab", open(TopLevel.MOVIES) != first[TopLevel.MOVIES])
+        openSwitcher()
+        pressUntil(Key.DirectionRight) { focusedTag() == "profile-${sam.id}" }
+        press(Key.DirectionCenter)
+        waitFor { active().id == sam.id && exists("hero") && heroPlayFocused() }
+        for (tab in tabs) assertEquals("$tab after the switch", first[tab], open(tab))
+    }
+
+    /** The profile in use deleted on another device, the remote where [goTo] takes it: the main one's Home, at its top. */
+    private fun deletedBySync(mainKids: Boolean, goTo: () -> Unit) {
+        start(listOf(me.copy(isKids = mainKids), sam.copy(pinHash = null, updatedAt = 1)), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = sam.id, syncDeviceId = "tv"))
+        assertEquals(sam.id, active().id)
+        waitFor { heroPlayFocused() }
+        goTo()
+        assertFalse("away from Home's top", heroPlayFocused())
+        val snapshot = SyncSnapshot(device = "phone", deleted = mapOf(SyncProfile.KEY_PREFIX + sam.id to System.currentTimeMillis()))
+        compose.runOnIdle { repository.mergeSync(snapshot, "Phone") }
+        waitFor { active().isMain }
+        assertEquals(mainKids, active().isKids)
+        settle(1_500)
+        assertFalse("a page of the profile deleted", exists("detail"))
+        assertTrue("Home at its top (${focused()})", exists("hero") && heroPlayFocused())
+    }
+
+    private fun downHome() {
+        pressUntil(Key.DirectionDown) { !heroPlayFocused() && focusedNode() != null }
+        press(Key.DirectionDown)
+    }
+
+    private fun openAFilm() {
+        downHome()
+        press(Key.DirectionCenter)
+        waitFor { exists("detail") }
+        settle(600)
+    }
+
+    @Test fun theProfileInUseDeletedBySyncLeavesNoPlaceToTheMainOne() = deletedBySync(mainKids = false, ::downHome)
+
+    @Test fun theProfileInUseDeletedBySyncLeavesNoPlaceToAMainKidsOne() = deletedBySync(mainKids = true, ::downHome)
+
+    @Test fun theProfileInUseDeletedBySyncLeavesNoPageToTheMainOne() = deletedBySync(mainKids = false, ::openAFilm)
+
+    @Test fun theProfileInUseDeletedBySyncLeavesNoPageToAMainKidsOne() = deletedBySync(mainKids = true, ::openAFilm)
 
     /**
      * Sync matching this device's "Sam" with another device's (the smaller ID kept, docs/PROFILES.md, "Sync") renames

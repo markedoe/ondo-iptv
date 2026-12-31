@@ -257,8 +257,8 @@ fun OndoApp(viewModel: OndoViewModel, launch: Long = 0L) {
                 ),
             )
             // A page of the profile left (its tabs' saved pages, the page on screen) is never reached from another
-            // profile: the viewer's switch starts the pages anew on its Home. Only the viewer's: a profile renamed or
-            // added by sync leaves the screen as it is. The count starts again at each launch, so the profile opened is part
+            // profile: the viewer's switch, or the profile in use deleted by sync, starts the pages anew on the Home of
+            // the one that opens. A profile renamed or added by sync leaves the screen as it is. The count starts again at each launch, so the profile opened is part
             // of the key: pages saved before the process was killed come back to the profile they were left in only.
             else -> {
                 val opened = remember(state.profileSwitches) { state.activeProfile.id }
@@ -709,7 +709,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
         }
     }
     // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again,
-    // and its profile renamed by sync; the viewer's own switch builds the pages anew ([OndoApp]).
+    // and its profile renamed by sync; another profile taking its place builds the pages anew ([OndoApp]).
     val kept = rememberSaveableStateHolder()
     // Never the Home of the profile left, kept while the new one's is worked out.
     val state = home?.takeIf { viewModel.isActive(it.profile?.id) } ?: return Loading()
@@ -752,7 +752,7 @@ private fun VodDestination(viewModel: OndoViewModel, navController: NavHostContr
     val flow = if (series) viewModel.series else viewModel.movies
     val vod by flow.collectAsStateWithLifecycle()
     // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again,
-    // and its profile renamed by sync; the viewer's own switch builds the pages anew ([OndoApp]).
+    // and its profile renamed by sync; another profile taking its place builds the pages anew ([OndoApp]).
     val kept = rememberSaveableStateHolder()
     val state = vod?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     val title = stringResource(if (series) R.string.series else R.string.movies)

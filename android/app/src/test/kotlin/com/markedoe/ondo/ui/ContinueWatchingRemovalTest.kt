@@ -233,27 +233,36 @@ class ContinueWatchingRemovalTest {
         assertTrue("the remote is on the other card (${focused()})", onTheCard() && focusedDescription() == kept)
     }
 
-    /** The Movies tab of a TV, where the row is called Continue watching. */
+    /** The Movies and Series tabs of a TV, where the row is called Continue watching. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun okHeldOnTheMoviesTabTakesTheCardAway() {
-        start(television = true)
+    fun okHeldOnTheMoviesTabTakesTheCardAway() = theLastCardOf("tabMovies", entry)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun okHeldOnTheSeriesTabTakesTheCardAway() {
+        val series = Fixtures.harborLights
+        theLastCardOf("tabSeries", WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, series.id, series.episodes.first().id, title = series.name, lastWatchedAt = 1))
+    }
+
+    /** The only card of [tab]'s row taken away, its row with it: the remote is on a card of another row at once. */
+    private fun theLastCardOf(tab: String, entry: WatchEntry) {
+        start(television = true, entries = listOf(entry))
         waitFor { focusedNode() != null }
         repeat(40) { if (!focusedTag().startsWith("tab")) press(Key.DirectionUp) }
-        repeat(8) { if (focusedTag() != "tabMovies") press(Key.DirectionRight) }
-        assertEquals("tabMovies", focusedTag())
+        repeat(8) { if (focusedTag() != tab) press(Key.DirectionRight) }
+        assertEquals(tab, focusedTag())
         press(Key.DirectionCenter)
-        val card = hasText(movie.name) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
-        // The tab opens on All movies, the first row: Continue watching is the next one down.
+        val card = hasText(entry.title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyAncestor(hasTestTag("shelfResume"))
+        // The tab opens on its first row, all its titles: Continue watching is the next one down.
         waitFor { compose.onAllNodes(card and isFocused()).fetchSemanticsNodes().isNotEmpty() || run { press(Key.DirectionDown); false } }
         askToRemove()
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
-        waitFor { repository.state.value.library.progress(entry.key) == null }
         waitFor { compose.onAllNodes(card).fetchSemanticsNodes().isEmpty() }
         settle(1_000)
-        // The first row of the page takes the remote, not the drawer.
-        assertTrue("the remote is on the Movies page (${focused()})", compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("vod"))).fetchSemanticsNodes().isNotEmpty())
+        // A row of the page takes the remote, not the bar, nor the place where it waits for a row to come back.
+        assertTrue("the remote is on a row of $tab (${focused()})", inARow())
     }
 
     /**
