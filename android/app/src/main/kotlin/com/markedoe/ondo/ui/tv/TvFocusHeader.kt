@@ -68,12 +68,19 @@ import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /** How long the remote rests on a poster before the header shows it: moving fast along a row changes nothing above. */
 const val HEADER_DEBOUNCE_MS = 200L
 
 /** How much longer it rests there before what the header lacks is fetched (one title at a time). */
 const val HEADER_LOAD_DWELL_MS = 450L
+
+/**
+ * How long the header may keep the title shown before while what is known of the new one is worked out: a playlist being
+ * refreshed keeps every core busy, for seconds on a TV.
+ */
+const val HEADER_WAIT_MS = 100L
 
 /**
  * The header's height below the top bar, the same whatever it shows: the rows below never move with it. Compact (the
@@ -198,7 +205,8 @@ fun LoadWhenStill(item: ShowcaseItem?, headers: TitleHeaders?) {
 /**
  * What the header shows of [item]: the title, year and poster at once ([initial], when what is known of it is at hand),
  * the rest as it is known. The title shown before stays until the new one's is ready, so nothing flashes empty between
- * two posters. [restartOn]: worked out anew when it changes too.
+ * two posters, but no longer than [HEADER_WAIT_MS]: the new one then shows with what its poster says of it, never
+ * another title than the poster with the focus. [restartOn]: worked out anew when it changes too.
  */
 @Composable
 fun rememberTitleHeader(item: ShowcaseItem?, headers: TitleHeaders?, initial: TitleHeader? = null, restartOn: Any? = null): TitleHeader? {
@@ -207,7 +215,16 @@ fun rememberTitleHeader(item: ShowcaseItem?, headers: TitleHeaders?, initial: Ti
         when {
             item == null -> value = null
             headers == null -> value = TitleHeader(item)
-            else -> headers.header(item).collect { value = it }
+            else -> {
+                val late = launch {
+                    delay(HEADER_WAIT_MS)
+                    if (value?.item?.key != item.key) value = TitleHeader(item)
+                }
+                headers.header(item).collect {
+                    late.cancel()
+                    value = it
+                }
+            }
         }
     }
     return header
