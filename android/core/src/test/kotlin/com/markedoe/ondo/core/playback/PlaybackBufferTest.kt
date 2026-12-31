@@ -83,11 +83,12 @@ class PlaybackBufferTest {
         val mb = 1024L * 1024
         assertEquals((34 * mb).toInt(), PlaybackBuffer.targetBytes(maxHeapBytes = 128 * mb, usedHeapBytes = 60 * mb))
         assertTrue(PlaybackBuffer.targetBytes(128 * mb, 0) < 128 * mb, "never the whole memory")
-        assertEquals((96 * mb).toInt(), PlaybackBuffer.targetBytes(512 * mb, 50 * mb), "a part of a large memory, not all it could")
+        assertEquals((80 * mb).toInt(), PlaybackBuffer.targetBytes(256 * mb, 50 * mb), "a part of the memory, not all it could")
         assertEquals(PlaybackBuffer.MAX_TARGET_BYTES, PlaybackBuffer.targetBytes(1_024 * mb, 50 * mb), "Media3's own at most")
-        // A TV box that gives 384 MB: a 4K film's buffer of 110 to 125 MB left it full, and stopped for each cleaning.
-        assertEquals((72 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 180 * mb))
-        for (used in 180..280 step 10) {
+        // A TV box that gives 384 MB: 15 s of a 65 Mb/s film, when the rest of the app leaves the room.
+        assertEquals((120 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 140 * mb))
+        assertEquals((102 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 180 * mb), "half of what is left")
+        for (used in 100..280 step 10) {
             assertTrue(384 * mb - used * mb - PlaybackBuffer.targetBytes(384 * mb, used * mb) >= 64 * mb, "64 MB stay free with $used in use")
         }
         assertEquals((32 * mb).toInt(), PlaybackBuffer.targetBytes(384 * mb, 380 * mb), "a few seconds of a 4K film whatever happens")
