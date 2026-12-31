@@ -127,7 +127,7 @@ final class LiveReconnectsTests: XCTestCase {
         controller.load(item)
         let playing = try XCTUnwrap(controller.player.currentItem)
         fail(controller)
-        for _ in 0..<200 where controller.liveReconnects.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where controller.liveReconnects.count < 1 { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(controller.liveReconnects.count, 1, "it waits to reconnect")
         XCTAssertEqual(controller.activeEngine, .apple)
         XCTAssertFalse(controller.forceVLCForItem)
