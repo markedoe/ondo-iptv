@@ -58,7 +58,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +85,7 @@ import com.markedoe.ondo.data.OndoRepository.PinCheck
 import com.markedoe.ondo.ui.tv.FocusOnOpen
 import com.markedoe.ondo.ui.tv.TvWrappedLines
 import com.markedoe.ondo.ui.tv.aloneOnItsLine
+import com.markedoe.ondo.ui.tv.TvPageTopList
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvTextInput
 import com.markedoe.ondo.ui.tv.isTelevision
@@ -315,7 +319,8 @@ private fun AddProfileTile(onClick: () -> Unit) {
         Box(Modifier.size(96.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(40.dp))
         }
-        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // On two lines rather than cut: "Ajouter un profil" is wider than the avatar.
+        Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("addProfileLabel"))
     }
 }
 
@@ -452,16 +457,18 @@ private fun ProfileEditPage(
         if (valid) onSave(name, colorIndex, symbol, isKids, pin.ifEmpty { null }, removePin && pin.isEmpty())
     }
     val first = remember { FocusRequester() }
+    val scroll = rememberScrollState()
     // As the playlist form: the page, then the form scrolling inside it.
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).tvSafeArea().testTag("profileEdit"),
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) { Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(24.dp).widthIn(max = 640.dp),
+    // The page's top stays whole, its title with it, while the remote is on what the first screen shows.
+    ) { TvPageTopList(edge = 24.dp, scrolled = { scroll.value.toFloat() }) { Column(
+        Modifier.verticalScroll(scroll).padding(24.dp).widthIn(max = 640.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text(stringResource(if (profile == null) R.string.new_profile else R.string.edit_profile), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(if (profile == null) R.string.new_profile else R.string.edit_profile), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("profileTitle"))
         ProfileAvatar(Profile(id = Profile.DEFAULT_ID, name = name, colorIndex = colorIndex, symbol = symbol, isKids = isKids), 88.dp)
         Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (isTelevision()) {
@@ -533,7 +540,10 @@ private fun ProfileEditPage(
             if (profile?.isProtected == true) {
                 SwitchLine(stringResource(R.string.pin_remove), null, removePin, { removePin = it }, Modifier.testTag("profileRemovePin"))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            // Down reaches Save first; Cancel while there is nothing to save yet.
+            val saves = remember { FocusRequester() }
+            val entry = Modifier.focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down && valid) saves.requestFocus() } }.focusGroup()
+            Row(Modifier.fillMaxWidth().then(entry), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 if (canDelete) {
                     TextButton(onClick = { confirmDelete = true }, modifier = Modifier.focusFrame(RoundedCornerShape(20.dp)).testTag("profileDelete")) {
                         Text(stringResource(R.string.delete_profile), color = MaterialTheme.colorScheme.error)
@@ -541,10 +551,10 @@ private fun ProfileEditPage(
                     Spacer(Modifier.weight(1f))
                 }
                 TextButton(onClick = onBack, modifier = Modifier.focusFrame(RoundedCornerShape(20.dp)).testTag("profileCancel")) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = ::save, enabled = valid, modifier = Modifier.focusFrame(RoundedCornerShape(20.dp)).testTag("profileSave")) { Text(stringResource(R.string.save)) }
+                Button(onClick = ::save, enabled = valid, modifier = Modifier.focusRequester(saves).focusFrame(RoundedCornerShape(20.dp)).testTag("profileSave")) { Text(stringResource(R.string.save)) }
             }
         }
-    }
+    } }
     }
     if (confirmDelete) {
         AlertDialog(

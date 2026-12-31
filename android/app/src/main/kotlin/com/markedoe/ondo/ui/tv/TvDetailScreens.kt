@@ -56,6 +56,7 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -242,7 +243,8 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
         versionsShelf(state.versions, series.id, actions)
         if (state.seasons.size > 1) {
             item(key = "seasons") {
-                TvRow {
+                // Up from any episode: the season shown, not what is nearest (Mark season as watched, above the last ones).
+                Box(Modifier.entersAt(FocusDirection.Up) { season?.let { "season:${it.number}" } }) { TvRow {
                     LazyRow(
                         contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -269,11 +271,13 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                             }
                         }
                     }
-                }
+                } }
             }
         }
         season?.takeIf { it.episodes.isNotEmpty() }?.let { current ->
-            tvShelf(episodesTitle, "episodes", start = PageStart, order = { current.episodes.map { "episode:${it.id}" } }) {
+            // Down from above: the episode to go on with, else the season's first.
+            val next = { "episode:${(current.episodes.firstOrNull { it.id == state.next?.id } ?: current.episodes.first()).id}" }
+            tvShelf(episodesTitle, "episodes", start = PageStart, order = { current.episodes.map { "episode:${it.id}" } }, enterAt = next) {
                 items(current.episodes, key = { it.id }) { episode ->
                     TvEpisodeCard(
                         episode,

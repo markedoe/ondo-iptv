@@ -1276,6 +1276,26 @@ fun FocusManager.handsOnFrom(key: String, row: List<String>, memory: FocusMemory
     if (neighbour != null) memory?.handTo(neighbour) else if (!moveFocus(FocusDirection.Down)) moveFocus(FocusDirection.Up)
 }
 
+/**
+ * A line of items the remote enters with [direction] at the item [key] (a [focusMemory]'s), wherever it comes from, rather
+ * than at the one nearest on screen. Not on screen: brought there and given the focus when [scrolls] (its row knows its
+ * order, [KeepsFocusedCardWhole]), else the nearest item takes it.
+ */
+fun Modifier.entersAt(direction: FocusDirection, scrolls: Boolean = false, key: () -> String?): Modifier = composed {
+    val memory = LocalFocusMemory.current
+    if (!isTelevision() || memory == null) return@composed this
+    val wanted by rememberUpdatedState(key)
+    focusProperties {
+        onEnter = {
+            val item = if (requestedFocusDirection == direction) wanted() else null
+            if (item != null && !memory.focusNow(item) && scrolls) {
+                memory.handTo(item)
+                cancelFocusChange()
+            }
+        }
+    }.focusGroup()
+}
+
 /** The page's focus memory; none outside a page that keeps one. */
 val LocalFocusMemory = staticCompositionLocalOf<FocusMemory?> { null }
 

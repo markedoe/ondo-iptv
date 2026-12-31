@@ -7,6 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +26,9 @@ import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ShowcaseItem
+import com.markedoe.ondo.ui.screens.ProfileEditScreen
+import com.markedoe.ondo.ui.screens.ProfilesActions
+import com.markedoe.ondo.ui.screens.ProfilesScreen
 import com.markedoe.ondo.ui.screens.HomeActions
 import com.markedoe.ondo.ui.screens.HomeUiState
 import com.markedoe.ondo.ui.theme.OndoTheme
@@ -109,5 +116,35 @@ class TvTextsFitTest(private val language: String) {
         val line = layoutOf("heroMeta")
         val shown = line.getLineEnd(0, visibleEnd = true)
         assertTrue("$language: \"${meta.take(shown)}\" shown of \"$meta\"", shown >= meta.indexOf(rating) + rating.length)
+    }
+
+    @Test
+    fun theTileThatAddsAProfileIsWhole() {
+        RuntimeEnvironment.setQualifiers("+$language")
+        val me = Profile.main("Me")
+        compose.setContent { OndoTheme { TelevisionFrame { ProfilesScreen(listOf(me), me, launchProfileId = null, whoIsWatching = false, actions = ProfilesActions()) } } }
+        compose.waitForIdle()
+        val label = layoutOf("addProfileLabel")
+        val cut = (0 until label.lineCount).any(label::isLineEllipsized) || label.didOverflowHeight
+        assertFalse("$language: \"${label.layoutInput.text}\" cut on ${label.lineCount} lines", cut)
+    }
+
+    /** The page of a new profile keeps its title whole on the name field and on the colours below it, down and back up. */
+    @Test
+    fun aNewProfilesTitleStaysWholeOnTheFirstFields() {
+        RuntimeEnvironment.setQualifiers("+$language")
+        var inputModes: InputModeManager? = null
+        compose.setContent {
+            inputModes = LocalInputModeManager.current
+            OndoTheme { TelevisionFrame { ProfileEditScreen(null, canDelete = false, onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onBack = {}) } }
+        }
+        compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
+        fun top(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        // The PIN is further down the page: the way back up is a scroll too.
+        for (field in listOf("profileName", "profileColor-0", "profileName", "profilePin", "profileName")) {
+            compose.onNodeWithTag(field).requestFocus()
+            compose.waitForIdle()
+            if (field != "profilePin") assertTrue("$language, on $field: the title at ${top("profileTitle")}, the page at ${top("profileEdit")}", top("profileTitle") >= top("profileEdit"))
+        }
     }
 }
