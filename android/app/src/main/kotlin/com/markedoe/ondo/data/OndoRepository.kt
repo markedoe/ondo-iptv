@@ -184,7 +184,8 @@ data class OndoState(
     /** A parent's PIN was given in this Kids profile session: its settings are open until the profile changes. */
     val kidsUnlocked: Boolean = false,
     /**
-     * The viewer's own profile switches ([OndoRepository.switchProfile]) since launch: the pages start anew on the new
+     * How many times another profile took the place of the one in use since launch: the viewer's switches
+     * ([OndoRepository.switchProfile]), and the profile in use deleted, here or by sync. The pages start anew on the new
      * profile's Home. Not a profile renamed or added by sync, which changes nothing on screen.
      */
     val profileSwitches: Int = 0,
@@ -1596,7 +1597,9 @@ class OndoRepository(
         _state.update { current ->
             current.copy(
                 playlists = applied.playlists, library = library, settings = settings, profiles = applied.profiles,
-                kidsUnlocked = current.kidsUnlocked && !activeRemoved, household = applied.household, storedKeys = storedKeys,
+                kidsUnlocked = current.kidsUnlocked && !activeRemoved,
+                // The main profile takes the place of the one deleted: none of its pages stays.
+                profileSwitches = current.profileSwitches + if (activeRemoved) 1 else 0, household = applied.household, storedKeys = storedKeys,
             ).also { committedBySync = SyncData.changes(it) }
         }
         fun follow() {
