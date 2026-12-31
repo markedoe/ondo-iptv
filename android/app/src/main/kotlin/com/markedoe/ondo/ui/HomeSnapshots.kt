@@ -138,8 +138,7 @@ object HomeSnapshots {
             pending = if (!noCarousel && hero.isEmpty() && snapshot.hero.isNotEmpty()) (if (state.isRestoring) HomeStep.READING else HomeStep.FINISHING) else null,
             keptWithoutCarousel = snapshot.hero.isEmpty(),
             carouselHidden = noCarousel,
-            rowsToCome = UiMappers.homeRowsToCome(state, snapshot.order.orEmpty()),
-        )
+        ).let { UiMappers.withRowsLeftOn(it, state, keptRead = false) }
     }
 
     /**

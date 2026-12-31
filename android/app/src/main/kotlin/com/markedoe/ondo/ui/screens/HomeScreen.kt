@@ -123,8 +123,11 @@ data class HomeUiState(
     val carouselHidden: Boolean = false,
     /**
      * A row left on, empty or not, fills by itself after Home is drawn: Trending (TMDb is asked at each start) or a
-     * selection (its titles' details read or fetched). Its place empty is not Home hidden ([everythingHidden]).
+     * selection (its titles' details read or fetched). Its place empty is not Home hidden ([everythingHidden]). Said only
+     * of a Home with its carousel hidden and nothing on it (`UiMappers.withRowsLeftOn`), as [rowsToCome].
      */
+    val rowsLeftOn: Boolean = false,
+    /** One of them may still fill: Home says nothing of its empty place meanwhile ([nothingToShow]). */
     val rowsToCome: Boolean = false,
 ) {
     /** Whether a TV keeps the carousel's place: no featured title yet, and Home still waits for them. */
@@ -134,9 +137,17 @@ data class HomeUiState(
     /**
      * The viewer hid the carousel and every row that has something (Settings → Row order) of a playlist with titles or
      * channels: Home says so. A row left on that only the viewer can fill (My List) changes nothing to that; one that
-     * fills by itself does ([rowsToCome]), and nothing is said while the catalogue is read.
+     * fills by itself does ([rowsLeftOn]), and nothing is said while the catalogue is read.
      */
     val everythingHidden: Boolean
+        get() = nothingToShow && !rowsLeftOn
+
+    /**
+     * The carousel hidden and no row with anything in it, none still to come: Home says so, with the way to Row order,
+     * rather than stay blank. Everything is hidden ([everythingHidden]), or a row left on stays empty (Trending with no
+     * title of the playlist or TMDb out of reach, a selection without any title).
+     */
+    val nothingToShow: Boolean
         get() = carouselHidden && !isRestoring && !rowsToCome && (hasVod || channels.isNotEmpty()) && shownRows.isEmpty()
 
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
@@ -241,11 +252,11 @@ fun HomeScreen(
                 }
             }
         }
-        if (state.everythingHidden) {
+        if (state.nothingToShow) {
             item(key = "everythingHidden") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = metrics.gutter).testTag("everythingHidden"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = stringResource(R.string.home_everything_hidden),
+                        text = stringResource(if (state.everythingHidden) R.string.home_everything_hidden else R.string.home_nothing_to_show),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

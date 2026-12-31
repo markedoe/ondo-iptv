@@ -83,6 +83,7 @@
     <string name="nothing_here">لا يوجد شيء هنا بعد.</string>
     <string name="home_empty">قائمة التشغيل قيد التحميل أو فارغة. حدّثها من الإعدادات إذا لم تظهر.</string>
     <string name="home_everything_hidden">كل محتوى الرئيسية مخفي. اختر ما تريد عرضه في الإعدادات، ترتيب الصفوف.</string>
+    <string name="home_nothing_to_show">لا يوجد ما يُعرض في الرئيسية حاليًا. اختر ما تريد عرضه في الإعدادات، ترتيب الصفوف.</string>
     <string name="no_results">لا توجد نتائج عن «%1$s».</string>
     <string name="searching">جارٍ البحث عن «%1$s»…</string>
     <string name="welcome_title">مرحبًا بك في Ondo</string>
