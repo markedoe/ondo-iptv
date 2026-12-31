@@ -28,6 +28,7 @@ struct PlayerView: View {
     @State private var showingSubtitleImporter = false
     @State private var explainingAirPlay = false
     @State private var searchingSubtitles = false
+    @State private var syncingSubtitles = false
     /// The text of the problem report being shown (More, Report a Problem).
     @State private var problemReport: String?
     /// What the provider calls the title played and its versions, next to the statistics while they show.
@@ -202,6 +203,9 @@ struct PlayerView: View {
             // Stopping from the player resumes here (stopCasting); a cast ended elsewhere leaves the player paused.
             if connected { castCurrentItem() }
         }
+        .onChange(of: controller.subtitleOffsetRange == nil) { _, gone in
+            if gone { syncingSubtitles = false }
+        }
         .onChange(of: session.playingItem) { _, _ in
             if cast.isConnected { castCurrentItem() }
         }
@@ -244,6 +248,9 @@ struct PlayerView: View {
     private var recoveryOverlay: some View {
         let failed = controller.isFailed
         VStack(spacing: 10) {
+            if syncingSubtitles, !failed, let range = controller.subtitleOffsetRange {
+                SubtitleSyncCard(controller: controller, range: range) { syncingSubtitles = false }
+            }
             if let notice = controller.recoveryNotice, !failed {
                 RecoveryPill(notice: notice)
             }
@@ -495,7 +502,8 @@ struct PlayerView: View {
             .accessibilityIdentifier("playerGuide")
             gap(spread)
         }
-        PlayerTracksMenu(controller: controller, onImportSubtitles: { showingSubtitleImporter = true }, onSearchSubtitles: { searchingSubtitles = true })
+        PlayerTracksMenu(controller: controller, onImportSubtitles: { showingSubtitleImporter = true }, onSearchSubtitles: { searchingSubtitles = true },
+                         onSyncSubtitles: { syncingSubtitles = true })
         gap(spread)
         Button {
             controller.aspect = controller.aspect.next

@@ -96,8 +96,11 @@ public struct PlaylistLoader: Sendable {
         case .json: parsed = JSONPlaylistParser.parse(data)
         case .plainList: parsed = PlainListParser.parse(data)
         }
+        // A stopped load (playback started, another playlist opened) gives an error, never a part of the playlist.
+        try Task.checkCancellation()
         guard !parsed.entries.isEmpty else { throw PlaylistLoaderError.emptyPlaylist }
         var content = M3UContentBuilder.build(from: parsed, playlistHeaders: playlistHeaders)
+        try Task.checkCancellation()
         content.fetchedAt = Date()
         return content
     }

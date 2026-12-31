@@ -62,6 +62,26 @@ nothing of them. They stay on the device: sync does not carry the playback setti
   reconnection), a channel's included. A subtitle file loaded is no choice of the viewer's. A choice is kept in the
   library of the profile the playback began in, even when another profile opened meanwhile.
 
+## Subtitle sync
+
+Subtitles that come too early or too late are moved in the player (audio and subtitles menu, **Subtitle sync**), by
+steps of 0.1 s, up to 60 s either way, while the film goes on. The offset is kept for that version of the film or the
+episode (another version may be another cut) and for the subtitles it was set for (a file by its name, or the stream's
+own), and found again next time; any other film starts in sync. It is kept in the profile's library document
+(`subtitleOffsets`, the 500 latest), on the device only.
+
+What Apple moves:
+
+- **A subtitle file**, opened or downloaded: the app draws it, with either engine.
+- **The stream's own subtitles when VLC plays it**: VLC's subtitle delay. To show them earlier, VLC holds the picture
+  once for as long, so 10 s earlier at most.
+- **Not the subtitles the system player draws itself** (HLS, MP4): it has no delay for them. Drawing them in the app
+  would take them out of AirPlay and Picture in Picture and drop the viewer's own caption style. The player offers
+  nothing for them; More, Player Engine, VLC does where VLC can play the stream.
+
+An offset does not mend subtitles that drift apart little by little: they were made for another frame rate or cut, and
+another file is needed.
+
 ## Migration
 
 The apps used to learn one sound and one subtitle language for the whole device from every choice in the player. They

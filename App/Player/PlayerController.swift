@@ -50,9 +50,12 @@ final class PlayerController: NSObject {
     /// Seekable range of a live stream (player timeline, seconds). Long ranges mean the provider keeps a DVR window.
     private(set) var liveWindow: ClosedRange<Double>?
     /// SRT / WebVTT file loaded by the user, drawn by `PlayerView`.
-    private(set) var externalSubtitles: [SubtitleCue] = []
-    private(set) var externalSubtitleName: String?
-    var subtitleDelay: Double = 0
+    var externalSubtitles: [SubtitleCue] = []
+    var externalSubtitleName: String?
+    /// Its line on screen now (`updateSubtitleLine`).
+    var currentExternalCue: SubtitleCue?
+    /// By how much the subtitles are moved: seconds, positive when they show later (PlayerController+Subtitles).
+    var subtitleOffset: Double = 0
     /// Engine rendering the current item.
     private(set) var activeEngine: PlayerEngine = .apple
     var aspect: VideoAspect = .fit {
@@ -101,6 +104,17 @@ final class PlayerController: NSObject {
     @ObservationIgnored private var sessionSubtitlesOff = false
     /// A choice the viewer made in the player for the item playing: a sound track, a subtitle track, or subtitles off.
     @ObservationIgnored var onTracksChosen: ((PlaybackItem, _ audio: TrackPick?, _ subtitles: TrackPick?, _ subtitlesOff: Bool) -> Void)?
+    /// The offset kept for a version of a title and a subtitle file (nil: the stream's own subtitles), and one the viewer
+    /// just set. `sourceID` is the version switched to, nil for the one started.
+    @ObservationIgnored var keptSubtitleOffset: ((PlaybackItem, _ sourceID: String?, _ file: String?) -> Double)?
+    @ObservationIgnored var onSubtitleOffset: ((PlaybackItem, _ sourceID: String?, _ file: String?, Double) -> Void)?
+    @ObservationIgnored var subtitleOffsetSave: (() -> Void)?
+    @ObservationIgnored var subtitleOffsetTask: Task<Void, Never>?
+    @ObservationIgnored var subtitleLineTask: Task<Void, Never>?
+    /// When VLC last told its time (seconds of `clock`).
+    @ObservationIgnored var vlcTimeToldAt: Double?
+    /// The picture's clock (tests).
+    @ObservationIgnored var subtitleClockForTests: (() -> Double)?
     @ObservationIgnored var enginePreference: PlayerEngine = .automatic
     /// Buffer settings in seconds, 0 for automatic (`PlaybackBuffer`).
     @ObservationIgnored var liveBufferSetting = 0
@@ -323,13 +337,15 @@ final class PlayerController: NSObject {
         liveWindow = nil
         externalSubtitles = []
         externalSubtitleName = nil
-        subtitleDelay = 0
+        currentExternalCue = nil
+        vlcTimeToldAt = nil
         forceVLCForItem = false
         rate = 1
         health = PlaybackHealth()
         freezeShown = false
         startLog(for: item)
         startRecovery(for: item, keepsSources: keepsSources)
+        restoreSubtitleOffset()
         // A new item plays; the automatic fallbacks below keep a pause the viewer made while it opened.
         playsWhenReady = true
         loadCurrentCandidate()
@@ -709,6 +725,8 @@ final class PlayerController: NSObject {
         noteSeek(from: currentTime, to: target)
         let withinBuffer = holdsVideo(to: target)
         currentTime = target
+        vlcTimeToldAt = nil
+        defer { updateSubtitleLine() }
         // The wait until the picture moves again is not a freeze, nor a stall.
         health.restart()
         recovery?.seeked(now: clock, position: target, withinBuffer: withinBuffer)
@@ -756,6 +774,8 @@ extension PlayerController {
 
     func stop() {
         reportProgress(force: true)
+        saveSubtitleOffset()
+        subtitleLineTask?.cancel()
         pendingStart = nil
         retryTask?.cancel()
         stallTask?.cancel()
@@ -837,6 +857,7 @@ extension PlayerController {
                 if isLive { liveReconnects.moved(now: clock) }
             }
             currentTime = seconds
+            updateSubtitleLine()
         }
         if let playerItem = player.currentItem {
             let total = playerItem.duration.seconds
@@ -1009,11 +1030,13 @@ extension PlayerController {
         sessionSubtitles = chosen
         sessionSubtitlesOff = track == nil
         if let item { onTracksChosen?(item, nil, chosen, track == nil) }
+        // It takes the place of a subtitle file: both were shown at once.
+        if track != nil, externalSubtitleName != nil { removeExternalSubtitles() }
         showSubtitleTrack(track)
     }
 
     /// Shows `track`'s subtitles, or none, without it being a choice of the viewer's (an external subtitle loaded).
-    private func showSubtitleTrack(_ track: MediaTrack?) {
+    func showSubtitleTrack(_ track: MediaTrack?) {
         if activeEngine == .vlc {
             selectVLCSubtitleTrack(track)
             return
@@ -1026,37 +1049,6 @@ extension PlayerController {
             player.currentItem?.select(nil, in: group)
             selectedSubtitleTrackID = nil
         }
-    }
-
-    func loadExternalSubtitles(from url: URL) throws {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let cues = SubtitleParser.parse(try Data(contentsOf: url))
-        externalSubtitles = cues
-        externalSubtitleName = cues.isEmpty ? nil : url.lastPathComponent
-        if !cues.isEmpty { showSubtitleTrack(nil) }
-    }
-
-    /// A subtitle downloaded from a subtitle service.
-    func loadExternalSubtitles(data: Data, name: String) -> Bool {
-        let cues = SubtitleParser.parse(data)
-        guard !cues.isEmpty else { return false }
-        externalSubtitles = cues
-        externalSubtitleName = name
-        subtitleDelay = 0
-        showSubtitleTrack(nil)
-        return true
-    }
-
-    func removeExternalSubtitles() {
-        externalSubtitles = []
-        externalSubtitleName = nil
-        subtitleDelay = 0
-    }
-
-    var currentExternalCue: SubtitleCue? {
-        guard !externalSubtitles.isEmpty else { return nil }
-        return SubtitleParser.cue(at: currentTime - subtitleDelay, in: externalSubtitles)
     }
 
     // MARK: - Video layer, aspect ratio, PiP
@@ -1259,6 +1251,7 @@ extension PlayerController {
             // A pause made while VLC was opening may have been ignored by it.
             if !playsWhenReady { backend.pause() }
             state = playsWhenReady ? .playing : .paused
+            backend.setSubtitleDelay(vlcSubtitleOffset)
             refreshVLCTracks(backend)
             applyVLCAspect()
         case .tracksChanged:
@@ -1356,6 +1349,8 @@ extension PlayerController {
         }
         if isLive, current > currentTime { liveReconnects.moved(now: clock) }
         currentTime = current
+        vlcTimeToldAt = clock
+        updateSubtitleLine()
         if total > 0 && total != duration { duration = total }
         if state == .loading { state = .playing }
         readVLCCreditsStart()
@@ -1401,7 +1396,8 @@ extension PlayerController {
             ? PlaybackBuffer.seconds(setting: liveBufferSetting, automatic: VLCBackend.liveBuffer.seconds)
             : PlaybackBuffer.seconds(setting: vodBufferSetting, automatic: VLCBackend.filmBuffer.seconds)
         noteAttempt(url, engine: "VLC, buffer \(caching.formatted()) s")
-        backend.load(url: url, headers: item.headers, startPosition: item.startPosition, isLive: item.isLive, caching: caching, autoplay: playsWhenReady)
+        backend.load(url: url, headers: item.headers, startPosition: item.startPosition, isLive: item.isLive, caching: caching, autoplay: playsWhenReady,
+                     subtitleDelay: vlcSubtitleOffset)
         backend.setRate(item.isLive ? 1 : rate)
         backend.setMuted(isMuted)
         // VLC reports nothing until it plays.

@@ -1,11 +1,12 @@
 import SwiftUI
 import IPTVCore
 
-/// Audio and subtitle tracks, external subtitle file and delay.
+/// Audio and subtitle tracks, external subtitle file and offset.
 struct PlayerTracksMenu: View {
     let controller: PlayerController
     var onImportSubtitles: () -> Void
     var onSearchSubtitles: () -> Void
+    var onSyncSubtitles: () -> Void
 
     var body: some View {
         Menu {
@@ -41,11 +42,16 @@ struct PlayerTracksMenu: View {
                     } label: {
                         Label("Remove \(name)", systemImage: "xmark.circle")
                     }
-                    Menu("Subtitle Delay: \(String(format: "%+.1f s", controller.subtitleDelay))") {
-                        Button("+0.5 s") { controller.subtitleDelay += 0.5 }
-                        Button("−0.5 s") { controller.subtitleDelay -= 0.5 }
-                        Button("Reset") { controller.subtitleDelay = 0 }
+                }
+                // Not for the subtitles AVPlayer draws itself, which it cannot move.
+                if controller.subtitleOffsetRange != nil {
+                    Button {
+                        onSyncSubtitles()
+                    } label: {
+                        Label("Subtitle sync", systemImage: "timer")
+                        Text(verbatim: PlayerController.subtitleOffsetText(controller.subtitleOffset))
                     }
+                    .accessibilityIdentifier("menuSubtitleSync")
                 }
                 Button {
                     controller.selectSubtitleTrack(nil)

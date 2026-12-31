@@ -327,6 +327,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(decoded.library, library)
     }
 
+    /// When a playlist was downloaded is no change, nor how many streams its account has open.
+    func testWhatANewDownloadOfAPlaylistChanges() {
+        let movie = Movie(id: "1", name: "Film", categoryID: "a", streamURL: URL(string: "https://example.com/1.mp4")!)
+        let old = PlaylistContent(movies: [movie], account: XtreamAccountInfo(username: "viewer", status: "Active", activeConnections: 0),
+                                  fetchedAt: Date(timeIntervalSinceReferenceDate: 1_000))
+        var fresh = old
+        fresh.fetchedAt = Date(timeIntervalSinceReferenceDate: 90_000)
+        fresh.account?.activeConnections = 1
+        XCTAssertEqual(fresh.change(since: old), .nothing)
+        fresh.account?.expiresAt = Date(timeIntervalSinceReferenceDate: 500_000)
+        XCTAssertEqual(fresh.change(since: old), .account)
+        fresh.movies[0].name = "Film (2020)"
+        XCTAssertEqual(fresh.change(since: old), .catalogue)
+    }
+
     func testPlaylistRefreshPolicy() {
         var playlist = Playlist(name: "P", source: .remote(URL(string: "http://x")!), autoRefreshHours: 12)
         XCTAssertTrue(playlist.needsRefresh())

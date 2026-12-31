@@ -68,7 +68,7 @@ struct GuideView: View {
                     } description: {
                         Text("Your provider does not publish a guide, or it could not be loaded. You can add an XMLTV address in the playlist settings.")
                     } actions: {
-                        Button("Reload Guide") { model.loadEPG(force: true) }
+                        Button("Reload Guide") { model.refreshGuide() }
                     }
                 }
             }

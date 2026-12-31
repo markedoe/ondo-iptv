@@ -80,7 +80,7 @@ interface changes.
   window, otherwise resumed from the archive).
 - **Player**: two engines, **AVPlayer** (PiP, AirPlay, HDR) and **VLC** (MKV, AVI, TS…), with automatic
   switching; **MKV films remuxed for AVPlayer** on iPhone and iPad (VLC plays them on the Mac), without transcoding (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC playing those it cannot decode; zapping, audio / subtitle tracks, **external SRT subtitles**, **online subtitle search**
+  Dolby Atmos, PiP), VLC playing those it cannot decode; zapping, audio / subtitle tracks, **external SRT subtitles**, subtitle sync, **online subtitle search**
   (OpenSubtitles, SubDL and SubSource with your key, checked with the service when saved, Addic7ed without one, off by default), aspect ratio, speed, sleep timer,
   lock, gestures (iPhone), forced landscape, automatic reconnection, switch to another version of a dead
   channel, explained errors, lock screen / media keys, keyboard shortcuts, Playback menu, one window per
