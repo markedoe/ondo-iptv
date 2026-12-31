@@ -157,9 +157,10 @@ public struct TMDbClient: Sendable {
 
     private func titleInfo(kind: String, id: Int) async throws -> TMDbTitleInfo {
         let series = kind == "tv"
+        // `translations`: its overview in every language, so that the English one needs no request of its own.
         // A series' `credits` are only its latest season's: its `aggregate_credits` have the cast of every season (a
         // page of an earlier one names them).
-        let data = try await get("\(kind)/\(id)", query: [URLQueryItem(name: "append_to_response", value: series ? "aggregate_credits" : "credits")])
+        let data = try await get("\(kind)/\(id)", query: [URLQueryItem(name: "append_to_response", value: (series ? "aggregate_credits" : "credits") + ",translations")])
         let details = try JSONDecoder().decodeCheckingKeys(TMDbTitleDetails.self, from: data)
         let trailer = try await trailerKey(kind: kind, id: id)
         let credits = series ? details.aggregateCredits : details.credits
@@ -177,7 +178,9 @@ public struct TMDbClient: Sendable {
             trailerKey: trailer,
             directors: TMDbCredit.unique(directors),
             cast: Array(TMDbCredit.unique(cast).prefix(series ? TMDbTitleInfo.seriesCastLimit : TMDbTitleInfo.castLimit)),
-            releaseDate: details.carouselDate(series: series)
+            releaseDate: details.carouselDate(series: series),
+            // Without translations in the answer, its own text, in the language asked.
+            overview: TitleOverview(language: language, translations: details.overviews.isEmpty ? [(language: language, text: details.overview ?? "")] : details.overviews)
         )
     }
 
@@ -291,9 +294,12 @@ public struct TMDbTitleInfo: Hashable, Sendable {
     public var cast: [TMDbCredit]
     /// "2026-11-02": a movie's release, a series' latest episode or season (`TMDbClient.titleInfo`); nil when TMDb gives none.
     public var releaseDate: String?
+    /// What it is about, in the language asked; nil when not read.
+    public var overview: TitleOverview?
 
     public init(tmdbID: Int, backdropURL: URL? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, trailerKey: String? = nil,
-                directors: [TMDbCredit] = [], cast: [TMDbCredit] = [], releaseDate: String? = nil) {
+                directors: [TMDbCredit] = [], cast: [TMDbCredit] = [], releaseDate: String? = nil,
+                overview: TitleOverview? = nil) {
         self.tmdbID = tmdbID
         self.backdropURL = backdropURL
         self.voteAverage = voteAverage
@@ -302,6 +308,7 @@ public struct TMDbTitleInfo: Hashable, Sendable {
         self.directors = directors
         self.cast = cast
         self.releaseDate = releaseDate
+        self.overview = overview
     }
 }
 
@@ -351,7 +358,7 @@ public struct TMDbCredit: Decodable, Hashable, Sendable {
     }
 }
 
-/// A title's page on TMDb with its credits (`append_to_response=credits`).
+/// A title's page on TMDb with its credits and its texts (`append_to_response=credits,translations`).
 struct TMDbTitleDetails: Decodable {
     struct Credits: Decodable {
         var cast: [TMDbCredit]?
@@ -373,9 +380,12 @@ struct TMDbTitleDetails: Decodable {
     var lastAirDate: String?
     var lastEpisodeAirDate: String?
     var seasonAirDates: [String] = []
+    /// What it is about, in the language asked, and in each language TMDb has it in ("fr-FR").
+    var overview: String?
+    var overviews: [(language: String, text: String)] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, credits, seasons
+        case id, credits, seasons, overview, translations
         case aggregateCredits = "aggregate_credits"
         case backdropPath = "backdrop_path"
         case voteAverage = "vote_average"
@@ -394,6 +404,25 @@ struct TMDbTitleDetails: Decodable {
         init(from decoder: Decoder) throws { airDate = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .airDate) }
     }
 
+    /// The title's texts in one language; a malformed one is none.
+    private struct Translation: Decodable {
+        struct Texts: Decodable { var overview: String? }
+        var language: String?
+        var region: String?
+        var texts: Texts?
+        enum CodingKeys: String, CodingKey {
+            case language = "iso_639_1", region = "iso_3166_1", texts = "data"
+        }
+        init(from decoder: Decoder) throws {
+            guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+            language = try? c.decodeIfPresent(String.self, forKey: .language)
+            region = try? c.decodeIfPresent(String.self, forKey: .region)
+            texts = try? c.decodeIfPresent(Texts.self, forKey: .texts)
+        }
+    }
+
+    private struct Translations: Decodable { var translations: [Translation]? }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -408,6 +437,12 @@ struct TMDbTitleDetails: Decodable {
         lastAirDate = try? c.decodeIfPresent(String.self, forKey: .lastAirDate)
         lastEpisodeAirDate = (try? c.decodeIfPresent(Aired.self, forKey: .lastEpisode))?.airDate
         seasonAirDates = ((try? c.decodeIfPresent([Aired].self, forKey: .seasons)) ?? []).compactMap(\.airDate)
+        overview = try? c.decodeIfPresent(String.self, forKey: .overview)
+        let translations = ((try? c.decodeIfPresent(Translations.self, forKey: .translations)) ?? nil)?.translations ?? []
+        overviews = translations.compactMap { entry -> (language: String, text: String)? in
+            guard let language = entry.language, let text = entry.texts?.overview else { return nil }
+            return (language: language.lowercased() + "-" + (entry.region ?? "").uppercased(), text: text)
+        }
     }
 
     /// The date the carousel counts the title's release from (`RecentReleases`): a movie's `release_date`; for a series,

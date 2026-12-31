@@ -195,9 +195,7 @@ struct MovieDetailView: View {
                 if isLoading && details == nil && movie.xtreamStreamID != nil {
                     ProgressView()
                 }
-                if let plot = details?.plot ?? movie.plot, !plot.isEmpty {
-                    ExpandablePlot(text: plot)
-                }
+                TitlePlot(item: .movie(movie), details: details) { ExpandablePlot(text: $0) }
                 InfoLines(details: details, year: movie.year)
                 AwardsList(awards: model.awards(for: movie))
             }
@@ -226,7 +224,7 @@ struct MovieDetailView: View {
             details = await model.details(for: movie)
             isLoading = false
             await model.loadTMDbMetadata(for: .movie(movie))
-            // What the player measured of the films it played, read once from the device (never at launch).
+            // What the player measured of the films it played, read once from the device.
             await model.loadMeasuredSpecs()
             // Once the page is open and idle: what the film's other versions are made of (their details), one at a
             // time; the page's task, so cancelled when it closes.

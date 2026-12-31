@@ -117,6 +117,16 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
     /// "SD", "720p", "1080p", "4K" from the picture's size; nil when unknown (`resolution(width:height:)`).
     public var resolution: String? { Self.resolution(width: width, height: height) }
 
+    /// These specs as every label says them (a poster, a chip, a page), next to the tags of the name (`nameTags`): a name
+    /// saying Dolby Vision stays over a range the provider gives, as its reading can see only the HDR10 base layer; what
+    /// the player measured overrules the name. The rule of `FilmVersions.dolbyVisionFallback`.
+    public func labelled(_ nameTags: [VersionTag]) -> StreamSpecs {
+        guard source != .measured, range != nil, nameTags.contains(.dolbyVision) else { return self }
+        var specs = self
+        specs.range = .dolbyVision
+        return specs
+    }
+
     /// "Dolby Vision", "HDR10+", "HDR10", "HLG"; nil for SDR or unknown.
     public var rangeLabel: String? { Self.rangeLabel(range) }
 
@@ -477,7 +487,7 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
         )
         let rangeWord: String?
         if let specs, specs.range != nil {
-            rangeWord = specs.rangeLabel
+            rangeWord = specs.labelled(nameTags).rangeLabel
         } else {
             rangeWord = nameTags.contains(.dolbyVision) ? "Dolby Vision" : nameTags.contains(.hdr) ? "HDR" : nil
         }

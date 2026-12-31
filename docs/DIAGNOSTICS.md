@@ -40,11 +40,38 @@ while it cannot be seen. The session ends:
 - when the relay refuses the token (401) or is full for the session (429 with its reason), with a message under the
   switch.
 
-A session that ends while the player is open lets the player go at once (its listener removed); a new session is
-taken by the next player opened.
+A session that ends while the player is open sends nothing more; what plays is kept in memory again
+([below](#report-a-playback-problem-android)), and a new session goes on with the same player.
 
 The app asks the relay with its own client: no redirect is followed (the token goes to the relay and nowhere else; a
 30x is "unreachable"), and its User-Agent is `Ondo/<version> diagnostics`, never the player's.
+
+### Report a playback problem (Android)
+
+A film goes wrong at a moment nobody chose, so a build with diagnostics keeps the last minutes of playback in memory all the
+time (`PlaybackRecord`): every playback event below, the network and the memory; 3,000 events and 1 MiB at most, the
+oldest let go, never on the disk. That is over 5 minutes of a film that opens again every 2 seconds, and about half an hour of
+one that plays; what says which stream plays (`stream.open`, `tracks`, the formats, the decoders) stays however old.
+
+The player then has a button, **Report a playback problem** (a flag), for films, episodes and channels: beside Play/Pause
+in a TV's controls (one press to the right), first of the bottom row on a phone, beside Try Again on the error, and on a TV in the
+question about another source. It never pauses, seeks or changes what plays. A press, without a code:
+
+- opens a session (`POST /v1/report`) that gets `viewer.report` first (the position), then what was kept, then the
+  rest live, until Ondo leaves the screen or for 30 minutes; "Report sent" with the session's 8 characters shows once the relay
+  has what was kept;
+- when it cannot be sent, says so and asks the relay again after 5 seconds, then less and less often (every minute),
+  while Ondo is on screen; what was kept waits, and goes on being kept. Ondo left, the next press sends it;
+- during a session, a report's or a code's, only adds a `viewer.report` event, and says so.
+
+"Report a Problem…", in the player's More menu, is something else and stays: a readable text the viewer sends themselves.
+
+The button is there to find one playback problem and goes away with it. Its places: `player/PlaybackReport.kt` (the button on
+the error, the message), its uses in `PlayerActivity`, `TvPlayerControls`, `PhonePlayerControls` and `SourceSwitchViews`
+(`LocalPlaybackReport`), `LiveDiagnostics.report` and `StopReason.TIME_OVER`, `RelayClient.report`, `DiagEvent.VIEWER_REPORT`,
+the `report_playback*` texts and the sentences that name the button in `live_diagnostics_hint` and
+`help_privacy_diagnostics` (seven languages), `/v1/report` in the relay, `PlaybackReportButtonTest`, this section and the privacy
+page's sentence. `PlaybackRecord` may stay: a session with a code begins with it too.
 
 ## What is sent
 
@@ -56,8 +83,8 @@ later batch (`batch.rejected`), and the session goes on.
 
 Each event is `{"t": <ms since the session started>, "type": …, …fields}`; the relay adds `seq` and `rx` (the time it
 received it). On Android, the launch and the refreshes happen before the code is typed: a build with diagnostics keeps the first 30
-events of its launch and the last 60 others (`startup`, `refresh.*`, `rows.built`, the slow reads) in memory, never on the
-disk, and a session begins with them, their `t` below zero.
+events of its launch, the last 60 others (`startup`, `refresh.*`, `rows.built`, the slow reads) and [the last minutes of
+playback](#report-a-playback-problem-android) in memory, never on the disk, and a session begins with them, their `t` below zero.
 
 "All" is Android, iPhone, iPad and Mac. The fields are Android's; [Apple's differences](#iphone-ipad-and-mac) are below.
 
@@ -65,6 +92,7 @@ disk, and a session begins with them, their `t` below zero.
 |---|---|---|
 | `session.start` | all | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (every 10 s) | all | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
+| `memory.blocked` (player open) | Android | a garbage collection the whole app waited for, what plays too: `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (what the player's buffer holds) and `limitMb` (what it may) |
 | `memory.trim`, `thermal` | Android | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | all | `network` (as in `session.start`), `validated`, `downKbps` |
 | `player.created` | all | a new player (each title, each rebuild) |
@@ -81,6 +109,8 @@ disk, and a session begins with them, their `t` below zero.
 | `stats` (each second while playing or buffering, not paused) | all | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
 | `player.error` | all | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
 | `load.error` | all | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `player.stuck` | Android | the player stands still with enough loaded and no error: `verdict` (STUCK, WITHOUT_SOUND), `aheadMs`, and what each decoder was given, drew or played, and skipped: `videoIn`, `videoOut`, `videoSkipped`, `audioIn`, `audioOut`, `audioSkipped` |
+| `playlist.askedAgain` | Android | a reload of a redirected live playlist was refused (`http`) and the channel's own address asked instead; no `load.error` when it answers |
 | `policy.retry` | Android | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
 | `recovery.error` | all | `RecoveryDriver` hears an error: `fault`, `retryAfterS`, `phase` |
 | `recovery.decision` | all | every decision: `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |
@@ -88,6 +118,7 @@ disk, and a session begins with them, their `t` below zero.
 | `watchdog` | all | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | all | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
 | `live.decision` | all | what a channel that stopped does (`LiveRecovery`; `LiveReconnects` on Apple): `cause` (ended, failed, tooLong; behindWindow on Android, stalled on Apple), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (the wait before a reconnection or the next address), `count` and `of` (the reconnections of a channel with one address; with several, all the channel's openings), `played` |
+| `subtitle.sync` | Android | the subtitles moved (Subtitle sync): `offsetMs` (positive: later), `kept` (from an earlier play, not just set), `downloaded` (a downloaded subtitle), `positionMs` |
 | `player.seek` | Android | `ms` until the player is ready again, `toMs` |
 | `startup` | Android | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
@@ -95,8 +126,8 @@ disk, and a session begins with them, their `t` below zero.
 | `metadata`, `images` (every 10 s when any) | Android | titles asked of TMDb: `count`, `p50Ms`, `p95Ms`, `maxMs`, `failed`; pictures: `memory`, `disk`, `network`, `failed`, `canceled`, and the same times for those not in memory |
 | `sync` | Android | a session with another device: `role`, `regular`, `probe`, `bytes`, `worked`, `exchangedMs`, `totalMs`, `playing` |
 | `db.slow` (100 ms or more) | Android | `query` (the function's name, or the document's kind), `action`, `ms`, `bytes`, `main` (on the main thread) |
-| `frames`, `keys` (every 5 s while something moves, for one screen) | Android | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` |
-| `key.slow` (over 200 ms) | Android | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs` |
+| `frames`, `keys` (every 5 s while something moves, for one screen) | Android | `screen` (the page's kind, Player); `count`, `p50Ms`, `p95Ms`, `maxMs`, `slow` (over two refreshes of the screen), `frozen` (over 700 ms), `uiP95Ms`, `uiMaxMs` (the main thread's part), `lost`; `vertical`, `horizontal`, `other` keys, the time from the key to the frame that shows it (`measured`, `p50Ms`, `p95Ms`, `maxMs`), `withoutFrame` (keys no frame showed within a second) |
+| `key.slow` (over 200 ms) | Android | `screen`, `key` (up, down, left, right, ok, back, channel, other: never which letter), `ms`, `handledMs`; a key whose screen is left before its frame is not timed |
 | `main.stall` (over 250 ms) | Android | `screen`, `ms`, `scrolling`, `stacks`: where the main thread was, one or two times (class and method names, line numbers) |
 | `page.open`, `page.state`, `page.close`, `page.stuck` | Android | `page` (its kind), `title` (a film's or a series' page); `from`, `to` (OPENING, LOADING, CONTENT, EMPTY, ERROR), `afterMs`, `sinceOpenMs`; `state`, `openMs`; `page.stuck`: nothing to show 5 s after it opened |
 | `rows` | Android | Home's rows when they change: `carousel` (its count), `pending` (what is still worked out), `rows`: each one's name, whether it is shown, empty or hidden, and its count |
@@ -110,6 +141,7 @@ disk, and a session begins with them, their `t` below zero.
 | `content.apart` | Android | two groups of one title that may be one: why (undated, sameYear), then the first version of each, as above |
 | `content.titles` | Android | as many titles as fit, those of several versions first: the name the app shows (empty when it is the provider's), then for each version its name, its labels and its category's place; at the end, `several`, `sent`, `of` |
 | `playback.match` (10 s into each stream) | Android | what the app said: `title`, `subtitle`, `name`, `category`, `versions`, `chip`, `playsFirst` and `firstWhy` (whether it is the version offered first, and why), `shown` (the badges) and `shownFrom` (MEASURED, PROVIDER, NAME), `labels`, `switched`; what the stream holds: `found` (size, range, codec, sound), `audio` and `text` (10 tracks at most: language, codec, channels, selected / unsupported / default / forced, name), `tracksWhy` (stream, remembered, setting, viewer); `mismatch`: quality, qualityShown, qualityUnsaid, range, rangeShown, rangeUnsaid, codec, sound, atmos, language, languageUnknown, multi, subtitles |
+| `viewer.report` | Android | the viewer pressed Report a playback problem: `positionMs`, `state`, `playWhenReady`, `shown` (player, question, error) |
 | `queue.dropped` | all | `events` lost because the queue was full |
 | `batch.rejected` | all | `events` dropped because the relay refused their request, `reason` (tooLarge, bad) |
 
@@ -155,10 +187,12 @@ each kind from a fake Xtream address, its login, a title and an error that holds
 
 ## Cost (Android)
 
-Off (the default), nothing is made: no session, no listener on the player, no timer, nothing read at launch. In an
-ordinary build `Diag` keeps nothing either; in a build with diagnostics only the short list of its launch and refreshes is.
+In an ordinary build nothing is made: no session, no listener on the player, no timer, nothing read at launch, and `Diag`
+keeps nothing. In a build with diagnostics, off, the short list of the launch and refreshes is kept, and while the player is
+open what it does (`PlaybackRecord`): one small object a second for a film that plays, neither serialized nor hashed again nor
+sent (`PlaybackRecordTest` counts it).
 `RecoveryDriver`, `StreamLoadErrorPolicy` and `SourceSwitching` hold `DiagnosticsSink.None`, whose `isOn` is false, so
-they build no event. `PlayerDiagnosticsTest` checks that a player opened with it off makes no collector and is not
+they build no event. `PlayerDiagnosticsTest` checks that an ordinary build's player makes no collector and is not
 listened to. On, each event is one small object in a synchronized queue; serialization and the network run on
 `Dispatchers.IO` every 2 seconds. Frames come from Android's own `FrameMetrics` on a thread of the recorder, and are only
 counted there (`FrameStats`); a second thread asks the main one for an answer ten times a second (`MainThreadWatch`);
@@ -180,8 +214,9 @@ about 6 MB: a relay that keeps 16 MiB a session (`MAX_SESSION_BYTES`) and a larg
 storage, part of Workers' free plan; KV's daily write limit is too low for a batch every 2 seconds). Its
 [README](../tools/diagnostics-relay/README.md) says how to deploy it, set its read key, make a code with `code.sh`
 and read a session with `curl`, `tail.sh` or its viewer page. A code is made with the read key, valid 10 minutes and
-used once; the relay keeps only the SHA-256 of each session's token, and a token writes only its own session. The one
-limit on codes is on traffic: 20 entries an hour in all, right or wrong. Data is deleted 24 hours after a session
+used once; the relay keeps only the SHA-256 of each session's token, and a token writes only its own session. The only
+limits are on traffic: 20 code entries an hour in all, right or wrong, and 20 sessions an hour opened without a code by
+[Report a playback problem](#report-a-playback-problem-android), marked `report` in the list of sessions. Data is deleted 24 hours after a session
 started, and the list of recent sessions forgets it then too; a session holds 8 MiB at most, a request 64 KiB and
 200 events.
 
@@ -216,13 +251,13 @@ bundle and in the app's traffic. Give the relay an address that says nothing pri
 
 ## Code
 
-- `android/app/src/main/kotlin/com/markedoe/ondo/diagnostics/`: `LiveDiagnostics` (the code, the switch, sessions),
-  `DiagnosticsSession` (queue, batches), `DiagnosticsData` (`Anonymizer`, `DiagnosticsJson`,
+- `android/app/src/main/kotlin/com/markedoe/ondo/diagnostics/`: `LiveDiagnostics` (the code, the switch, sessions,
+  reports), `DiagnosticsSession` (queue, batches), `PlaybackRecord` (the last minutes of playback), `DiagnosticsData` (`Anonymizer`, `DiagnosticsJson`,
   `DiagnosticsSecrets`, `DiagnosticsQueue`), `RelayClient`, `DeviceFacts`, `DiagnosticsSink`; `Diag` (what
   the rest of the app calls, `EarlyEvents`, `Durations`), `UiRecorder` (frames, keys, stalls), `PageWatch`,
   `RefreshRecord`, `ImageStats`, `ContentReport` (the catalogue).
 - `android/app/src/main/kotlin/com/markedoe/ondo/player/PlayerDiagnostics.kt`: the `AnalyticsListener` and the stats
-  line, made by `PlayerActivity` only while a session runs; `PlaybackMatch.kt` next to it: what was said of a title against
+  line, made by `PlayerActivity` only in a build with diagnostics; `PlaybackReport.kt`: its button; `PlaybackMatch.kt` next to it: what was said of a title against
   its stream.
 - `android/app/src/main/kotlin/com/markedoe/ondo/ui/components/LiveDiagnosticsSettings.kt`: the settings and the
   indicator.

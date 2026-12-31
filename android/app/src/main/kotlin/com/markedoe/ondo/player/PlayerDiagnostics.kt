@@ -16,8 +16,8 @@ import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
-import com.markedoe.ondo.diagnostics.DiagnosticsSession
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.PlaybackRecorder
 import com.markedoe.ondo.diagnostics.StreamWords
 import com.markedoe.ondo.diagnostics.Title
 import com.markedoe.ondo.diagnostics.Word
@@ -29,8 +29,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * The player's side of Live diagnostics (docs/DIAGNOSTICS.md): made by [PlayerActivity] only while a session runs, so
- * nothing listens and nothing is counted otherwise. Its [AnalyticsListener] reports every change of state, the loading
+ * The player's side of Live diagnostics (docs/DIAGNOSTICS.md): made by [PlayerActivity] only in a build with
+ * diagnostics, so nothing listens and nothing is counted in an ordinary one. Its [AnalyticsListener] reports every change of state, the loading
  * and buffering with their durations, the formats, bitrates and resolutions chosen, the dropped frames, the errors (their
  * code name, the class names of their causes, the HTTP status); a stats line each second while the player plays or
  * waits for data. A stream is named by [com.markedoe.ondo.diagnostics.Anonymizer], never by its address. Main thread
@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 class PlayerDiagnostics(
-    private val session: DiagnosticsSession,
+    /** A build with diagnostics keeps it, or sends it while a session runs ([com.markedoe.ondo.diagnostics.PlaybackRecord]). */
+    private val session: PlaybackRecorder,
     /** The bytes the player received so far, from the network ([PlayerActivity]'s count: from nothing with each player). */
     private val received: () -> Long = { 0L },
     private val clock: () -> Long,
@@ -84,12 +85,6 @@ class PlayerDiagnostics(
         event(DiagEvent.PLAYER_CREATED)
     }
 
-    /** The session is over: this player is no longer listened to, and the stats line stops. */
-    fun detach() {
-        player?.removeAnalyticsListener(this)
-        stop()
-    }
-
     /** The viewer asked for a title ([what]: "open", "zap" to another channel, "next" one): timed from their key, if there was one. */
     fun asked(what: String) {
         val sinceKeyMs = Diag.lastKeyNanos.takeIf { it != 0L }?.let { (System.nanoTime() - it) / 1_000_000L }?.takeIf { it in 0..KEY_BEFORE_MS } ?: 0L
@@ -114,6 +109,10 @@ class PlayerDiagnostics(
             "positionMs" to positionMs,
         )
     }
+
+    /** The subtitles are moved by [offsetMs] (positive: later): set by the viewer, or [kept] from an earlier play. */
+    fun subtitleSync(offsetMs: Int, kept: Boolean, downloaded: Boolean) =
+        event(DiagEvent.SUBTITLE_SYNC, "offsetMs" to offsetMs, "kept" to kept, "downloaded" to downloaded, "positionMs" to player?.currentPosition)
 
     /** The stats line, once a second while the player plays or waits for data, until [stop]. */
     fun start(scope: CoroutineScope) {
@@ -316,7 +315,7 @@ class PlayerDiagnostics(
         /** A key this long before a title is asked for is what asked for it. */
         private const val KEY_BEFORE_MS = 5_000L
 
-        /** How many were made in this process (tests: none while Live diagnostics is off). */
+        /** How many were made in this process (tests: none in an ordinary build). */
         @VisibleForTesting
         internal val made = java.util.concurrent.atomic.AtomicInteger()
 

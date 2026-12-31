@@ -9,6 +9,9 @@ export const CODE_MS = 10 * 60 * 1000;
 export const MAX_CLAIMS_PER_HOUR = 20;
 const HOUR_MS = 60 * 60 * 1000;
 const CLAIMS = "claims";
+/** Sessions the relay opens in an hour without a code, from the player's "Report a playback problem"; past them, 429. */
+export const MAX_REPORTS_PER_HOUR = 20;
+const REPORTS = "reports";
 
 /** The Durable Object's own name; never a valid session id. */
 export const CODES_NAME = "~codes";
@@ -50,6 +53,15 @@ export class CodeBook {
     if (expiresAt === undefined || expiresAt <= now) return "bad-code";
     await this.storage.delete([key]);
     return "ok";
+  }
+
+  /** Whether a session may be opened without a code: so many an hour, from everyone. */
+  async report(now: number): Promise<boolean> {
+    const saved = await this.storage.get<Claims>(REPORTS);
+    const reports = saved && now - saved.start < HOUR_MS ? saved : { start: now, count: 0 };
+    if (reports.count >= MAX_REPORTS_PER_HOUR) return false;
+    await this.storage.put({ [REPORTS]: { start: reports.start, count: reports.count + 1 } });
+    return true;
   }
 
   private async arm(now: number): Promise<void> {

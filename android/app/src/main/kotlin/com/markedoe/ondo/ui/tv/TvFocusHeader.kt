@@ -1,11 +1,13 @@
 package com.markedoe.ondo.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -40,10 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -68,12 +70,19 @@ import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /** How long the remote rests on a poster before the header shows it: moving fast along a row changes nothing above. */
 const val HEADER_DEBOUNCE_MS = 200L
 
 /** How much longer it rests there before what the header lacks is fetched (one title at a time). */
 const val HEADER_LOAD_DWELL_MS = 450L
+
+/**
+ * How long the header may keep the title shown before while what is known of the new one is worked out: a playlist being
+ * refreshed keeps every core busy, for seconds on a TV.
+ */
+const val HEADER_WAIT_MS = 100L
 
 /**
  * The header's height below the top bar, the same whatever it shows: the rows below never move with it. Compact (the
@@ -198,7 +207,8 @@ fun LoadWhenStill(item: ShowcaseItem?, headers: TitleHeaders?) {
 /**
  * What the header shows of [item]: the title, year and poster at once ([initial], when what is known of it is at hand),
  * the rest as it is known. The title shown before stays until the new one's is ready, so nothing flashes empty between
- * two posters. [restartOn]: worked out anew when it changes too.
+ * two posters, but no longer than [HEADER_WAIT_MS]: the new one then shows with what its poster says of it, never
+ * another title than the poster with the focus. [restartOn]: worked out anew when it changes too.
  */
 @Composable
 fun rememberTitleHeader(item: ShowcaseItem?, headers: TitleHeaders?, initial: TitleHeader? = null, restartOn: Any? = null): TitleHeader? {
@@ -207,14 +217,29 @@ fun rememberTitleHeader(item: ShowcaseItem?, headers: TitleHeaders?, initial: Ti
         when {
             item == null -> value = null
             headers == null -> value = TitleHeader(item)
-            else -> headers.header(item).collect { value = it }
+            else -> {
+                val late = launch {
+                    delay(HEADER_WAIT_MS)
+                    if (value?.item?.key != item.key) value = TitleHeader(item)
+                }
+                headers.header(item).collect {
+                    late.cancel()
+                    value = it
+                }
+            }
         }
     }
     return header
 }
 
-/** The picture behind the header: it fades from one to the next only when the title or its picture changes. */
-private data class HeaderArt(val item: ShowcaseItem, val backdropUrl: String?)
+/**
+ * The picture behind the header: it fades from one to the next only when the title or its picture changes, not when more
+ * is known of the title shown (its details, its rating): each fade draws two full screens at every frame.
+ */
+private data class HeaderArt(val key: String, val title: String, val posterUrl: String?, val backdropUrl: String?)
+
+/** How long that fade lasts. */
+private const val BACKDROP_CROSSFADE_MS = 200
 
 /**
  * What the header of a page of posters shows: the poster with the focus once the remote rests on it, else [fallback]
@@ -241,21 +266,45 @@ private fun rememberFocusHeader(fallback: ShowcaseItem?, ready: TitleHeader?): T
  * ([backdropUrl], else its poster, blurred), keeping its upper part ([TvArtworkAlignment]: faces stay whole), fading
  * from one title to the next. Soft shades only, no edge anywhere: dark at the start side behind the words, clear at the
  * end, and darker gradually towards the bottom behind the rows, the picture still showing between the cards.
+ *
+ * The picture and its shades are kept as one texture ([CompositingStrategy.Offscreen]): while the rows scroll over them,
+ * a frame draws that texture, not the picture and two full-screen gradients again.
  */
 @Composable
 fun TvPageBackdrop(item: ShowcaseItem?, backdropUrl: String?, modifier: Modifier = Modifier, onFailed: (ShowcaseItem, String) -> Unit = { _, _ -> }) {
     val ground = MaterialTheme.colorScheme.background
-    Box(modifier.clipToBounds().testTag("pageBackdrop")) {
+    val shown by rememberUpdatedState(item)
+    val failed by rememberUpdatedState(onFailed)
+    // The backdrops that failed as their title faded out, by title: said once the title is shown again. Back before the
+    // fade ends, the picture still composed is not asked for again, and would fail unheard.
+    val failedUnseen = remember { HashMap<String, String>() }
+    LaunchedEffect(item?.key, backdropUrl) {
+        val back = shown ?: return@LaunchedEffect
+        if (backdropUrl != null && failedUnseen.remove(back.key) == backdropUrl) failed(back, backdropUrl)
+    }
+    Box(
+        modifier
+            .graphicsLayer {
+                clip = true
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .testTag("pageBackdrop"),
+    ) {
         if (item != null) {
-            Crossfade(HeaderArt(item, backdropUrl), label = "pageBackdrop", modifier = Modifier.fillMaxSize()) { art ->
+            val target = HeaderArt(item.key, item.title, item.posterUrl, backdropUrl)
+            Crossfade(target, label = "pageBackdrop", animationSpec = tween(BACKDROP_CROSSFADE_MS), modifier = Modifier.fillMaxSize()) { art ->
                 if (art.backdropUrl.isNullOrBlank()) {
                     // No backdrop known (yet): the poster blurred, edge to edge, never a framed poster card over the
                     // header (that is a title's page's layout, [TvArtwork]).
                     Box(Modifier.fillMaxSize().semantics { this[ArtworkAlignment] = TvArtworkAlignment }.testTag("tvArtwork")) {
-                        BlurredPoster(art.item.posterUrl, art.item.title, Modifier.fillMaxSize().alpha(0.55f))
+                        BlurredPoster(art.posterUrl, art.title, Modifier.fillMaxSize().alpha(0.55f))
                     }
                 } else {
-                    TvArtwork(art.backdropUrl, art.item.posterUrl, art.item.title, Modifier.fillMaxSize()) { url -> onFailed(art.item, url) }
+                    TvArtwork(art.backdropUrl, art.posterUrl, art.title, Modifier.fillMaxSize()) { url ->
+                        // Nothing is looked for in the place of a picture on its way out, until its title is back.
+                        val now = shown?.takeIf { it.key == art.key }
+                        if (now != null) failed(now, url) else failedUnseen[art.key] = url
+                    }
                 }
             }
         }
@@ -330,6 +379,8 @@ fun TvHeaderAbove(
     sort: TvSortChoice? = null,
     /** What the page's state holds of [fallback] for the header ([TitleHeader]), worked out with it: shown at once. */
     ready: TitleHeader? = null,
+    /** The rows' list, whose first row then keeps it at its very top ([TvPinnedScrolling]); not for a grid. */
+    list: LazyListState? = null,
     content: @Composable (modifier: Modifier, top: Dp, underHeader: Boolean) -> Unit,
 ) {
     val headers = if (isTelevision()) LocalTitleHeaders.current else null
@@ -372,7 +423,7 @@ fun TvHeaderAbove(
                                         chipsFocused = it.hasFocus
                                         if (!it.hasFocus) sortChip.fromFirstRow = false
                                     }
-                                    .focusGroup(),
+                                    .keepsToItsLine(),
                                 sortModifier = Modifier.onGloballyPositioned { chip = it },
                             )
                         }
@@ -384,7 +435,19 @@ fun TvHeaderAbove(
                 // Home's keeps the 5 % ([TvPinnedScrolling]'s edge): wherever a scroll lands the focused card, grown it
                 // stays clear of the screen's bottom. Kept as room outside the list instead, it moved the list's own
                 // edge up into the growth of a row left where the page opened it, and cut its poster.
-                if (byRows) content(rest, UNDER_HEADER_TOP, true) else TvPinnedHeaderList(lead, edge = FOCUS_GROWTH_ROOM) { content(rest, UNDER_HEADER_TOP, true) }
+                if (byRows) {
+                    content(rest, UNDER_HEADER_TOP, true)
+                } else {
+                    // The first row rests where the page opens it, the list at its top, on the way back up too: its poster,
+                    // grown, ends within the list there.
+                    TvPinnedHeaderList(
+                        lead,
+                        edge = FOCUS_GROWTH_ROOM,
+                        firstEdge = 0.dp,
+                        firstEnd = { list?.firstItemEnd() ?: 0f },
+                        scrolled = { list?.downFromTop() },
+                    ) { content(rest, UNDER_HEADER_TOP, true) }
+                }
             }
             // Last: over the posters, and its Back before the page's.
             if (sorting && chips != null) {
@@ -399,6 +462,15 @@ fun TvHeaderAbove(
             }
         }
     }
+}
+
+/** How far down the list is, in pixels, while its first item is the first in view; null further down. */
+private fun LazyListState.downFromTop(): Float? =
+    Snapshot.withoutReadObservation { firstVisibleItemScrollOffset.toFloat().takeIf { firstVisibleItemIndex == 0 } }
+
+/** Where the list's first item ends with the list at its top, while that item shows; 0 otherwise. */
+private fun LazyListState.firstItemEnd(): Float = Snapshot.withoutReadObservation {
+    layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { (layoutInfo.beforeContentPadding + it.size).toFloat() } ?: 0f
 }
 
 /** How far a focused poster (2:3, [TvTokens.PosterWidth] wide) is drawn past its place's end, grown by its focus. */

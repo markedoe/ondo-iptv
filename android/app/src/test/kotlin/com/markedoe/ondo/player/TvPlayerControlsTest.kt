@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.data.VideoScale
 import com.markedoe.ondo.ui.tv.OndoTvTheme
 import java.util.Date
@@ -70,9 +72,10 @@ class TvPlayerControlsTest {
     private var restarted = 0
     private var wentLive = 0
 
+    private var offset by mutableIntStateOf(0)
     private var subtitleSize by mutableStateOf(com.markedoe.ondo.data.SubtitleSize.NORMAL)
 
-    private fun start(player: FakeTracksPlayer = movie, info: PlayerInfo = PlayerInfo("Northern Lights", "2025", live = false), rtl: Boolean = false, channels: ChannelList? = null, sizes: Boolean = false, episodes: EpisodeList? = null) {
+    private fun start(player: FakeTracksPlayer = movie, info: PlayerInfo = PlayerInfo("Northern Lights", "2025", live = false), rtl: Boolean = false, channels: ChannelList? = null, sizes: Boolean = false, episodes: EpisodeList? = null, syncs: Boolean = false) {
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current
@@ -87,6 +90,7 @@ class TvPlayerControlsTest {
                         onRestart = { restarted++ }, onWatchLive = { wentLive++ },
                         subtitles = if (sizes) SubtitleSizing(subtitleSize) { subtitleSize = it } else null,
                         episodes = episodes,
+                        sync = if (syncs) SubtitleSync(offset, onMove = { later, repeat -> offset = SubtitleOffsets.moved(offset, later, repeat) }, onReset = { offset = 0 }) else null,
                     )
                 }
             }
@@ -608,6 +612,77 @@ class TvPlayerControlsTest {
         compose.runOnIdle { assertTrue(controls.back()) }
         compose.waitForIdle()
         row("tvSubtitleSize").assertIsFocused()
+    }
+
+    /**
+     * The subtitles rise above the progress bar as drawn, with the buttons and with the progress alone (a skip), and
+     * come back down with Subtitle sync and once nothing shows.
+     */
+    @Test
+    fun theSubtitlesAreToldWhereTheProgressBarIs() {
+        start(syncs = true)
+        fun bar() = compose.onNodeWithTag("tvSeekBar").fetchSemanticsNode().boundsInRoot.top / compose.onRoot().fetchSemanticsNode().size.height
+        val withButtons = requireNotNull(controls.coveredFrom)
+        assertTrue("$withButtons, the bar at ${bar()}", withButtons <= bar() && withButtons > 0.5f)
+        compose.runOnIdle { controls.open(PlayerPanel.SUBTITLE_SYNC) }
+        compose.waitForIdle()
+        assertEquals(null, controls.coveredFrom)
+        compose.runOnIdle { controls.hide() }
+        compose.waitForIdle()
+        assertEquals(null, controls.coveredFrom)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { controls.skip(movie, 10_000) }
+        compose.mainClock.advanceTimeBy(300)
+        val alone = requireNotNull(controls.coveredFrom)
+        assertTrue("$alone, the bar at ${bar()}", alone <= bar() && alone > withButtons)
+        compose.mainClock.autoAdvance = true
+    }
+
+    /**
+     * Subtitles, Subtitle sync with the remote alone: its row under the tracks once one shows, Left and Right on the line
+     * over the film (no button, no veil), Down to Reset, Back to the row and then to the button.
+     */
+    @Test
+    fun theRemoteMovesTheSubtitlesOverTheFilm() {
+        start(syncs = true)
+        press(Key.DirectionRight, 2)
+        press(Key.DirectionCenter)
+        // Nothing to move while no track shows.
+        compose.onNodeWithTag("subtitleSync").assertDoesNotExist()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        row("track-0").assertIsFocused()
+        press(Key.DirectionDown, 3)
+        row("subtitleSync").assertIsFocused().assertTextContains("Subtitle sync").assertTextContains("In sync")
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag("subtitleSyncValue").assertIsFocused()
+        compose.onNodeWithTag("tvTrackPanel").assertDoesNotExist()
+        compose.onNodeWithTag("tvPlayPause").assertDoesNotExist()
+        press(Key.DirectionRight, 3)
+        assertEquals(300, offset)
+        press(Key.DirectionLeft, 5)
+        assertEquals(-200, offset)
+        assertTrue("the film is not moved", movie.seeks.isEmpty())
+        val spoken = compose.onNodeWithTag("subtitleSyncValue").fetchSemanticsNode().config
+        assertEquals("Subtitles 0.2 s earlier", spoken[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("subtitleSyncReset").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("subtitleSyncReset").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(0, offset)
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        compose.onNodeWithTag("subtitleSyncValue").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.runOnIdle { assertTrue(controls.back()) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tvSubtitleSync").assertDoesNotExist()
+        row("subtitleSync").assertIsFocused().assertTextContains("+0.1", substring = true)
+        compose.runOnIdle { assertTrue(controls.back()) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tvSubtitles").assertIsFocused()
     }
 
     private companion object {

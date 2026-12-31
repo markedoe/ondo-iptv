@@ -1,7 +1,9 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.markedoe.ondo.ui.components.LocalShowsMyList
+import com.markedoe.ondo.ui.tv.KeepsFocusInItsRow
 import com.markedoe.ondo.ui.tv.rememberTabListState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.markedoe.ondo.ui.tv.TvChip
+import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.isTelevision
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChipDefaults
@@ -58,6 +63,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -95,6 +101,7 @@ import com.markedoe.ondo.ui.tv.TvGridScrolling
 import com.markedoe.ondo.ui.tv.KeptForTheRemote
 import com.markedoe.ondo.ui.tv.LocalTvTopBar
 import androidx.compose.ui.unit.Dp
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 import kotlinx.coroutines.flow.first
 
 data class CategoryRow(val category: MediaCategory, val items: List<ShowcaseItem>) {
@@ -153,6 +160,18 @@ data class VodUiState(
             }
         }
 
+    /** The focus keys of the cards of the row [key], the first [length] titles, in their order, as its shelf gives them. */
+    fun focusKeys(key: String, length: Int): List<String> = when (key) {
+        RowOrder.ALL -> all.take(length).map { "all:${it.key}" }
+        RowOrder.CONTINUE_WATCHING -> continueWatching.map { "resume:${it.key}" }
+        RowOrder.MY_LIST -> myList.take(length).map { "myList:${it.key}" }
+        RowOrder.NEW_RELEASES -> newReleases.take(length).map { "new:${it.key}" }
+        RowOrder.TRENDING -> trending.map { "trending:${it.key}" }
+        RowOrder.AWARD_WINNERS -> awardWinners.take(length).map { "awards:${it.key}" }
+        else -> selections[key]?.let { row -> row.items.take(length).map { "sel:${row.id}:${it.key}" } }
+            ?: rows.firstOrNull { it.key == key }?.let { row -> row.items.take(length).map { "${row.category.id}:${it.key}" } }.orEmpty()
+    }
+
     /** The first title of a row: the one the focus starts on when the tab opens. */
     fun firstTitle(key: String?): ShowcaseItem? = when (key) {
         null -> null
@@ -204,24 +223,24 @@ const val TV_ROW_LENGTH = 10
 fun VodScreen(state: VodUiState, actions: VodActions) {
     // The first card's title: the one the focus starts on when the tab opens, with what the tab's state holds of it.
     // The focused poster below its row's name, at the same place at every press.
-    TvHeaderAbove(state.headerTitle, lead = SHELF_TITLE_ROOM, ready = state.header) { modifier, top, underHeader ->
-        VodRows(state, actions, modifier, top, underHeader)
+    val list = rememberTabListState()
+    TvHeaderAbove(state.headerTitle, lead = SHELF_TITLE_ROOM, ready = state.header, list = list) { modifier, top, underHeader ->
+        VodRows(state, actions, list, modifier, top, underHeader)
     }
 }
 
-/** The room a row's name takes above its posters ([Shelf]'s title line on a TV). */
-private val SHELF_TITLE_ROOM = 52.dp
+/** The room a row's name takes above its posters ([Shelf]'s title line on a TV), as the first row has it under the header. */
+private val SHELF_TITLE_ROOM = 56.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, top: Dp, underHeader: Boolean) {
+private fun VodRows(state: VodUiState, actions: VodActions, list: LazyListState, modifier: Modifier, top: Dp, underHeader: Boolean) {
     val metrics = rememberShelfMetrics()
     val television = isTelevision()
     val width = if (underHeader) TvHeaderPosterWidth else metrics.posterWidth
     val wideWidth = if (underHeader) TvHeaderWideCardWidth else metrics.wideCardWidth
     // On a TV a row shows its first titles, then a See all card: the remote reaches it by going on along the row.
     val rowLength = if (television) TV_ROW_LENGTH else Int.MAX_VALUE
-    val list = rememberTabListState()
     // Under the header, the row with the focus is brought whole into view.
     var focusedRow by remember { mutableStateOf<Any?>(null) }
     fun Modifier.row(key: Any): Modifier = if (underHeader) onFocusChanged { if (it.hasFocus) focusedRow = key } else this
@@ -235,6 +254,11 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
         val top = item.offset - info.viewportStartOffset
         if (top < 0 || top + item.size > info.viewportSize.height) list.animateScrollToItem(item.index)
+    }
+    // A refresh takes rows away and brings them back: the focus stays with the title's row (a TV's page starts with its
+    // first row).
+    KeepsFocusInItsRow(list, state.shownRows, busy = state.reading) {
+        state.shownRows.mapIndexed { index, row -> index to state.focusKeys(row, rowLength) }
     }
     LazyColumn(
         state = list,
@@ -268,7 +292,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                         CategoryPill(
                             category.name,
                             onClick = { actions.onCategory(category) },
-                            leadingIcon = if (locked) ({ Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                            icon = Icons.Rounded.Lock.takeIf { locked },
                         )
                     }
                 }
@@ -283,7 +307,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             RowOrder.ALL -> item(key = "vod:all") {
                 val count = remember(state.allCount) { NumberFormat.getIntegerInstance().format(state.allCount) }
                 val name = stringResource(if (state.series) R.string.all_series_count else R.string.all_movies_count, count)
-                Shelf(name, metrics, Modifier.row("vod:all").testTag("shelfAll"), onSeeAll = { actions.onCategory(null) }) {
+                Shelf(name, metrics, Modifier.row("vod:all").testTag("shelfAll"), onSeeAll = { actions.onCategory(null) }, order = { state.all.take(rowLength).map { "all:${it.key}" } }) {
                     itemsIndexed(state.all.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "all:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -291,14 +315,14 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             }
             RowOrder.CONTINUE_WATCHING -> item(key = "vod:resume") {
-                Shelf(stringResource(R.string.continue_watching), metrics, Modifier.row("vod:resume").testTag("shelfResume")) {
+                Shelf(stringResource(R.string.continue_watching), metrics, Modifier.row("vod:resume").testTag("shelfResume"), order = { state.continueWatching.map { "resume:${it.key}" } }) {
                     itemsIndexed(state.continueWatching, key = { _, it -> it.key }) { index, item ->
                         ContinueCard(item, wideWidth, onClick = { actions.onResume(item) }, initialFocus = first == key && index == 0, onRemove = if (item.upNext) null else ({ actions.onRemoveResume(item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                     }
                 }
             }
             RowOrder.MY_LIST -> item(key = "vod:myList") {
-                Shelf(stringResource(R.string.my_list), metrics, Modifier.row("vod:myList").testTag("shelfMyList"), onSeeAll = actions.onSeeAllMyList) {
+                Shelf(stringResource(R.string.my_list), metrics, Modifier.row("vod:myList").testTag("shelfMyList"), onSeeAll = actions.onSeeAllMyList, order = { state.myList.take(rowLength).map { "myList:${it.key}" } }) {
                     itemsIndexed(state.myList.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         CompositionLocalProvider(LocalShowsMyList provides true) {
                             PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "myList:${item.key}", initialFocus = first == key && index == 0)
@@ -309,7 +333,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             }
             RowOrder.NEW_RELEASES -> item(key = "vod:new") {
                 val onSeeAll = { actions.onSeeAllRow(GridSource.NEW) }
-                Shelf(stringResource(if (state.series) R.string.new_series else R.string.new_movies), metrics, Modifier.row("vod:new").testTag("shelfNew"), onSeeAll = onSeeAll) {
+                Shelf(stringResource(if (state.series) R.string.new_series else R.string.new_movies), metrics, Modifier.row("vod:new").testTag("shelfNew"), onSeeAll = onSeeAll, order = { state.newReleases.take(rowLength).map { "new:${it.key}" } }) {
                     itemsIndexed(state.newReleases.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "new:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -317,7 +341,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             }
             RowOrder.TRENDING -> item(key = "vod:trending") {
-                Shelf(stringResource(R.string.trending), metrics, Modifier.row("vod:trending").testTag("shelfTrending")) {
+                Shelf(stringResource(R.string.trending), metrics, Modifier.row("vod:trending").testTag("shelfTrending"), order = { state.trending.map { "trending:${it.key}" } }) {
                     itemsIndexed(state.trending, key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "trending:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -325,7 +349,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             }
             RowOrder.AWARD_WINNERS -> item(key = "vod:awards") {
                 val onSeeAll = { actions.onSeeAllRow(GridSource.AWARDS) }
-                Shelf(stringResource(R.string.award_winners), metrics, Modifier.row("vod:awards").testTag("shelfAwards"), onSeeAll = onSeeAll) {
+                Shelf(stringResource(R.string.award_winners), metrics, Modifier.row("vod:awards").testTag("shelfAwards"), onSeeAll = onSeeAll, order = { state.awardWinners.take(rowLength).map { "awards:${it.key}" } }) {
                     itemsIndexed(state.awardWinners.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "awards:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -336,7 +360,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             else -> if (key in state.selections) state.selections.getValue(key).let { row ->
                 item(key = "sel:" + row.id) {
                     val onSeeAll = { actions.onSeeAllSelection(row.id) }
-                    Shelf(selectionTitle(row), metrics, Modifier.row("sel:" + row.id).testTag("shelfSelection-${row.id}"), onSeeAll = onSeeAll) {
+                    Shelf(selectionTitle(row), metrics, Modifier.row("sel:" + row.id).testTag("shelfSelection-${row.id}"), onSeeAll = onSeeAll, order = { row.items.take(rowLength).map { "sel:${row.id}:${it.key}" } }) {
                         itemsIndexed(row.items.take(rowLength), key = { _, it -> it.key }) { index, item ->
                             PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "sel:${row.id}:${item.key}", initialFocus = first == key && index == 0)
                         }
@@ -345,7 +369,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             } else categoryRows[key]?.let { row ->
                 item(key = "row:" + row.category.id) {
-                    Shelf(row.category.name, metrics, Modifier.row("row:" + row.category.id).testTag("shelf:${row.category.id}"), onSeeAll = { actions.onCategory(row.category) }) {
+                    Shelf(row.category.name, metrics, Modifier.row("row:" + row.category.id).testTag("shelf:${row.category.id}"), onSeeAll = { actions.onCategory(row.category) }, order = { row.items.take(rowLength).map { "${row.category.id}:${it.key}" } }) {
                         itemsIndexed(row.items.take(rowLength), key = { _, it -> it.key }) { index, item ->
                             PosterCard(
                                 item,
@@ -407,8 +431,10 @@ fun PosterGridScreen(
         val leaveField = rememberLeaveField()
         BoxWithConstraints(modifier) {
             val bottom = if (posterOnly) tvGridBottomRoom(maxWidth, maxHeight, metrics.gutter, GRID_GAP, top) else 32.dp
+            val gridState = rememberLazyGridState()
             val grid: @Composable () -> Unit = {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = if (posterOnly) GridCells.Fixed(TV_GRID_COLUMNS) else GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
                     contentPadding = PaddingValues(start = metrics.gutter, top = top, end = metrics.gutter, bottom = bottom),
                     horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
@@ -422,14 +448,14 @@ fun PosterGridScreen(
                             TopAppBar(
                                 title = { Text(title, maxLines = 1) },
                                 navigationIcon = {
-                                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                                    IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                                 },
                                 actions = { SortButton(sort, onSort, hideWatched, onHideWatched) },
                                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                                 windowInsets = WindowInsets(0),
                                 // One stop as wide as the filter for Up from the posters: the filter, right above them, comes
                                 // first, rather than the small Back button standing over the first column.
-                                modifier = Modifier.focusGroup(),
+                                modifier = Modifier.keepsToItsLine().focusGroup(),
                             )
                         }
                         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -455,7 +481,7 @@ fun PosterGridScreen(
                             width = null,
                             onClick = { onOpen(item) },
                             // Up from the first row: the sort chips above it, from any column.
-                            modifier = if (index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier,
+                            modifier = Modifier.keepsToItsLine(gridState, item.key).then(if (index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier),
                             showsTitle = !posterOnly,
                             facts = facts?.get(item.key),
                             showsFacts = facts != null && !posterOnly,
@@ -484,7 +510,7 @@ private val GRID_GAP = 12.dp
 @Composable
 internal fun SortButton(sort: PosterSort, onSort: (PosterSort) -> Unit, hideWatched: Boolean? = null, onHideWatched: (Boolean) -> Unit = {}) {
     var sorting by remember { mutableStateOf(false) }
-    IconButton(onClick = { sorting = true }, modifier = Modifier.testTag("sort")) {
+    IconButton(onClick = { sorting = true }, modifier = Modifier.testTag("sort").focusFrame(CircleShape)) {
         Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.sort))
     }
     DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
@@ -531,13 +557,17 @@ internal val PosterSort.label: Int
         PosterSort.RATING -> R.string.sort_rating
     }
 
-/** A category as a grey pill: no outline, white words; a TV's focus turns it white. */
+/** A category as a grey pill: no outline, white words; on a TV, a chip as the others ([TvChip]), ringed with the focus. */
 @Composable
-internal fun CategoryPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null) {
+internal fun CategoryPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    if (isTelevision()) {
+        TvChip(text, onClick = onClick, modifier = modifier, icon = icon)
+        return
+    }
     AssistChip(
         onClick = onClick,
         label = { Text(text, maxLines = 1) },
-        leadingIcon = leadingIcon,
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
         modifier = modifier,
         shape = CircleShape,
         border = null,

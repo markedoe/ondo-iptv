@@ -66,6 +66,7 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
         RecoveryNotice.WaitingForNetwork -> stringResource(R.string.waiting_for_network)
         is RecoveryNotice.Busy -> stringResource(R.string.provider_busy_retry, notice.seconds)
         RecoveryNotice.SlowSource -> stringResource(R.string.slow_source_waiting)
+        RecoveryNotice.WithoutSound -> stringResource(R.string.playing_without_sound)
     }
     Text(
         text,
@@ -161,6 +162,12 @@ private fun QuestionCard(
                     }
                     TvActionButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
                         androidx.tv.material3.Text(stringResource(R.string.keep_trying))
+                    }
+                    // On a TV no controls show under the question.
+                    LocalPlaybackReport.current?.let { report ->
+                        TvActionButton(onClick = report, modifier = Modifier.testTag("reportPlayback")) {
+                            androidx.tv.material3.Text(stringResource(R.string.report_playback))
+                        }
                     }
                 }
             } else {

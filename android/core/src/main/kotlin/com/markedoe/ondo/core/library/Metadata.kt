@@ -37,6 +37,16 @@ object MetadataKey {
     /** The keys a title is read under (the first one found wins) and written under: its TMDb id's, then its title's. */
     fun all(series: Boolean, tmdbId: String?, name: String, year: Int?): List<String> = listOfNotNull(tmdb(series, tmdbId), title(series, name, year))
 
+    /**
+     * Whether what was kept under [foundKey], one of [keys] ([all]), is of the title they stand for now: kept under the
+     * TMDb id its provider gives, or matched to that same id ([tmdbId]). Found under the title's words, and matched to
+     * another one, it is of another title of that name.
+     */
+    fun isSameMatch(keys: List<String>, foundKey: String, tmdbId: Int?): Boolean {
+        val wanted = keys.firstOrNull { key -> key.count { it == ':' } == 1 } ?: return true
+        return foundKey == wanted || tmdbId == wanted.substringAfter(':').toIntOrNull()
+    }
+
     /** A person's key: the name without case or accents, as the cast fields are matched. */
     fun person(name: String): String = TextNormalizer.normalize(name)
 
@@ -114,6 +124,18 @@ data class TitleMetadata(
             logoUrl = info?.logoUrl,
             releaseDate = info?.let { it.releaseDate.orEmpty() },
         )
+    }
+}
+
+/** What was kept of a title's overview, for the TMDb title it was matched to; [overview] null: never asked. */
+data class KeptOverview(val tmdbId: Int?, val overview: TitleOverview?) {
+    companion object {
+        /** Of [kept] (by key), the overview of the title [keys] stand for ([MetadataKey.all]), asked for [language]; null: none kept. */
+        fun of(keys: List<String>, kept: Map<String, KeptOverview>, language: String): TitleOverview? {
+            val key = keys.firstOrNull { it in kept } ?: return null
+            val found = kept.getValue(key)
+            return found.overview?.takeIf { it.language == language && MetadataKey.isSameMatch(keys, key, found.tmdbId) }
+        }
     }
 }
 
@@ -196,6 +218,15 @@ interface MetadataStore {
     fun titles(keys: List<String>): Map<String, TitleMetadata>
 
     fun save(titles: List<TitleMetadata>)
+
+    /**
+     * The overviews of the titles kept under these keys, by key. Kept apart from the titles, once each (by TMDb id):
+     * what is read of every title ([namedTitles]) never goes through them.
+     */
+    fun overviews(keys: List<String>): Map<String, KeptOverview>
+
+    /** Keeps a title's overview, in place of the one kept before (in another language). */
+    fun saveOverview(series: Boolean, tmdbId: Int, overview: TitleOverview, fetchedAt: Long)
 
     /** A title's directors then its cast, in their order. */
     fun credits(titleKey: String): List<CreditRecord>
@@ -280,6 +311,16 @@ class InMemoryMetadataStore : MetadataStore {
         this.works[personKey] = fetchedAt to works
     }
 
+    private val overviews = HashMap<String, TitleOverview>()
+
+    @Synchronized override fun overviews(keys: List<String>): Map<String, KeptOverview> = keys.mapNotNull { titles[it] }.associate { title ->
+        title.key to KeptOverview(title.tmdbId, title.tmdbId?.let { overviews[title.kind + ":" + it] })
+    }
+
+    @Synchronized override fun saveOverview(series: Boolean, tmdbId: Int, overview: TitleOverview, fetchedAt: Long) {
+        overviews[MetadataKey.tmdb(series, tmdbId)] = overview
+    }
+
     private val seasons = HashMap<String, Pair<Long, List<TmdbEpisode>>>()
 
     @Synchronized override fun season(key: String): Pair<Long, List<TmdbEpisode>>? = seasons[key]
@@ -319,6 +360,7 @@ class InMemoryMetadataStore : MetadataStore {
         dead.clear()
         works.clear()
         seasons.clear()
+        overviews.clear()
     }
 }
 

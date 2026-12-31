@@ -45,6 +45,8 @@ enum class DiagEvent(val wire: String) {
     PLAYER_ERROR("player.error"),
     LOAD_ERROR("load.error"),
     POLICY_RETRY("policy.retry"),
+    PLAYER_STUCK("player.stuck"),
+    PLAYLIST_ASKED_AGAIN("playlist.askedAgain"),
     RECOVERY_ERROR("recovery.error"),
     RECOVERY_DECISION("recovery.decision"),
     RECOVERY_RETRY("recovery.retry"),
@@ -56,6 +58,7 @@ enum class DiagEvent(val wire: String) {
     SOURCE_SWITCH("source.switch"),
     LIVE_DECISION("live.decision"),
     SEEK("player.seek"),
+    SUBTITLE_SYNC("subtitle.sync"),
     STARTUP("startup"),
     REFRESH_START("refresh.start"),
     REFRESH_END("refresh.end"),
@@ -83,8 +86,10 @@ enum class DiagEvent(val wire: String) {
     CONTENT_APART("content.apart"),
     CONTENT_TITLES("content.titles"),
     PLAYBACK_MATCH("playback.match"),
+    MEMORY_BLOCKED("memory.blocked"),
     MEMORY_TRIM("memory.trim"),
     THERMAL("thermal"),
+    VIEWER_REPORT("viewer.report"),
 }
 
 /**

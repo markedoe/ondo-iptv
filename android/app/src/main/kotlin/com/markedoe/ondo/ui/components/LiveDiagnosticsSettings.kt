@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.components
 
+import com.markedoe.ondo.ui.tv.focusFrame
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,7 +71,7 @@ fun stopMessage(reason: StopReason?): Int? = when (reason) {
     StopReason.APP_LEFT -> R.string.live_diagnostics_stopped_left
     StopReason.SESSION_REFUSED -> R.string.live_diagnostics_stopped_refused
     StopReason.RELAY_FULL -> R.string.live_diagnostics_stopped_full
-    StopReason.TURNED_OFF, null -> null
+    StopReason.TURNED_OFF, StopReason.TIME_OVER, null -> null
 }
 
 /**
@@ -148,7 +149,7 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
                 Switch(
                     checked = switchedOn,
                     onCheckedChange = onSwitch,
-                    modifier = firstField.padding(start = 12.dp).testTag("liveDiagSwitch").semantics { contentDescription = title },
+                    modifier = firstField.padding(start = 12.dp).testTag("liveDiagSwitch").semantics { contentDescription = title }.focusFrame(CircleShape),
                 )
             }
         }
@@ -179,7 +180,7 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
             if (television) {
                 TvActionButton(onClick = ::submit, enabled = canStart, modifier = startTag) { androidx.tv.material3.Text(stringResource(R.string.live_diagnostics_start)) }
             } else {
-                Button(onClick = ::submit, enabled = canStart, modifier = startTag) { Text(stringResource(R.string.live_diagnostics_start)) }
+                Button(onClick = ::submit, enabled = canStart, modifier = startTag.focusFrame(CircleShape)) { Text(stringResource(R.string.live_diagnostics_start)) }
             }
         }
         if (checking) Text(stringResource(R.string.tmdb_checking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

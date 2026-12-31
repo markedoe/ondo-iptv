@@ -203,7 +203,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
    picture is left to the provider or the name). The sound is the stream's default track, else the one of the most
    channels, never the viewer's choice of the moment; a stream once read is read again only when its picture grew.
    Kept on the device for the 2,000 films played last, by the playlist the film plays from and its stream
-   (`MeasuredSpecs`, `measured-specs.json`), read the first time a film's page or the player needs it, never at launch.
+   (`MeasuredSpecs`, `measured-specs.json`), read off the main thread: on Apple behind the opening of a
+   playlist, so that a Continue Watching card says the same picture as the film's page; on Android the first time a film's
+   page or the player needs it.
    A measured SDR picture is no HDR picture, whatever its name says; a measurement never takes the provider's Atmos
    away (AVFoundation names none, Media3 none on TrueHD nor in an MKV's E-AC-3). Media3's E-AC-3 JOC, or an HLS
    playlist's `ec+3`, is Atmos; its DTS Express is DTS-HD and its DTS UHD (profile 2) DTS:X, as ffprobe's "DTS:X"
@@ -219,7 +221,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
    first refusal (that version is not asked again until the app restarts), and never while the player is on top (the
    page goes on once it is back). They are kept apart from the pages viewers opened (`DetailsArchive.versions`, 300 at
    most), so they never push those out. Browsing (rows, headers, search) asks for none of them.
-3. **The tags of the name** ("4K", "DV", "HEVC"), as before.
+3. **The tags of the name** ("4K", "DV", "HEVC"), as before. One exception: a name saying Dolby Vision stays over the
+   range the provider gives, since a panel's ffprobe can read only the HDR10 base layer; only what the player measured
+   overrules it. "Continue watching", the chips and the page all say it by this one rule (`StreamSpecs.labelled`).
 
 - **Resolution classes**: 4K, 1080p, 720p or SD, from the height or the width, whichever reaches a class: a film in
   scope (1920×802) is 1080p, 3840×1600 is 4K, an anamorphic 1440×1080 is 1080p.

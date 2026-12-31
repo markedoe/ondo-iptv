@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE_MS, CodeBook, MAX_CLAIMS_PER_HOUR } from "../src/guard.ts";
+import { CODE_MS, CodeBook, MAX_CLAIMS_PER_HOUR, MAX_REPORTS_PER_HOUR } from "../src/guard.ts";
 import { handle, MAX_BATCH_EVENTS, MAX_BODY_BYTES, REASON_HEADER, sameKey, TOKEN_HEADER, type Env, type Namespace, type SessionStub } from "../src/relay.ts";
 import { INDEX_NAME, MAX_SESSION_BYTES, MemoryStorage, RETENTION_MS, SessionIndex, SessionStore } from "../src/store.ts";
 
@@ -23,11 +23,12 @@ function namespace() {
         open: (token, now) => store.open(token, now),
         append: (events, size, now, token) => store.append(events, size, now, token),
         read: (after, limit) => store.read(after, limit),
-        add: (session, now) => index.add(session, now),
+        add: (session, now, report) => index.add(session, now, report),
         touch: (summary, now) => index.touch(summary, now),
         list: (now) => index.list(now),
         createCode: (now) => codes.create(now),
         claimCode: (code, now) => codes.claim(code, now),
+        claimReport: (now) => codes.report(now),
       };
     },
   };
@@ -198,6 +199,45 @@ describe("sessions", () => {
     const response = await handle(get("/", null), env());
     expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
     expect(await response.text()).toContain("Read key");
+  });
+});
+
+/** The player's "Report a playback problem": a session without a code. */
+describe("reports", () => {
+  const report = (e: Env, now = 1_000) => handle(new Request(`${BASE}/v1/report`, { method: "POST", body: "{}" }), e, now);
+
+  it("opens a session without a code, as any other and marked in the list", async () => {
+    const e = env();
+    const coded = await started(e, 1_000);
+    const response = await report(e, 2_000);
+    expect(response.status).toBe(200);
+    const { session, token } = await response.json();
+    expect(session).toMatch(/^[A-Z2-9]{8}$/);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    // Late enough for the index to hear of the batch: the mark stays.
+    expect((await post(e, session, token, events(2, "viewer.report"), 60_000)).status).toBe(200);
+    expect((await post(e, session, coded.token, events(1))).status).toBe(401);
+    expect((await (await handle(get(`/v1/${session}/events`), e)).json()).events.length).toBe(2);
+    const { sessions } = await (await handle(get("/v1/sessions"), e, 61_000)).json();
+    const listed = new Map(sessions.map((s: { session: string }) => [s.session, s]));
+    expect(listed.get(session)).toMatchObject({ report: true, events: 2 });
+    expect(listed.get(coded.session)).not.toHaveProperty("report");
+    expect(e.DIAG.storages.get(session)!.alarm).toBe(2_000 + RETENTION_MS);
+  });
+
+  it("opens so many an hour, apart from the codes, then 429 until the hour is over", async () => {
+    const e = env();
+    for (let i = 0; i < MAX_REPORTS_PER_HOUR; i++) expect((await report(e, 1_000 + i)).status).toBe(200);
+    const held = await report(e, 2_000);
+    expect(held.status).toBe(429);
+    expect(held.headers.get(REASON_HEADER)).toBe("too-many");
+    await started(e, 3_000);
+    expect((await report(e, 1_000 + 60 * 60 * 1000)).status).toBe(200);
+  });
+
+  it("takes a POST only, and nothing until the read key is set", async () => {
+    expect((await handle(get("/v1/report"), env())).status).toBe(405);
+    expect((await report({ DIAG: namespace() })).status).toBe(503);
   });
 });
 

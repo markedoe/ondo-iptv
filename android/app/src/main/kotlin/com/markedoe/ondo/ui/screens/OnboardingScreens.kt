@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,9 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -70,6 +68,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.ui.components.Segments
 import com.markedoe.ondo.R
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.ui.tv.focusFrame
@@ -135,7 +134,7 @@ fun WelcomeScreen(
             Feature(Icons.Rounded.PlayCircle, R.string.feature_player_title, R.string.feature_player_text)
         }
         Spacer(Modifier.height(28.dp))
-        Button(onClick = onAddPlaylist, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().testTag("addPlaylist")) {
+        Button(onClick = onAddPlaylist, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().testTag("addPlaylist").focusFrame(CircleShape)) {
             Text(stringResource(R.string.add_playlist))
         }
         Text(
@@ -274,20 +273,14 @@ fun AddPlaylistScreen(
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("addPlaylistScreen")) {
         TopAppBar(
             title = { Text(stringResource(R.string.add_playlist)) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) } },
+            navigationIcon = { IconButton(onClick = onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) } },
             windowInsets = WindowInsets(0),
         )
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 560.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(R.string.xtream_codes, R.string.m3u_link).forEachIndexed { index, label ->
-                    SegmentedButton(selected = kind == index, onClick = { kind = index }, shape = SegmentedButtonDefaults.itemShape(index, 2)) {
-                        Text(stringResource(label))
-                    }
-                }
-            }
+            Segments(listOf(0 to stringResource(R.string.xtream_codes), 1 to stringResource(R.string.m3u_link)), kind, onChoose = { kind = it })
             Field(name, { name = it }, R.string.name, "playlistNameField")
             if (kind == 0) {
                 Field(server, { server = it }, R.string.server, "serverField", KeyboardType.Uri, placeholder = "http://provider.example:8080")
@@ -297,7 +290,7 @@ fun AddPlaylistScreen(
             } else {
                 Field(url, { url = it }, R.string.playlist_url, "urlField", KeyboardType.Uri)
                 if (onPickFile != null) {
-                    OutlinedButton(onClick = onPickFile, modifier = Modifier.testTag("pickFile")) {
+                    OutlinedButton(onClick = onPickFile, modifier = Modifier.testTag("pickFile").focusFrame(CircleShape)) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.choose_file))
@@ -316,7 +309,7 @@ fun AddPlaylistScreen(
                 },
                 // Not disabled while it checks: the remote's focus stays on it (a disabled button loses it).
                 enabled = valid,
-                modifier = Modifier.fillMaxWidth().testTag("savePlaylist"),
+                modifier = Modifier.fillMaxWidth().testTag("savePlaylist").focusFrame(CircleShape),
             ) {
                 if (isLoading) ButtonProgress() else Text(stringResource(R.string.add))
             }

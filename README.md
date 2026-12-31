@@ -80,7 +80,7 @@ interface changes.
   window, otherwise resumed from the archive).
 - **Player**: two engines, **AVPlayer** (PiP, AirPlay, HDR) and **VLC** (MKV, AVI, TS…), with automatic
   switching; **MKV films remuxed for AVPlayer** on iPhone and iPad (VLC plays them on the Mac), without transcoding (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC playing those it cannot decode; zapping, audio / subtitle tracks, **external SRT subtitles**, **online subtitle search**
+  Dolby Atmos, PiP), VLC playing those it cannot decode; zapping, audio / subtitle tracks, **external SRT subtitles**, subtitle sync, **online subtitle search**
   (OpenSubtitles, SubDL and SubSource with your key, checked with the service when saved, Addic7ed without one, off by default), aspect ratio, speed, sleep timer,
   lock, gestures (iPhone), forced landscape, automatic reconnection, switch to another version of a dead
   channel, explained errors, lock screen / media keys, keyboard shortcuts, Playback menu, one window per
@@ -129,7 +129,8 @@ interface changes.
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a Trending
   row on Home; the release dates and votes of Home's carousel; for the titles of Home and the pages you open, TMDb's background image when the
   provider's is missing or broken, TMDb's trailer (in the app's language first, then English) when the provider
-  gives none, and the number of votes next to the rating; the cast's photos in a row on a title's page (a series' cast
+  gives none, TMDb's description in the app's language in place of the provider's (its English one only when the
+  provider gives none), and the number of votes next to the rating; the cast's photos in a row on a title's page (a series' cast
   of every season, its creators); for the season of a series you show, TMDb's picture and name of the episodes the
   provider gives without them; the people TMDb knows in Search, with their photo, and all
   the titles of the playlist on an actor's or a director's page, under their photo. What TMDb answers is kept on the
@@ -217,7 +218,7 @@ interface changes.
   picture-in-picture, media controls; a channel that falls behind goes back to the live edge on its own; the
   **audio and subtitle languages** you pick are used for the next streams (forced subtitles still show with Off);
   More → **Aspect ratio** (Fit, Fill (crop), Stretch, kept for the next videos), **Subtitle size** (Small to Extra
-  large, kept too) and **Sleep timer** (15 to 120 minutes, then the player pauses); explained errors, **buffer length** for live TV and for movies & series, a
+  large, kept too), Subtitles → **Subtitle sync** (earlier or later by 0.1 s, kept for the film or episode) and **Sleep timer** (15 to 120 minutes, then the player pauses); explained errors, **buffer length** for live TV and for movies & series, a
   buffer that fits in the app's memory (a 4K film plays on a TV box), **stream statistics** that tell a
   network freeze from a player one and show the format (MKV, MP4…), as on Apple, and **Report a Problem…**: a
   playback report with no address, login or title, to share or send in a GitHub issue. Movie and series pages
@@ -238,7 +239,8 @@ interface changes.
   ([docs/SYNC.md](docs/SYNC.md)).
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a
   Trending row on Home, the release dates and votes of Home's carousel, TMDb's background image when the provider's is missing or broken, TMDb's
-  trailer (in the app's language first) when the provider gives none, the number of votes next to the rating, photos
+  trailer (in the app's language first) when the provider gives none, TMDb's description in the app's language in place of
+  the provider's (its English one only when the provider gives none), the number of votes next to the rating and photos
   of the cast on a title's page (a series' cast of every season, its creators), TMDb's picture and name of the
   episodes a provider gives without them, the people TMDb knows in Search, and all the titles of the playlist on an actor's
   or a director's page. What TMDb answers is kept on the device (30 days, 7 for a title TMDb does not know): pages

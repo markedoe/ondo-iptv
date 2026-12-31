@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,9 +93,11 @@ import com.markedoe.ondo.ui.tv.TvConfirmDialog
 import com.markedoe.ondo.ui.tv.TvResumeMenu
 import com.markedoe.ondo.ui.tv.TvRow
 import com.markedoe.ondo.ui.tv.focusFrame
+import com.markedoe.ondo.ui.tv.KeepsFocusedCardWhole
 import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.reportsFocus
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** Sizes of posters, cards and margins for phones and wide screens. */
 data class ShelfMetrics(val compact: Boolean) {
@@ -106,13 +109,14 @@ data class ShelfMetrics(val compact: Boolean) {
 @Composable
 fun rememberShelfMetrics(): ShelfMetrics = ShelfMetrics(compact = LocalWindowInfo.current.containerDpSize.width < 600.dp)
 
-/** A titled horizontal row with an optional "See All". */
+/** A titled horizontal row with an optional "See All". [order]: its cards' keys in the page's focus memory ([KeepsFocusedCardWhole]). */
 @Composable
 fun Shelf(
     title: String,
     metrics: ShelfMetrics,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
+    order: () -> List<String> = { emptyList() },
     content: LazyListScope.() -> Unit,
 ) {
     Column(modifier) {
@@ -140,9 +144,12 @@ fun Shelf(
                 Spacer(Modifier.height(48.dp))
             }
         }
+        val row = rememberLazyListState()
+        KeepsFocusedCardWhole(row, order)
         TvRow {
             LazyRow(
-                modifier = Modifier.testTag("shelfRow"),
+                state = row,
+                modifier = Modifier.testTag("shelfRow").keepsToItsLine(),
                 contentPadding = PaddingValues(horizontal = metrics.gutter),
                 horizontalArrangement = Arrangement.spacedBy(if (metrics.compact) 10.dp else 14.dp),
                 content = content,

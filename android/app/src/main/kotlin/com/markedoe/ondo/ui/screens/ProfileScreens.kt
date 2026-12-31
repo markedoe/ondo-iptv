@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,9 +80,12 @@ import com.markedoe.ondo.R
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.data.OndoRepository.PinCheck
 import com.markedoe.ondo.ui.tv.FocusOnOpen
+import com.markedoe.ondo.ui.tv.TvWrappedLines
+import com.markedoe.ondo.ui.tv.aloneOnItsLine
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvTextInput
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.onAWrappedLine
 import com.markedoe.ondo.ui.tv.tvSafeArea
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -175,7 +176,6 @@ fun ProfilesScreen(
 private fun OnBackground(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, content = content)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfilesPage(
     profiles: List<Profile>,
@@ -228,14 +228,14 @@ private fun ProfilesPage(
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
-        FlowRow(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TvWrappedLines(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             profiles.forEachIndexed { index, profile ->
                 ProfileTile(
                     profile,
                     current = profile.id == active.id && !whoIsWatching,
                     editing = editing,
                     onClick = { choose(profile) },
-                    modifier = (if (index == 0) Modifier.focusRequester(first) else Modifier).testTag("profile-${profile.id}"),
+                    modifier = (if (index == 0) Modifier.focusRequester(first) else Modifier).onAWrappedLine().testTag("profile-${profile.id}"),
                 )
             }
             if (!whoIsWatching && !editing && profiles.size < Profile.MAX_PROFILES) AddProfileTile(actions.onAdd)
@@ -252,10 +252,10 @@ private fun ProfilesPage(
         }
         FocusOnOpen(first)
         if (whoIsWatching) {
-            CheckRow(stringResource(R.string.always_open_profile), alwaysOpen, { alwaysOpen = it }, Modifier.testTag("alwaysOpen"))
+            CheckRow(stringResource(R.string.always_open_profile), alwaysOpen, { alwaysOpen = it }, Modifier.aloneOnItsLine().testTag("alwaysOpen"))
         } else {
-            CheckRow(stringResource(R.string.always_open_profile), launchProfileId == active.id, actions.onAlwaysOpen, Modifier.testTag("alwaysOpen"))
-            OutlinedButton(onClick = { editing = !editing }, modifier = Modifier.focusFrame(RoundedCornerShape(24.dp)).testTag("editProfiles")) {
+            CheckRow(stringResource(R.string.always_open_profile), launchProfileId == active.id, actions.onAlwaysOpen, Modifier.aloneOnItsLine().testTag("alwaysOpen"))
+            OutlinedButton(onClick = { editing = !editing }, modifier = Modifier.aloneOnItsLine().focusFrame(RoundedCornerShape(24.dp)).testTag("editProfiles")) {
                 Icon(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(if (editing) R.string.done else R.string.edit))
@@ -301,6 +301,7 @@ private fun AddProfileTile(onClick: () -> Unit) {
     val label = stringResource(R.string.add_profile)
     Column(
         Modifier
+            .onAWrappedLine()
             .width(128.dp)
             .focusFrame(RoundedCornerShape(16.dp), grow = 1.06f)
             .clip(RoundedCornerShape(16.dp))
@@ -551,11 +552,11 @@ private fun ProfileEditPage(
             title = { Text(stringResource(R.string.delete_profile)) },
             text = { Text(stringResource(R.string.delete_profile_confirm)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete() }, modifier = Modifier.testTag("confirmOk")) {
+                TextButton(onClick = { confirmDelete = false; onDelete() }, modifier = Modifier.testTag("confirmOk").focusFrame(CircleShape)) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("confirmCancel")) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }, modifier = Modifier.testTag("confirmCancel").focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

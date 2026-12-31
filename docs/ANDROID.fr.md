@@ -31,7 +31,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
   soit son origine.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
-  Diagnostic avec un code de six chiffres (une fois, 10 minutes) ; tant qu'Ondo est à l'écran, les états du lecteur, la
+  Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
   Cloudflare (`tools/diagnostics-relay`), gardés 24 heures, jamais une adresse ni un identifiant de connexion.
   Seulement dans un build fait exprès pour le test interne, jamais dans celui d'un push ou d'un tag.
@@ -137,7 +137,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   le bas), son titre (le logo du titre sur TMDb dans la langue de l'app, sinon en anglais, sinon sans texte, en fondu
   depuis le nom ; le nom sans les étiquettes du fournisseur comme « |FR| » ou « VFF » d'ici là ou sans logo), année et genres
   (sinon sa catégorie), la note de TMDb avec son badge (sinon celle du fournisseur), la date d'ajout (de dernière
-  modification pour une série) dans la langue de l'app et deux lignes de résumé. La page d'un titre sur TV a le même
+  modification pour une série) dans la langue de l'app et deux lignes de résumé (d'abord celui de TMDb dans la langue de l'app, voir plus bas). La page d'un titre sur TV a le même
   emplacement de titre (son logo, sinon son nom sans les étiquettes du fournisseur, rien ne bouge quand le logo
   arrive). Partout ailleurs où un titre s'affiche en texte (légendes des affiches, Reprendre, Recherche, page d'un
   titre sur téléphone, lecteur, À suivre), il se lit aussi sans les étiquettes du fournisseur ; le nom enregistré ne
@@ -167,12 +167,13 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   d'avertissement quand cela a échoué, dans un emplacement que la télécommande saute et qui garde sa largeur (TalkBack
   lit le nom de la playlist et la phrase entière ; `TvPlaylistStatusTest`). Pendant qu'Ondo travaille en arrière-plan,
   l'indicateur tourne et quelques mots avant lui disent ce qu'il fait (`ui/BackgroundActivity.kt`,
-  `OndoViewModel.activity`) : « Lecture de la playlist… » (le catalogue enregistré, l'Accueil gardé à l'écran pendant
-  ce temps), « Téléchargement de la playlist… », « Mise à jour de la playlist… », « Tri des films et des séries… » (le
-  catalogue regroupé et l'Accueil calculé pour lui), « Chargement du guide TV… », « Récupération des détails et des
-  images… 12/300 » (les titres vraiment demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
-  celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (coupés quand elle est
-  étroite) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la télécommande ne s'y arrête
+  `OndoViewModel.activity`) : « Lecture playlist… » (le catalogue enregistré, l'Accueil gardé à l'écran pendant
+  ce temps), « Téléchargement… », « Mise à jour… », « Tri des titres… » (le
+  catalogue regroupé et l'Accueil calculé pour lui), « Guide TV : lecture… », « Détails 12/300 » (les titres vraiment
+  demandés à TMDb, avant l'ouverture de leurs pages). Une activité à la fois,
+  celle qu'on attend le plus ; les mots ne prennent que la place laissée par les onglets (entiers dans les
+  sept langues, `TvTextsFitTest`) : rien ne bouge dans la barre quand ils arrivent, changent ou partent, et la
+  télécommande ne s'y arrête
   jamais. Un travail fini en moins de 300 ms n'est pas annoncé (pas de mots qui clignotent), et les mots ne sont lus
   que là où ils sont dessinés : la barre et les pages ne sont pas redessinées quand le compteur avance. L'Accueil s'ouvre en haut, Lire
   sélectionné, même quand ses titres à la une arrivent après ses rangées, et Ondo rouvert depuis l'écran d'accueil de
@@ -214,7 +215,15 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   sa bande-annonce, sa note avec le nombre de votes et les photos de son casting et de ses réalisateurs
   (`TmdbClient.titleInfo`, un seul appel, par l'identifiant TMDb du fournisseur ou le titre ; pour une série, ses
   `aggregate_credits`, le casting de toutes ses saisons, et ses créateurs, `created_by`), les personnes de TMDb
-  dans la recherche, et les titres d'une personne d'après ses crédits TMDb. La saison qu'affiche la fiche d'une série
+  dans la recherche, et les titres d'une personne d'après ses crédits TMDb.
+  Le résumé d'un titre est celui de TMDb dans la langue de l'app (`TitleOverview`, `ui/TitlePlots.kt`) sur sa fiche, dans
+  l'en-tête sur TV et dans le carrousel de l'accueil ; sinon celui du fournisseur ; celui de TMDb en anglais seulement
+  quand le fournisseur n'en donne aucun. Il vient dans le même appel (`translations`), avec les noms de langues de TMDb
+  (`TmdbLanguage` : pt-BR, zh-CN…), et est gardé avec sa langue dans une table à part (`overview`), lue seulement pour les
+  titres à l'écran, jamais au démarrage ; une autre langue ou une autre correspondance le redemande quand le titre
+  s'affiche. Un texte à l'écran change une fois au plus, dans les deux secondes de son affichage (`SteadyPlot`), jamais
+  pendant sa lecture. Les mêmes règles valent sur Apple.
+  La saison qu'affiche la fiche d'une série
   reçoit de TMDb les images et les noms des épisodes que le fournisseur donne sans (`TmdbClient.seasonEpisodes`,
   `/tv/{id}/season/{n}`, un appel par saison, gardé sous `tv:<id>:<saison>`) ; chaque écran qui nomme un épisode
   montre son propre titre, sans le nom de la série, les étiquettes ni le code (`EpisodeTitles`, comme sur Apple). Les réponses de TMDb sont gardées sur
@@ -256,12 +265,14 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   jeton TMDb), les langues de l'audio et des
   sous-titres apprises des choix du spectateur et utilisées d'abord pour les flux suivants, les sous-titres forcés
   toujours affichés avec les sous-titres désactivés (`player/TrackPreferences.kt`), mémoires tampons distinctes
-  pour le direct et pour les films et séries, jamais plus de la moitié de la mémoire qui reste à l'app quand le
-  lecteur démarre, pour qu'un film 4K se lise sur un boîtier TV qui donne 128 Mo à l'app
-  (`player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
+  pour le direct et pour les films et séries, jamais plus de la moitié de la mémoire
+  qui reste à l'app ni de 3/16 du total (72 Mo sur 384, 9 s d'un film à 65 Mb/s), un sixième restant libre, choisis de nouveau après
+  chaque nettoyage, ses blocs gardés d'une ouverture à l'autre, pour qu'un film 4K se lise sur un boîtier TV sans que
+  toute l'app s'arrête pour nettoyer sa mémoire (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
   chaîne prend du retard, Plus → Format d'image (Ajuster, Remplir (rogner), Étirer, gardé pour les vidéos
   suivantes), Plus → Taille des sous-titres (de 75 % à 160 % de la taille donnée par les réglages de sous-titres
-  d'Android, gardée aussi : `player/SubtitleSizing.kt`), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
+  d'Android, gardée aussi : `player/SubtitleSizing.kt`), Sous-titres → Synchronisation des sous-titres (par 0,1 s,
+  gardée par version de film et par épisode : `player/SubtitleShift.kt`, docs/TRACKS.fr.md), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
   quand elle arrive à son terme : `player/SleepTimer.kt`), Plus → Statistiques du flux (format, débits de la
   vidéo et reçu, fluidité, gels et images perdues, et s'ils viennent du réseau ou du lecteur : `core/playback/PlaybackHealth.kt`, les règles d'Apple), Plus → Signaler un
   problème… (un rapport de lecture sans adresse, identifiant ni titre). Les fiches des films et séries indiquent
@@ -321,7 +332,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Supprimer demande d'abord, en commençant sur Annuler), des cartes qui se soulèvent avec une ombre douce et un reflet à la sélection et des rangées qui dépassent du bord droit ;
   les autres pages sont les écrans Compose dans la zone sûre de la TV (48 × 27 dp). Une sélection qui revient sur
   la carte quittée (`FocusMemory`) et entre d'elle-même dans chaque page (`FocusEntry`), des rangées qui défilent
-  jusqu'au tiers. Lecteur : ses propres commandes pour la télécommande, par-dessus la vue vidéo de Media3
+  jusqu'au tiers. Gauche et Droite suivent une ligne et s'arrêtent à ses bouts, sur chaque page (`keepsToItsLine`). Lecteur : ses propres commandes pour la télécommande, par-dessus la vue vidéo de Media3
   (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`) : de grands boutons ronds, une barre de progression dont la
   cible avance par pas de plus en plus grands, la vidéo s'y rendant quand la télécommande s'arrête (un saut par
   déplacement), des panneaux Sous-titres, Audio, Vitesse et Plus avec les pistes nommées par langue

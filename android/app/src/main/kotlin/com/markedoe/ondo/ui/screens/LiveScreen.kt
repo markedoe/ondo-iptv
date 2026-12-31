@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
@@ -58,17 +59,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.ProgressBar
 import com.markedoe.ondo.ui.model.ChannelRow
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
 import com.markedoe.ondo.ui.tv.LocalHeldOk
 import com.markedoe.ondo.ui.tv.TvChip
 import com.markedoe.ondo.ui.tv.TvRow
+import com.markedoe.ondo.ui.tv.aloneOnItsLine
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.focusMemory
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 data class LiveUiState(
     val categories: List<MediaCategory> = emptyList(),
@@ -102,8 +109,10 @@ class LiveActions(
 fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     val heldOk = LocalHeldOk.current
     val television = isTelevision()
-    // On a TV, the channel the remote is on is shown large beside the list: what is on, how far, what comes next.
-    var focusedId by remember { mutableStateOf<String?>(null) }
+    // On a TV, the channel the remote is on is shown large beside the list: what is on, how far, what comes next. Kept with
+    // the list's place: the tab opened again shows the channel left, which Down from the bar goes to.
+    var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val memory = LocalFocusMemory.current
     // The choice shown at the top, where Up from the channels goes.
     val selectedChoice = remember { FocusRequester() }
     // While the remote is on the choices, the channels that a new choice brings leave it there.
@@ -111,9 +120,15 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     Box(Modifier.fillMaxSize()) {
     // On a TV the list takes the left of the screen, the channel the remote is on the right; the chips above both.
     val listWidth = if (television) 0.56f else 1f
+    val numberWidth = rememberNumberWidth(state.channels)
     LazyColumn(
-        state = rememberTabListState(),
-        modifier = Modifier.fillMaxSize().testTag("live"),
+        // Back brings the list to its top: the channel shown is then the first one, unless the other still shows there.
+        state = rememberTabListState { list -> if (list.layoutInfo.visibleItemsInfo.none { it.key == focusedId }) focusedId = null },
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("live")
+            .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down) memory?.comeBack() } }
+            .focusGroup(),
         // A TV page's rows keep a 24 dp gutter (tvSafeArea): the channels' frame starts 8 dp further, its text at 24.
         contentPadding = PaddingValues(start = if (television) 8.dp else 0.dp, top = tvTopBarSpace(), bottom = 24.dp),
     ) {
@@ -140,6 +155,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .testTag("liveChips")
+                        .keepsToItsLine()
                         .onFocusChanged { onChoices = it.hasFocus }
                         // Up from the channels reaches the choice shown, not the chip that happens to lie above.
                         .focusProperties {
@@ -155,7 +171,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                             CategoryPill(
                                 stringResource(R.string.tv_guide),
                                 onClick = actions.onGuide,
-                                leadingIcon = { Icon(Icons.Rounded.CalendarViewDay, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                icon = Icons.Rounded.CalendarViewDay,
                                 modifier = Modifier.testTag("openGuide"),
                             )
                         }
@@ -163,7 +179,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                             CategoryPill(
                                 stringResource(R.string.categories),
                                 onClick = actions.onCategories,
-                                leadingIcon = { Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                icon = Icons.Rounded.FilterList,
                                 modifier = Modifier.testTag("categoryFilter"),
                             )
                         }
@@ -217,6 +233,8 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth(listWidth)
+                    // Beside the list is the channel shown large: nothing there to go to.
+                    .aloneOnItsLine()
                     // A remote: the frame shows the channel; holding OK toggles My List, as a long press does.
                     .focusFrame(RoundedCornerShape(12.dp), grow = 1.02f)
                     .focusMemory("channel:${row.channel.id}", initial = index == 0 && !onChoices)
@@ -239,13 +257,15 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                     row.channel.number?.toString() ?: "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(32.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(numberWidth).testTag("channelNumber"),
                 )
                 Box(
                     Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+                    ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp)
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,6 +298,29 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     }
     }
 }
+
+/** The numbers' column: as wide as the list's longest one needs, on one line; never narrower than three figures' room. */
+@Composable
+private fun rememberNumberWidth(channels: List<ChannelRow>): Dp {
+    val figures = remember(channels) { (channels.maxOfOrNull { it.channel.number ?: 0 } ?: 0).toString().length }
+    if (figures <= SHORT_NUMBER) return NUMBER_WIDTH
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val style = MaterialTheme.typography.bodySmall
+    val density = LocalDensity.current
+    return remember(figures, style, density) {
+        // The figures are not all as wide.
+        val widest = ('0'..'9').maxOf { measurer.measure(it.toString().repeat(figures), style, maxLines = 1, softWrap = false).size.width }
+        (with(density) { widest.toDp() } + NUMBER_GAP).coerceAtLeast(NUMBER_WIDTH)
+    }
+}
+
+/** The figures [NUMBER_WIDTH] always has room for. */
+private const val SHORT_NUMBER = 3
+
+private val NUMBER_WIDTH = 32.dp
+
+/** What parts a long number from the logo beside it. */
+private val NUMBER_GAP = 8.dp
 
 /**
  * The way a choice takes the focus: the choice shown through [selectedChoice] (where Up from the channels goes), the
@@ -325,7 +368,7 @@ private fun FocusedChannel(row: ChannelRow, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(36.dp),
             contentAlignment = Alignment.Center,
         ) {
-            ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+            ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 36.dp, corner = 16.dp)
         }
         Text(
             listOfNotNull(row.channel.number?.toString(), row.channel.name).joinToString(" · "),

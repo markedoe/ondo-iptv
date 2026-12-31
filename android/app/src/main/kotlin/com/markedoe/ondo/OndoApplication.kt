@@ -76,7 +76,7 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         com.markedoe.ondo.ui.CatalogueTitles.files = titleFiles
         // The launch's moments in the system log, counted from the process's start (durations only).
         LaunchMarks.sink = { android.util.Log.i(LaunchMarks.TAG, it) }
-        // A build with Live diagnostics keeps its launch and its latest refreshes for the session to come (docs/DIAGNOSTICS.md).
+        // A build with Live diagnostics keeps its launch, its latest refreshes and the last minutes of playback for the session to come (docs/DIAGNOSTICS.md).
         if (BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty()) {
             com.markedoe.ondo.diagnostics.Diag.keepEarly(SystemClock::elapsedRealtime)
             com.markedoe.ondo.diagnostics.Diag.secrets = { com.markedoe.ondo.diagnostics.secretsOf(repository.state.value) }
@@ -193,6 +193,8 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
             memory = com.markedoe.ondo.diagnostics.DeviceFacts::memory,
             watchDevice = ::watchDevice,
             clock = SystemClock::elapsedRealtime,
+            openSession = { address -> relay.report(address) },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
     }
 

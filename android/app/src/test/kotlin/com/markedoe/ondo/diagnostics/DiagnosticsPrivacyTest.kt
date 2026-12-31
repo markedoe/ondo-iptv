@@ -224,10 +224,35 @@ class DiagnosticsPrivacyTest {
             Player.DISCONTINUITY_REASON_SEEK,
         )
         player.onPlaybackStateChanged(time, Player.STATE_READY)
+        player.subtitleSync(-500, kept = false, downloaded = true)
 
         // The load error policy's answers.
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), 1))
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), IOException("reset by $host"), 1))
+
+        // A redirected live playlist, refused where it was led to.
+        val refusing = object : androidx.media3.datasource.DataSource {
+            var opened = 0
+            override fun open(dataSpec: DataSpec): Long {
+                if (++opened == 2) throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(406, "no $host", null, emptyMap(), dataSpec, ByteArray(0))
+                return 0
+            }
+            override fun getUri(): Uri = Uri.parse("http://$host/edge/$opened/1.m3u8?token=secret")
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = C.RESULT_END_OF_INPUT
+            override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) = Unit
+            override fun close() = Unit
+        }
+        com.markedoe.ondo.player.RedirectedPlaylists({ refusing }, session).createDataSource().run {
+            open(spec)
+            open(DataSpec(requireNotNull(uri)))
+        }
+
+        // A player stuck with its buffer full.
+        androidx.media3.exoplayer.ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build().run {
+            com.markedoe.ondo.player.StuckSamples.tell(session, this, com.markedoe.ondo.player.StuckPlayer.Verdict.STUCK)
+            com.markedoe.ondo.player.BufferDiagnostics.collected(session, this, com.markedoe.ondo.player.BlockingCollection(2_950, 364L shl 20, 279L shl 20), com.markedoe.ondo.player.BufferRoom())
+            release()
+        }
 
         // Recovery's decisions, steps, retries and watchdog, on its own scope.
         val recoveryScope = TestScope(dispatcher)
@@ -278,6 +303,23 @@ class DiagnosticsPrivacyTest {
         Diag.forget()
         exoPlayer.release()
 
+        // The viewer's report of a playback problem: a session of its own, without a code.
+        Diag.secrets = { secretsOf(state) }
+        val live = LiveDiagnostics(
+            "https://relay.example.com",
+            { _, _ -> RelayClaim(ClaimAnswer.UNREACHABLE) },
+            { _, _, _, batch ->
+                sent += batch
+                RelayAnswer.SENT
+            },
+            clock = { testScheduler.currentTime },
+            dispatcher = dispatcher,
+            openSession = { RelayClaim(ClaimAnswer.ACCEPTED, "JKMN2345", "token-example") },
+        )
+        live.report("positionMs" to 1_000L, "state" to Word("READY"), "shown" to Word("player"), "text" to url)
+        live.turnOff()
+        Diag.forget()
+
         // The queue's losses and the relay's refusals, from a session with a small queue and a relay that refuses once.
         var refuseOnce = true
         val small = DiagnosticsSession("EFGH2345", Anonymizer("test-salt"), { testScheduler.currentTime }, dispatcher, { batch ->
@@ -311,6 +353,26 @@ class DiagnosticsPrivacyTest {
         assertTrue("the error's code name and cause classes are kept", all.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") && all.contains("InvalidResponseCodeException"))
         assertTrue("the HTTP status is kept", all.contains("\"http\":403"))
         assertTrue("a MIME type is kept", all.contains("video/avc"))
+    }
+
+    /** What was kept before a report names its streams and hides their logins as what comes after it. */
+    @Test
+    fun whatWasKeptBeforeAReportSaysNoLoginEither() = runTest {
+        val record = PlaybackRecord({ testScheduler.currentTime })
+        val player = PlayerDiagnostics(record) { testScheduler.currentTime }
+        player.opened(request, 0, url, 1_000)
+        player.onLoadError(eventTime(), LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), false)
+        val sent = mutableListOf<String>()
+        val session = DiagnosticsSession("ABCD2345", record.names, { testScheduler.currentTime }, StandardTestDispatcher(testScheduler), { batch ->
+            sent += batch
+            RelayAnswer.SENT
+        })
+        record.begin(session, emptyList())
+        session.flush()
+        session.stop()
+        val all = sent.single()
+        assertTrue(all, all.contains(title) && all.contains("\"type\":\"load.error\""))
+        for (secret in forbidden) assertFalse("\"$secret\" leaves the device", all.contains(secret, ignoreCase = true))
     }
 
     /** It was sent as `type`, which is the event's own name: the relay never had it. */

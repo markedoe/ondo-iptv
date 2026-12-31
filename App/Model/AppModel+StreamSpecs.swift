@@ -28,13 +28,19 @@ extension AppModel {
     }
 
     /// The facts line's badges of `version`, the one Play plays ("4K", "Dolby Vision", "HEVC", "5.1 AAC"), and what
-    /// VoiceOver says of them: its specs where known, the tags of its name (as its chip reads them, among `versions`)
-    /// elsewhere.
+    /// VoiceOver says of them: its specs where known, else those its chip and its card say (`versionChoices`: a stream of
+    /// the same chip), the tags of its name (as its chip reads them, among `versions`) elsewhere.
     func specBadges(for version: Movie, among versions: [Movie]) -> (badges: [String], description: String) {
         let tags = nameTags(of: version, among: versions)
-        let specs = streamSpecs(for: version.id)
+        let specs = streamSpecs(for: version.id) ?? chipSpecs(of: version, among: versions)
         _ = detailsRevision  // redraw the page when details arrive
         return (StreamSpecs.badges(specs, nameTags: tags), StreamSpecs.description(specs, nameTags: tags, words: Self.specWords))
+    }
+
+    /// The specs the chip holding `version` says: those of its first stream that has some.
+    private func chipSpecs(of version: Movie, among versions: [Movie]) -> StreamSpecs? {
+        guard versions.count > 1, let chip = versionChoices(versions).first(where: { $0.contains(version.id) }) else { return nil }
+        return chip.members.lazy.compactMap { self.streamSpecs(for: $0.id) }.first
     }
 
     /// The tags of `version`'s name as its chip reads them among `versions`: worked out once per film and catalogue
@@ -85,8 +91,8 @@ extension AppModel {
     /// The words VoiceOver says of a version's sound, in the app's language, read once.
     static let specWords = StreamSpecs.Words.app()
 
-    /// Reads what the player measured from the device, once, off the main thread: the first time a film's page or the
-    /// player needs it, never at launch.
+    /// Reads what the player measured from the device, once, off the main thread: behind a playlist's opening, once its
+    /// kept details are read, or as soon as a film's page or the player needs it.
     func loadMeasuredSpecs() async {
         if measuredSpecsLoad == nil {
             let store = cacheStore
@@ -131,8 +137,9 @@ extension AppModel {
     static let versionsPerPage = 6
     static let versionGap: Duration = .milliseconds(400)
 
-    /// The player (or the multiview) is on top of the pages: nothing is asked for them meanwhile.
-    var isPlayerOnTop: Bool { playbackRequest != nil || isMultiviewPresented }
+    /// Something plays (on top of the pages, in picture in picture, in a window of its own) or did a moment ago: nothing
+    /// is asked for the pages meanwhile.
+    var isPlayerOnTop: Bool { isPlayingAnything || refreshHold.isResting }
 
     /// A film's page is open and idle: the details of its other `versions` not known yet, for what their streams are made
     /// of: at most `limit`, `gap` apart, in the caller's task (the page's), so cancelled when it closes. Never while
@@ -155,6 +162,8 @@ extension AppModel {
             guard movieDetailsCache[version.id]?.providerInfo == nil else { continue }
             _ = await details(for: version)
             asked += 1
+            // Playback started meanwhile and stopped the request: it says nothing of that version.
+            if movieDetailsCache[version.id]?.providerInfo == nil, isPlayerOnTop { continue }
             guard movieDetailsCache[version.id]?.providerInfo != nil else {
                 failedVersionIDs.insert(version.id)
                 break

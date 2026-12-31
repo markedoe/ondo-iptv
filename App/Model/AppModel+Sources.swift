@@ -45,7 +45,7 @@ extension AppModel {
     }
 
     /// The id the memory of failing sources keeps `sourceID` under (nil: what `item` started).
-    private static func sourceKey(_ item: PlaybackItem, sourceID: String?) -> String {
+    static func sourceKey(_ item: PlaybackItem, sourceID: String?) -> String {
         let reference = item.reference
         return sourceID ?? reference.episodeID.map { "\(reference.itemID)/\($0)" } ?? reference.itemID
     }

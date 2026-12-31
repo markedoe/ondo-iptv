@@ -56,6 +56,7 @@ import com.markedoe.ondo.ui.screens.VodUiState
 import com.markedoe.ondo.ui.theme.OndoTheme
 import com.markedoe.ondo.ui.tv.ArtworkAlignment
 import com.markedoe.ondo.ui.tv.FOCUS_GROW
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
 import com.markedoe.ondo.ui.tv.LocalTitleHeaders
 import com.markedoe.ondo.ui.tv.TelevisionFrame
 import com.markedoe.ondo.ui.tv.TitleHeaders
@@ -64,6 +65,7 @@ import com.markedoe.ondo.ui.tv.TvHomeScreen
 import com.markedoe.ondo.ui.tv.LocalTvTopBar
 import com.markedoe.ondo.ui.tv.TvNavigationFrame
 import com.markedoe.ondo.ui.tv.TvTopBar
+import com.markedoe.ondo.ui.tv.rememberFocusMemory
 import com.markedoe.ondo.ui.tv.HIDE_WATCHED_CHIP_TAG
 import com.markedoe.ondo.ui.tv.SEARCH_TAG
 import com.markedoe.ondo.ui.tv.SORT_CHIP_TAG
@@ -220,6 +222,59 @@ class TvLayoutRegressionTest {
         val art = compose.onNode(hasTestTag("tvArtwork") and hasAnyAncestor(hasTestTag("pageBackdrop")), useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("the picture itself to the screen's bottom: $art", art.bottom >= screen.bottom - 0.5.dp)
     }
+
+    /** On the Movies tab too, a row rests at one place, however the remote came to it (Down, Up, or two quick presses). */
+    @Test
+    fun aRowOfTheTabRestsAtOnePlaceWhateverTheWayToIt() {
+        val rows = (1..5).map { index ->
+            CategoryRow(MediaCategory("m-row$index", "Category $index", ContentType.MOVIE), (1..6).map { movie("$index-$it", "Example Film $index-$it") })
+        }
+        // With the page's focus memory, as every page of the app has one: without it, the first row's first card takes the
+        // focus each time its row is built again, on the way back up.
+        show(TopLevel.MOVIES) {
+            CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
+                VodScreen(VodUiState(title = "Movies", categories = rows.map { it.category }, rows = rows), VodActions())
+            }
+        }
+        val shelves = rows.map { "shelf:${it.category.id}" }
+        focusFirstCard(shelves[0])
+        val places = mutableMapOf<String, Dp>()
+        fun rests(shelf: String, step: String) {
+            advance(1_500)
+            assertTrue("$step: the focus in $shelf, not on ${focusedName()}", compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(shelf))).fetchSemanticsNodes().isNotEmpty())
+            val top = bounds(shelf).top
+            assertEquals("$step: $shelf at its place", places.getOrPut(shelf) { top }.value, top.value, 0.5f)
+        }
+        fun press(key: Key) {
+            compose.onAllNodes(isFocused()).onLast().performKeyInput { pressKey(key) }
+        }
+        rests(shelves[0], "opened")
+        for (shelf in shelves.drop(1)) {
+            press(Key.DirectionDown)
+            rests(shelf, "Down")
+        }
+        for (shelf in shelves.reversed().drop(1)) {
+            press(Key.DirectionUp)
+            rests(shelf, "Up")
+        }
+        for (index in listOf(2, 4)) {
+            press(Key.DirectionDown)
+            advance(80)
+            press(Key.DirectionDown)
+            rests(shelves[index], "Down twice")
+        }
+        for (index in listOf(2, 0)) {
+            press(Key.DirectionUp)
+            advance(80)
+            press(Key.DirectionUp)
+            rests(shelves[index], "Up twice")
+        }
+    }
+
+    /** What has the focus, in words: a card's title, else its tag. */
+    private fun focusedName(): String = compose.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: node.config.getOrNull(SemanticsProperties.TestTag) ?: "an item with no name"
+    }.ifEmpty { "nothing" }
 
     /** Whether the top bar shows anything of the playlist: its name, when it was updated, a line of its own. */
     private fun playlistLineInTheBar(): Boolean = compose.onAllNodes(

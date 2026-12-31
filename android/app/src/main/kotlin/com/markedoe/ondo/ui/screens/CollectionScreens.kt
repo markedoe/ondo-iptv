@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -75,7 +78,9 @@ import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvTextInput
+import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** A collection in My List: its name, how many items of the current playlist it holds, and whether every profile shares it. */
 data class CollectionRow(val id: String, val name: String, val count: Int, val shared: Boolean = false)
@@ -139,7 +144,9 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
     fun share(on: Boolean) {
         if (on) actions.onShare(true) else unsharing = true
     }
+    val grid = rememberLazyGridState()
     LazyVerticalGrid(
+        state = grid,
         columns = GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
         contentPadding = PaddingValues(start = metrics.gutter, end = metrics.gutter, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,11 +162,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                    IconButton(onClick = actions.onBack, modifier = Modifier.focusFrame(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }
                 },
                 actions = {
                     if (state.canEdit) Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("collectionMenu")) {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag("collectionMenu").focusFrame(CircleShape)) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -181,6 +188,7 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 windowInsets = WindowInsets(0),
+                modifier = Modifier.keepsToItsLine(),
             )
         }
         if (state.canShare) {
@@ -194,15 +202,15 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                 )
             }
         }
-        posters(R.string.movies, state.movies, actions.onOpen)
-        posters(R.string.series, state.series, actions.onOpen)
+        posters(R.string.movies, state.movies, actions.onOpen, grid)
+        posters(R.string.series, state.series, actions.onOpen, grid)
         if (state.channels.isNotEmpty()) {
             fullWidth { Text(stringResource(R.string.channels), style = MaterialTheme.typography.titleLarge) }
             items(state.channels, key = { it.channel.id }, span = { GridItemSpan(maxLineSpan) }) { row -> ChannelLine(row, actions.onPlayChannel) }
         }
         if (state.people.isNotEmpty()) {
             fullWidth { Text(stringResource(R.string.people), style = MaterialTheme.typography.titleLarge) }
-            items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }) }
+            items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }, modifier = Modifier.keepsToItsLine(grid, "person:${person.name}")) }
         }
         if (state.isEmpty) {
             fullWidth {
@@ -229,11 +237,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
             title = { Text(stringResource(if (state.shared) R.string.delete_shared_collection_confirm else R.string.delete_collection_confirm)) },
             text = { Text(state.name) },
             confirmButton = {
-                TextButton(onClick = { deleting = false; actions.onDelete() }) {
+                TextButton(onClick = { deleting = false; actions.onDelete() }, modifier = Modifier.focusFrame(CircleShape)) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { deleting = false }, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (unsharing) {
@@ -242,11 +250,11 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
             title = { Text(stringResource(R.string.unshare_collection_confirm)) },
             text = { Text(stringResource(R.string.unshare_collection_explanation, state.name)) },
             confirmButton = {
-                TextButton(onClick = { unsharing = false; actions.onShare(false) }, modifier = Modifier.testTag("confirmUnshare")) {
+                TextButton(onClick = { unsharing = false; actions.onShare(false) }, modifier = Modifier.testTag("confirmUnshare").focusFrame(CircleShape)) {
                     Text(stringResource(R.string.stop_sharing))
                 }
             },
-            dismissButton = { TextButton(onClick = { unsharing = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { unsharing = false }, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -257,7 +265,7 @@ fun LazyGridScope.collectionRows(rows: List<CollectionRow>, onOpen: (String) -> 
         ListItem(
             headlineContent = { Text(stringResource(R.string.new_collection), color = MaterialTheme.colorScheme.primary) },
             leadingContent = { Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            modifier = Modifier.focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onNew).testTag("newCollection"),
+            modifier = Modifier.focusMemory("collection:new").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onNew).testTag("newCollection"),
         )
     }
     items(rows, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { row ->
@@ -270,7 +278,7 @@ fun LazyGridScope.collectionRows(rows: List<CollectionRow>, onOpen: (String) -> 
                     Text(row.count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            modifier = Modifier.focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onOpen(row.id) }.testTag("collection-${row.name}"),
+            modifier = Modifier.focusMemory("collection:${row.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onOpen(row.id) }.testTag("collection-${row.name}"),
         )
     }
     if (rows.isEmpty()) {
@@ -338,8 +346,8 @@ fun CollectionNameDialog(title: String, initial: String, confirm: String, onConf
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { CollectionNameField(name, { name = it }, onConfirm) },
-        confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank(), modifier = Modifier.focusFrame(CircleShape)) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.focusFrame(CircleShape)) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -372,22 +380,22 @@ internal fun CollectionNameField(name: String, onName: (String) -> Unit, onConfi
 
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
-private fun LazyGridScope.posters(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit) {
+private fun LazyGridScope.posters(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, grid: LazyGridState) {
     if (posters.isEmpty()) return
     fullWidth { Text(stringResource(title), style = MaterialTheme.typography.titleLarge) }
-    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, showsTitle = true) }
+    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, modifier = Modifier.keepsToItsLine(grid, item.key), showsTitle = true) }
 }
 
 @Composable
 private fun ChannelLine(row: ChannelRow, onPlay: (ChannelRow) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onPlay(row) }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().focusMemory("channel:${row.channel.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { onPlay(row) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
             contentAlignment = Alignment.Center,
-        ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name) }
+        ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(row.channel.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             row.nowTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }

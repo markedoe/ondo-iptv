@@ -1,17 +1,22 @@
 package com.markedoe.ondo.player
 
 import android.os.Looper
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
 import com.markedoe.ondo.diagnostics.ClaimAnswer
+import com.markedoe.ondo.diagnostics.Diag
+import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import com.markedoe.ondo.diagnostics.LiveDiagnostics
 import com.markedoe.ondo.diagnostics.RelayAnswer
 import com.markedoe.ondo.diagnostics.RelayClaim
+import com.markedoe.ondo.diagnostics.Word
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -24,9 +29,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Live diagnostics costs nothing while it is off (docs/DIAGNOSTICS.md): the player makes no collector and registers no
- * listener; the recovery, the load error policy and the changes of source keep the sink that does nothing. On, the
- * player's listener is attached.
+ * Live diagnostics costs nothing in an ordinary build (docs/DIAGNOSTICS.md): the player makes no collector and registers
+ * no listener; the recovery, the load error policy and the changes of source keep the sink that does nothing. In a build
+ * with diagnostics the player is listened to, session or not.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = OndoApplication::class, qualifiers = "w411dp-h891dp-xxhdpi")
@@ -37,8 +42,11 @@ class PlayerDiagnosticsTest {
 
     private val request = PlayRequest(title = "Film", urls = listOf("http://127.0.0.1:9/film.mp4"), isLive = false)
 
+    @After
+    fun leaveNothing() = Diag.forget()
+
     @Test
-    fun offNoCollectorOrListenerIsAttached() {
+    fun anOrdinaryBuildAttachesNoCollectorOrListener() {
         val before = PlayerDiagnostics.made.get()
         val player = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request)).setup()
         assertFalse(player.get().diagnosticsAttached)
@@ -55,7 +63,8 @@ class PlayerDiagnosticsTest {
     }
 
     @Test
-    fun onThePlayersListenerIsAttached() {
+    fun aBuildWithDiagnosticsListensToThePlayer() {
+        Diag.keepEarly(SystemClock::elapsedRealtime)
         val live = fakeRelay()
         assertSame(live, app.liveDiagnostics)
         assertEquals(ClaimAnswer.ACCEPTED, runBlocking { live.turnOn("123456") })
@@ -117,14 +126,17 @@ class PlayerDiagnosticsTest {
     }
 
     @Test
-    fun aSessionThatEndsWhileThePlayerIsOpenLetsItGo() {
+    fun aSessionThatEndsWhileThePlayerIsOpenLeavesItsPlaybackKeptForTheNext() {
+        Diag.keepEarly(SystemClock::elapsedRealtime)
         val live = fakeRelay()
         assertEquals(ClaimAnswer.ACCEPTED, runBlocking { live.turnOn("123456") })
         val player = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request)).setup()
-        assertTrue(player.get().diagnosticsAttached)
+        assertEquals("the session has it all", 0, Diag.playback!!.size)
         live.turnOff()
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse("nothing listens to the player any more", player.get().diagnosticsAttached)
+        player.get().liveRecovery.diagnostics.event(DiagEvent.LIVE_DECISION, "cause" to Word("ended"))
+        assertTrue("kept in memory", Diag.playback!!.size > 0)
+        assertSame("and sent nowhere", DiagnosticsSink.None, live.sink)
         player.pause().stop().destroy()
     }
 }

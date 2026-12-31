@@ -12,9 +12,9 @@ extension AppModel {
     }
 
     /// What a grid's fill depends on: it starts again with another category, order (`sort`, the grid's), token or
-    /// catalogue.
+    /// catalogue, and once what held it is over (`TMDbMetadata.resumeRevision`).
     func ratingFillID(category: MediaCategory, sort: PosterSort) -> String {
-        "\(category.id)|\(sort.rawValue)|\(hasTMDbKey)|\(content.fetchedAt.timeIntervalSince1970)"
+        "\(category.id)|\(sort.rawValue)|\(hasTMDbKey)|\(content.fetchedAt.timeIntervalSince1970)|\(tmdbMetadata.resumeRevision)"
     }
 
     /// TMDb's votes a rating sort ranks by, by `ShowcaseItem.id`; nil for another order or without a TMDb token.
@@ -42,7 +42,7 @@ extension AppModel {
         for (cacheKey, keys) in keyed where state.keysCache[cacheKey] == nil { state.keysCache[cacheKey] = keys }
         await readStoredMetadata(keyed.flatMap { $0.1 })
         updateSortVotes(items)
-        guard !Task.isCancelled, hasTMDbKey, !isTMDbKeyRefused, !state.isPaused else { return }
+        guard !Task.isCancelled, hasTMDbKey, !isTMDbKeyRefused, !screenMetadataWaits() else { return }
         let ask = RatingFill.toAsk(items) { item in
             state.attempted.contains(item.id) || state.prefetching[item.id] != nil || state.opened[item.id] != nil
                 || metadataKeys(for: item).contains { state.titles[$0] != nil }
@@ -59,7 +59,7 @@ extension AppModel {
     /// One title of the fill: asked unless something else did meanwhile; true when TMDb gave it a rating.
     private func fetchRating(_ item: ShowcaseItem?) async -> Bool {
         let state = tmdbMetadata
-        guard let item, hasTMDbKey, !isTMDbKeyRefused, !state.isPaused, !state.attempted.contains(item.id),
+        guard let item, hasTMDbKey, !isTMDbKeyRefused, !screenMetadataWaits(), !state.attempted.contains(item.id),
               state.prefetching[item.id] == nil, state.opened[item.id] == nil else { return false }
         // Not also in the queue of the titles about to be seen.
         state.queue.remove(item.id)

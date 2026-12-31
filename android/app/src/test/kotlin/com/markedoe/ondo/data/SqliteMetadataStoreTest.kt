@@ -10,6 +10,7 @@ import com.markedoe.ondo.core.library.MetadataFreshness
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.RelatedTitle
 import com.markedoe.ondo.core.library.TitleMetadata
+import com.markedoe.ondo.core.library.TitleOverview
 import com.markedoe.ondo.core.library.TmdbEpisode
 import com.markedoe.ondo.core.library.TmdbGenre
 import org.junit.Assert.assertEquals
@@ -137,6 +138,39 @@ class SqliteMetadataStoreTest {
         assertEquals("2026-11-02", store.titles(listOf("movie:9")).getValue("movie:9").releaseDate)
         store.save(listOf(kept.copy(key = "movie:harbor:2026", releaseDate = "2026-11-02")))
         assertEquals("a poster's facts carry it", "2026-11-02", store.namedTitles().single().releaseDate)
+    }
+
+    /**
+     * A title's overview is kept once, apart from the titles, for its TMDb id; a file of the sixth layout keeps its titles,
+     * recent as they are, without an overview (asked as they show).
+     */
+    @Test
+    fun theOverviewsAreKeptApart() {
+        val now = System.currentTimeMillis()
+        val named = TitleMetadata("movie:harbor:2026", "movie", 9, fetchedAt = now, genres = emptyList(), releaseDate = "")
+        SqliteMetadataStore(context, "sixth.sqlite").apply {
+            save(listOf(named, named.copy(key = "movie:9"), named.copy(key = "series:9", kind = "series")))
+            close()
+        }
+        android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("sixth.sqlite").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("DROP TABLE overview")
+            db.version = 6
+        }
+        val store = SqliteMetadataStore(context, "sixth.sqlite")
+        val keys = listOf("movie:9", "movie:harbor:2026", "series:9")
+        assertTrue("the titles are still fresh", store.titles(keys).values.let { it.size == 3 && it.all { title -> MetadataFreshness.isFresh(title, now) } })
+        assertEquals(keys.toSet(), store.overviews(keys).keys)
+        assertTrue(store.overviews(keys).values.all { it.overview == null && it.tmdbId == 9 })
+        val overview = TitleOverview("fr-FR", "Un gardien.", english = false)
+        store.saveOverview(series = false, tmdbId = 9, overview = overview, fetchedAt = now)
+        store.close()
+        val again = SqliteMetadataStore(context, "sixth.sqlite")
+        assertEquals(mapOf("movie:9" to overview, "movie:harbor:2026" to overview, "series:9" to null), again.overviews(keys).mapValues { it.value.overview })
+        // In another language: in its place.
+        again.saveOverview(series = false, tmdbId = 9, overview = TitleOverview("es-ES", "A keeper.", english = true), fetchedAt = now)
+        assertEquals(TitleOverview("es-ES", "A keeper.", english = true), again.overviews(listOf("movie:9")).getValue("movie:9").overview)
+        again.removeAll()
+        assertTrue(again.overviews(keys).isEmpty())
     }
 
     /** A file of the first layout keeps its titles; they lack genres, so they are asked again as they show. */

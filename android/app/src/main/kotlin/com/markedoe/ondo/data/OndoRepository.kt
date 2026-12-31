@@ -13,6 +13,7 @@ import com.markedoe.ondo.core.library.EpisodeTitles
 import com.markedoe.ondo.core.library.Genres
 import com.markedoe.ondo.core.library.InMemoryMetadataStore
 import com.markedoe.ondo.core.library.MeasuredSpecs
+import com.markedoe.ondo.core.library.KeptOverview
 import com.markedoe.ondo.core.library.MetadataFreshness
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.MetadataStore
@@ -21,6 +22,8 @@ import com.markedoe.ondo.core.library.RelatedTitle
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Selections
 import com.markedoe.ondo.core.library.TitleMetadata
+import com.markedoe.ondo.core.library.TitleOverview
+import com.markedoe.ondo.core.library.TmdbLanguage
 import com.markedoe.ondo.core.library.TmdbGenre
 import com.markedoe.ondo.core.library.TmdbItem
 import com.markedoe.ondo.core.library.ErrorAttribution
@@ -60,6 +63,7 @@ import com.markedoe.ondo.core.playback.PlaybackAlternates
 import com.markedoe.ondo.core.playback.ProblemReport
 import com.markedoe.ondo.core.playback.SourceCandidate
 import com.markedoe.ondo.core.playback.SourceMemory
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -159,6 +163,8 @@ data class OndoState(
     val tmdbTrailers: Map<String, String> = emptyMap(),
     /** TMDb's logos of titles (their title as a picture), by the title's key. */
     val tmdbLogos: Map<String, String> = emptyMap(),
+    /** What TMDb says titles are about, by the title's key, with the language it was asked in ([TitleOverview]). */
+    val tmdbOverviews: Map<String, TitleOverview> = emptyMap(),
     /**
      * TMDb's rating of a title with its number of votes, by the title's key, from the answers TMDb gave for its
      * backdrop or its cast (the trending titles carry theirs).
@@ -1806,6 +1812,16 @@ class OndoRepository(
         updatePlaybackLibrary { it.copy(titleTracks = TrackMemory.remember(it.titleTracks, keys, audio, subtitles, subtitlesOff, at)) }
     }
 
+    /** How far the subtitles of the stream [key] (`SubtitleOffsets.key`) were moved, in milliseconds; 0: never. */
+    fun subtitleOffset(key: String?): Int = SubtitleOffsets.of(playbackLibrary().subtitleOffsets, key)
+
+    /** The subtitles of the stream [key] moved by [ms], kept in the library of the profile playback belongs to. */
+    fun rememberSubtitleOffset(key: String, ms: Int) {
+        if (subtitleOffset(key) == ms) return
+        val at = now()
+        updatePlaybackLibrary { it.copy(subtitleOffsets = SubtitleOffsets.remember(it.subtitleOffsets, key, ms, at)) }
+    }
+
     /** The open profile's languages for a title nothing was chosen for (Settings, Player). */
     fun setTrackDefaults(defaults: TrackDefaults) {
         if (_state.value.library.trackDefaults == defaults) return
@@ -2980,7 +2996,47 @@ class OndoRepository(
     internal val titleIndexBuilds = java.util.concurrent.atomic.AtomicInteger()
 
     private fun tmdbClient(): TmdbClient? =
-        _state.value.settings.tmdbToken?.takeUnless { _state.value.tmdbRefused }?.let { TmdbClient(it, http, Locale.getDefault().toLanguageTag()) }
+        _state.value.settings.tmdbToken?.takeUnless { _state.value.tmdbRefused }?.let { TmdbClient(it, http, tmdbLanguage()) }
+
+    /** The app's language as TMDb names it ([TmdbLanguage]). */
+    private fun tmdbLanguage(): String = TmdbLanguage.of(Locale.getDefault().toLanguageTag())
+
+    /** The language the titles of [metadataAsked] and [metadataPrepared] were asked in. Main thread, as they are. */
+    private var metadataLanguage: String? = null
+
+    /** The app's language changed since the titles were asked: they are asked again as they show, in the new one. */
+    private fun forgetAnotherLanguage() {
+        val language = tmdbLanguage()
+        if (metadataLanguage == language) return
+        if (metadataLanguage != null) {
+            metadataAsked.clear()
+            metadataPrepared.clear()
+            headerFetches.clear()
+        }
+        metadataLanguage = language
+    }
+
+    /** The overviews last read of the device, the latest titles' only ([keptOverview]). */
+    private val overviewsRead = object : LinkedHashMap<String, OverviewRead>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OverviewRead>): Boolean = size > 64
+    }
+
+    private class OverviewRead(val language: String, val saves: Int, val overview: TitleOverview?)
+
+    /**
+     * What TMDb says a title is about in the app's language, as the device kept it, for its page, a TV's header or the
+     * carousel to have it as they open. [keys]: the title's in the store ([MetadataKey.all]). Reads the file the first
+     * time (one row, by its key): never on the main thread.
+     */
+    fun keptOverview(keys: List<String>): TitleOverview? {
+        val id = keys.joinToString("|")
+        val language = tmdbLanguage()
+        val saves = metadataSaves.get()
+        synchronized(overviewsRead) { overviewsRead[id] }?.let { if (it.language == language && it.saves == saves) return it.overview }
+        val overview = if (keys.isEmpty()) null else KeptOverview.of(keys, metadata.overviews(keys), language)
+        synchronized(overviewsRead) { overviewsRead[id] = OverviewRead(language, saves, overview) }
+        return overview
+    }
 
     /** Asks TMDb whether it accepts [value], and saves it only then (refused or out of reach: nothing is saved). */
     suspend fun checkAndSaveTmdbToken(value: String): TmdbCheck {
@@ -3016,7 +3072,7 @@ class OndoRepository(
         genreMatches.clear()
         personMatches.clear()
         seasonsAsked.clear()
-        _state.update { it.copy(tmdbRefused = false, trending = emptyList(), trendingAskedFor = null, tmdbBackdrops = emptyMap(), tmdbFaces = emptyMap(), tmdbRelated = emptyMap(), tmdbTrailers = emptyMap(), tmdbLogos = emptyMap(), tmdbRatings = emptyMap(), tmdbSeasons = emptyMap()) }
+        _state.update { it.copy(tmdbRefused = false, trending = emptyList(), trendingAskedFor = null, tmdbBackdrops = emptyMap(), tmdbFaces = emptyMap(), tmdbRelated = emptyMap(), tmdbTrailers = emptyMap(), tmdbLogos = emptyMap(), tmdbOverviews = emptyMap(), tmdbRatings = emptyMap(), tmdbSeasons = emptyMap()) }
         loadTrending()
     }
 
@@ -3085,6 +3141,7 @@ class OndoRepository(
     fun findTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, ahead: Boolean = false) {
         val keys = MetadataKey.all(series, tmdbId, title, year)
         if (keys.isEmpty()) return
+        forgetAnotherLanguage()
         if (!metadataAsked.add(key)) {
             // Asked by the header (the title's page opened from its poster): its answer is now the page's too, and the
             // remote leaving the posters no longer cancels it.
@@ -3104,6 +3161,7 @@ class OndoRepository(
      */
     suspend fun awaitTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?) {
         val keys = MetadataKey.all(series, tmdbId, title, year)
+        forgetAnotherLanguage()
         if (keys.isEmpty() || !metadataAsked.add(key)) return
         val client = tmdbClient()
         var failure: Exception? = null
@@ -3212,10 +3270,14 @@ class OndoRepository(
     private suspend fun tmdbMetadata(key: String, keys: List<String>, series: Boolean, tmdbId: String?, title: String, year: Int?, ahead: Boolean, client: TmdbClient?, show: Boolean, changedAt: Long? = null) {
         run {
             val stored = withContext(io) { storedMetadata(keys) }
-            if (stored != null && show) showMetadata(key, stored.first, stored.second)
+            // What it is about, in the app's language now; none kept (kept in another language, for another title of that
+            // name, or before overviews were): the title is asked again as it shows, never ahead for that alone.
+            val overview = if (stored != null && show) withContext(io) { keptOverview(keys) } else null
+            if (stored != null && show) showMetadata(key, stored.first, stored.second, overview)
+            val lacksOverview = show && stored != null && stored.first.found && overview == null
             // Fresh, unless the provider changed the title since (a series' new episode moves its latest air date).
             val changed = changedAt != null && stored != null && stored.first.found && changedAt * 1_000 > stored.first.fetchedAt
-            if (stored != null && MetadataFreshness.isFresh(stored.first, now()) && !changed) return@run
+            if (stored != null && MetadataFreshness.isFresh(stored.first, now()) && !changed && !lacksOverview) return@run
             if (client == null) return@run
             if (tmdbBusy()) {
                 // TMDb said it was busy a moment ago: not asked before the pause is over, asked again the next time the
@@ -3254,9 +3316,10 @@ class OndoRepository(
             withContext(io) {
                 metadata.save(rows)
                 if (info != null) metadata.saveCredits(credits, saved)
+                info?.overview?.let { metadata.saveOverview(series, info.tmdbId, it, at) }
             }
             metadataSaves.incrementAndGet()
-            if (show) showMetadata(key, rows.first(), credits)
+            if (show) showMetadata(key, rows.first(), credits, info?.overview)
         }
     }
 
@@ -3359,7 +3422,7 @@ class OndoRepository(
         }
     }
 
-    private suspend fun showMetadata(key: String, title: TitleMetadata, credits: List<CreditRecord>) {
+    private suspend fun showMetadata(key: String, title: TitleMetadata, credits: List<CreditRecord>, overview: TitleOverview?) {
         if (title.kind == MetadataKey.kind(series = true)) title.tmdbId?.let { id ->
             tmdbSeriesIds[key] = id
             seasonsWanted.remove(key)?.forEach { findTmdbSeason(key, it) }
@@ -3376,6 +3439,7 @@ class OndoRepository(
                 tmdbBackdrops = title.backdropUrl?.let { state.tmdbBackdrops + (key to it) } ?: state.tmdbBackdrops,
                 tmdbTrailers = title.trailerKey?.let { state.tmdbTrailers + (key to it) } ?: state.tmdbTrailers,
                 tmdbLogos = title.logoUrl?.let { state.tmdbLogos + (key to it) } ?: state.tmdbLogos,
+                tmdbOverviews = overview?.let { state.tmdbOverviews + (key to it) } ?: state.tmdbOverviews,
                 tmdbRatings = state.tmdbRatings.with(key, title.rating),
                 tmdbFaces = if (faces.isEmpty()) state.tmdbFaces else state.tmdbFaces + (key to faces),
             )

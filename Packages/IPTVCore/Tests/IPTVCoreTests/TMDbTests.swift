@@ -255,7 +255,7 @@ final class TMDbTests: XCTestCase {
         XCTAssertNil(byTitle?.trailerKey)
 
         // TMDb out of reach: an error, not "no such title" (nothing is kept).
-        http.failures["https://api.themoviedb.org/3/movie/910001?append_to_response=credits&language=fr-FR&api_key=KEY"] =
+        http.failures["https://api.themoviedb.org/3/movie/910001?append_to_response=credits,translations&language=fr-FR&api_key=KEY"] =
             [URLError(.notConnectedToInternet)]
         do {
             _ = try await client.titleInfo(of: .movie, tmdbID: "910001", title: "Lighthouse", year: 2010)

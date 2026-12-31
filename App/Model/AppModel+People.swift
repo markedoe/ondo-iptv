@@ -102,7 +102,7 @@ extension AppModel {
     func tmdbPeople(matching query: String) async -> [String] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard hasTMDbKey, trimmed.count >= 3, let credential = secrets.get(Keychain.tmdbKey) else { return [] }
-        let client = TMDbClient(credential: credential, http: http, language: Locale.preferredLanguages.first ?? "en-US")
+        let client = TMDbClient(credential: credential, http: http, language: tmdbLanguage)
         do {
             let people = Array(try await client.people(matching: trimmed).prefix(8))
             rememberTMDbPeople(people)
@@ -140,7 +140,7 @@ extension AppModel {
     func works(of name: String) async -> PersonWorks {
         var works = await localWorks(of: name)
         guard let credential = secrets.get(Keychain.tmdbKey) else { return works }
-        let client = TMDbClient(credential: credential, http: http, language: Locale.preferredLanguages.first ?? "en-US")
+        let client = TMDbClient(credential: credential, http: http, language: tmdbLanguage)
         let credits: [TMDbItem]
         do {
             guard let person = try await client.person(named: name) else { return works }

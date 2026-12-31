@@ -250,6 +250,12 @@ class OndoViewModel(
         }
     }
 
+    /** What the carousel's titles are about, while Home is on screen. */
+    @Volatile private var heroPlots = keptPlots()
+
+    /** What titles are about for a screen that opens ([TitlePlots]), with what the device kept of TMDb's overviews. */
+    internal fun keptPlots() = TitlePlots { state, item -> repository.keptOverview(asked(state, item).keys) }
+
     private class HomeInput(val state: OndoState, val now: Long, val labels: Labels, val kept: Kept) {
         fun sameAs(other: HomeInput): Boolean = other.state === state && other.now == now && other.labels == labels &&
             other.kept.content === kept.content && other.kept.facts === kept.facts
@@ -262,6 +268,8 @@ class OndoViewModel(
     val home: StateFlow<HomeUiState?> = combine(state, minutes, this.labels, keptFacts) { state, now, labels, kept -> HomeInput(state, now, labels, keptFor(state, kept)) }
         // Watched anew (back from the player), what was kept is read again: the same Home is not worked out twice.
         .distinctUntilChanged { old, new -> new.sameAs(old) }
+        // Home shows again: its carousel says the best that is known of its titles, then keeps to it while it is read.
+        .onStart { heroPlots = keptPlots() }
         .transform<HomeInput, HomeUiState?> { input ->
             // A refreshed catalogue: Home stays as it is on screen until what the device kept of it is read too (the
             // carousel comes of it), rather than without its carousel for a moment, or for the length of a film.
@@ -371,7 +379,7 @@ class OndoViewModel(
         }
         // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
         val first = !state.content.isEmpty && (rowsFor?.content !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
-        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content) }.copy(pending = pending)
+        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content, plots = heroPlots) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         Diag.built("home", start, atLaunch = first)
         if (Diag.isOn) sayRows(home)
@@ -437,7 +445,9 @@ class OndoViewModel(
     private fun keepHome(home: HomeUiState, state: OndoState, labels: Labels, kept: Map<String, TitleMetadata>) {
         // Its titles' scores too: their badges show at once at the next start.
         val scores = UiMappers.posterScores(state, kept, labels.locale, only = HomeSnapshots.keys(home))
-        val snapshot = HomeSnapshots.of(home, state, labels, scores) ?: return
+        // And what its carousel's titles are about, the best that is known: the next start has it at once.
+        val hero = home.hero.map { it.copy(plot = heroPlots.best(state, it.item, labels.locale)?.text) }
+        val snapshot = HomeSnapshots.of(home.copy(hero = hero), state, labels, scores) ?: return
         if (snapshot == keptHome) return
         keptHome = snapshot
         repository.keepHomeSnapshot(snapshot)
@@ -560,7 +570,7 @@ class OndoViewModel(
             val vod = UiMappers.vod(state, series, title = "", now = clock(), kept = input.kept.facts, versionWords = input.versionWords) { entry ->
                 keptTitles[HomeSnapshots.resumeKey(entry)]
             }
-            val header = vod.headerTitle?.let { UiMappers.titleHeader(state, it, input.kept.facts[it.key], input.locale) }
+            val header = vod.headerTitle?.let { UiMappers.titleHeader(state, it, input.kept.facts[it.key], input.locale, keptPlots()) }
             nanos.addAndGet(System.nanoTime() - start)
             Diag.built(if (series) "series" else "movies", start, atLaunch = false)
             computations.incrementAndGet()
@@ -851,11 +861,8 @@ class OndoViewModel(
      * about to be seen (Home's carousel), asked at a pace behind the pages opened.
      */
     fun wantTmdb(item: ShowcaseItem, ahead: Boolean = false) {
-        val state = state.value
-        val details = details(state, item)
-        val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
-        val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-        repository.findTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, ahead)
+        val asked = asked(state.value, item)
+        repository.findTmdbMetadata(item.key, asked.series, asked.tmdbId, asked.title, asked.year, ahead)
     }
 
     /**
@@ -866,6 +873,22 @@ class OndoViewModel(
 
     /** A title Home shows: what TMDb says about it is read or asked ahead (its backdrop when the provider's fails). */
     fun wantBackdrop(item: ShowcaseItem) = wantTmdb(item, ahead = true)
+
+    /** What TMDb is asked about a title with: the TMDb id its provider gave, else its title and year. */
+    private class Asked(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?) {
+        /** What the device keeps of it is under these. */
+        val keys: List<String> get() = MetadataKey.all(series, tmdbId, title, year)
+    }
+
+    private fun asked(state: OndoState, item: ShowcaseItem): Asked {
+        val details = details(state, item)
+        return Asked(
+            series = item is ShowcaseItem.SeriesItem,
+            tmdbId = details?.tmdbId,
+            title = details?.title?.takeIf { it.isNotBlank() } ?: item.title,
+            year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull(),
+        )
+    }
 
     private fun details(state: OndoState, item: ShowcaseItem): MediaDetails? = when (item) {
         is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
@@ -882,7 +905,8 @@ class OndoViewModel(
             // What was last read for this catalogue first, if anything: the header never shows less than it did (a tab's
             // header worked out with it, VodUiState.header) while it is read again.
             .onStart { emit(latestKept?.takeIf { it.content === state.value.content }?.facts?.get(item.key)) }
-        return combine(state, kept) { state, stored -> UiMappers.titleHeader(state, item, stored, locale) }
+        val plots = keptPlots()
+        return combine(state, kept) { state, stored -> UiMappers.titleHeader(state, item, stored, locale, plots) }
             .distinctUntilChanged()
             .flowOn(computation)
     }
@@ -896,18 +920,23 @@ class OndoViewModel(
      */
     suspend fun loadHeader(item: ShowcaseItem, online: Boolean) {
         if (!online) return
-        val current = state.value
-        val details = details(current, item)
-        val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
-        val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-        repository.awaitTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+        val asked = asked(state.value, item)
+        repository.awaitTmdbMetadata(item.key, asked.series, asked.tmdbId, asked.title, asked.year)
         val movie = (item as? ShowcaseItem.MovieItem)?.movie ?: return
         if (movie.id in state.value.movieDetails || !movie.plot.isNullOrBlank() || movie.xtreamStreamId == null) return
+        // TMDb says what it is about in the viewer's language: the provider's text would not show.
+        if (state.value.tmdbOverviews[item.key]?.let { it.text.isNotBlank() && !it.english } == true) return
         repository.details(movie)
     }
 
     /** With the viewer's TMDb token, the person's titles on TMDb that the playlist has; null without one, or if TMDb fails. */
     suspend fun tmdbWorks(name: String): List<TrendingMatch>? = repository.tmdbWorks(name)
+
+    /**
+     * The same as last read for [state]'s catalogue, at once and without reading anything: what the scores on the posters
+     * ([posterScores]) come from, for a title's page to say the same. Empty until it was read.
+     */
+    fun keptFactsNow(state: OndoState): Map<String, TitleMetadata> = latestKept?.takeIf { it.content === state.content }?.facts.orEmpty()
 
     /** What the device kept of TMDb's ratings and genres, by poster key, for the posters of a category's page. */
     suspend fun keptPosterFacts(): Map<String, TitleMetadata> = repository.keptPosterFacts()

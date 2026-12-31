@@ -166,10 +166,11 @@ class TmdbClient(
         val series = kind == "tv"
         // Credits, videos, logos and the titles TMDb recommends with it: one request. A series' `credits` are only its
         // latest season's: its `aggregate_credits` have the cast of every season (a page of an earlier one names them).
+        // `translations`: its overview in every language, so that the English one needs no request of its own.
         val credits = if (series) "aggregate_credits" else "credits"
         val details = get(
             "$kind/$id",
-            listOf("append_to_response" to "$credits,videos,recommendations,images", "include_video_language" to languages, "include_image_language" to languages),
+            listOf("append_to_response" to "$credits,videos,recommendations,images,translations", "include_video_language" to languages, "include_image_language" to languages),
         ) as? JsonObject
             ?: throw SerializationException("Not a TMDb answer")
         val item = TmdbItem.from(details) ?: throw SerializationException("TMDb title without id")
@@ -200,7 +201,20 @@ class TmdbClient(
         return TmdbTitleInfo(
             item.id, item.backdropUrl, TmdbVideo.best(videos, viewer)?.key, item.rating, directors, cast, genres, related, TmdbLogo.best(logos, viewer)?.url,
             releaseDate = releaseDate(details, series),
+            overview = overview(details, item.overview),
         )
+    }
+
+    /** What the title is about ([TitleOverview.of]); without translations in the answer, its own text, in the language asked. */
+    private fun overview(details: JsonObject, own: String?): TitleOverview {
+        val translations = ((details["translations"] as? JsonObject)?.get("translations") as? JsonArray).orEmpty().mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            fun string(json: JsonObject, key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val spoken = string(o, "iso_639_1")?.lowercase() ?: return@mapNotNull null
+            val text = (o["data"] as? JsonObject)?.let { string(it, "overview") } ?: return@mapNotNull null
+            "$spoken-${string(o, "iso_3166_1").orEmpty().uppercase()}" to text
+        }
+        return TitleOverview.of(language, translations.ifEmpty { listOf(language to own.orEmpty()) })
     }
 
     /**
@@ -302,6 +316,8 @@ data class TmdbTitleInfo(
     val logoUrl: String? = null,
     /** "2026-11-02": a movie's release, a series' latest episode or season ([TmdbClient.titleInfo]); null when TMDb gives none. */
     val releaseDate: String? = null,
+    /** What it is about, in the language asked; null when not read. */
+    val overview: TitleOverview? = null,
 ) {
     companion object {
         const val CAST_LIMIT = 20

@@ -87,11 +87,13 @@ DOWNLOAD_CODE = re.compile(
     r"\b(?:DownloadManager|DownloadRecord|DownloadButton|DownloadsView|DownloadAction|DownloadDetailsView)\b|"
     r"FeatureFlags\.downloads\b|\bshowsDownloads\b|\bcase downloads\b|URLSessionConfiguration\.background\b|"
     r"\.downloadTask\(")
-# Live diagnostics, which the App Store edition is built without: its types, its call sites, its relay and its texts.
+# Live diagnostics, which the App Store edition is built without: its types, its call sites, its relay and its texts;
+# the Android player's "Report a playback problem" too, which goes with it.
 DIAGNOSTICS_CODE = re.compile(
     r"\b(?:Live|Player)?Diagnostics(?:Session|Queue|Code|Message|Stop|Section|Form|View|Mark)\b|"
     r"\b(?:Live|Player)Diagnostics\b|\bliveDiagnosticsMark\b|\b(?:attach|detach)Diagnostics\b|\bdiagnostics(?:\(\))?\?\.|"
     r"\b(?:DiagEvent|RelayClient|RelayClaim|RelayAnswer|ClaimAnswer|DeviceFacts)\b|"
+    r"\b(?:LocalPlaybackReport|PlaybackReport(?:Line)?|PlaybackRecord|ReportAnswer)\b|\bviewer\.report\b|(?i:\breport a playback problem\b)|"
     r"OndoDiagnosticsRelay|ONDO_DIAGNOSTICS_RELAY|X-Ondo-Diag|(?i:\blive diagnostics\b|\bdiagnostics (?:on|code|relay)\b)|\"Diagnostics\"")
 RELAY_NAME = re.compile(r"OndoDiagnosticsRelay|ONDO_DIAGNOSTICS_RELAY")
 # The relay's own address, wherever it would be written (a Cloudflare Worker's; the documents have a placeholder).

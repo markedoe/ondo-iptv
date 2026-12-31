@@ -3,8 +3,6 @@ package com.markedoe.ondo.ui.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +15,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
@@ -38,7 +36,6 @@ import com.markedoe.ondo.ui.screens.title
  * goes through (OK chooses one or leaves it), "All tags" as a row like Settings', then Save and Delete. Back closes the
  * page without saving.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
     val draft = rememberSaveable(state.id, saver = draftSaver(state)) { SelectionDraft(state) }
@@ -71,13 +68,13 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                     onValueChange = { draft.name = it },
                     label = stringResource(R.string.selection_name),
                     placeholder = title,
-                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().testTag("selectionName"),
+                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().aloneOnItsLine().testTag("selectionName"),
                 )
             }
             item(key = "tabs") {
                 ChipGroup(stringResource(R.string.selection_shown_in)) {
                     for (tab in RowOrderUiState.TABS) {
-                        TvChip(tabName(tab), tab in draft.tabs, "selectionTab-${RowOrderUiState.tag(tab)}") { draft.toggleTab(tab) }
+                        ChoiceChip(tabName(tab), tab in draft.tabs, "selectionTab-${RowOrderUiState.tag(tab)}") { draft.toggleTab(tab) }
                     }
                 }
             }
@@ -87,14 +84,14 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                     subtitle = stringResource(if (draft.all) R.string.selection_all_tags_on else R.string.selection_all_tags_off),
                     checked = draft.all,
                     onChange = { draft.all = it },
-                    modifier = Modifier.widthIn(max = 760.dp).testTag("selectionAll"),
+                    modifier = Modifier.widthIn(max = 760.dp).aloneOnItsLine().testTag("selectionAll"),
                 )
             }
             for ((group, tags) in state.groups) {
                 item(key = "group-$group") {
                     ChipGroup(stringResource(group)) {
                         for ((tag, name) in namedTags(group, tags, state)) {
-                            TvChip(name, tag in draft.tags, "tag-$tag") { draft.toggle(tag) }
+                            ChoiceChip(name, tag in draft.tags, "tag-$tag") { draft.toggle(tag) }
                         }
                     }
                 }
@@ -105,7 +102,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                 }
             }
             item(key = "buttons") {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp).keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     TvActionButton(
                         onClick = { actions.onSave(draft.name.trim(), draft.tags, draft.all, draft.tabs) },
                         enabled = draft.canSave,
@@ -124,18 +121,16 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
 }
 
 /** A group of chips under its title. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipGroup(title: String, chips: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = TvTokens.Accent, modifier = Modifier.padding(bottom = 8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
+        TvWrappedLines(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
     }
 }
 
-/** A chip the remote reaches: OK chooses it or leaves it. */
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** A chip the remote reaches, as every other ([TvChip]): OK chooses it or leaves it. */
 @Composable
-private fun TvChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, modifier = Modifier.testTag(tag)) { Text(label, maxLines = 1) }
+private fun ChoiceChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+    TvChip(label, onClick = onClick, modifier = Modifier.onAWrappedLine().testTag(tag).semantics { selected = chosen }, selected = chosen)
 }

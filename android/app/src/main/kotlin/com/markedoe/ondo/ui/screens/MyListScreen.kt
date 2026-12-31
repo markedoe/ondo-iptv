@@ -1,9 +1,11 @@
 package com.markedoe.ondo.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
+import com.markedoe.ondo.ui.components.Segments
 import com.markedoe.ondo.diagnostics.PageMark
 import com.markedoe.ondo.diagnostics.PageState
 import com.markedoe.ondo.ui.components.LocalShowsMyList
+import com.markedoe.ondo.ui.tv.focusMemory
 import com.markedoe.ondo.ui.tv.tvTopBarSpace
 import com.markedoe.ondo.ui.tv.rememberTabGridState
 import androidx.compose.foundation.background
@@ -31,9 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -61,6 +60,7 @@ import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** What My List shows: its movies, its series, its channels, its people or its collections. */
 enum class MyListKind { MOVIES, SERIES, CHANNELS, PEOPLE, COLLECTIONS }
@@ -94,8 +94,9 @@ class MyListActions(
 fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions) {
     val metrics = rememberShelfMetrics()
     var naming by rememberSaveable { mutableStateOf(false) }
+    val grid = rememberTabGridState()
     LazyVerticalGrid(
-        state = rememberTabGridState(),
+        state = grid,
         columns = GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
         contentPadding = PaddingValues(start = metrics.gutter, top = tvTopBarSpace(), end = metrics.gutter, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,37 +124,31 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
                 MyListKind.PEOPLE to R.string.people,
                 MyListKind.COLLECTIONS to R.string.collections,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(selected = kind == value, onClick = { actions.onKind(value) }, shape = SegmentedButtonDefaults.itemShape(index, options.size)) {
-                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            Segments(options.map { (value, label) -> value to stringResource(label) }, kind, actions.onKind)
         }
         when (kind) {
             MyListKind.MOVIES, MyListKind.SERIES -> {
                 val items = if (kind == MyListKind.MOVIES) state.movies else state.series
                 items(items, key = { it.key }) { item ->
-                    CompositionLocalProvider(LocalShowsMyList provides true) { PosterCard(item, width = null, onClick = { actions.onOpen(item) }, showsTitle = true) }
+                    CompositionLocalProvider(LocalShowsMyList provides true) { PosterCard(item, width = null, onClick = { actions.onOpen(item) }, modifier = Modifier.keepsToItsLine(grid, item.key), showsTitle = true) }
                 }
             }
             MyListKind.CHANNELS -> items(state.channels, key = { it.channel.id }, span = { GridItemSpan(maxLineSpan) }) { row ->
                 Row(
-                    Modifier.fillMaxWidth().focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { actions.onPlayChannel(row) }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().focusMemory("channel:${row.channel.id}").focusFrame(RoundedCornerShape(10.dp), grow = 1.02f).clip(RoundedCornerShape(10.dp)).clickable { actions.onPlayChannel(row) }.padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         Modifier.size(width = 72.dp, height = 48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),
                         contentAlignment = Alignment.Center,
-                    ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name) }
+                    ) { ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 6.dp, corner = 8.dp) }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(row.channel.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         row.nowTitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
-            MyListKind.PEOPLE -> items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }) }
+            MyListKind.PEOPLE -> items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }, modifier = Modifier.keepsToItsLine(grid, "person:${person.name}")) }
             MyListKind.COLLECTIONS -> collectionRows(state.collections, onOpen = actions.onOpenCollection, onNew = { naming = true })
         }
         val empty = when (kind) {

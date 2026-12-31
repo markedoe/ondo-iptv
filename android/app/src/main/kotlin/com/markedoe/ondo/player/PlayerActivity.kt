@@ -56,16 +56,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -102,9 +105,9 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -115,6 +118,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.diagnostics.DeviceFacts
 import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
@@ -137,6 +141,7 @@ import com.markedoe.ondo.core.playback.PlaybackRecovery
 import com.markedoe.ondo.core.playback.RecoveryFault
 import com.markedoe.ondo.core.playback.PlaybackSample
 import com.markedoe.ondo.core.playback.ProblemReport
+import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.core.playback.TitleTracks
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
@@ -210,12 +215,23 @@ class PlayerActivity : ComponentActivity() {
     private var recovery by mutableStateOf<RecoveryDriver?>(null)
 
     /**
-     * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only when a session runs as the player
-     * opens; null otherwise, and then nothing listens.
+     * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only in a build with diagnostics, which keeps
+     * the last minutes of playback; null in an ordinary one, and then nothing listens.
      */
     private var diagnostics: PlayerDiagnostics? = null
     private var uiRecorder: UiRecorder? = null
     private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
+
+    /** "Report a playback problem"; null in an ordinary build, which has no such button. */
+    private var playbackReport: PlaybackReport? = null
+
+    /** Where the player is when the viewer reports a problem. */
+    private fun reportedMoment(): Array<Pair<String, Any?>> = arrayOf(
+        "positionMs" to (recovery?.takeUnless { it.isPlaying }?.resumeMs ?: player?.currentPosition),
+        "state" to player?.let { Word(PlayerDiagnostics.stateName(it.playbackState)) },
+        "playWhenReady" to player?.playWhenReady,
+        "shown" to Word(if (errorMessage != null) "error" else if (switching.asks) "question" else "player"),
+    )
 
     /** Whether Live diagnostics listens to this player (tests). */
     @VisibleForTesting
@@ -284,6 +300,8 @@ class PlayerActivity : ComponentActivity() {
             player?.prepare()
         }
 
+        override fun nudge() = nudgePlayer()
+
         override fun rebuild(positionMs: Long) {
             errorMessage = null
             rebuildPlayer()
@@ -294,7 +312,7 @@ class PlayerActivity : ComponentActivity() {
 
         override fun gaveUp(fault: RecoveryFault) {
             val message = when (fault) {
-                RecoveryFault.HTTP_GONE, RecoveryFault.HTTP_REFUSED, RecoveryFault.HTTP_BUSY, RecoveryFault.HTTP_SERVER -> R.string.error_provider_refused
+                RecoveryFault.HTTP_GONE, RecoveryFault.HTTP_REFUSED, RecoveryFault.HTTP_BUSY, RecoveryFault.HTTP_SERVER -> refusalMessage(refusedWith, isLive = false)
                 RecoveryFault.TIMEOUT, RecoveryFault.CONNECTION -> R.string.error_network
                 RecoveryFault.FORMAT, RecoveryFault.DECODER -> R.string.error_format
                 else -> R.string.error_generic
@@ -333,6 +351,11 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var reporter: PlaybackReporter
     private var inPictureInPicture by mutableStateOf(false)
     private var playerView: PlayerView? = null
+
+    /** The subtitles of [playerView], above the controls while they show. */
+    internal var raisedSubtitles: RaisedSubtitles? = null
+        private set
+
     /**
      * No Picture-in-Picture on a TV: Google's TV app quality wants it entered only by an explicit action (TV-IE), and
      * the remote's Home is not one.
@@ -352,8 +375,6 @@ class PlayerActivity : ComponentActivity() {
         PlayerControls(lifecycleScope) { shown ->
             // On a TV, Back hides the controls before it leaves; on a phone it leaves.
             hideControlsOnBack.isEnabled = shown && television
-            // The subtitles rise above the controls while they show.
-            playerView?.subtitleView?.setBottomPaddingFraction(if (shown) RAISED_SUBTITLES else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
         }.apply { playing = { player?.playWhenReady == true } }
     }
 
@@ -423,6 +444,15 @@ class PlayerActivity : ComponentActivity() {
     /** The subtitle downloaded for what plays (now or earlier), loaded with the video; selected once its track shows. */
     private var sideLoaded: com.markedoe.ondo.data.ChosenSubtitle? = null
     private var sideLoadPending = false
+
+    /** Subtitles → Subtitle sync: how far the subtitles of the stream playing are moved, and the key it is kept under. */
+    private val subtitleShift = SubtitleShift()
+    @VisibleForTesting
+    internal var subtitleOffsetMs by mutableIntStateOf(0)
+        private set
+    private var subtitleOffsetKey: String? = null
+    private var subtitleOffsetRequest: PlayRequest? = null
+    private var subtitleOffsetJob: Job? = null
 
     /** The downloaded subtitle was just loaded or found for the title: chosen whatever the selection says. */
     private var sideLoadFresh = false
@@ -528,21 +558,17 @@ class PlayerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
         runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
         val live = (application as OndoApplication).liveDiagnostics
-        live.session.value?.let { session ->
-            val bound = PlayerDiagnostics(session, received = { receivedBytes.get() }, clock = SystemClock::elapsedRealtime)
+        playbackReport = live.takeIf { it.isAvailable }?.let { PlaybackReport(it, lifecycleScope, ::reportedMoment) }
+        Diag.playback?.let { record ->
+            val bound = PlayerDiagnostics(record, received = { receivedBytes.get() }, clock = SystemClock::elapsedRealtime)
             diagnostics = bound
             switching.diagnostics = bound
             liveRecovery.diagnostics = bound
             bound.asked("open")
             Diag.inPlayer = true
-            uiRecorder = UiRecorder(window, session)
+            uiRecorder = UiRecorder(window, record)
             bound.start(lifecycleScope)
-            // The session ends while the player is open (turned off, Ondo left, the relay): nothing listens any more.
-            // A new one is taken by the next player opened.
-            lifecycleScope.launch {
-                live.session.first { it !== session }
-                unbindDiagnostics()
-            }
+            DeviceFacts.keepWhilePlaying(this, lifecycleScope, record)
         }
         startRecovery()
         nextEpisode = repository.nextEpisode(request)
@@ -561,6 +587,11 @@ class PlayerActivity : ComponentActivity() {
                     applyTracks(opened, TrackPreferences.parameters(opened.trackSelectionParameters, memory, defaults, deviceLanguages(), keepOverrides = true))
                     tracksPlanned = false
                     planTracks(opened, opened.currentTracks)
+                }
+                // And the offset of its subtitles, unless the viewer moved them meanwhile.
+                if (subtitleOffsetMs == 0 && subtitleOffsetJob == null) {
+                    subtitleOffsetRequest = null
+                    restoreSubtitleOffset()
                 }
             }
         }
@@ -584,13 +615,13 @@ class PlayerActivity : ComponentActivity() {
             val safeArea = if (television) Modifier.padding(TvSafeArea) else Modifier
             val scale by videoScale.collectAsState()
             val sizeOfSubtitles by subtitleSize.collectAsState()
-            OndoTheme {
+            val report = playbackReport
+            CompositionLocalProvider(LocalPlaybackReport provides report?.press) { OndoTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     AndroidView(
                         factory = { context ->
                             PlayerView(context).apply {
                                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                                player = exoPlayer
                                 // The spinner while the stream starts, after a seek and when it waits for data.
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 // The screen stays on while the video plays only: paused, it may dim and a TV may
@@ -601,15 +632,23 @@ class PlayerActivity : ComponentActivity() {
                                 useController = false
                                 // The video's place on screen, for the animation into Picture-in-Picture.
                                 videoSurfaceView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePictureInPictureParams() }
-                            }.also { playerView = it }
+                            }.also {
+                                playerView = it
+                                raisedSubtitles = RaisedSubtitles(it).apply { player?.let(::follow) }
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                         update = { view ->
                             view.resizeMode = scale.resizeMode
                             subtitleFraction = sizeOfSubtitles.fraction(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION, captionScale)
                             view.subtitleView?.setFractionalTextSize(subtitleFraction)
+                            raisedSubtitles?.textFraction = subtitleFraction
                         },
                     )
+                    // The subtitles rise above the controls, the progress shown after a skip, and "Up next".
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { controls.coveredFrom.takeIf { !inPictureInPicture && errorMessage == null } }.collect { raisedSubtitles?.raise(it) }
+                    }
                     // On a TV, the controls drawn for the remote; none over an error, where Try Again has the focus.
                     val shownPlayer = player
                     // The programme on now, looked up again each minute.
@@ -633,6 +672,7 @@ class PlayerActivity : ComponentActivity() {
                                 subtitles = SubtitleSizing(sizeOfSubtitles, repository::setSubtitleSize),
                                 episodes = episodes,
                                 online = online,
+                                sync = subtitleSync(),
                             )
                         }
                     }
@@ -699,6 +739,7 @@ class PlayerActivity : ComponentActivity() {
                             onWatchLive = ::watchLive,
                             subtitles = SubtitleSizing(sizeOfSubtitles, repository::setSubtitleSize),
                             online = online,
+                            sync = subtitleSync(),
                         )
                     }
                     // Not over the Episodes row, which offers the next episode too.
@@ -709,7 +750,7 @@ class PlayerActivity : ComponentActivity() {
                             television = television,
                             onPlay = ::playNextEpisode,
                             onDecline = ::declineUpNext,
-                            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp).subtitlesAboveUpNext(controls),
                         )
                     }
                     // Over an error, a way out on a phone (a TV's Back closes; no button for the focus to wander to).
@@ -741,8 +782,10 @@ class PlayerActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(message, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                            Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus).testTag("tryAgain")) {
-                                Text(stringResource(R.string.try_again))
+                            WithPlaybackReport {
+                                Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus).testTag("tryAgain")) {
+                                    Text(stringResource(R.string.try_again))
+                                }
                             }
                             // The other sources of the film or the episode: the viewer's to choose, never taken alone.
                             SourceChoices(switching.alternates, switching.previous, onChoose = switching::choose, onBack = switching::back)
@@ -761,7 +804,7 @@ class PlayerActivity : ComponentActivity() {
                     // What recovery is doing, said without taking the remote or stopping anything.
                     // A phone's controls stay in reach under it, and under the question below.
                     val raised = !television && controls.shown
-                    (recovery?.notice ?: liveNotice)?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
+                    (RecoveryNotice.WithoutSound.takeIf { withoutSound } ?: recovery?.notice ?: liveNotice)?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
                         RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = if (raised) LineBelowTitle else 16.dp, end = 16.dp))
                     }
                     // The question shows as soon as it is due, over whatever is open ([offerAnotherSource] closed the controls).
@@ -823,8 +866,11 @@ class PlayerActivity : ComponentActivity() {
                                 .testTag("typedNumber"),
                         )
                     }
+                    if (report != null && !inPictureInPicture) {
+                        PlaybackReportLine(report, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = 112.dp, end = 16.dp))
+                    }
                 }
-            }
+            } }
         }
 
         lifecycleScope.launch {
@@ -892,7 +938,56 @@ class PlayerActivity : ComponentActivity() {
         repository.rememberTracks(trackKeys(), chosen.audio, chosen.subtitles, chosen.subtitlesOff)
     }
 
-    /** The device's languages, the first first ("fr", "en"). */
+    /** Subtitles → Subtitle sync; not on a live channel, where nothing is kept of a stream. */
+    private fun subtitleSync(): SubtitleSync? = if (request.isLive) null else SubtitleSync(
+        subtitleOffsetMs,
+        onMove = { later, repeat -> moveSubtitles(SubtitleOffsets.moved(subtitleOffsetMs, later, repeat)) },
+        onReset = { moveSubtitles(0) },
+    )
+
+    /** The subtitles moved to [ms], seen at once; kept once the viewer stops ([SUBTITLE_OFFSET_SETTLES_MS]). */
+    @VisibleForTesting
+    internal fun moveSubtitles(ms: Int) {
+        if (ms == subtitleOffsetMs) return
+        subtitleOffsetMs = ms
+        subtitleShift.set(ms, player)
+        subtitleOffsetJob?.cancel()
+        subtitleOffsetJob = lifecycleScope.launch {
+            delay(SUBTITLE_OFFSET_SETTLES_MS)
+            keepSubtitleOffset()
+        }
+    }
+
+    /** The offset the viewer just set, if any is still to keep, kept for its stream. */
+    private fun keepSubtitleOffset() {
+        subtitleOffsetJob ?: return
+        subtitleOffsetJob = null
+        subtitleOffsetKey?.let { repository.rememberSubtitleOffset(it, subtitleOffsetMs) }
+        reporter.note("subtitles: moved by $subtitleOffsetMs ms")
+        diagnostics?.subtitleSync(subtitleOffsetMs, kept = false, downloaded = subtitleDownloadedShows())
+    }
+
+    /** The stream that opens has its subtitles where the viewer left them; one opened again (a retry) keeps what it has. */
+    private fun restoreSubtitleOffset() {
+        val key = if (request.isLive) null else SubtitleOffsets.key(request.progressKey, switching.current?.takeIf { switching.switched }?.id)
+        if (request === subtitleOffsetRequest && key == subtitleOffsetKey) return
+        settleSubtitleOffset()
+        subtitleOffsetRequest = request
+        subtitleOffsetKey = key
+        subtitleOffsetMs = repository.subtitleOffset(key)
+        subtitleShift.set(subtitleOffsetMs, player)
+        if (subtitleOffsetMs != 0) diagnostics?.subtitleSync(subtitleOffsetMs, kept = true, downloaded = sideLoaded != null)
+    }
+
+    /** What waits to be kept is, now: another stream opens, or the player leaves the screen. */
+    private fun settleSubtitleOffset() {
+        val waiting = subtitleOffsetJob ?: return
+        waiting.cancel()
+        keepSubtitleOffset()
+    }
+
+    private fun subtitleDownloadedShows(): Boolean = player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true
+
     /** The online search for what plays now, and the subtitle downloaded for it earlier. */
     private fun startOnlineSubtitles() {
         val services = (application as OndoApplication).subtitleServices
@@ -910,7 +1005,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** A subtitle downloaded from the panel: the video starts again where it is, with it, and it shows. */
-    private fun loadSubtitle(titleKey: String?, chosen: com.markedoe.ondo.data.ChosenSubtitle) {
+    @VisibleForTesting
+    internal fun loadSubtitle(titleKey: String?, chosen: com.markedoe.ondo.data.ChosenSubtitle) {
         // Downloaded for a title that no longer plays: kept for it, not shown over this one.
         if (!SideLoadedSubtitle.sameTitle(titleKey, request.progressKey)) return
         val exoPlayer = player ?: return
@@ -918,6 +1014,8 @@ class PlayerActivity : ComponentActivity() {
         sideLoaded = chosen
         sideLoadFresh = true
         sideLoadPending = true
+        // Another file, with its own timing: the offset was the previous subtitles'.
+        moveSubtitles(0)
         reporter.note("subtitles: one downloaded from ${chosen.label} (${chosen.format})")
         val position = exoPlayer.currentPosition
         health.restart()
@@ -927,6 +1025,7 @@ class PlayerActivity : ComponentActivity() {
         controls.closePanel()
     }
 
+    /** The device's languages, the first first ("fr", "en"). */
     private fun deviceLanguages(): List<String> {
         val locales = resources.configuration.locales
         return (0 until locales.size()).map { locales[it].language }.filter { it.isNotEmpty() }.distinct()
@@ -1146,10 +1245,10 @@ class PlayerActivity : ComponentActivity() {
             .setTransferListener(ByteCounter(AtomicLong().also { receivedBytes = it }))
         request.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.let { http.setUserAgent(it.value) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)).apply {
+                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http, diagnosticsSink)).apply {
                     // A film or an episode: a refusal or "busy" is not asked again within the second; recovery decides
                     // when (docs/PLAYBACK-RECOVERY.md). A channel keeps Media3's own retries.
                     if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy(diagnosticsSink))
@@ -1287,23 +1386,26 @@ class PlayerActivity : ComponentActivity() {
      * keeps Media3's own durations, and waits longer before playing again once the provider has stopped twice.
      */
     private fun loadControl(): LoadControl {
-        val (targetBytes, usedBytes) = bufferBudget
-        reporter.note("buffer up to ${targetBytes / MEGABYTE} MB (app memory ${usedBytes / MEGABYTE} of ${Runtime.getRuntime().maxMemory() / MEGABYTE} MB used)")
+        val heap = bufferRoom.open()
+        reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB (app memory ${heap.usedBytes / MEGABYTE} of ${heap.maxBytes / MEGABYTE} MB used)")
         val main = Handler(Looper.getMainLooper())
-        return playerLoadControl(request.bufferSeconds, request.isLive, targetBytes) { raisedMs ->
+        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom) { raisedMs ->
             // From the player's thread: the reporter lives on the main one.
             main.post { reporter.note("second rebuffering: waits ${raisedMs / 1_000} s of video before playing again") }
         }
     }
 
-    /**
-     * The buffer's size in bytes and the app memory in use, measured once, before the first player: measured again at a
-     * channel change, the memory of the player just released (not collected yet) would shrink each new buffer.
-     */
-    private val bufferBudget: Pair<Int, Long> by lazy {
-        val runtime = Runtime.getRuntime()
-        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
-        PlaybackBuffer.targetBytes(runtime.maxMemory(), usedBytes) to usedBytes
+    /** The memory of the buffer, the same blocks for each player of this screen. */
+    private val bufferRoom = BufferRoom()
+
+    /** Twice a second: the buffer keeps to the room the app's memory has; a collection that stopped the app is said. */
+    private fun watchMemory(exoPlayer: ExoPlayer) {
+        val limit = bufferRoom.limitBytes
+        val collected = bufferRoom.sample()
+        if (bufferRoom.limitBytes != limit) reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB now")
+        if (collected == null) return
+        reporter.note("app memory collected: all stopped ${collected.stoppedMs} ms")
+        BufferDiagnostics.collected(diagnosticsSink, exoPlayer, collected, bufferRoom)
     }
 
     /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
@@ -1338,14 +1440,18 @@ class PlayerActivity : ComponentActivity() {
     internal fun rebuildPlayer() {
         // Paused a moment by the switch of the screen's frame rate, it is still meant to play.
         val paused = player?.let { !it.playWhenReady && frameRateSwitch !== it } == true
+        val speed = player?.playbackParameters
+        // The downloaded subtitle that shows is chosen again when the new player opens it ([play]).
+        if (sideLoaded != null && player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true) sideLoadFresh = true
         player?.release()
         session?.release()
         videoDecoderName = null
         audioDecoderName = null
         val exoPlayer = buildPlayer()
+        speed?.let { exoPlayer.playbackParameters = it }
         if (paused) exoPlayer.pause()
         player = exoPlayer
-        playerView?.player = exoPlayer
+        raisedSubtitles?.follow(exoPlayer)
         openSession(exoPlayer)
     }
 
@@ -1416,6 +1522,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun play(index: Int, startMs: Long) {
         val url = playingUrls.getOrNull(index) ?: return
+        restoreSubtitleOffset()
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // A stream that starts (another title, or another address after an error): an earlier error is over.
@@ -1423,6 +1530,8 @@ class PlayerActivity : ComponentActivity() {
         reporter.attempt(index, url)
         diagnostics?.opened(request, index, url, startMs)
         health.restart()
+        // The sound is tried again with each opening.
+        hearAgain()
         val item = MediaItem.Builder()
             .setUri(url)
             .apply { if (url.contains(".m3u8", ignoreCase = true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
@@ -1462,6 +1571,7 @@ class PlayerActivity : ComponentActivity() {
     @VisibleForTesting
     internal fun switchTo(next: PlayRequest, ended: Boolean = false) {
         saveProgress(ended)
+        settleSubtitleOffset()
         diagnostics?.asked(if (next.isLive) "zap" else "next")
         request = next
         // The channel zapped to is the one to open again from the recent apps.
@@ -1470,6 +1580,7 @@ class PlayerActivity : ComponentActivity() {
         // Zapping never waits: the wait of the channel left goes with it.
         cancelLiveReconnection()
         liveRecovery.reset()
+        stuckPlayer.reset()
         startRecovery()
         livePausedAt = null
         frameRateAsked = false
@@ -1492,7 +1603,7 @@ class PlayerActivity : ComponentActivity() {
         resetHealth()
         val exoPlayer = buildPlayer()
         player = exoPlayer
-        playerView?.player = exoPlayer
+        raisedSubtitles?.follow(exoPlayer)
         play(0, request.startPositionMs)
         recovery?.opened(request.startPositionMs)
         openSession(exoPlayer)
@@ -1686,7 +1797,7 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * The stream lists its tracks: what the app said of the title against what they hold ([PlaybackMatch]), once per
-     * stream and once it plays; only while Live diagnostics runs. Before [recordSpecs]: what the title's page showed.
+     * stream and once it plays; only in a build with diagnostics. Before [recordSpecs]: what the title's page showed.
      */
     private fun sayMatch() {
         val bound = diagnostics ?: return
@@ -1786,6 +1897,7 @@ class PlayerActivity : ComponentActivity() {
         reporter.retry()
         // It plays, even paused before (and a channel from now, not from where it was paused).
         livePausedAt = null
+        stuckPlayer.reset()
         player?.play()
         // A film or an episode: the same source again, where it was, its tries from nothing.
         recovery?.let {
@@ -1876,6 +1988,81 @@ class PlayerActivity : ComponentActivity() {
         play(index, 0)
     }
 
+    /** Renderers in place of Media3's, set before a player is built (tests). */
+    @VisibleForTesting
+    internal var renderersForTests: RenderersFactory? = null
+
+    private val stuckPlayer = StuckPlayer()
+
+    /** The player whose sound the app turned off ([playWithoutSound]), not the viewer. */
+    private var soundLeftOut: ExoPlayer? = null
+    private var withoutSound by mutableStateOf(false)
+    private var withoutSoundJob: Job? = null
+
+    /** Twice a second: the player stands still with enough of the stream ahead ([StuckPlayer]). */
+    private fun watchStuck(exoPlayer: ExoPlayer, playing: Boolean) {
+        // Being opened again, or the error is on screen: nothing to watch.
+        val watched = playing && errorMessage == null && liveOpening == null && recovery?.isPlaying != false
+        val verdict = stuckPlayer.sample(StuckSamples.of(exoPlayer, SystemClock.elapsedRealtime(), mediaSeconds(exoPlayer), watched, request.isLive))
+        if (verdict == StuckPlayer.Verdict.FINE) return
+        reporter.note("stuck with ${exoPlayer.totalBufferedDuration / 1_000} s ahead: $verdict")
+        StuckSamples.tell(diagnosticsSink, exoPlayer, verdict)
+        if (verdict == StuckPlayer.Verdict.WITHOUT_SOUND) {
+            playWithoutSound(exoPlayer)
+            return
+        }
+        recovery?.let {
+            it.error(RecoveryFault.STUCK)
+            return
+        }
+        // A channel, or a replay.
+        when (val step = liveRecovery.stuck(hasNextAddress, exoPlayer.isCurrentMediaItemSeekable)) {
+            LiveRecovery.Step.Nudge -> nudgePlayer()
+            LiveRecovery.Step.NewPlayer -> {
+                val position = if (request.isLive) 0 else exoPlayer.currentPosition
+                rebuildPlayer()
+                play(urlIndex, position)
+            }
+            is LiveRecovery.Step.NextAddress -> playNextAddress(step.afterMs)
+            else -> {
+                exoPlayer.stop()
+                showError(getString(R.string.error_generic))
+            }
+        }
+    }
+
+    /** Half a second on, in what is loaded: never the very position, where Media3 skips a seek. */
+    private fun nudgePlayer() {
+        errorMessage = null
+        val stuck = player ?: return
+        if (stuck.isCurrentMediaItemSeekable) {
+            stuck.seekTo(stuck.currentPosition + NUDGE_MS)
+        } else {
+            stuck.stop()
+            stuck.prepare()
+        }
+    }
+
+    /** The picture goes on without the sound that does not come; the Audio panel, or the next opening, tries it again. */
+    private fun playWithoutSound(exoPlayer: ExoPlayer) {
+        soundLeftOut = exoPlayer
+        applyTracks(exoPlayer, exoPlayer.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build())
+        withoutSound = true
+        withoutSoundJob?.cancel()
+        withoutSoundJob = lifecycleScope.launch {
+            delay(SWITCH_NOTICE_MS)
+            withoutSound = false
+        }
+    }
+
+    private fun hearAgain() {
+        withoutSoundJob?.cancel()
+        withoutSound = false
+        val silenced = soundLeftOut ?: return
+        soundLeftOut = null
+        if (silenced === player) applyTracks(silenced, silenced.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build())
+    }
+
     private fun cancelLiveReconnection() {
         liveReconnection?.cancel()
         liveReconnection = null
@@ -1883,8 +2070,12 @@ class PlayerActivity : ComponentActivity() {
         liveNotice = null
     }
 
+    /** The HTTP status of the last error, when it was the provider's answer. */
+    private var refusedWith: Int? = null
+
     @VisibleForTesting
     internal fun handleError(error: PlaybackException) {
+        refusedWith = httpStatus(error)
         // A film or an episode: the same source again after a wait, never another one by itself.
         recovery?.let {
             val (fault, retryAfter) = recoveryFault(error)
@@ -1936,7 +2127,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         val (message, cause) = when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> R.string.error_provider_refused to "provider refused"
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> refusalMessage(refusedWith, request.isLive) to "provider refused"
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> R.string.error_network to "network"
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
@@ -1979,6 +2170,7 @@ class PlayerActivity : ComponentActivity() {
     /** Twice a second: what arrived, where the picture is, the pictures shown and lost. */
     private fun sampleHealth() {
         val exoPlayer = player ?: return
+        watchMemory(exoPlayer)
         val playing = exoPlayer.playWhenReady && exoPlayer.playerError == null &&
             exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
@@ -1997,7 +2189,8 @@ class PlayerActivity : ComponentActivity() {
         // The watchdogs of a film or an episode: paused by the viewer or the system, none runs.
         val wantsToPlay = exoPlayer.playWhenReady && exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         recovery?.sample(exoPlayer.currentPosition, receivedBytes.get(), wantsToPlay)
-        if (request.isLive) sampleLive(exoPlayer, playing, wantsToPlay)
+        if (recovery == null) sampleLive(exoPlayer, playing, wantsToPlay)
+        watchStuck(exoPlayer, playing)
         bufferedToMs = exoPlayer.bufferedPosition
     }
 
@@ -2016,7 +2209,7 @@ class PlayerActivity : ComponentActivity() {
         }
         liveSeconds = seconds
         // Each opening goes through the player's own retries and time limits: all of them together end here.
-        if (errorMessage == null && liveRecovery.tooLong(SystemClock.elapsedRealtime(), wantsToPlay)) {
+        if (request.isLive && errorMessage == null && liveRecovery.tooLong(SystemClock.elapsedRealtime(), wantsToPlay)) {
             reporter.note("live stream: nothing for ${LiveRecovery.STILL_MS / 1_000} s, error shown")
             exoPlayer.stop()
             showError(getString(R.string.error_channel_keeps_stopping))
@@ -2153,7 +2346,6 @@ class PlayerActivity : ComponentActivity() {
         val state = exoPlayer.playbackState
         val meantToPlay = exoPlayer.playWhenReady || frameRateSwitch === exoPlayer
         if (!meantToPlay || (state != Player.STATE_BUFFERING && state != Player.STATE_READY)) return
-        val (targetBytes, _) = bufferBudget
         val lines = listOfNotNull(
             "Playing: " + (request.kind ?: if (request.isLive) "live channel" else "film"),
             exoPlayer.videoFormat?.let(PlaybackDetails::video),
@@ -2161,7 +2353,7 @@ class PlayerActivity : ComponentActivity() {
             exoPlayer.audioFormat?.let(PlaybackDetails::audio),
             PlaybackDetails.decoders(videoDecoderName, audioDecoderName),
             "Tunneling: ${if (tunneling(exoPlayer)) "on" else "off"}",
-            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${targetBytes / MEGABYTE} MB",
+            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${bufferRoom.limitBytes / MEGABYTE} MB",
         )
         val context = applicationContext
         PlayingNow.later {
@@ -2320,6 +2512,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        settleSubtitleOffset()
+        uiRecorder?.left()
         saveProgress()
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.
@@ -2333,15 +2527,6 @@ class PlayerActivity : ComponentActivity() {
             session?.release()
             session = null
         }
-    }
-
-    /** Live diagnostics no longer listens to this player; what holds its sink finds it off ([DiagnosticsSink.isOn]). */
-    private fun unbindDiagnostics() {
-        diagnostics?.detach()
-        diagnostics = null
-        switching.diagnostics = DiagnosticsSink.None
-        liveRecovery.diagnostics = DiagnosticsSink.None
-        stopUiRecorder()
     }
 
     private fun stopUiRecorder() {
@@ -2359,8 +2544,10 @@ class PlayerActivity : ComponentActivity() {
         (application as OndoApplication).repository.playerClosed(holder)
         playerView?.player = null
         playerView = null
+        raisedSubtitles = null
         session?.release()
         player?.release()
+        bufferRoom.close()
         session = null
         player = null
         clearPlayingNow()
@@ -2387,6 +2574,22 @@ class PlayerActivity : ComponentActivity() {
         /** Live diagnostics compares a stream's tracks once it has played this long ([sayMatch]). */
         private const val MATCH_AFTER_MS = 10_000L
 
+        /** How far a stuck player is moved ([nudgePlayer]). */
+        private const val NUDGE_MS = 500L
+
+        private fun httpStatus(error: PlaybackException): Int? =
+            generateSequence<Throwable>(error) { it.cause }.take(6).filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+
+        /**
+         * What the provider's [httpStatus] says: a stream it does not have or cannot send now (404, 410, 5xx) says nothing
+         * of the subscription, which plays the next one; a refusal (401, 403, 429…) does.
+         */
+        internal fun refusalMessage(httpStatus: Int?, isLive: Boolean): Int = when {
+            httpStatus == null || (httpStatus < 500 && httpStatus != 404 && httpStatus != 410) -> R.string.error_provider_refused
+            isLive -> R.string.error_channel_unavailable
+            else -> R.string.error_title_unavailable
+        }
+
         /** What [error] is for the recovery of a film or an episode, and the wait its answer asks for ("Retry-After"). */
         internal fun recoveryFault(error: PlaybackException): Pair<RecoveryFault, Double?> {
             val refused = generateSequence<Throwable>(error) { it.cause }.take(6).filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
@@ -2410,10 +2613,14 @@ class PlayerActivity : ComponentActivity() {
         /**
          * Where the player reads from: the stream over HTTP with [http] (the player's identity, the provider's
          * headers, the byte count), a subtitle downloaded from a service from its file in [subtitles], nothing else
-         * of the device ([PlayerDataSource]).
+         * of the device ([PlayerDataSource]). A redirected live playlist refused later is asked at its own address
+         * again ([RedirectedPlaylists]).
          */
-        fun dataSources(subtitles: java.io.File, http: androidx.media3.datasource.DataSource.Factory): androidx.media3.datasource.DataSource.Factory =
-            PlayerDataSource.Factory(subtitles, http)
+        fun dataSources(
+            subtitles: java.io.File,
+            http: androidx.media3.datasource.DataSource.Factory,
+            diagnostics: DiagnosticsSink = DiagnosticsSink.None,
+        ): androidx.media3.datasource.DataSource.Factory = PlayerDataSource.Factory(subtitles, RedirectedPlaylists(http, diagnostics))
 
         private const val EXTRA_REQUEST = "request"
 
@@ -2425,8 +2632,8 @@ class PlayerActivity : ComponentActivity() {
         /** How often the record of what plays is rewritten while it plays. */
         private const val PLAYING_NOW_PERIOD_MS = 30_000L
 
-        /** Where the subtitles sit while the TV's controls show: above them (a fraction of the video's height). */
-        private const val RAISED_SUBTITLES = 0.3f
+        /** The viewer stopped moving the subtitles: the offset is kept. */
+        private const val SUBTITLE_OFFSET_SETTLES_MS = 1_000L
 
         /** Narrower than this (in dp, the shorter side), a phone. */
         private const val TABLET_WIDTH_DP = 600

@@ -77,6 +77,31 @@ public struct EPGData: Codable, Hashable, Sendable {
         self.fetchedAt = fetchedAt
     }
 
+    /// As the compiler writes it, but a save that is stopped does not go on to its last programme (`FileStore.save`).
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(channels, forKey: .channels)
+        if encoder.stopsWhenCancelled {
+            var guide = container.nestedContainer(keyedBy: GuideKey.self, forKey: .programs)
+            for (channelID, list) in programs {
+                try Task.checkCancellation()
+                try guide.encode(list, forKey: GuideKey(stringValue: channelID))
+            }
+        } else {
+            try container.encode(programs, forKey: .programs)
+        }
+        try container.encode(fetchedAt, forKey: .fetchedAt)
+    }
+
+    /// A guide channel's id as the key of its programmes.
+    private struct GuideKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+
     public static let empty = EPGData()
 
     public var programCount: Int { programs.values.reduce(0) { $0 + $1.count } }

@@ -11,7 +11,7 @@ struct LiveView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     /// The profile and playlist Live TV last opened for.
-    @State private var landedFor: String?
+    @State private var landedFor: PagesOwner?
     /// iPhone: My List was opened over the categories for this profile and playlist; Back from it is the viewer's.
     @State private var opened = false
 
@@ -23,9 +23,7 @@ struct LiveView: View {
         #endif
     }
 
-    private var session: String {
-        "\(model.activeProfile.id.uuidString)|\(model.activePlaylist?.id.uuidString ?? "")"
-    }
+    private var session: PagesOwner { model.pagesOwner }
 
     private var pseudoCategories: [MediaCategory] {
         [PseudoCategory.favorites(.live), PseudoCategory.all(.live), PseudoCategory.recent(.live)]
@@ -73,7 +71,8 @@ struct LiveView: View {
     /// is one, while the viewer has chosen nothing and nothing is open over the categories.
     private func land() {
         if landedFor != session {
-            if landedFor != nil && !sideBySide { router?.path = NavigationPath() }
+            // Closes the pages of the one before now, not after the landing below.
+            router?.follow(session)
             landedFor = session
             opened = false
         }
@@ -93,14 +92,14 @@ struct EPGStatusButton: View {
             ProgressView().controlSize(.small)
         case .failed(let message, _):
             Button {
-                model.loadEPG(force: true)
+                model.refreshGuide()
             } label: {
                 Label("Guide unavailable", systemImage: "exclamationmark.arrow.circlepath")
             }
             .help(message)
         default:
             Button {
-                model.loadEPG(force: true)
+                model.refreshGuide()
             } label: {
                 Label("Refresh Guide", systemImage: "arrow.clockwise")
             }

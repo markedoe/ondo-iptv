@@ -27,7 +27,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   again where it was; another version is asked, shown and can be undone.
   Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
-  six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
+  six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
   (`tools/diagnostics-relay`), kept 24 hours, never an address or a login. Only in a build made on purpose for internal testing, never in a push's or a tag's.
 - **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.
@@ -120,7 +120,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   with soft shades only (dark at the start side, darker towards the bottom), its title (TMDb's logo of the title in
   the app's language, else English, else one without words, crossfading from the name; the name without the
   provider's tags such as "|FR|" or "VFF" until then or without one), year and genres (else its category), TMDb's rating with its badge
-  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis.
+  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis (TMDb's in the app's language first, below).
   A title's page on a TV has the same title slot (its logo, else its name without the provider's tags, nothing moving
   when the logo arrives). Everywhere else a title shows as text (posters' captions, Continue watching, Search, a phone's
   title page, the player, Up next), it reads without the provider's tags too; the stored name is unchanged.
@@ -145,11 +145,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the check's place while it is fetched again and a warning sign when that failed, in one slot that the remote passes
   over and that keeps its width (TalkBack reads the playlist's name and the whole sentence; `TvPlaylistStatusTest`).
   While Ondo works in the background, the spinner turns and a few words before it say what it does
-  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading the playlist…" (the saved catalogue, Home kept on
-  screen meanwhile), "Downloading the playlist…", "Updating the playlist…", "Sorting movies and series…" (the
-  catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
+  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading playlist…" (the saved catalogue, Home kept on
+  screen meanwhile), "Downloading playlist…", "Updating playlist…", "Sorting titles…" (the
+  catalogue grouped and Home worked out for it), "Loading TV guide…", "Details 12/300"
   (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
-  words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
+  words take only the room the tabs leave (whole in the seven languages, `TvTextsFitTest`), so nothing in the
+  bar moves when they come, change
   or go, and the remote never stops on them. Work over within 300 ms is not said (no words flashing by), and the
   words are read only where they are drawn: the bar and the pages are not drawn again as the count goes up.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again
@@ -186,6 +187,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the provider's is missing or does not load, its trailer, rating with votes and the photos of its cast and directors
   (`TmdbClient.titleInfo`, one call, by the provider's TMDb id or the title; a series' `aggregate_credits`, every
   season's cast, and its creators, `created_by`), TMDb's people in Search, and a person's titles from TMDb's credits.
+  What a title is about is TMDb's overview in the app's language (`TitleOverview`, `ui/TitlePlots.kt`) on its page, in the
+  TV header and in Home's carousel; else the provider's text; TMDb's English one only when the provider gives none. It
+  comes in the same call (`translations`), in TMDb's names of the languages (`TmdbLanguage`: pt-BR, zh-CN…), and is kept
+  with its language in a table of its own (`overview`), read for the titles on screen only, never at launch; another
+  language or another match asks again when the title shows. A text on screen changes once at most, within two seconds of
+  showing (`SteadyPlot`), never while it is read. The same rules hold on Apple.
   The season a series' page shows gets TMDb's stills and names for the episodes its provider leaves without them
   (`TmdbClient.seasonEpisodes`, `/tv/{id}/season/{n}`, one call per season, kept as `tv:<id>:<season>`); every screen
   naming an episode shows its own title, without the series' name, tags or code (`EpisodeTitles`, as on Apple). What TMDb answers is kept on the device (`SqliteMetadataStore`, `metadata.sqlite`, like
@@ -223,10 +230,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the TMDb token), the viewer's audio and subtitle languages
   learned from their choices and used first for the next streams, forced subtitles still shown with subtitles off
   (`player/TrackPreferences.kt`), separate buffers for live TV and for movies & series, never more than half of
-  the memory the app has left when the player starts, so that a 4K film plays on a TV box that gives the app
-  128 MB (`player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
+  the memory the app has left nor 3/16 of it all (72 MB of 384, 9 s of a 65 Mb/s film), a sixth staying free, chosen again after each
+  collection, its blocks kept from one opening to the next, so that a 4K film plays on a TV box without the whole app
+  stopping to clean its memory (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
-  size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`), More → Sleep
+  size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),
+  Subtitles → Subtitle sync (by 0.1 s, kept per film version and episode: `player/SubtitleShift.kt`, docs/TRACKS.md), More → Sleep
   timer (Off, 15, 30, 45, 60, 90, 120 min; the player pauses when it is up: `player/SleepTimer.kt`), More → Stream
   Statistics (format, video and received bitrates, smoothness, freezes and lost pictures, and whether they come from the
   network or the player: `core/playback/PlaybackHealth.kt`, the Apple rules), More → Report a Problem… (a
@@ -277,7 +286,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   reach of the remote (`TvSettingsScreen.kt`; Delete asks first, starting on Cancel), cards that rise with a soft shadow and a sheen on focus and
   rows peeking past the right edge; the other pages are the Compose screens within the TV's safe area
   (48 × 27 dp). A focus that comes back to the card left (`FocusMemory`) and enters each page by itself
-  (`FocusEntry`), rows scrolled to a third of the way. Player: its own controls for the remote over Media3's video
+  (`FocusEntry`), rows scrolled to a third of the way. Left and Right move along a line and stop at its ends, on every page (`keepsToItsLine`). Player: its own controls for the remote over Media3's video
   view (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`): large round buttons, a progress bar whose target moves
   in growing steps and is reached once the remote stops (one seek per move), Subtitles, Audio, Speed and More panels
   with the tracks named by language (`player/TrackChoices.kt`), hidden 5 s after the last key while playing; OK

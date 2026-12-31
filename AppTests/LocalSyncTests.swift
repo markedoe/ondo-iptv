@@ -307,11 +307,127 @@ final class LocalSyncTests: XCTestCase {
         XCTAssertTrue(applied)
         XCTAssertTrue(model.playlists.isEmpty)
         XCTAssertFalse(model.content.channels.isEmpty, "nothing is emptied under the player")
-        XCTAssertEqual(model.contentAfterPlayback, .activate)
+        XCTAssertTrue(model.activatesAfterPlayback)
 
         model.sessions[session.id] = nil
-        await model.followSyncedContent(.activate)
+        await model.followSyncedContent()
         XCTAssertTrue(model.content.channels.isEmpty)
+    }
+
+    /// The open playlist deleted here, deleted on another device or replaced by sync, while something plays or not: its
+    /// catalogue leaves the screen for the next playlist's, and the pages open on its titles close.
+    func testTheCatalogueAndPagesOfADeletedPlaylistLeaveTheScreen() async throws {
+        let catalogue = Self.catalogue
+        let server = try LocalHTTPServer { request in
+            switch request.path {
+            case "/list.m3u": return LocalHTTPServer.Response.text(catalogue, type: "audio/x-mpegurl")
+            case "/other.m3u":
+                return LocalHTTPServer.Response.text(catalogue.replacingOccurrences(of: "Quiet Water", with: "Glass City"), type: "audio/x-mpegurl")
+            default: return LocalHTTPServer.Response.notFound
+            }
+        }
+        self.server = server
+        let base = try await server.start()
+        let ways: [(name: String, isSynced: Bool, isReplaced: Bool, plays: Bool)] = [
+            ("deleted here", false, false, false),
+            ("deleted elsewhere", true, false, false),
+            ("replaced", true, true, false),
+            ("deleted elsewhere while playing", true, false, true),
+            ("replaced while playing", true, true, true),
+        ]
+        for way in ways {
+            let model = try await device(way.name)
+            try await model.addPlaylist(Playlist(name: "Other", source: .remote(base.appending(path: "other.m3u")), autoRefreshHours: 0))
+            let other = try XCTUnwrap(model.activePlaylist)
+            try await model.addPlaylist(Playlist(name: "Test", source: .remote(base.appending(path: "list.m3u")), autoRefreshHours: 0))
+            let gone = try XCTUnwrap(model.activePlaylist)
+            let film = try XCTUnwrap(model.content.movies.first)
+            XCTAssertEqual(film.name, "Quiet Water", way.name)
+            model.liveChoiceID = "a category of Test"
+            let router = NavigationRouter()
+            router.follow(model.pagesOwner)
+            router.push(film)
+
+            var session: PlaybackSession?
+            if way.plays {
+                let item = PlaybackItem(reference: MediaReference(playlistID: gone.id, type: .movie, itemID: film.id), title: film.name,
+                                        streamURL: film.streamURL, isLive: false)
+                let playing = PlaybackSession(queue: [item], index: 0)
+                model.sessions[playing.id] = playing
+                session = playing
+            }
+            if way.isSynced {
+                let (old, new) = (gone.id.uuidString.lowercased(), other.id.uuidString.lowercased())
+                await model.applySync(SyncSnapshot(device: "tv", deleted: ["playlist:" + old: model.syncStamp().syncMilliseconds + 1],
+                                                   replaced: way.isReplaced ? [old: new] : [:]))
+            } else {
+                await model.deletePlaylist(gone)
+            }
+            XCTAssertEqual(model.playlists.map(\.id), [other.id], way.name)
+            if let session {
+                router.follow(model.pagesOwner)
+                XCTAssertEqual(model.content.movies.map(\.name), ["Quiet Water"], "\(way.name): nothing changes under the player")
+                XCTAssertEqual(router.path.count, 1, way.name)
+                model.sessions[session.id] = nil
+                await model.followSyncedContent()
+            }
+
+            router.follow(model.pagesOwner)
+            XCTAssertEqual(model.content.movies.map(\.name), ["Glass City"], way.name)
+            XCTAssertEqual(model.index.moviesByID.values.map(\.name), ["Glass City"], way.name)
+            XCTAssertEqual(model.contentPlaylistID, other.id, way.name)
+            XCTAssertEqual(model.phase, .loaded, way.name)
+            XCTAssertNil(model.liveChoiceID, way.name)
+            XCTAssertTrue(router.path.isEmpty, "\(way.name): its pages close")
+        }
+    }
+
+    /// The open profile left (chosen here, deleted here or on another device): the pages it opened close, a Kids profile
+    /// or another one's must not go on showing them. A sync that changes neither the profile nor the playlist closes none.
+    func testThePagesOfAProfileThatIsNoLongerOpenClose() async throws {
+        let ways: [(name: String, leave: @MainActor (AppModel, Profile) async -> Void)] = [
+            ("another chosen", { model, _ in
+                if let main = model.profiles.first(where: \.isMain) { model.switchProfile(to: main) }
+            }),
+            ("deleted here", { model, guest in model.deleteProfile(guest) }),
+            ("deleted elsewhere", { model, guest in
+                let key = SyncProfile.keyPrefix + guest.id.uuidString.lowercased()
+                await model.applySync(SyncSnapshot(device: "tv", deleted: [key: model.syncStamp().syncMilliseconds + 1]))
+            }),
+        ]
+        let model = try await deviceWithLibrary()
+        let film = try XCTUnwrap(model.content.movies.first)
+        for way in ways {
+            let guest = model.addProfile(name: way.name, colorIndex: 1, symbol: Profile.initialSymbol, isKids: false, pin: nil)
+            model.switchProfile(to: guest)
+            let router = NavigationRouter()
+            router.follow(model.pagesOwner)
+            router.push(film)
+            model.liveChoiceID = "a category"
+
+            await model.applySync(SyncSnapshot(device: "tv"))
+            await model.refreshActivePlaylist()
+            router.follow(model.pagesOwner)
+            XCTAssertEqual(router.path.count, 1, "\(way.name): nothing changed yet")
+
+            await way.leave(model, guest)
+            XCTAssertTrue(model.activeProfile.isMain, way.name)
+            router.follow(model.pagesOwner)
+            XCTAssertTrue(router.path.isEmpty, way.name)
+            XCTAssertNil(model.liveChoiceID, way.name)
+        }
+    }
+
+    /// The first catalogue to open, at launch, closes no page.
+    func testTheFirstCatalogueClosesNoPage() {
+        let (profile, playlist) = (UUID(), UUID())
+        let router = NavigationRouter()
+        router.follow(PagesOwner(profile: profile, playlist: nil))
+        router.push(CustomListRoute(id: UUID()))
+        router.follow(PagesOwner(profile: profile, playlist: playlist))
+        XCTAssertEqual(router.path.count, 1)
+        router.follow(PagesOwner(profile: profile, playlist: UUID()))
+        XCTAssertTrue(router.path.isEmpty)
     }
 
     /// A playlist edited here while sync waits on another one (its new address downloads) keeps the edit: the older
