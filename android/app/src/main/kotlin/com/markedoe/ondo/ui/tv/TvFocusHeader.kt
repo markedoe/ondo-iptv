@@ -256,6 +256,14 @@ private fun rememberFocusHeader(fallback: ShowcaseItem?, ready: TitleHeader?): T
 fun TvPageBackdrop(item: ShowcaseItem?, backdropUrl: String?, modifier: Modifier = Modifier, onFailed: (ShowcaseItem, String) -> Unit = { _, _ -> }) {
     val ground = MaterialTheme.colorScheme.background
     val shown by rememberUpdatedState(item)
+    val failed by rememberUpdatedState(onFailed)
+    // The backdrops that failed as their title faded out, by title: said once the title is shown again. Back before the
+    // fade ends, the picture still composed is not asked for again, and would fail unheard.
+    val failedUnseen = remember { HashMap<String, String>() }
+    LaunchedEffect(item?.key, backdropUrl) {
+        val back = shown ?: return@LaunchedEffect
+        if (backdropUrl != null && failedUnseen.remove(back.key) == backdropUrl) failed(back, backdropUrl)
+    }
     Box(
         modifier
             .graphicsLayer {
@@ -275,8 +283,9 @@ fun TvPageBackdrop(item: ShowcaseItem?, backdropUrl: String?, modifier: Modifier
                     }
                 } else {
                     TvArtwork(art.backdropUrl, art.posterUrl, art.title, Modifier.fillMaxSize()) { url ->
-                        // The title fading out no longer matters: asked again when it is next shown.
-                        shown?.takeIf { it.key == art.key }?.let { onFailed(it, url) }
+                        // Nothing is looked for in the place of a picture on its way out, until its title is back.
+                        val now = shown?.takeIf { it.key == art.key }
+                        if (now != null) failed(now, url) else failedUnseen[art.key] = url
                     }
                 }
             }

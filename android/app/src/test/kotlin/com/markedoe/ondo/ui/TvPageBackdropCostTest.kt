@@ -24,6 +24,7 @@ import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.theme.OndoTheme
 import com.markedoe.ondo.ui.tv.TvPageBackdrop
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -51,6 +52,10 @@ class TvPageBackdropCostTest {
 
     private val missing = "https://example.com/missing.jpg"
 
+    /** Until completed, no backdrop comes, nor fails; null: at once. */
+    private var onItsWay: CompletableDeferred<Unit>? = null
+    private val failures = mutableListOf<Pair<String, String>>()
+
     @OptIn(DelicateCoilApi::class)
     @Before
     fun setUp() {
@@ -74,6 +79,7 @@ class TvPageBackdropCostTest {
     private inner class Answers : Interceptor {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
             val request = chain.request
+            if (request.data == missing || "/backdrop/" in request.data.toString()) onItsWay?.await()
             if (request.data == missing) return ErrorResult(null, request, IllegalArgumentException("Missing"))
             return SuccessResult(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImage(), request, DataSource.NETWORK)
         }
@@ -87,7 +93,7 @@ class TvPageBackdropCostTest {
     private var backdrop by mutableStateOf<String?>("https://example.com/backdrop/1.jpg")
 
     private fun show() {
-        compose.setContent { OndoTheme { TvPageBackdrop(item, backdrop, Modifier.fillMaxSize()) } }
+        compose.setContent { OndoTheme { TvPageBackdrop(item, backdrop, Modifier.fillMaxSize()) { title, url -> failures += title.key to url } } }
         advance(1_000)
     }
 
@@ -100,7 +106,11 @@ class TvPageBackdropCostTest {
 
     @Test
     fun nothingIsDrawnUnderABackdropThatHasCome() {
+        val coming = CompletableDeferred<Unit>().also { onItsWay = it }
         show()
+        assertEquals("the poster until the backdrop comes", 1, count("backdropPoster"))
+        coming.complete(Unit)
+        advance(1_000)
         assertEquals("the backdrop alone", 0, count("backdropPoster"))
         assertEquals(1, count("tvArtworkBackdrop"))
     }
@@ -110,6 +120,25 @@ class TvPageBackdropCostTest {
         backdrop = missing
         show()
         assertEquals("the poster in the backdrop's place", 1, count("backdropPoster"))
+    }
+
+    /** Its own picture fails as the title fades out, and the remote is back on it before it is gone: another is looked for. */
+    @Test
+    fun aBackdropThatFailsAsItsTitleFadesOutIsSaidOnceTheTitleIsBack() {
+        val coming = CompletableDeferred<Unit>().also { onItsWay = it }
+        backdrop = missing
+        show()
+        item = movie("2")
+        backdrop = "https://example.com/backdrop/2.jpg"
+        advance(60)
+        coming.complete(Unit)
+        advance(40)
+        assertEquals("the first title is still fading out", 2, count("tvArtwork"))
+        assertEquals("nothing for a title no longer shown", emptyList<Pair<String, String>>(), failures)
+        item = movie("1")
+        backdrop = missing
+        advance(100)
+        assertEquals(listOf("m-1" to missing), failures)
     }
 
     @Test
