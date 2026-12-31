@@ -856,6 +856,14 @@ class ReadAheadTest {
         }
     }
 
+    /** A device that refuses to say what memory or network it has: the film plays, with the smallest reserve. */
+    @Test
+    fun aDeviceThatSaysNothingOfItselfPlaysTheFilm() {
+        store.onAsked = { throw SecurityException("not told") }
+        ahead.film(address)
+        plays(opened(), 0, 9L * MB)
+    }
+
     @Test
     fun aScreenLeftBehindIsNotWaitedFor() {
         val shortest = (1..5).minOf {

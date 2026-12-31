@@ -720,11 +720,14 @@ internal class ReadAhead(
 
     private fun DataSpec.at(position: Long): DataSpec = buildUpon().setPosition(position).build()
 
+    /** What the device says of itself, [otherwise] when it refuses to: the film goes on, with a small reserve. */
+    private inline fun <T> told(otherwise: T, ask: () -> T): T = runCatching(ask).getOrDefault(otherwise)
+
     /** The device as it is now: its memory, whoever took it, and its network. */
     private fun check() {
         lock.withLock { checkAt = now() + scaled(CHECK_MS) }
-        val pressure = store.pressure()
-        val counts = store.isMetered()
+        val pressure = told(Pressure.SHORT) { store.pressure() }
+        val counts = told(false) { store.isMetered() }
         measure()
         lock.withLock {
             val now = now()
@@ -755,7 +758,7 @@ internal class ReadAhead(
             if (room != UNKNOWN && !(lowered && now() - calmSince > scaled(CALM_MS))) return
             allocated.toLong() * ReservePiece.SIZE
         }
-        val bytes = store.memoryBytes(held)
+        val bytes = told(0L) { store.memoryBytes(held) }
         lock.withLock {
             room = maxOf(room, bytes)
             lowered = false

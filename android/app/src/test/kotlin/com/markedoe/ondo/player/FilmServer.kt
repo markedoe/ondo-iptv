@@ -150,7 +150,7 @@ internal class TestStore : ReserveStore {
 
     override fun pressure() = pressure.also { onAsked() }
 
-    override fun isMetered() = metered
+    override fun isMetered() = metered.also { onAsked() }
 
     override fun piece(): ReservePiece? {
         onAsked()
