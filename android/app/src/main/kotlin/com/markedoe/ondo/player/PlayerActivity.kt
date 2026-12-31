@@ -350,7 +350,8 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
 
     /** The subtitles of [playerView], above the controls while they show. */
-    private var raisedSubtitles: RaisedSubtitles? = null
+    internal var raisedSubtitles: RaisedSubtitles? = null
+        private set
 
     /**
      * No Picture-in-Picture on a TV: Google's TV app quality wants it entered only by an explicit action (TV-IE), and
@@ -641,7 +642,7 @@ class PlayerActivity : ComponentActivity() {
                             raisedSubtitles?.textFraction = subtitleFraction
                         },
                     )
-                    // The subtitles rise above the controls, and above the progress shown after a skip.
+                    // The subtitles rise above the controls, the progress shown after a skip, and "Up next".
                     LaunchedEffect(Unit) {
                         snapshotFlow { controls.coveredFrom.takeIf { !inPictureInPicture && errorMessage == null } }.collect { raisedSubtitles?.raise(it) }
                     }
@@ -746,7 +747,7 @@ class PlayerActivity : ComponentActivity() {
                             television = television,
                             onPlay = ::playNextEpisode,
                             onDecline = ::declineUpNext,
-                            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(24.dp).subtitlesAboveUpNext(controls),
                         )
                     }
                     // Over an error, a way out on a phone (a TV's Back closes; no button for the focus to wander to).
