@@ -1,13 +1,17 @@
 package com.markedoe.ondo.core.playback
 
+import com.markedoe.ondo.core.HangGuard
 import com.markedoe.ondo.core.playback.ReadAheadRules.NEVER
 import com.markedoe.ondo.core.playback.ReadAheadRules.Shortage
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ReadAheadRulesTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
     private val mb = 1024L * 1024
     private val gb = 1024 * mb
 
