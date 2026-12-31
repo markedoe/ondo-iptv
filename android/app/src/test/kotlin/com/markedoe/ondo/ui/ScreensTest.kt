@@ -46,6 +46,10 @@ import com.markedoe.ondo.data.TipOffer
 import com.markedoe.ondo.data.Tip
 import com.markedoe.ondo.data.TmdbCheck
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.diagnostics.ClaimAnswer
+import com.markedoe.ondo.diagnostics.LiveDiagnostics
+import com.markedoe.ondo.diagnostics.RelayAnswer
+import com.markedoe.ondo.diagnostics.RelayClaim
 import com.markedoe.ondo.player.ProblemReportDialog
 import com.markedoe.ondo.player.StreamStatistics
 import com.markedoe.ondo.player.StreamStatisticsPanel
@@ -90,6 +94,7 @@ import com.markedoe.ondo.ui.screens.SettingsScreen
 import com.markedoe.ondo.ui.screens.WelcomeScreen
 import com.markedoe.ondo.ui.theme.OndoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,7 +113,7 @@ class ScreensTest {
     @Test
     fun helpOpensATopicAndLinksToSupport() {
         var support = 0
-        compose.setContent { OndoTheme { HelpScreen(onBack = {}, onSupport = { support++ }) } }
+        compose.setContent { OndoTheme { HelpScreen(onBack = {}, onSupport = { support++ }, diagnostics = false) } }
         // The remote's keys are for a TV only; the gestures of the player for a touch screen.
         compose.onNodeWithTag("help-remote").assertDoesNotExist()
         compose.onNodeWithTag("help-player").performClick()
@@ -122,6 +127,35 @@ class ScreensTest {
         compose.onNodeWithTag("helpList").performScrollToNode(hasText("Support"))
         compose.onNodeWithText("Support").performClick()
         assertEquals(1, support)
+    }
+
+    /** Only a build made with the relay's address has Live diagnostics: the help speaks of it there and nowhere else. */
+    @Test
+    fun theHelpSpeaksOfLiveDiagnosticsOnlyInABuildThatHasIt() {
+        var diagnostics by mutableStateOf(false)
+        compose.setContent { OndoTheme { HelpScreen(onBack = {}, onSupport = {}, diagnostics = diagnostics) } }
+        compose.onNodeWithTag("helpList").performScrollToNode(hasTestTag("help-privacy"))
+        compose.onNodeWithTag("help-privacy").performClick()
+        compose.onNodeWithText("Ondo has no account", substring = true).assertExists()
+        compose.onNodeWithText("diagnostics", substring = true, ignoreCase = true).assertDoesNotExist()
+        diagnostics = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Live diagnostics (Settings, Diagnostics) is off", substring = true).assertExists()
+        compose.onNodeWithText("Ondo has no account", substring = true).assertExists()
+    }
+
+    @Test
+    fun settingsHaveLiveDiagnosticsOnlyInABuildThatHasIt() {
+        fun live(address: String) = LiveDiagnostics(address, { _, _ -> RelayClaim(ClaimAnswer.REFUSED) }, { _, _, _, _ -> RelayAnswer.SENT }, clock = { 0L })
+        val state = UiMappers.settings(Fixtures.state(), "1.0.0") { if (it) "Xtream Codes" else "M3U playlist" }
+        var actions by mutableStateOf(SettingsActions(liveDiagnostics = live("")))
+        compose.setContent { OndoTheme { SettingsScreen(state, actions) } }
+        assertThrows(AssertionError::class.java) { compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("liveDiagSwitch")) }
+        actions = SettingsActions(liveDiagnostics = live("https://relay.example.com"))
+        compose.waitForIdle()
+        compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("liveDiagSwitch"))
+        // The code is asked once it is turned on.
+        compose.onNodeWithTag("liveDiagCodeField").assertDoesNotExist()
     }
 
     @Test

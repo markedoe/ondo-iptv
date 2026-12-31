@@ -2,9 +2,10 @@
 
 *[English version](README.md)*
 
-Le relais de diagnostic d'Ondo : un petit Cloudflare Worker qui reçoit le diagnostic en direct de l'app Android
-([docs/DIAGNOSTICS.fr.md](../../docs/DIAGNOSTICS.fr.md)) et le rend à qui détient la clé de lecture. L'app contient son
-adresse (prise de `ONDO_DIAGNOSTICS_RELAY` au moment du build). Un Durable Object par session (stockage SQLite,
+Le relais de diagnostic d'Ondo : un petit Cloudflare Worker qui reçoit le diagnostic en direct des builds
+qui l'ont, un build Android fait exprès pour le test interne et l'édition TestFlight interne d'Apple
+([docs/DIAGNOSTICS.fr.md](../../docs/DIAGNOSTICS.fr.md)), et le rend à qui détient la clé de lecture. Ces builds
+contiennent son adresse (prise de `ONDO_DIAGNOSTICS_RELAY` au moment du build) ; aucun autre ne l'a. Un Durable Object par session (stockage SQLite,
 disponible dans l'offre gratuite de Workers) ; aucun identifiant de compte, d'espace de noms ni aucune clé dans ce
 dossier.
 
@@ -55,7 +56,7 @@ répondent 503.
    ```
 
    Wrangler affiche l'adresse, `https://ondo-diagnostics-relay.<votre-sous-domaine>.workers.dev`. Enregistrez-la
-   dans le secret GitHub `ONDO_DIAGNOSTICS_RELAY`, jamais dans un fichier de ce dépôt : les builds de l'app l'y prennent.
+   dans le secret GitHub `ONDO_DIAGNOSTICS_RELAY`, jamais dans un fichier de ce dépôt : ces builds l'y prennent.
 3. Définissez la clé de lecture (la commande demande la valeur ; prenez-en une longue et aléatoire, par exemple
    `openssl rand -hex 24`) :
 

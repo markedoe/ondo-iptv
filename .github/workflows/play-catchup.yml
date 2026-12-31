@@ -57,6 +57,10 @@ jobs:
     if: needs.queue.outputs.free == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # actions: read: which Release Android run built the version code (diagnostics_build.py).
+    permissions:
+      actions: read
+      contents: read
     # Never during an upload or a promotion: both would edit the same Google Play app.
     concurrency:
       group: release-android
@@ -69,8 +73,10 @@ jobs:
           persist-credentials: false
       - name: Closed testing behind internal testing
         id: decide
-        # Reads the tracks inside an edit that is deleted, never committed.
+        # Reads the tracks inside an edit that is deleted, never committed. A build with live diagnostics stays in
+        # internal testing: nothing to do until a newer ordinary build.
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 -I .github/scripts/play_catchup.py decide
       - name: Review playlist answers
@@ -87,6 +93,7 @@ jobs:
       - name: Promote to closed testing
         if: steps.decide.outputs.version_code != '' && env.DRY_RUN != 'yes'
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION_CODE: ${{ steps.decide.outputs.version_code }}
         run: |

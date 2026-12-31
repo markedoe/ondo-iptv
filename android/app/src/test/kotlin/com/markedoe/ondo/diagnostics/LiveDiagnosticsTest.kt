@@ -86,6 +86,7 @@ class LiveDiagnosticsTest {
         assertNull("left out of Settings", SettingsActions(liveDiagnostics = live).shownDiagnostics)
         assertEquals(ClaimAnswer.UNREACHABLE, live.turnOn("123456"))
         assertTrue("nothing asked", relay.claimed.isEmpty())
+        assertNull("no session, so no dot", live.session.value)
         val withRelay = diagnostics(relay)
         assertSame(withRelay, SettingsActions(liveDiagnostics = withRelay).shownDiagnostics)
     }
