@@ -2751,10 +2751,12 @@ class OndoRepository(
 
     /**
      * The same, waited for, and not shown on screen: a title prepared while Ondo is open (Settings, "Prepare new
-     * titles"). Kept on the device like the others; false when it was already asked this session.
+     * titles"). Kept on the device like the others; false when it was already asked this session. [known]: its keys in
+     * the store ([MetadataKey.all]) when the caller has them; else read off the main thread (its name's regular
+     * expressions, for hundreds of titles one after the other).
      */
-    suspend fun prepareTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long? = null): Boolean {
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbMetadata(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long? = null, known: List<String>? = null): Boolean {
+        val keys = known ?: withContext(matching) { MetadataKey.all(series, tmdbId, title, year) }
         // Not marked as asked for the screen: the title's page, opened later, shows what was kept.
         if (keys.isEmpty() || key in metadataAsked || !metadataPrepared.add(key)) return false
         tmdbMetadata(key, keys, series, tmdbId, title, year, ahead = true, client = tmdbClient() ?: return false, show = false, changedAt = changedAt)
@@ -2766,9 +2768,8 @@ class OndoRepository(
      * provider changed the title ([changedAt], epoch seconds: a series' new episode) since TMDb was; true when TMDb's
      * answer, now kept, has a release date.
      */
-    suspend fun prepareTmdbRelease(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long?): Boolean {
-        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, changedAt)) return false
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbRelease(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, changedAt: Long?, keys: List<String>): Boolean {
+        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, changedAt, keys)) return false
         return withContext(io) { runCatching { metadata.titles(keys).values.any { !it.releaseDate.isNullOrEmpty() } }.getOrDefault(false) }
     }
 
@@ -2788,9 +2789,8 @@ class OndoRepository(
      * [prepareTmdbMetadata] for a grid sorted by rating ([com.markedoe.ondo.core.library.RatingFill]): true when it was
      * asked and TMDb's answer, now kept, has a rating.
      */
-    suspend fun prepareTmdbRating(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?): Boolean {
-        if (!prepareTmdbMetadata(key, series, tmdbId, title, year)) return false
-        val keys = MetadataKey.all(series, tmdbId, title, year)
+    suspend fun prepareTmdbRating(key: String, series: Boolean, tmdbId: String?, title: String, year: Int?, keys: List<String>): Boolean {
+        if (!prepareTmdbMetadata(key, series, tmdbId, title, year, known = keys)) return false
         return withContext(io) { runCatching { metadata.titles(keys).values.any { it.rating != null } }.getOrDefault(false) }
     }
 

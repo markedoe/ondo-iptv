@@ -744,6 +744,35 @@ class HomeSnapshotTest {
     }
 
     /**
+     * The release dates asked each time Ondo is back on screen (from the player too): the titles' keys in the store, read
+     * from their names, are read off the main thread, and once per title.
+     */
+    @Test
+    fun theKeysOfTheReleasesToAskAreReadOnceAndNeverOnTheMainThread() {
+        val later = Fixtures.NOW + 400 * DAY
+        val tmdb = Tmdb(answers = true)
+        val threads = Collections.synchronizedList(mutableListOf<String>())
+        var readFirst = 0
+        start(
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = tmdb,
+            after = { viewModel ->
+                viewModel.onKeysRead = { threads += Thread.currentThread().name }
+                val first = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                waitUntil { tmdb.searches() > 0 }
+                first.cancel()
+                readFirst = threads.size
+                // Back on screen: asked again from the start.
+                val again = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                Thread.sleep(OndoViewModel.CAROUSEL_FILL_DELAY_MS + 1_000)
+                again.cancel()
+            },
+        )
+        assertTrue("the titles' keys were read: $readFirst", readFirst > 0)
+        assertEquals("read on the main thread", emptyList<String>(), threads.filter { it.startsWith("main") })
+        assertEquals("read again for the same titles", readFirst, threads.size)
+    }
+
+    /**
      * TMDb out of reach while the release dates are asked: nothing was answered, a carousel may still come at a later
      * try, and the Home without one is not kept (asking, failing, then keeping it all the same would be the same early
      * keep).

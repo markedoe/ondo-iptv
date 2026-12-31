@@ -1367,10 +1367,10 @@ class OndoViewModel(
                         val details = details(current, item)
                         val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
                         val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-                        item to RatingAsk(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+                        item to releaseAsk(current.content, item, details?.tmdbId, title, year)
                     }
                 }
-                val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (MetadataKey.all(a.series, a.tmdbId, a.title, a.year) to item.addedAt) })
+                val unknown = repository.withoutReleaseDate(asked.associate { (item, a) -> item.key to (a.keys to item.addedAt) })
                 val ask = RatingFill.toAsk(asked, isKnown = { it.first.key !in unknown })
                 if (ask.isEmpty()) {
                     settleCarousel(current.content)
@@ -1381,7 +1381,7 @@ class OndoViewModel(
                 try {
                     RatingFill.run(
                         ask,
-                        fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt) },
+                        fetch = { (item, a) -> repository.prepareTmdbRelease(item.key, a.series, a.tmdbId, a.title, a.year, item.addedAt, a.keys) },
                         resort = { carouselVersion.value += 1 },
                     )
                 } finally {
@@ -1448,19 +1448,41 @@ class OndoViewModel(
                 val details = details(current, item)
                 val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
                 val year = item.year ?: details?.releaseDate?.take(4)?.toIntOrNull()
-                item.key to RatingAsk(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
+                item.key to ask(item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year)
             }
         }
-        val unanswered = repository.withoutTmdbAnswer(asked.mapValues { (_, a) -> MetadataKey.all(a.series, a.tmdbId, a.title, a.year) })
+        val unanswered = repository.withoutTmdbAnswer(asked.mapValues { (_, a) -> a.keys })
         val ask = RatingFill.toAsk(items, isKnown = { it.key !in unanswered })
         RatingFill.run(
             ask,
-            fetch = { item -> asked.getValue(item.key).let { repository.prepareTmdbRating(item.key, it.series, it.tmdbId, it.title, it.year) } },
+            fetch = { item -> asked.getValue(item.key).let { repository.prepareTmdbRating(item.key, it.series, it.tmdbId, it.title, it.year, it.keys) } },
             resort = { _ratingSortVersion.value += 1 },
         )
     }
 
-    private class RatingAsk(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?)
+    /** A title TMDb is asked about, with its [keys] in the store ([MetadataKey.all]). */
+    private class RatingAsk(val series: Boolean, val tmdbId: String?, val title: String, val year: Int?, val keys: List<String>)
+
+    /** Told as a title's keys are read from its name (the tests: never on the main thread, once per title). */
+    @VisibleForTesting @Volatile internal var onKeysRead: (() -> Unit)? = null
+
+    /** Off the main thread: a title's keys are its name read with regular expressions. */
+    private fun ask(series: Boolean, tmdbId: String?, title: String, year: Int?): RatingAsk {
+        onKeysRead?.invoke()
+        return RatingAsk(series, tmdbId, title, year, MetadataKey.all(series, tmdbId, title, year))
+    }
+
+    /** The carousel's candidates as last asked about, by poster key, for the catalogue they are of ([releaseAsk]). */
+    @Volatile private var releaseAsks: Pair<PlaylistContent, java.util.concurrent.ConcurrentHashMap<String, RatingAsk>>? = null
+
+    /** [ask], kept for the catalogue: the fill starts over each time Ondo comes back on screen (from the player too). */
+    private fun releaseAsk(content: PlaylistContent, item: ShowcaseItem, tmdbId: String?, title: String, year: Int?): RatingAsk {
+        val asks = releaseAsks?.takeIf { it.first === content }?.second
+            ?: java.util.concurrent.ConcurrentHashMap<String, RatingAsk>().also { releaseAsks = content to it }
+        asks[item.key]?.let { if (it.tmdbId == tmdbId && it.title == title && it.year == year) return it }
+        return ask(item is ShowcaseItem.SeriesItem, tmdbId, title, year).also { asks[item.key] = it }
+    }
+
     suspend fun checkAndSaveTmdbToken(token: String) = repository.checkAndSaveTmdbToken(token)
     fun removeTmdbToken() = repository.removeTmdbToken()
     fun acceptSuggestion(suggestion: TagSuggestion) = repository.setTagsHidden(suggestion.hidden, hidden = true)
