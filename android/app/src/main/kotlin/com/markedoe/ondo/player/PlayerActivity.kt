@@ -800,9 +800,11 @@ class PlayerActivity : ComponentActivity() {
                         LiveDiagnosticsIndicator(
                             when {
                                 inPictureInPicture -> Modifier.align(Alignment.BottomStart).padding(4.dp)
-                                // Where nothing else is drawn: on a TV above the title, the clock and the panels; on a phone
-                                // at the edge, between the title's bar and the buttons in the middle.
-                                television -> Modifier.align(Alignment.TopCenter).padding(top = 3.dp)
+                                // Where nothing else is drawn: on a TV between the title and the statistics, beside the
+                                // side panel; on a phone at the edge, between the title's bar and the buttons in the middle.
+                                // The subtitles' line takes that place, and leaves the bottom, without the buttons.
+                                television && controls.panel == PlayerPanel.SUBTITLE_SYNC -> Modifier.align(Alignment.BottomStart).then(safeArea)
+                                television -> Modifier.align(Alignment.TopEnd).then(safeArea).padding(top = 68.dp, end = 360.dp)
                                 else -> Modifier.align(BiasAlignment(1f, -0.44f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)
                             },
                             compact = inPictureInPicture,
@@ -893,6 +895,7 @@ class PlayerActivity : ComponentActivity() {
                 sampleHealth()
             }
         }
+        lifecycleScope.launch { (application as OndoApplication).repository.playerOpenNow.collect { open -> if (!open) restBuffer() } }
         // What plays, kept up to date while it plays: a restart of the whole device leaves it behind (PlayingNow).
         lifecycleScope.launch {
             while (isActive) {
@@ -1226,7 +1229,8 @@ class PlayerActivity : ComponentActivity() {
         declineUpNextOnBack.isEnabled = false
     }
 
-    private fun toggleStatistics() {
+    @VisibleForTesting
+    internal fun toggleStatistics() {
         showsStatistics = !showsStatistics
         statistics = if (showsStatistics) currentStatistics() else null
     }
@@ -1242,6 +1246,8 @@ class PlayerActivity : ComponentActivity() {
     private fun hideControls() = controls.hide()
 
     private fun buildPlayer(): ExoPlayer {
+        if (restingAtMs != null) playerView?.setKeepContentOnPlayerReset(false)
+        restingAtMs = null
         // Streams go out with the same player identity as the catalogue (providers filter on it), unless
         // the playlist sets its own.
         val http = DefaultHttpDataSource.Factory()
@@ -1320,6 +1326,11 @@ class PlayerActivity : ComponentActivity() {
 
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         reporter.playWhenReady(playWhenReady)
+                        if (playWhenReady && player === exoPlayer && restingAtMs != null) {
+                            restingAtMs = null
+                            health.restart()
+                            exoPlayer.prepare()
+                        }
                         sayWhetherItPlays(exoPlayer)
                         // Paused (by the viewer, the system, or onStop): playback stopped as it should. Not the
                         // player's own pause while the screen switches its frame rate.
@@ -1412,9 +1423,31 @@ class PlayerActivity : ComponentActivity() {
         val limit = bufferRoom.limitBytes
         val collected = bufferRoom.sample()
         if (bufferRoom.limitBytes != limit) reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB now")
+        bufferRoom.takeFull()?.let {
+            reporter.note("app memory full: ${it.usedBytes / MEGABYTE} of ${it.maxBytes / MEGABYTE} MB used, no room to try more than ${bufferRoom.limitBytes / MEGABYTE} MB of buffer")
+            BufferDiagnostics.full(diagnosticsSink, exoPlayer, it, bufferRoom)
+        }
         if (collected == null) return
         reporter.note("app memory collected: all stopped ${collected.stoppedMs} ms")
         BufferDiagnostics.collected(diagnosticsSink, exoPlayer, collected, bufferRoom)
+    }
+
+    /** Where the film was when its player was stopped for a long pause ([restBuffer]); null while it is opened. */
+    private var restingAtMs: Long? = null
+
+    /**
+     * Paused for so long that the refreshes run again (`OndoRepository.IDLE_PLAYER_MS`): they need the memory, and what the
+     * player holds only comes back when it stops. The picture stays; Play opens the film again where it was.
+     */
+    private fun restBuffer() {
+        val exoPlayer = player ?: return
+        if (exoPlayer.playWhenReady || exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED) return
+        saveProgress()
+        reporter.note("paused for long: the buffer goes, Play opens the video again")
+        restingAtMs = exoPlayer.currentPosition
+        playerView?.setKeepContentOnPlayerReset(true)
+        bufferRoom.rest()
+        exoPlayer.stop()
     }
 
     /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
@@ -2409,6 +2442,8 @@ class PlayerActivity : ComponentActivity() {
         val duration = exoPlayer.duration
         if (duration == C.TIME_UNSET || duration <= 0) return
         val position = if (ended) duration else exoPlayer.currentPosition
+        // Stopped for a long pause: said as it stopped, with the chapters its tracks had.
+        if (!ended && position == restingAtMs) return
         val creditsStart = CreditsChapter.start(chapters(exoPlayer.currentTracks), duration / 1000.0)
         (application as OndoApplication).repository.recordProgress(key, position / 1000.0, duration / 1000.0, creditsStart)
     }

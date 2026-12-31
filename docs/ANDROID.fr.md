@@ -280,7 +280,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   pour le direct et pour les films et séries, jamais plus de la moitié de la mémoire
   qui reste à l'app ni de 5/16 du total (120 Mo sur 384, 15 s d'un film à 65 Mb/s), un sixième restant libre mais jamais moins
   d'un douzième (32 Mo), choisis de nouveau après chaque nettoyage (à la baisse seulement quand deux de suite le disent ; après 10 s sans nettoyage, une réserve pleine prend quelques mégaoctets
-  de plus, ce qui le provoque), ses blocs gardés d'une ouverture à l'autre, pour que les coupures d'un fournisseur ne se voient pas et
+  de plus, ce qui le provoque, un douzième restant libre), ses blocs gardés d'une ouverture à l'autre et rendus après une
+  demi-heure de pause (Lecture rouvre le film là où il était), pour que les coupures d'un fournisseur ne se voient pas et
   qu'un film 4K ne remplisse pas la mémoire d'un boîtier TV (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), retour automatique au direct quand une
   chaîne prend du retard, Plus → Format d'image (Ajuster, Remplir (rogner), Étirer, gardé pour les vidéos
   suivantes), Plus → Taille des sous-titres (de 75 % à 160 % de la taille donnée par les réglages de sous-titres

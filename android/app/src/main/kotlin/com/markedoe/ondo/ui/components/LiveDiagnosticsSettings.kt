@@ -210,7 +210,7 @@ fun LiveDiagnosticsSettings(diagnostics: LiveDiagnostics, modifier: Modifier = M
 
 /**
  * The small sign that Live diagnostics runs, on the player and over the app's pages: a red dot and "Diagnostics on".
- * Never hidden while a session runs; it takes no focus. [thin]: for the strip above everything on a TV's player.
+ * Never hidden while a session runs; it takes no focus. [thin]: for the narrow strip a TV's player leaves it.
  */
 @Composable
 fun LiveDiagnosticsIndicator(modifier: Modifier = Modifier, compact: Boolean = false, thin: Boolean = false) {
