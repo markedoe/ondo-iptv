@@ -673,9 +673,9 @@ class OndoRepository(
                 val saving = persist { saveContent(saved.id, content) }
                 loadGuide(saved, content)
                 saving.join()
-                LaunchMarks.timed("add: catalogue saved", started)
                 record?.step("save")
                 record?.end("ok")
+                LaunchMarks.timed("add: catalogue saved", started)
             }
             .onFailure { error -> record?.end("failed", error); _state.update { it.copy(isLoading = false, error = LoadError.of(error)) } }
 
