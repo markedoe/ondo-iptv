@@ -1,0 +1,16 @@
+# The live diagnostics relay (README.md). No account or namespace id here: `wrangler deploy` uses the account of the
+# API token in CLOUDFLARE_API_TOKEN, and the Durable Object needs no id. The read key is a secret (`wrangler secret put READ_KEY`).
+name = "ondo-diagnostics-relay"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+
+[[durable_objects.bindings]]
+name = "DIAG"
+class_name = "DiagnosticsSession"
+
+# SQLite-backed: the Durable Objects of Workers' free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DiagnosticsSession"]

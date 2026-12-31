@@ -112,8 +112,8 @@ class SourceSwitchViewsTest {
     }
 
     private fun assertWhite(focused: String, other: String) {
-        val brightness = brightness(focused) to brightness(other)
-        assertTrue("$focused is white and $other is not: $brightness", brightness.first > 0.9f && brightness.second < 0.6f)
+        val seen = brightness(focused) to brightness(other)
+        assertTrue("$focused is white and $other is not: $seen", seen.first > 0.9f && seen.second < 0.6f)
     }
 
     /** One answer under the other on a TV too, with a long name: the remote still reaches both. */

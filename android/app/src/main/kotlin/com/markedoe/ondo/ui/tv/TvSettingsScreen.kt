@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
@@ -123,6 +124,7 @@ enum class TvSettingsSection(val label: Int, val icon: ImageVector, val tag: Str
     PLAYER(R.string.player, Icons.Rounded.Speed, "settingsPlayer"),
     CATALOGUE(R.string.settings_catalogue, Icons.Rounded.VideoLibrary, "settingsCatalogue"),
     TIPS(R.string.tips_title, Icons.Rounded.VolunteerActivism, "settingsTips"),
+    DIAGNOSTICS(R.string.diagnostics_section, Icons.Rounded.BugReport, "settingsDiagnostics"),
     ABOUT(R.string.about, Icons.Rounded.Info, "settingsAbout"),
 }
 
@@ -135,6 +137,8 @@ enum class TvSettingsSection(val label: Int, val icon: ImageVector, val tag: Str
 @Composable
 fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChooseAppLanguage: Boolean = true) {
     var section by rememberSaveable { mutableStateOf(TvSettingsSection.PLAYLISTS) }
+    // Diagnostics only in a build that has a relay.
+    val sections = TvSettingsSection.entries.filter { it != TvSettingsSection.DIAGNOSTICS || actions.shownDiagnostics != null }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
     var choosingBuffer by remember { mutableStateOf<BufferChoice?>(null) }
     var choosingRefresh by remember { mutableStateOf(false) }
@@ -173,7 +177,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 24.dp),
             )
-            TvSettingsSection.entries.forEach { item ->
+            sections.forEach { item ->
                 SectionItem(
                     item = item,
                     selected = item == section,
@@ -200,6 +204,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 )
                 TvSettingsSection.CATALOGUE -> catalogue(state, actions, paneFirst, canChooseAppLanguage)
                 TvSettingsSection.TIPS -> tips(state, actions, paneFirst)
+                TvSettingsSection.DIAGNOSTICS -> diagnostics(actions, paneFirst)
                 TvSettingsSection.ABOUT -> about(state, actions, paneFirst)
             }
         }
@@ -620,6 +625,19 @@ private fun TvTmdbToken(state: SettingsUiState, actions: SettingsActions) {
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = tmdbStatusColor(good), modifier = Modifier.testTag("tmdbStatus"))
         }
         Text(stringResource(R.string.tmdb_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Live diagnostics (docs/DIAGNOSTICS.md): the switch, the code it asks for, and the session's code while it runs. */
+private fun LazyListScope.diagnostics(actions: SettingsActions, first: FocusRequester) {
+    val diagnostics = actions.shownDiagnostics ?: return
+    title(R.string.live_diagnostics)
+    item(key = "liveDiagnostics") {
+        com.markedoe.ondo.ui.components.LiveDiagnosticsSettings(
+            diagnostics,
+            Modifier.padding(vertical = 4.dp),
+            firstField = Modifier.focusRequester(first).focusMemory("settings-liveDiagnostics"),
+        )
     }
 }
 

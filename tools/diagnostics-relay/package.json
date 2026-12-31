@@ -1,0 +1,13 @@
+{
+  "name": "ondo-diagnostics-relay",
+  "private": true,
+  "type": "module",
+  "description": "Relays the live diagnostics of the Ondo Android app (docs/DIAGNOSTICS.md).",
+  "scripts": {
+    "test": "vitest run",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

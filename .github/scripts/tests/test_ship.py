@@ -331,7 +331,10 @@ class CatchupRulesTests(unittest.TestCase):
                 {"track": "alpha", "releases": [{"status": "completed", "versionCodes": ["1009"]}]}]
         self.assertEqual(ship.play_blockers(same), [])
         behind = [same[0] | {"releases": [{"status": "completed", "versionCodes": ["1010"]}]}, same[1]]
-        self.assertTrue(ship.play_blockers(behind))
+        # A build with live diagnostics stays in internal testing on purpose: no sign of a review.
+        for kind, blocked in (("ordinary", True), ("unknown", True), ("diagnostics", False)):
+            with self.subTest(kind), mock.patch.object(ship.play_catchup.diagnostics_build, "kind", return_value=kind):
+                self.assertEqual(bool(ship.play_blockers(behind)), blocked)
         self.assertTrue(ship.play_blockers(None))
 
     def test_the_version_code_is_release_androids(self):
@@ -495,7 +498,7 @@ class PlayReviewTests(unittest.TestCase):
         android = (WORKFLOWS / "release-android.yml").read_text(encoding="utf-8")
         # Every edit of an internal run commits with ERROR_IF_IN_REVIEW (Fastfile KeepPlayReview), its promotion too.
         self.assertIn("KEEP_PLAY_REVIEW: ${{ (github.event.inputs.track || 'alpha') == 'internal' }}", android)
-        self.assertIn("if: env.TRACK == 'internal' && steps.upload.outputs.delivered == 'true'", android)
+        self.assertIn("if: env.TRACK == 'internal' && env.DIAGNOSTICS != 'true' && steps.upload.outputs.delivered == 'true'", android)
         self.assertIn("TRACK=alpha RELEASE_STATUS=completed bundle exec fastlane android promote", android)
         # The listing goes up with an internal run when asked (a push's delivery skips it).
         self.assertIn("if: env.TRACK != 'internal' || env.LISTING != 'skip'", android)
@@ -575,7 +578,7 @@ class WorkflowTests(unittest.TestCase):
         android = (WORKFLOWS / "release-android.yml").read_text(encoding="utf-8")
         self.assertIn("TRACK: ${{ github.event.inputs.track || 'alpha' }}", android)
         self.assertIn("RELEASE_STATUS: ${{ github.event.inputs.status || 'completed' }}", android)
-        self.assertIn("LISTING: ${{ github.event.inputs.listing || 'upload' }}", android)
+        self.assertIn("github.event.inputs.listing || 'upload' }}", android)
 
     def test_ship_runs_in_a_queue_of_its_own_and_never_on_production(self):
         text = (WORKFLOWS / "ship.yml").read_text(encoding="utf-8")
@@ -623,6 +626,10 @@ class EvaluateTests(unittest.TestCase):
         self.queue = {}
         # Google Play: (tracks, version codes of the bundles); runs of the release workflows on a tag's commit.
         self.play = lambda: ([], [])
+        # Every build of internal testing is an ordinary one here: GitHub is not asked.
+        kind = mock.patch.object(ship.play_catchup.diagnostics_build, "kind", return_value="ordinary")
+        kind.start()
+        self.addCleanup(kind.stop)
         self.tag_runs = {"release.yml": [], "release-android.yml": []}
 
     def git(self, *args: str) -> str:
