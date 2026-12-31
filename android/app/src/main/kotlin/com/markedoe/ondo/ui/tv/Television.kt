@@ -724,7 +724,7 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
             .onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyDown) memory?.moved = true
+                if (it.type == KeyEventType.KeyDown) memory?.viewerMoved()
                 false
             }
             .focusRequester(requester)
@@ -780,6 +780,19 @@ class FocusMemory(key: String? = null) {
     /** A key was pressed since the page came back: the remote stays where the viewer takes it. */
     internal var moved = false
 
+    /** The [restore] a return set ([giveBack]), as opposed to one an item was handed ([handTo]). */
+    private var returning: String? = null
+
+    /**
+     * A key pressed on the page: the viewer goes on from where the remote is. The item left, not on screen yet, no longer
+     * takes the focus when it shows; one handed the focus since ([handTo]) still does.
+     */
+    internal fun viewerMoved() {
+        moved = true
+        if (returning != null && restore == returning) restore = null
+        returning = null
+    }
+
     /** On its way back, the page over it still fading out ([comingBack]). */
     internal var coming = false
 
@@ -810,6 +823,7 @@ class FocusMemory(key: String? = null) {
     private fun giveBack() {
         val key = last?.takeIf { chosen } ?: return
         restore = key
+        returning = key
         moved = false
         returns++
     }
@@ -884,6 +898,7 @@ class FocusMemory(key: String? = null) {
      * leave (a card taken away), and the remote goes on from beside it.
      */
     fun handTo(key: String) {
+        returning = null
         restore = key
     }
 
