@@ -2,7 +2,11 @@ package com.markedoe.ondo.core.model
 
 import kotlinx.serialization.Serializable
 
-/** Everything a playlist contains, as cached on disk. */
+/**
+ * Everything a playlist contains, as cached on disk. Two are equal only when they are the same object: the app's state
+ * and the screens compare the catalogue they hold at every change, on the main thread, and title by title a large
+ * catalogue against its nearly identical refresh took over a second. Compare their lists to compare what they hold.
+ */
 @Serializable
 data class PlaylistContent(
     val channels: List<Channel> = emptyList(),
@@ -48,6 +52,10 @@ data class PlaylistContent(
             },
         )
     }
+
+    override fun equals(other: Any?): Boolean = this === other
+
+    override fun hashCode(): Int = System.identityHashCode(this)
 
     companion object {
         val EMPTY = PlaylistContent()
