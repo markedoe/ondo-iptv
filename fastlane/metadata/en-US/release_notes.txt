@@ -1,7 +1,5 @@
-• A series offered in several versions (language, 4K…) now shows once, with its versions to choose from on its page
-• The sound and subtitles you choose are kept for the series: every next episode starts with them
-• And for the film: it starts with them again, and its other versions use them when they have that language
-• New in Settings, Player: Audio language and Subtitle language, for each profile, used for titles where nothing was chosen yet
-• Live channels open with your profile's languages
-• Episode pictures that fail to load are asked again, with TMDb's picture as a stand-in
-• New in Settings, About: Rate Ondo, to rate it on the App Store
+• You can hide Home's carousel (Settings, Row Order)
+• When a film or episode's source is slow, the player says so and asks whether to keep waiting or switch to another version, if there is one. Nothing switches without you
+• Playback that cannot resume now ends with a clear message and Try Again instead of trying for ever, and live channels reconnect faster
+• For a series in several versions, what you have watched is remembered for each version, and versions of a same title are grouped better
+• The same episode offered twice now shows once

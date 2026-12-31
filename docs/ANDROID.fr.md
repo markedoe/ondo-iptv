@@ -2,7 +2,7 @@
 
 [English](ANDROID.md) · **Français**
 
-## État (version 2.3.1, décembre 2026)
+## État (version 2.4.0, décembre 2026)
 
 L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDROID.fr.md) :
 

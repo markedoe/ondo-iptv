@@ -1,4 +1,4 @@
-• A series offered in several versions (language, 4K…) now shows once, with its versions to choose from on its page
-• The sound and subtitles you choose are kept per series (every next episode starts with them) and per film (its other versions use them when they have that language)
-• New in Settings, Player: Audio language and Subtitle language, for each profile, for titles where nothing was chosen yet
-• New in Settings, About: Rate Ondo, to rate it on Google Play
+• You can hide Home's carousel (Settings, Row order)
+• Slow film or episode source? The player says so and asks: keep waiting, or switch to another version if there is one. Nothing switches without you
+• Playback that cannot resume ends with a clear message and Try Again, not endless tries. Live channels that drop or fail reconnect by themselves
+• Series with several versions remember what you watched in each, and versions of a title are grouped better

@@ -1,4 +1,4 @@
-• Una serie ofrecida en varias versiones (idioma, 4K…) ahora aparece una sola vez, con sus versiones para elegir en su página
-• El audio y los subtítulos elegidos se guardan por serie (cada episodio siguiente empieza con ellos) y por película (sus otras versiones los usan si tienen ese idioma)
-• Nuevo en Ajustes, Reproductor: Idioma del audio e Idioma de los subtítulos, por perfil, para los títulos sin elección
-• Nuevo en Ajustes, Acerca de: Valorar Ondo, para calificarlo en Google Play
+• Puedes ocultar el carrusel de Inicio (Ajustes, Orden de las filas)
+• ¿Fuente lenta en una película o episodio? El reproductor lo dice y pregunta: esperar, o cambiar a otra versión si la hay. Nada cambia sin ti
+• Lo que no puede reanudarse termina con un mensaje claro y Reintentar, sin intentos sin fin. Los canales en vivo cortados se reconectan solos
+• En series con varias versiones se recuerda lo visto en cada una, y las versiones de un título se agrupan mejor
