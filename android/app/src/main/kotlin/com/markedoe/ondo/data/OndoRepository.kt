@@ -121,6 +121,8 @@ data class OndoState(
     val seriesDetails: Map<String, SeriesDetails> = emptyMap(),
     /** The awards bundled with the app (read once, see `awardsSource`). */
     val awards: AwardsCatalogue = AwardsCatalogue.EMPTY,
+    /** The bundled awards are still being read: a selection made of them has not all its titles yet. */
+    val awardsPending: Boolean = false,
     /** The last error that stopped the app, shown in Settings → About. */
     val lastCrash: LastCrash? = null,
     /**
@@ -130,6 +132,11 @@ data class OndoState(
     val placeholderNames: PlaceholderNames = PlaceholderNames.ENGLISH,
     /** TMDb's trending titles found in the catalogue (with the viewer's token), in TMDb's order. */
     val trending: List<TrendingMatch> = emptyList(),
+    /**
+     * The playlist whose trending titles TMDb was last asked for, once that ended, with an answer or without one (TMDb
+     * out of reach): Home no longer waits for them ([com.markedoe.ondo.ui.screens.HomeUiState.rowsToCome]).
+     */
+    val trendingAskedFor: String? = null,
     /** TMDb's backdrop for a title whose provider gave none that loads, by the title's key (`m-<id>`, `s-<id>`). */
     val tmdbBackdrops: Map<String, String> = emptyMap(),
     /** Provider backdrops that did not load this session (dead address, refused, not an image): TMDb's show instead. */
@@ -499,7 +506,7 @@ class OndoRepository(
                 it.copy(
                     settings = settings, playlists = playlists, library = library, lastCrash = lastCrash, isReady = true, isRestoring = playlists.isNotEmpty(),
                     profiles = profiles, needsProfileSelection = profiles.size > 1 && launch == null, household = household,
-                    storedKeys = keyStore?.syncKeys().orEmpty(),
+                    storedKeys = keyStore?.syncKeys().orEmpty(), awardsPending = awardsSource != null,
                 )
             }
             LaunchMarks.mark("ready")
@@ -514,7 +521,7 @@ class OndoRepository(
             if (active != null) open(active, reading) else reading?.second?.cancel()
             awardsSource?.let { source ->
                 val awards = withContext(io) { runCatching { source()?.let(AwardsCatalogue::parse) }.getOrNull() }
-                if (awards != null) _state.update { it.copy(awards = awards) }
+                _state.update { it.copy(awards = awards ?: it.awards, awardsPending = false) }
             }
             awardsDownload?.let { updateAwards(it) }
             loadDeadImages()
@@ -2592,7 +2599,7 @@ class OndoRepository(
         genreMatches.clear()
         personMatches.clear()
         seasonsAsked.clear()
-        _state.update { it.copy(tmdbRefused = false, trending = emptyList(), tmdbBackdrops = emptyMap(), tmdbFaces = emptyMap(), tmdbRelated = emptyMap(), tmdbTrailers = emptyMap(), tmdbLogos = emptyMap(), tmdbRatings = emptyMap(), tmdbSeasons = emptyMap()) }
+        _state.update { it.copy(tmdbRefused = false, trending = emptyList(), trendingAskedFor = null, tmdbBackdrops = emptyMap(), tmdbFaces = emptyMap(), tmdbRelated = emptyMap(), tmdbTrailers = emptyMap(), tmdbLogos = emptyMap(), tmdbRatings = emptyMap(), tmdbSeasons = emptyMap()) }
         loadTrending()
     }
 
@@ -2620,16 +2627,25 @@ class OndoRepository(
         if (state.settings.tmdbToken == null || state.tmdbRefused || state.content.movies.isEmpty() && state.content.series.isEmpty()) return
         val loaded = trendingLoadedFor
         if (!force && loaded != null && loaded.first == playlist && now() - loaded.second < TRENDING_FRESH_MS) return
-        trendingLoadedFor = playlist to now()
+        val request = playlist to now()
+        trendingLoadedFor = request
         scope.launch {
             val items = tmdb { trending() }
+            // Another one asked meanwhile (another playlist or token): the end of that one counts.
+            val last = trendingLoadedFor === request
             if (items == null) {
-                trendingLoadedFor = null
+                if (last) trendingLoadedFor = null
+                if (last) _state.update { if (it.activePlaylistId == playlist && !it.tmdbRefused) it.copy(trendingAskedFor = playlist) else it }
                 return@launch
             }
             val content = _state.value.content
             val matches = withContext(matching) { CatalogueMatcher.match(items, content.movies, content.series) }
-            if (_state.value.activePlaylistId == playlist) _state.update { it.copy(trending = matches) }
+            if (_state.value.activePlaylistId == playlist) {
+                _state.update { it.copy(trending = matches, trendingAskedFor = if (last) playlist else it.trendingAskedFor) }
+            } else if (trendingLoadedFor === request) {
+                // Left meanwhile, its titles not shown: asked again once back on it.
+                trendingLoadedFor = null
+            }
         }
     }
 

@@ -284,7 +284,7 @@ class OndoViewModel(
         val state = input.state
         if (state.content.isEmpty) {
             withoutCatalogue?.let { (before, home) ->
-                if (before.now == input.now && before.labels == input.labels && before.state.copy(awards = state.awards) == state) return home
+                if (before.now == input.now && before.labels == input.labels && before.state.copy(awards = state.awards, awardsPending = state.awardsPending) == state) return home
             }
         }
         homeStarted.incrementAndGet()
@@ -301,7 +301,7 @@ class OndoViewModel(
         }
         // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
         val first = !state.content.isEmpty && (rowsFor !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
-        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts) }.copy(pending = pending)
+        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content) }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         homeComputations.incrementAndGet()
         withoutCatalogue = if (state.content.isEmpty) input to home else null
