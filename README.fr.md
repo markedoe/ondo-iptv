@@ -172,7 +172,7 @@ chaque changement de l'interface.
   a ajouté un titre : les films sortis ces 90 derniers jours, les séries avec un épisode sorti ces 30 derniers
   jours (une série de 2014 avec un nouvel épisode cette semaine y est, une série sans rien de nouveau non), rien
   d'annoncé pour plus tard ; une seule carte par série et par film ; un autre choix chaque jour,
-  le même toute la journée : d'abord ceux que le profil n'y a pas encore vus, les mieux notés en tête (note moyenne de TMDb
+  le même toute la journée : d'abord ceux qu'il n'a pas encore montrés au profil, les mieux notés plus souvent en tête (note moyenne de TMDb
   pondérée pour les nouveautés, avec un jeton TMDb ; 5 votes au moins ; un petit bonus pour les plus récents), puis un
   tirage du jour parmi les autres ; un titre vu deux jours se repose deux semaines tant qu'il y en a d'autres, sauf
   nouvel épisode ; films et séries en alternance ; jamais un titre déjà vu, ni un titre en cours sauf si un épisode est sorti depuis ; masqué quand rien n'est sorti récemment ; chaque

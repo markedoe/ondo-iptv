@@ -20,8 +20,12 @@ class RecentReleasesTest {
     private fun title(name: String, daysAgo: Long?, average: Double = 7.5, votes: Int = 500, category: String = "1", artwork: Boolean = true, series: Boolean = false) =
         RecentReleases.Candidate(name, name, daysAgo?.let { today - it }, average, votes, category, artwork, series = series)
 
+    /** The titles best first, movies and series in turn: before the draw of the day ([CarouselRotation]). */
     private fun pick(vararg titles: RecentReleases.Candidate, size: Int = 5, hidden: Set<String> = emptySet()) =
-        CarouselRotation.pick(titles.toList(), today, size, hidden = hidden).map { it.title }
+        best(titles.toList(), hidden).take(size).map { it.title }
+
+    private fun best(titles: List<RecentReleases.Candidate>, hidden: Set<String> = emptySet(), today: Long = this.today) =
+        CarouselRotation.turns(RecentReleases.rank(RecentReleases.eligible(titles, today, hidden), today), null, apart = false)
 
     @Test
     fun onlyAFullDateCounts() {
@@ -185,7 +189,7 @@ class RecentReleasesTest {
             candidate("e8", "Harbor S01E08", 6), candidate("e9", "Harbor S01E09", 3), candidate("e10", "Harbor S01E10", 1),
             candidate("fr", "|FR| Harbor", 2), candidate("4k", "Harbor 4K", 4), candidate("other", "Quiet Valley", 2),
         )
-        assertEquals(listOf("e10", "other"), CarouselRotation.pick(candidates, today, 10).map { it.id })
+        assertEquals(listOf("e10", "other"), best(candidates, today = today).map { it.id })
         // The same day: more votes, then the smaller id.
         val tied = listOf(candidate("b", "Harbor S01E01", 1, votes = 900), candidate("a", "Harbor S01E02", 1, votes = 900), candidate("c", "Harbor", 1, votes = 50))
         assertEquals(listOf("a"), RecentReleases.distinctTitles(tied).map { it.id })

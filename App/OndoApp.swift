@@ -34,7 +34,7 @@ struct OndoApp: App {
                 #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.flush() }
+            if phase != .active { model.flush() } else { model.startCarouselDay() }
             if phase == .background {
                 model.lockParentalControl()
                 model.noteBackgroundForRatePrompt()

@@ -66,8 +66,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   shows at once, the splash screen gone, while the saved catalogue
   is read and until Home is worked out anew with it; on a later day too (the
   first start of a day shows yesterday's rows until today's are worked out, never a wheel, and that day's own carousel:
-  Home keeps the next day's too, its first picture fetched ahead, `HomeSnapshot.nextHero`; today's, worked out anew, then keeps the title
-  on screen first), for the same playlist and profile, with the same hidden categories, languages and words, row order, settings and app language:
+  Home keeps the next day's too, its first picture fetched ahead, `HomeSnapshot.nextHero`; shown, it is that day's
+  carousel, which today's rows leave as it is), for the same playlist and profile, with the same hidden categories, languages and words, row order, settings and app language:
   any change leaves it unused. Its titles in
   progress and My List show as the profile's library has them at that start (what was watched since, in the player,
   where it is now; what is no longer there, gone), so nothing another profile watched or kept ever shows. Play, Resume
@@ -209,16 +209,23 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   listing it once per new episode or under several categories gives one card, the latest), ranked by TMDb's average
   vote weighted for new titles (`(v·R + 50·6.5)/(v+50)`, `carouselRating`; new releases have tens or hundreds of votes,
   so the prior weighs as 50 votes, not 200), 5 votes at least, plus a freshness bonus of 0.5 on the release day falling
-  evenly to 0 at the end of the window (`freshness`); the titles with fewer votes after them, by date; ties to the
-  newest then the title. Of them, the carousel shows another choice each day (`CarouselRotation`, the same on Apple, with
-  shared vectors in `fixtures/carousel`): first the rated releases the profile never saw in it, best first; then those it saw, in a
-  draw of the day (their score plus up to 2 points drawn from the profile, the day and the title, so any start of the day gives
-  the same), with those seen the day before at the end; then the releases with too few votes, likewise. A title seen (its page on
-  screen 2 seconds, Ondo in front, on a TV while the rows do not have the focus) on 2 days rests for 14 days, and comes back sooner only when
-  there are not enough others (the one seen longest ago first) or for a series' new episode. One rated under 5.5 by 20 votes or more
-  comes only when there is nothing else. Movies and series take turns, two titles of the same main genre apart when the choice allows.
-  Chosen once a day: the titles keep their places until Home comes on screen another day (never at midnight under the viewer);
-  one that leaves (watched, hidden) is replaced at the end. What a profile saw (500 titles at most, none older than 90 days) and
+  evenly to 0 at the end of the window (`freshness`). Of
+  them, the carousel shows another choice each day (`CarouselRotation`, the same on Apple, with shared vectors in
+  `fixtures/carousel`), so that each day opens on other titles than the day before, whether the viewer looks at one page
+  or at all of them: first the releases it never listed for the profile (and a series with a new episode since); then
+  those listed but not seen; then those seen; then those at rest, the one seen longest ago first; the titles of the last
+  carousel only when there are not enough others, its first three at the very end. Within each, a draw of the day: the
+  title's score (a title with too few votes counts as average, 6.5) plus up to 1 point for the titles never listed, so
+  that a well rated release comes within its first days, up to 2 for the others, drawn from the profile, the day and the
+  title, so any start of the day gives the same. A title seen (its page on screen 2 seconds, Ondo in front, on a TV while
+  the rows do not have the focus) on 2 days rests for 14 days, unless a series' new episode comes out. One rated under
+  5.5 by 20 votes or more comes only when there is nothing else. Movies and series take turns, two titles of the same
+  main genre apart when the choice allows. Chosen once a day: the titles keep their places until Home comes on screen
+  another day (never at midnight under the viewer, and what is seen past midnight still counts for that evening); one
+  that leaves (watched, hidden) is replaced at the end. Back from the player on another day, the new carousel opens on the
+  title that was on screen. The day is the device's, unless its clock cannot be right (`CarouselRotation.day`: a TV starts
+  before it has the time from the network): never earlier than the catalogue's download nor than the last carousel's day; once
+  the clock is set, the carousel is that day's within a minute. What a profile was shown and saw (500 titles at most, the latest) and
   the day's choice are in `carousel-<library>.json`, on this device only, never synced, deleted with the profile. Fewer than
   15: those there are; nothing released lately, no carousel (never older titles). Artwork required (a poster or a backdrop); hidden categories, languages, words
   and the profile's limits apply; a title watched (a movie, a series watched to its last episode, as its poster's check

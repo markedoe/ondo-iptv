@@ -84,15 +84,16 @@ final class CarouselReleasesEverySurfaceTests: XCTestCase {
             "Home": model.heroItems(),
         ]
         for (surface, carousel) in surfaces {
-            XCTAssertEqual(carousel.map(\.title), ["The Last Signal", "Blue Horizon", "Northern Lights", "Glass City"],
-                           "\(surface): the recent releases by score, movies and series in turn; a 12-year-old series with a new season is in")
+            XCTAssertEqual(carousel.count, 4, surface)
+            XCTAssertEqual(Set(carousel.map(\.title)), ["The Last Signal", "Blue Horizon", "Northern Lights", "Glass City"],
+                           "\(surface): the recent releases, in the day's draw; a 12-year-old series with a new season is in")
             for name in ["The Long Road", "The Archive", "Midnight Orchard", "Late Show"] {
                 XCTAssertFalse(carousel.map(\.title).contains(name), "\(surface) shows \(name)")
             }
         }
 
-        // No carousel shows a title watched (as its poster's check mark): a movie, a series to its last episode; the next
-        // ones come first. Android: `noCarouselShowsATitleWatched`.
+        // No carousel shows a title watched (as its poster's check mark): a movie, a series to its last episode.
+        // Android: `noCarouselShowsATitleWatched`.
         guard case .movie(let lastSignal) = try item("The Last Signal"), case .series(let horizon) = try item("Blue Horizon") else { return XCTFail("titles") }
         model.setWatched(true, movie: lastSignal)
         model.setWatched(true, episodes: horizon.episodes, in: horizon)
@@ -100,7 +101,7 @@ final class CarouselReleasesEverySurfaceTests: XCTestCase {
             "Home": model.heroItems(),
         ]
         for (surface, carousel) in watchedSurfaces {
-            XCTAssertEqual(carousel.map(\.title), ["Northern Lights", "Glass City"], "\(surface): without the titles watched")
+            XCTAssertEqual(Set(carousel.map(\.title)), ["Northern Lights", "Glass City"], "\(surface): without the titles watched")
         }
     }
 }

@@ -368,7 +368,7 @@ fun BoxScope.CardSheen(focused: Boolean) {
 @OptIn(ExperimentalFoundationApi::class)
 fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, order: () -> List<String>, enterAt: (() -> String?)? = null, content: LazyListScope.() -> Unit) {
     item(key = "shelf:$tag") {
-        Column((if (enterAt == null) Modifier else Modifier.entersAt(FocusDirection.Down, scrolls = true, enterAt)).testTag(tag)) {
+        Column((if (enterAt == null) Modifier else Modifier.entersAt(FocusDirection.Down, enterAt)).testTag(tag)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge,
@@ -377,7 +377,7 @@ fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.Conte
             )
             // A screen of cards ahead is composed (and its pictures asked for) before it scrolls in.
             val row = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f))
-            KeepsFocusedCardWhole(row, order)
+            KeepsFocusedCardWhole(row, cards = order)
             TvRow {
                 LazyRow(
                     state = row,

@@ -98,10 +98,10 @@ class TelevisionScrollTest {
         val content = Fixtures.content.copy(
             movies = Fixtures.content.movies + movies + newMovies,
             movieCategories = Fixtures.content.movieCategories + categories,
-            fetchedAt = System.currentTimeMillis(),
+            fetchedAt = Fixtures.NOW,
         )
         store.saveContent(Fixtures.PLAYLIST_ID, content)
-        val repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.Fixtures.metadata(content))
+        val repository = OndoRepository(store, FakeHttp(emptyMap()), CoroutineScope(SupervisorJob() + Dispatchers.Main), metadata = com.markedoe.ondo.Fixtures.metadata(content), now = { Fixtures.NOW })
         val viewModel = OndoViewModel(repository, Labels(), computation = composeTestComputation, minutes = flowOf(Fixtures.NOW))
         var inputModes: InputModeManager? = null
         compose.setContent {

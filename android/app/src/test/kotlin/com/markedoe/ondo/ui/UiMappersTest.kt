@@ -96,13 +96,12 @@ class UiMappersTest {
         val library = LibraryState().recordStart(finished).updateProgress(finished.key, 5_900.0, 6_000.0, now = 2)
         val home = UiMappers.home(Fixtures.state(library).copy(trending = trending), labels, Fixtures.NOW, Fixtures.kept())
         assertEquals(listOf("The Long Road", "Blue Horizon", "Summer in Lisbon"), home.trending.map { it.title })
-        // Without TMDb votes, the newest releases by date, series and movies in turn: Blue Horizon for its new season, not for trending.
+        // The recent releases, in the day's draw: Blue Horizon for its new season, not for trending.
         assertEquals(
-            listOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"),
-            home.hero.map { it.item.title },
+            setOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"),
+            home.hero.map { it.item.title }.toSet(),
         )
-        // With votes, the recent releases with enough of them first, by score; ten votes at 10 stay near the prior; the
-        // others after them by date; series and movies in turn.
+        // With votes, the same titles: the rated ones and the others come together.
         val voted = Fixtures.state(library).copy(
             trending = trending,
             tmdbRatings = mapOf(
@@ -112,8 +111,8 @@ class UiMappersTest {
             ),
         )
         assertEquals(
-            listOf("Harbor Lights", "Northern Lights", "Blue Horizon", "The Last Signal", "Glass City", "Silent Harbor"),
-            UiMappers.home(voted, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title },
+            home.hero.map { it.item.title }.toSet(),
+            UiMappers.home(voted, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title }.toSet(),
         )
 
         val hidingWatched = Fixtures.state(library, settings = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, hideWatchedMovies = true)).copy(trending = trending)
@@ -388,16 +387,17 @@ class UiMappersTest {
         val day = CarouselDay(Fixtures.NOW, memory = CarouselMemory().planning(Fixtures.PLAYLIST_ID, today, chosen))
         fun hero(library: LibraryState, day: CarouselDay = CarouselDay(Fixtures.NOW)) =
             UiMappers.home(Fixtures.state(library), labels, Fixtures.NOW, Fixtures.kept(), day = day).hero.map { it.item.title }
-        assertEquals(listOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"), hero(LibraryState()))
+        val before = hero(LibraryState())
+        assertEquals(setOf("Harbor Lights", "The Last Signal", "Blue Horizon", "Northern Lights", "Glass City", "Silent Harbor"), before.toSet())
         assertEquals(
             "the watched movie and series out, those in progress and the unwatched ones as before",
-            listOf("The Last Signal", "Blue Horizon", "Northern Lights", "Silent Harbor"),
+            before - setOf("Glass City", "Harbor Lights"),
             hero(library, day),
         )
         assertEquals(
             "chosen since: without the movie in progress; the series has a new episode since it was watched",
-            listOf("The Last Signal", "Blue Horizon", "Silent Harbor"),
-            hero(library),
+            setOf("The Last Signal", "Blue Horizon", "Silent Harbor"),
+            hero(library).toSet(),
         )
         val sinceThen = library.copy(history = library.history.map { if (it.itemId == Fixtures.blueHorizon.id) it.copy(lastWatchedAt = Fixtures.NOW) else it })
         assertFalse("watched since its latest episode: in Continue Watching only", "Blue Horizon" in hero(sinceThen))

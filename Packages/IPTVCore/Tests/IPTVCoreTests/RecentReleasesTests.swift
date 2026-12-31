@@ -13,8 +13,14 @@ final class RecentReleasesTests: XCTestCase {
                                  categoryID: category, hasArtwork: artwork, series: series)
     }
 
+    /// The titles best first, movies and series in turn: before the draw of the day (`CarouselRotation`).
+    private func best(_ titles: [RecentReleases.Candidate], today: Int, size: Int = 5, hidden: Set<String> = []) -> [RecentReleases.Candidate] {
+        let ranked = RecentReleases.rank(RecentReleases.eligible(titles, today: today, hidden: hidden), today: today)
+        return Array(CarouselRotation.turns(ranked, after: nil, apart: false).prefix(size))
+    }
+
     private func pick(_ titles: RecentReleases.Candidate..., size: Int = 5, hidden: Set<String> = []) -> [String] {
-        RecentReleases.pick(titles, today: today, size: size, hidden: hidden).map(\.title)
+        best(titles, today: today, size: size, hidden: hidden).map(\.title)
     }
 
     func testOnlyAFullDateCounts() {
@@ -94,10 +100,10 @@ final class RecentReleasesTests: XCTestCase {
         }
         let titles: [RecentReleases.Candidate] = [rated("M1", 9, false), rated("M2", 8.5, false), rated("S1", 8, true), rated("M3", 7.5, false),
                                                   rated("S2", 7, true)]
-        XCTAssertEqual(RecentReleases.pick(titles, today: today, size: 5).map(\.title), ["M1", "S1", "M2", "S2", "M3"])
-        XCTAssertEqual(RecentReleases.pick(titles, today: today, size: 3).map(\.title), ["M1", "S1", "M2"])
+        XCTAssertEqual(best(titles, today: today, size: 5).map(\.title), ["M1", "S1", "M2", "S2", "M3"])
+        XCTAssertEqual(best(titles, today: today, size: 3).map(\.title), ["M1", "S1", "M2"])
         // A series first when it ranks first.
-        XCTAssertEqual(RecentReleases.pick([rated("S0", 9.5, true)] + titles, today: today, size: 4).map(\.title), ["S0", "M1", "S1", "M2"])
+        XCTAssertEqual(best([rated("S0", 9.5, true)] + titles, today: today, size: 4).map(\.title), ["S0", "M1", "S1", "M2"])
     }
 
     func testWithoutVotesTheNewestReleasesStandIn() {
@@ -157,7 +163,7 @@ final class RecentReleasesTests: XCTestCase {
             candidate("e8", "Harbor S01E08", 6), candidate("e9", "Harbor S01E09", 3), candidate("e10", "Harbor S01E10", 1),
             candidate("fr", "|FR| Harbor", 2), candidate("4k", "Harbor 4K", 4), candidate("other", "Quiet Valley", 2),
         ]
-        XCTAssertEqual(RecentReleases.pick(candidates, today: today, size: 10).map(\.id), ["e10", "other"])
+        XCTAssertEqual(best(candidates, today: today, size: 10).map(\.id), ["e10", "other"])
         // The same day: more votes, then the smaller id.
         let tied: [RecentReleases.Candidate] = [candidate("b", "Harbor S01E01", 1, votes: 900), candidate("a", "Harbor S01E02", 1, votes: 900),
                                                 candidate("c", "Harbor", 1, votes: 50)]

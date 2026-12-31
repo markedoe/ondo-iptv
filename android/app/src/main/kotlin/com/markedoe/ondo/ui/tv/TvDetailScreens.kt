@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -245,7 +246,10 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             item(key = "seasons") {
                 // Up from any episode: the season shown, not what is nearest (Mark season as watched, above the last ones).
                 Box(Modifier.entersAt(FocusDirection.Up) { season?.let { "season:${it.number}" } }) { TvRow {
+                    val row = rememberLazyListState()
+                    KeepsFocusedCardWhole(row, awaited = false) { state.seasons.map { "season:${it.number}" } }
                     LazyRow(
+                        state = row,
                         contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.testTag("seasons").keepsToItsLine(),

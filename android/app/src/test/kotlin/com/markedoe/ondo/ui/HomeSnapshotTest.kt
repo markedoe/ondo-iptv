@@ -334,7 +334,7 @@ class HomeSnapshotTest {
         store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = launchProfile))
         store.saveProfiles(listOf(me, kids))
         if (store.loadContent(Fixtures.PLAYLIST_ID) == null) {
-            store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content.copy(fetchedAt = System.currentTimeMillis()))
+            store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.content)
             store.saveLibrary(mine)
         }
         return store
@@ -374,7 +374,7 @@ class HomeSnapshotTest {
         var model: OndoViewModel? = null
         var failure: Throwable? = null
         try {
-            val repository = OndoRepository(store, http, scope, mainProfileName = "Me", metadata = Fixtures.metadata())
+            val repository = OndoRepository(store, http, scope, mainProfileName = "Me", metadata = Fixtures.metadata(), now = { now })
             val viewModel = runBlocking(main) { OndoViewModel(repository, labels, minutes = flowOf(now)) }
             model = viewModel
             val homes = Collections.synchronizedList(mutableListOf<HomeUiState>())
@@ -475,7 +475,7 @@ class HomeSnapshotTest {
         val tomorrow = start(store(launchProfile = me.id), now = Fixtures.NOW + DAY, onHomeKept = true)
         assertTrue(tomorrow.savedHomesShown > 0)
         assertEquals("opens on that day's", next, keys(tomorrow.homes.first { it.hero.isNotEmpty() }))
-        assertEquals("the title on screen stays", next.first(), keys(tomorrow.homes.last()).first())
+        assertEquals("the whole carousel on screen stays", next, keys(tomorrow.homes.last()).take(next.size))
         val again = start(store(launchProfile = me.id), now = Fixtures.NOW + DAY + 3_600_000L, onHomeKept = true)
         for (home in again.homes.filter { it.hero.isNotEmpty() }) assertEquals("the same all day", keys(tomorrow.homes.last()), keys(home))
     }
