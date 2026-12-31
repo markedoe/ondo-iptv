@@ -15,10 +15,14 @@ class HeapReading(val usedBytes: Long, val maxBytes: Long, val collections: Long
     companion object {
         fun now(): HeapReading {
             val runtime = Runtime.getRuntime()
-            return HeapReading(
-                runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory(),
-                count("gc-count"), count("blocking-gc-count"), count("blocking-gc-time"),
-            )
+            return read(::count) { runtime.totalMemory() - runtime.freeMemory() to runtime.maxMemory() }
+        }
+
+        /** The counts first: a collection ending meanwhile is then seen by the next reading, never counted with the memory from before it. */
+        internal fun read(count: (String) -> Long?, memory: () -> Pair<Long, Long>): HeapReading {
+            val (collections, blocking, blockingMs) = listOf("gc-count", "blocking-gc-count", "blocking-gc-time").map(count)
+            val (used, max) = memory()
+            return HeapReading(used, max, collections, blocking, blockingMs)
         }
 
         private fun count(name: String): Long? = runCatching { Debug.getRuntimeStat("art.gc.$name")?.toLongOrNull() }.getOrNull()
@@ -35,7 +39,8 @@ class BlockingCollection(val stoppedMs: Long, val beforeBytes: Long, val afterBy
  *
  * [limitBytes] is chosen as playback starts, then again after each collection, the only time the memory in use is known
  * without what is no longer used: more when the rest of the app shrank, less when it grew, once two collections in a row
- * say so (one alone may have left much behind).
+ * say so (one alone may have left much behind). A memory that stays calm says nothing: a buffer full below what the memory
+ * could give then tries a little more ([tryMore]), whose blocks bring the collection that tells.
  */
 @OptIn(UnstableApi::class)
 class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
@@ -50,6 +55,13 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
 
     /** A lower limit the last collection asked for: it needs the next one to agree. */
     private var lower: Int? = null
+
+    /** Looks in a row without a collection, and how many are waited for before more is tried. */
+    private var calm = 0
+    private var patience = PATIENCE
+
+    /** The limit before more was tried; null while it is one a collection, or the opening, gave. */
+    private var triedFrom: Int? = null
 
     /** The screen closes: the blocks its player gives back go. */
     @Volatile
@@ -76,20 +88,45 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
             allocator.trim()
         } else if (now.collections != null && now.collections != before.collections) {
             measured(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes))
+        } else {
+            tryMore(now)
         }
         val stoppedMs = (now.blockingMs ?: return null) - (before.blockingMs ?: return null)
         return if (now.blocking != before.blocking) BlockingCollection(stoppedMs, before.usedBytes, now.usedBytes) else null
     }
 
     private fun measured(room: Int) {
+        val known = triedFrom ?: limitBytes
         val asked = lower
         lower = null
-        when {
-            room >= limitBytes + STEP_BYTES -> set(room)
-            room > limitBytes - STEP_BYTES -> Unit
-            asked == null -> lower = room
-            else -> set(maxOf(asked, room))
+        val next = when {
+            room >= known + STEP_BYTES -> room
+            room > known - STEP_BYTES -> known
+            asked == null -> known.also { lower = room }
+            else -> maxOf(asked, room)
         }
+        // More was tried for nothing: the next time comes later, so that a memory really full is not collected for it.
+        if (triedFrom != null) patience = if (next > known) PATIENCE else minOf(patience * 2, MOST_PATIENCE)
+        triedFrom = null
+        calm = 0
+        if (next != limitBytes) set(next)
+    }
+
+    /**
+     * No collection for a while and the buffer full at a limit chosen when the memory was: what the app gave up since is
+     * not known, and a film that plays from its own blocks may bring no collection for long. A few megabytes more, in
+     * steps, within what the memory has free: Android collects in the background as they are taken. Never asked for
+     * outright, which would cost the film its processor time.
+     */
+    private fun tryMore(now: HeapReading) {
+        calm += 1
+        if (calm < patience || now.collections == null || limitBytes >= PlaybackBuffer.mostBytes(now.maxBytes)) return
+        val from = triedFrom ?: limitBytes
+        val full = allocator.totalBytesAllocated >= limitBytes - FEW_BYTES
+        if (!full || limitBytes + STEP_BYTES > from + TRIED_BYTES || now.usedBytes + STEP_BYTES > now.maxBytes - now.maxBytes / 24) return
+        triedFrom = from
+        calm = patience - BETWEEN_STEPS
+        set(limitBytes + STEP_BYTES)
     }
 
     private fun set(bytes: Int) {
@@ -125,8 +162,16 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         /** A change smaller than this is not worth one. */
         const val STEP_BYTES = 8 * 1024 * 1024
 
-        /** Blocks still out after a release, too few to matter to the next player. */
+        /** Blocks still out after a release, too few to matter to the next player; a buffer this close to its limit is full. */
         const val FEW_BYTES = 1024 * 1024
+
+        /** Tried at most without a collection: more than Android lets a memory grow between two. */
+        const val TRIED_BYTES = 32 * 1024 * 1024
+
+        /** Looks come twice a second: 10 s of calm before more is tried, 5 s between steps, 5 min at most when it brings nothing. */
+        const val PATIENCE = 20
+        const val BETWEEN_STEPS = 10
+        const val MOST_PATIENCE = 600
     }
 }
 

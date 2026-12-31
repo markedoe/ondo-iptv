@@ -69,18 +69,18 @@ class PlayerLoadControlTest {
     fun theBufferFollowsTheMemoryLeft() {
         heap = HeapReading(usedBytes = 200 * MB, maxBytes = 384 * MB, collections = 10)
         val room = room()
-        assertEquals(72 * MB, room.limitBytes.toLong())
+        assertEquals("half of the 184 MB left", 92 * MB, room.limitBytes.toLong())
         val control = playerLoadControl(bufferSeconds = 0, isLive = false, room = room) {}.filledWith((60 * MB).toInt())
         assertTrue(control.shouldContinueLoading(parameters(8_000)))
 
         heap = HeapReading(usedBytes = 370 * MB, maxBytes = 384 * MB, collections = 10)
         room.sample()
-        assertEquals("not collected yet: nothing is known", 72 * MB, room.limitBytes.toLong())
+        assertEquals("not collected yet: nothing is known", 92 * MB, room.limitBytes.toLong())
 
         // 340 MB in use, 60 of them the buffer's own: 104 MB left without it.
         heap = HeapReading(usedBytes = 340 * MB, maxBytes = 384 * MB, collections = 11)
         room.sample()
-        assertEquals("one collection may have left much behind", 72 * MB, room.limitBytes.toLong())
+        assertEquals("one collection may have left much behind", 92 * MB, room.limitBytes.toLong())
         heap = HeapReading(usedBytes = 341 * MB, maxBytes = 384 * MB, collections = 12)
         room.sample()
         assertEquals("two agree", 40 * MB, room.limitBytes.toLong())
@@ -89,19 +89,109 @@ class PlayerLoadControlTest {
 
         heap = HeapReading(usedBytes = 240 * MB, maxBytes = 384 * MB, collections = 13)
         room.sample()
-        assertEquals("the rest of the app shrank", 72 * MB, room.limitBytes.toLong())
+        assertEquals("the rest of the app shrank", 102 * MB, room.limitBytes.toLong())
         assertTrue(control.shouldContinueLoading(parameters(8_000)))
 
         for (collection in 14L..17L) {
             heap = HeapReading(usedBytes = if (collection % 2 == 0L) 383 * MB else 240 * MB, maxBytes = 384 * MB, collections = collection)
             room.sample()
-            assertEquals("they do not agree", 72 * MB, room.limitBytes.toLong())
+            assertEquals("they do not agree", 102 * MB, room.limitBytes.toLong())
         }
         for (collection in 18L..19L) {
             heap = HeapReading(usedBytes = 383 * MB + 60 * MB, maxBytes = 384 * MB, collections = collection)
             room.sample()
         }
         assertEquals("4 s of a 65 Mb/s film whatever is left", 32 * MB, room.limitBytes.toLong())
+    }
+
+    /**
+     * A film opened just after the app, its memory nearly full of what is no longer used: the buffer starts at its least
+     * and has its full size at the first look (twice a second) after the collection that frees the rest, whether that one
+     * came before the first look or after one that freed little.
+     */
+    @Test
+    fun aFilmOpenedWithTheMemoryFullGetsItsWholeBufferOnceItIsCollected() {
+        for (collectionsBefore in listOf(emptyList(), listOf(345 * MB), listOf(345 * MB, 350 * MB), listOf(200 * MB))) {
+            heap = HeapReading(usedBytes = 352 * MB, maxBytes = 384 * MB, collections = 10)
+            val room = room()
+            assertEquals(32 * MB, room.limitBytes.toLong())
+            val control = playerLoadControl(bufferSeconds = 0, isLive = false, room = room) {}.filledWith((32 * MB).toInt())
+            assertFalse(control.shouldContinueLoading(parameters(4_000)))
+
+            for ((index, used) in collectionsBefore.withIndex()) {
+                heap = HeapReading(usedBytes = used, maxBytes = 384 * MB, collections = 11L + index)
+                // One look for the first ones, two collections between looks for the last.
+                if (index == 0) room.sample()
+            }
+            heap = HeapReading(usedBytes = 165 * MB, maxBytes = 384 * MB, collections = 14)
+            room.sample()
+            assertEquals("after $collectionsBefore", 120 * MB, room.limitBytes.toLong())
+            assertTrue(control.shouldContinueLoading(parameters(4_000)))
+        }
+    }
+
+    /** A collection that ends while the memory is read is seen by the next look, not missed. */
+    @Test
+    fun aCollectionDuringAReadingIsSeenByTheNext() {
+        var collections = 10L
+        var used = 352 * MB
+        fun look() = HeapReading.read({ if (it == "gc-count") collections else 0 }) {
+            val memory = used to 384 * MB
+            collections = 11
+            used = 165 * MB
+            memory
+        }
+        val room = BufferRoom(::look).also { it.open() }
+        assertEquals(32 * MB, room.limitBytes.toLong())
+        room.sample()
+        assertEquals("half of the 219 MB left", 219 * MB / 2, room.limitBytes.toLong())
+    }
+
+    /**
+     * The memory freed without a collection to tell it, and a film that plays from its own blocks: after 10 s the buffer
+     * takes a little more, whose blocks bring the collection. A memory really full gives nothing: it is tried less and less.
+     */
+    @Test
+    fun aCalmMemoryIsLookedIntoByTakingALittleMore() {
+        fun film(rest: () -> Long): Triple<List<Int>, BufferRoom, () -> Long> {
+            var collections = 10L
+            var garbage = 300 * MB - rest()
+            var fresh = 0L
+            lateinit var room: BufferRoom
+            var held = 0L
+            room = BufferRoom {
+                val now = room.allocator.totalBytesAllocated.toLong()
+                fresh += maxOf(0, now - held)
+                held = now
+                // Android collects once 16 MB were taken since the last time.
+                if (fresh >= 16 * MB) {
+                    collections += 1
+                    fresh = 0
+                    garbage = 0
+                }
+                HeapReading(usedBytes = rest() + garbage + now, maxBytes = 384 * MB, collections = collections)
+            }.also { room = it }
+            room.open()
+            val limits = ArrayList<Int>()
+            // The film's first seconds, and their collection, come before the app frees what it held.
+            fresh = -(room.limitBytes.toLong())
+            repeat(1_200) {
+                while (room.allocator.totalBytesAllocated < room.limitBytes) room.allocator.allocate()
+                room.sample()
+                limits += (room.limitBytes / MB).toInt()
+            }
+            return Triple(limits, room) { collections }
+        }
+        val (freed, _, _) = film { 133 * MB }
+        assertEquals("the opening's", 32, freed[0])
+        assertTrue("nothing for 10 s", freed.take(18).all { it == 32 })
+        val whole = freed.indexOf(120)
+        assertTrue("its whole size within 20 s of calm: ${whole / 2.0} s", whole in 20..40)
+
+        val (full, _, collected) = film { 300 * MB }
+        assertTrue("within what the memory has", full.max() <= 64)
+        assertEquals("the size known to fit, most of the time", 32, full.sorted()[full.size / 2])
+        assertTrue("tried ${collected() - 10} times in 10 minutes", collected() - 10 in 1..8)
     }
 
     /**
@@ -144,7 +234,7 @@ class PlayerLoadControlTest {
 
     /**
      * A film opened again after a cut of its provider: the blocks of its buffer are used again. Media3's own allocator
-     * dropped them all at each stop, 72 MB to collect each time.
+     * dropped them all at each stop, a whole buffer to collect each time.
      */
     @Test
     fun theBuffersBlocksServeAgainAfterAStop() {
