@@ -27,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Selections
@@ -194,6 +196,126 @@ class TvHomeDownFromHeroTest {
         advance(1_000)
         assertTrue("$step: the focus in $shelf", focusedIn(shelf))
         assertRowWhole(shelf, step, settled = true)
+    }
+
+    /** The row with the focus has its one place: nothing of the row above it under the frame, its own labels whole. */
+    private fun assertAlone(shelf: String, step: String) {
+        val frame = bounds("hero").bottom
+        val shelves = state(RowOrder.HOME_CONTINUE_MOVIES).shownRows.map { kinds.getValue(it) }
+        val row = bounds(shelf)
+        assertTrue("$step: $shelf starts at ${row.top}, under the frame ending at $frame", row.top >= frame - 0.5.dp)
+        assertTrue("$step: $shelf ends at ${row.bottom}, its labels past the screen", row.bottom <= 540.dp + 0.5.dp)
+        val above = shelves.getOrNull(shelves.indexOf(shelf) - 1) ?: return
+        val still = compose.onAllNodesWithTag(above, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull() ?: return
+        val end = with(compose.density) { (still.positionInRoot.y + still.size.height).toDp() }
+        assertTrue("$step: $above still shows down to $end, the frame ending at $frame", end <= frame + 0.5.dp)
+    }
+
+    /**
+     * Each row of Home rests at one place, however the remote came to it: down from the row above, up from the row
+     * below, or two quick presses; whatever the pace of the frames.
+     */
+    @Test
+    fun aRowRestsAtOnePlaceWhateverTheWayToIt() {
+        val home = state(RowOrder.HOME_CONTINUE_MOVIES)
+        val shelves = home.shownRows.map { kinds.getValue(it) }
+        show(home)
+        onPlay()
+        val places = mutableMapOf<String, Dp>()
+        fun rests(shelf: String, step: String) {
+            advance(1_500)
+            assertTrue("$step: the focus in $shelf", focusedIn(shelf))
+            assertAlone(shelf, step)
+            val top = bounds(shelf).top
+            val place = places.getOrPut(shelf) { top }
+            assertTrue("$step: $shelf at $top, not at its place, $place", (top - place).value in -0.5f..0.5f)
+        }
+        for (shelf in shelves) {
+            press(Key.DirectionDown)
+            rests(shelf, "Down")
+        }
+        for (shelf in shelves.reversed().drop(1)) {
+            press(Key.DirectionUp)
+            rests(shelf, "Up")
+        }
+        // Two quick presses, the second while the first one's scroll runs, two rows at a time.
+        for (index in 2 until shelves.size step 2) {
+            press(Key.DirectionDown)
+            advance(80)
+            press(Key.DirectionDown)
+            rests(shelves[index], "Down twice")
+        }
+        val last = (shelves.size - 1) / 2 * 2
+        for (index in last - 2 downTo 0 step 2) {
+            press(Key.DirectionUp)
+            advance(80)
+            press(Key.DirectionUp)
+            rests(shelves[index], "Up twice")
+        }
+        // From the featured titles straight to the second row.
+        onPlay()
+        press(Key.DirectionDown)
+        advance(80)
+        press(Key.DirectionDown)
+        rests(shelves[1], "Down twice from Play")
+    }
+
+    /** The same on a taller window, where the two first rows, short ones, both show whole with the rows at their top. */
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land-television-xhdpi")
+    fun aShortSecondRowRestsAtOnePlaceOnATallWindowToo() {
+        val home = state(RowOrder.HOME_CONTINUE_MOVIES)
+        val shelves = home.shownRows.map { kinds.getValue(it) }
+        assertEquals("two rows of short cards first", listOf("shelfResumeMovies", "shelfResumeSeries"), shelves.take(2))
+        show(home)
+        onPlay()
+        val places = mutableMapOf<String, Dp>()
+        fun rests(shelf: String, step: String) {
+            advance(1_500)
+            assertTrue("$step: the focus in $shelf", focusedIn(shelf))
+            val top = bounds(shelf).top
+            val place = places.getOrPut(shelf) { top }
+            assertTrue("$step: $shelf at $top, not at its place, $place", (top - place).value in -0.5f..0.5f)
+        }
+        for (shelf in shelves.take(3)) {
+            press(Key.DirectionDown)
+            rests(shelf, "Down")
+        }
+        for (shelf in listOf(shelves[1], shelves[0])) {
+            press(Key.DirectionUp)
+            rests(shelf, "Up")
+        }
+    }
+
+    /** The featured titles, counting the frames that compose their frame again: each reads how many there are. */
+    private class CountedPages(private val pages: List<HeroPage>) : AbstractList<HeroPage>() {
+        var reads = 0
+        override val size: Int get() = pages.size.also { reads++ }
+        override fun get(index: Int) = pages[index]
+    }
+
+    /** The frame's words and buttons are laid out as it shrinks, not composed again at each of its frames. */
+    @Test
+    fun theFrameShrinksWithoutBeingComposedAtEveryFrame() {
+        val pages = CountedPages(hero)
+        show(state(RowOrder.HOME_CONTINUE_MOVIES).copy(hero = pages))
+        onPlay()
+        val full = bounds("heroFrame").height
+        press(Key.DirectionDown)
+        var composed = 0
+        var moved = 0
+        var height = full
+        // Its 220 ms: before the header changes to the poster reached.
+        repeat(12) {
+            val before = pages.reads
+            advance(16)
+            if (pages.reads > before) composed++
+            val now = bounds("heroFrame").height
+            if (now != height) moved++
+            height = now
+        }
+        assertTrue("the frame shrinks over these frames ($moved of 12)", moved >= 8)
+        assertTrue("composed again at $composed of the 12 frames", composed <= 5)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.markedoe.ondo.player
 
 import androidx.annotation.OptIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
@@ -18,6 +20,16 @@ internal fun Modifier.subtitlesAbove(controls: PlayerControls): Modifier = onGlo
     if (height > 0) controls.bottomTop = it.boundsInRoot().top / height
 }
 
+/** What this modifier is on (the "Up next" panel) is what the subtitles rise above while it shows ([PlayerControls.coveredFrom]). */
+@Composable
+internal fun Modifier.subtitlesAboveUpNext(controls: PlayerControls): Modifier {
+    DisposableEffect(controls) { onDispose { controls.upNextTop = null } }
+    return onGloballyPositioned {
+        val height = it.findRootCoordinates().size.height
+        if (height > 0) controls.upNextTop = it.boundsInRoot().top / height
+    }
+}
+
 /**
  * The subtitles of [playerView], above what the controls draw at the bottom ([raise]). Media3's view only moves the ones
  * without a place of their own (its bottom padding): pictures (PGS, DVB) and styled text (ASS, WebVTT) have one, so they
@@ -27,7 +39,10 @@ internal fun Modifier.subtitlesAbove(controls: PlayerControls): Modifier = onGlo
 internal class RaisedSubtitles(private val playerView: PlayerView) : Player.Listener {
     private val view: SubtitleView? = playerView.subtitleView
     private var cues: List<Cue> = emptyList()
-    private var coveredFrom: Float? = null
+
+    /** Where the bottom is covered from now, as last told ([raise]); null: clear. */
+    var coveredFrom: Float? = null
+        private set
 
     /** The height of a line of text, as a share of the view's: the size chosen for the subtitles, and the space between lines. */
     var textFraction: Float = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION

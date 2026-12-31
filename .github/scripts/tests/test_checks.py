@@ -820,7 +820,8 @@ class AppStoreTests(CheckTestCase):
         leaks = ["let live = LiveDiagnostics.shared", "content.liveDiagnosticsMark()", "diagnostics?.failed(error)",
                  "diagnostics()?.source(event)", "attachDiagnostics()", "DiagnosticsSection()", "let client: RelayClient",
                  'Text("Live diagnostics")', 'Text("Diagnostics on")', 'Label("Diagnostics", systemImage: "star")',
-                 'let address = info["OndoDiagnosticsRelay"]', 'let header = "X-Ondo-Diag-Token"', "func send(_ event: DiagEvent) {}"]
+                 'let address = info["OndoDiagnosticsRelay"]', 'let header = "X-Ondo-Diag-Token"', "func send(_ event: DiagEvent) {}",
+                 'Button("Report a playback problem") {}', "let kept = PlaybackRecord()", 'event("viewer.report")']
         for leak in leaks:
             for guard in ("", "#if os(iOS)\n", "#if !DEBUG\n"):
                 with self.subTest(leak=leak, guard=guard):

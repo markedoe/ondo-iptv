@@ -163,6 +163,12 @@ private fun QuestionCard(
                     TvActionButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
                         androidx.tv.material3.Text(stringResource(R.string.keep_trying))
                     }
+                    // On a TV no controls show under the question.
+                    LocalPlaybackReport.current?.let { report ->
+                        TvActionButton(onClick = report, modifier = Modifier.testTag("reportPlayback")) {
+                            androidx.tv.material3.Text(stringResource(R.string.report_playback))
+                        }
+                    }
                 }
             } else {
                 Button(

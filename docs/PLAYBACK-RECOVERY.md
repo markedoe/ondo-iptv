@@ -103,13 +103,27 @@ device is offline. Once it plays a minute in a row again
 (not its first picture: a source that stutters and comes back for a moment stays marked), it is forgotten and offered
 in its own place.
 
-## Refreshes wait for the film
+## Refreshes wait for playback
 
-A catalogue or a guide due for its unasked refresh is not downloaded while a film or an episode plays: the download
-would share the provider's connection and the device's network with the stream. It runs 30 seconds after playback
-ends. A refresh the user asks for runs at once, and a refresh already running is not interrupted. Channels hold
-nothing. Nothing waits behind the app either, nor longer than three hours (Apple): a film left paused does not keep
-the catalogue old.
+While something plays, or was paused a moment ago (film, episode, channel or replay; in picture in picture, heard in
+the background or side by side included), no playlist, catalogue, guide or metadata refresh runs, whoever asks for it:
+it would share the provider's connection, the network, the processor and the memory with the stream. A refresh already
+running when playback starts is stopped, and the catalogue and guide on screen and on disk stay whole. What was held
+or stopped runs once, 30 seconds after playback ends; going to another title, episode or channel does not start it. A
+film or a channel that really plays holds them for as long as it plays. A player that failed, or that has been paused
+or at the end of its film for 30 minutes without interruption, no longer does: what waited runs, and stops again if
+the viewer resumes. A refresh that has waited for more than a day runs as soon as a playback ends, without the 30
+seconds. Progress and history are still saved. What is missing and needed at once is still fetched: a series'
+episodes, the current programme of the channel being watched. A refresh asked for meanwhile says that it waits. Adding
+a playlist, or changing its address, is not a refresh: it is checked with the provider and loaded at once, and only
+its guide waits for playback to end. A refresh that brings the same playlist saves, rebuilds and redraws nothing: only
+the date of the last update moves.
+
+On Android, the work over a whole catalogue (its versions grouped, the rows of Home and of the tabs worked out) and
+the guide's index wait the same way, and the current programme of a channel comes from the guide kept on the device,
+read once a while after its picture when Ondo opened on that channel. The same playlist downloaded again changes
+nothing: the titles that did not change are kept as they are, in memory and on disk, and nothing made from them is
+made again.
 
 The Xtream catalogue is asked for two lists at a time instead of all six together.
 
@@ -122,7 +136,6 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - Apple: for films and episodes the user agent now goes through the public `AVURLAssetHTTPUserAgentKey`. Other
   playlist headers, and every header of a channel, still go through the `"AVURLAssetHTTPHeaderFieldsKey"` option,
   which AVFoundation does not document. Its use was not widened; replacing it (a resource loader) is to be decided.
-- A refresh already running when a film starts goes on to its end.
 - Channels: nothing here applies. A stalled channel, another version of a channel and the same channel in another
   playlist are not handled. On Apple, a channel that the provider closes, that stalls or that fails after opening is
   reconnected by itself at most 5 times in a row, at once the first time, then after 1, 2, 4 and 8 s (with the jitter),
@@ -142,3 +155,8 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
 - On Android, a channel or a replay stuck with its buffer full takes the same steps (a small seek, a new player), then the
   channel's next address, then the error; they start again after a minute of pictures.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.
+- On Apple, a channel or a replay whose player holds enough to play (AVPlayer says so, 2 seconds or more ahead) and stands
+  still for 8 seconds takes the same steps: a small seek, 5 seconds later a new player, 5 seconds later the next address,
+  else the error with Try Again. A replay VLC plays, which does not say what it holds, gets a new player after 30
+  seconds, then the next address or the error after 30 more. Films and episodes are watched by the stall rule above. With
+  automatic reconnection off, the small seek is followed by the error.

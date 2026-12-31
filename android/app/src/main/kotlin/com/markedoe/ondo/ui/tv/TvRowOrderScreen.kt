@@ -107,7 +107,7 @@ fun TvRowOrderScreen(state: RowOrderUiState, actions: RowOrderActions) {
             for (syncTab in RowOrderUiState.TABS) {
                 val tab = RowOrderUiState.tag(syncTab)
                 item(key = "title-$tab") {
-                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 20.dp, bottom = 4.dp).keepsToItsLine(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             tabName(syncTab),
                             style = MaterialTheme.typography.titleMedium,
@@ -208,7 +208,7 @@ private fun TvOrderRow(
     LaunchedEffect(picked, index) { if (picked) runCatching { bringIntoView.bringIntoView() } }
     val shape = RoundedCornerShape(14.dp)
     val moving = stringResource(R.string.row_order_moving)
-    Row(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView).keepsToItsLine(), verticalAlignment = Alignment.CenterVertically) {
         ListItem(
             selected = picked,
             onClick = onOk,

@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -357,9 +359,12 @@ fun BoxScope.CardSheen(focused: Boolean) {
     }
 }
 
-/** A titled row of cards, starting at [start] and peeking past the right edge. */
+/**
+ * A titled row of cards, starting at [start] and peeking past the right edge. [order]: its cards' keys in the page's focus
+ * memory ([focusMemory]), in their order ([KeepsFocusedCardWhole]).
+ */
 @OptIn(ExperimentalFoundationApi::class)
-fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, content: LazyListScope.() -> Unit) {
+fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, order: () -> List<String>, content: LazyListScope.() -> Unit) {
     item(key = "shelf:$tag") {
         Column(Modifier.testTag(tag)) {
             Text(
@@ -370,10 +375,11 @@ fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.Conte
             )
             // A screen of cards ahead is composed (and its pictures asked for) before it scrolls in.
             val row = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f))
+            KeepsFocusedCardWhole(row, order)
             TvRow {
                 LazyRow(
                     state = row,
-                    modifier = Modifier.testTag("shelfRow"),
+                    modifier = Modifier.testTag("shelfRow").keepsToItsLine(),
                     contentPadding = PaddingValues(start = start, end = TvTokens.EdgeEnd, top = 8.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
                     content = content,
@@ -490,7 +496,7 @@ fun TvChannelCard(row: ChannelRow, onClick: () -> Unit, modifier: Modifier = Mod
             glow = glow,
         ) {
             Box(Modifier.fillMaxSize().padding(18.dp), contentAlignment = Alignment.Center) {
-                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name)
+                ChannelLogo(url = row.channel.logoUrl, name = row.channel.name, ground = 18.dp, corner = 10.dp)
             }
             row.nowProgress?.let { TvProgress(it, Modifier.fillMaxWidth()) }
             Box(Modifier.fillMaxSize()) { CardSheen(focused) }
@@ -609,6 +615,26 @@ fun TvActionButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: 
         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
         content = content,
     )
+}
+
+/**
+ * Items on as many lines as they need (a page's buttons in a long language, the chips of a selection): on a TV, Left and
+ * Right keep to the line the remote is on. Each item takes [onAWrappedLine]. A page of the TV with a wrapped group uses
+ * this one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TvWrappedLines(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable () -> Unit,
+) {
+    val television = isTelevision()
+    val lines = remember(television) { if (television) WrappedLines() else null }
+    FlowRow(modifier.keepsToItsLine(), horizontalArrangement = horizontalArrangement, verticalArrangement = verticalArrangement) {
+        CompositionLocalProvider(LocalWrappedLines provides lines, content = content)
+    }
 }
 
 /**

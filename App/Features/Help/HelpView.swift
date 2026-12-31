@@ -228,7 +228,9 @@ extension HelpTopic {
             body: """
             Choose the audio and subtitle tracks from the player. You can also open an SRT or VTT file, or search \
             subtitles online: OpenSubtitles, SubDL and SubSource work with your own key, and Addic7ed, for series \
-            without an account, once turned on (Settings, Online Subtitles).
+            without an account, once turned on (Settings, Online Subtitles). Subtitles that come too early or too late \
+            are moved while the film plays (Subtitle sync), for a subtitle file and for what VLC plays; Ondo keeps it \
+            for that film or episode.
             """
         ),
         HelpTopic(

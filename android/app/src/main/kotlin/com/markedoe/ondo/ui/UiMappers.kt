@@ -35,8 +35,8 @@ import com.markedoe.ondo.core.model.SeriesDetails
 import com.markedoe.ondo.core.model.SpecSource
 import com.markedoe.ondo.core.model.StreamSpecs
 import com.markedoe.ondo.data.Favorite
-import com.markedoe.ondo.data.FilmGroupsFile
 import com.markedoe.ondo.data.ItemKind
+import com.markedoe.ondo.data.NewTitles
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.PosterSort
 import com.markedoe.ondo.data.Showcase
@@ -137,6 +137,7 @@ object UiMappers {
             hasBackdrop = { item -> backdrop(state, item) != null },
             watchedTitles = watched,
             shows = shows,
+            detailedMovies = state.movieDetails.keys, detailedSeries = state.seriesDetails.keys,
         )
     }
 
@@ -161,8 +162,6 @@ object UiMappers {
 
     private val noVersions = FilmVersions.none()
 
-    @Volatile private var filmVersions: Pair<PlaylistContent, FilmVersions>? = null
-
     /** What the screen shows (HDR, Dolby Vision, 4K), for the version a film plays first; set by the activity. */
     @Volatile var pictureSupport: PictureSupport = PictureSupport()
 
@@ -175,47 +174,11 @@ object UiMappers {
     /** [films] when already grouped, else each stream alone: for the main thread, which never groups a catalogue. */
     fun filmsIfReady(state: OndoState): FilmVersions {
         if (!state.settings.groupVersions) return noVersions
-        val known = filmVersions ?: return noVersions
-        return if (known.first === state.content) known.second else noVersions
+        return CatalogueTitles.filmsIfReady(state.content.movies) ?: noVersions
     }
 
-    private val filmsLock = Any()
-
-    /**
-     * Where a catalogue's grouping is kept between two starts ([FilmGroupsFile]; set by the application): the same
-     * catalogue read again is not grouped again, which reads every one of its titles before Home's rows can show. Null:
-     * nowhere, each catalogue is grouped (the tests).
-     */
-    @Volatile var filmGroups: FilmGroupsFile? = null
-
-    /** How many catalogues with movies were grouped by reading their titles, and how many from the groups kept (ColdStartTimingTest). */
-    internal val filmGroupings = java.util.concurrent.atomic.AtomicInteger()
-    internal val filmGroupingsRestored = java.util.concurrent.atomic.AtomicInteger()
-
-    /**
-     * Built once per catalogue: the screens asking at once when a catalogue arrives wait for the one build (a TV's memory
-     * holds one grouping of a large catalogue, not one per screen). From the groups kept at an earlier start when they
-     * are this catalogue's ([filmGroups]); else grouped, and its groups kept.
-     */
-    fun films(content: PlaylistContent): FilmVersions {
-        filmVersions?.let { (known, versions) -> if (known === content) return versions }
-        synchronized(filmsLock) {
-            filmVersions?.let { (known, versions) -> if (known === content) return versions }
-            val started = System.nanoTime()
-            val kept = filmGroups
-            val restored = kept?.read(content.movies)?.let { FilmVersions.restored(content.movies, it) }
-            val versions = if (restored != null) {
-                filmGroupingsRestored.incrementAndGet()
-                restored
-            } else {
-                if (content.movies.isNotEmpty()) filmGroupings.incrementAndGet()
-                FilmVersions.of(content.movies).also { kept?.write(content.movies, it.groups()) }
-            }
-            filmVersions = content to versions
-            Diag.built(if (restored != null) "filmGroupsKept" else "filmGroups", started, atLaunch = true)
-            return versions
-        }
-    }
+    /** The versions of a catalogue's films, made once per catalogue ([CatalogueTitles]). */
+    fun films(content: PlaylistContent): FilmVersions = CatalogueTitles.films(content.movies).versions
 
     /**
      * The episode a series' Play plays, and its season. On the main thread (a tap): never waits for a catalogue's grouping
@@ -329,13 +292,6 @@ object UiMappers {
 
     private val noShows = SeriesVersions.none()
 
-    @Volatile private var seriesVersions: Pair<PlaylistContent, SeriesVersions>? = null
-
-    private val showsLock = Any()
-
-    /** How many catalogues with series were grouped (ColdStartTimingTest: once per catalogue, never on the main thread). */
-    internal val seriesGroupings = java.util.concurrent.atomic.AtomicInteger()
-
     /**
      * The versions of the catalogue's series (`SeriesVersions`): grouped once per catalogue, in the background (the view
      * model starts it with the films' grouping); each series alone when Settings' "Group versions" is off.
@@ -345,23 +301,11 @@ object UiMappers {
     /** [shows] when already grouped, else each series alone: for the main thread, which never groups a catalogue. */
     fun showsIfReady(state: OndoState): SeriesVersions {
         if (!state.settings.groupVersions) return noShows
-        val known = seriesVersions ?: return noShows
-        return if (known.first === state.content) known.second else noShows
+        return CatalogueTitles.showsIfReady(state.content.series) ?: noShows
     }
 
-    /** Built once per catalogue: the screens asking at once when a catalogue arrives wait for the one build. */
-    fun shows(content: PlaylistContent): SeriesVersions {
-        seriesVersions?.let { (known, versions) -> if (known === content) return versions }
-        synchronized(showsLock) {
-            seriesVersions?.let { (known, versions) -> if (known === content) return versions }
-            if (content.series.isNotEmpty()) seriesGroupings.incrementAndGet()
-            val started = System.nanoTime()
-            val versions = SeriesVersions.of(content.series)
-            seriesVersions = content to versions
-            Diag.built("seriesGroups", started, atLaunch = true)
-            return versions
-        }
-    }
+    /** The versions of a catalogue's series, made once per catalogue ([CatalogueTitles]). */
+    fun shows(content: PlaylistContent): SeriesVersions = CatalogueTitles.shows(content.series).versions
 
     /**
      * The versions of [series] the viewer can see ([series] itself, and the others not in a hidden category nor hidden by
@@ -428,12 +372,37 @@ object UiMappers {
      */
     fun forgetCatalogue() {
         catalogueIndex = null
-        filmVersions = null
-        seriesVersions = null
+        CatalogueTitles.forget()
+        NewTitles.forget()
+        movieShelves.forget()
+        seriesShelves.forget()
+        SelectionRows.forget()
         SearchIndex.forget()
         CategoryFilter.forget()
         MovieAwards.forget()
     }
+
+    /**
+     * [content] took the place of another catalogue (a refresh): what was made from the one before goes with it at once, not
+     * when each screen is next worked out, which may be after a film. Main thread.
+     */
+    fun keepOnly(content: PlaylistContent) {
+        if (catalogueIndex?.first !== content) catalogueIndex = null
+        CatalogueTitles.keepOnly(content.movies, content.series)
+        NewTitles.keepOnly(content)
+        movieShelves.keepOnly(content.movies)
+        seriesShelves.keepOnly(content.series)
+        SelectionRows.keepOnly(content)
+        SearchIndex.keepOnly(content)
+        CategoryFilter.keepOnly(content)
+        MovieAwards.keepOnly(content)
+    }
+
+    /**
+     * The player opens: the index of Search goes, one text for each title and person. No other screen reads it, and Search
+     * makes it again. The versions stay: a few arrays, which weigh little and take long to read back.
+     */
+    fun playerOpens() = SearchIndex.forget()
 
     /** Built once per catalogue, in the background (it goes through the whole catalogue). */
     fun index(content: PlaylistContent): CatalogueIndex {
@@ -530,12 +499,12 @@ object UiMappers {
     /**
      * The ratings side by side: the provider's ("★ 7.1") and TMDb's with its number of votes ("TMDb 7.3 (12,345)"), as
      * "★ 7.1 · TMDb 7.3 (12,345)". The provider's alone without TMDb's votes; TMDb's alone when the provider gives none
-     * or the same.
+     * or the same. Not [counted]: without the number of votes, where the line has no room for it (the featured title's).
      */
-    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale): String? {
+    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale, counted: Boolean = true): String? {
         fun one(value: Double) = String.format(locale, "%.1f", value)
         val own = provider?.takeIf { it > 0 }?.let { "★ " + one(it) }
-        val tmdb = votes?.let { "TMDb " + one(it.average) + " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" }
+        val tmdb = votes?.let { "TMDb " + one(it.average) + if (counted) " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" else "" }
         return when {
             tmdb == null -> own
             own == null || one(provider) == one(votes.average) -> tmdb
@@ -573,9 +542,9 @@ object UiMappers {
     /**
      * What the TV's header shows of [item], the poster with the focus, from what the device has: TMDb's rating (from
      * the pages opened, its trending titles, or [kept] on the device), else the provider's; TMDb's genres, else the
-     * provider's; the plot and the backdrop of the details kept, else the playlist's own.
+     * provider's; what it is about ([TitlePlots]); the backdrop of the details kept, else the playlist's own.
      */
-    fun titleHeader(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?, locale: Locale): TitleHeader {
+    fun titleHeader(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?, locale: Locale, plots: TitlePlots = TitlePlots()): TitleHeader {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
@@ -585,16 +554,16 @@ object UiMappers {
         val provider = (details?.rating ?: item.rating)?.takeIf { it > 0 }
         val genres = kept?.genres?.map { it.name }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
             ?: genres(details?.genre ?: (item as? ShowcaseItem.SeriesItem)?.series?.genre)
-        val (plot, category) = when (item) {
-            is ShowcaseItem.MovieItem -> item.movie.plot to categoryName(state, false, item.movie.categoryId)
-            is ShowcaseItem.SeriesItem -> item.series.plot to categoryName(state, true, item.series.categoryId)
+        val category = when (item) {
+            is ShowcaseItem.MovieItem -> categoryName(state, false, item.movie.categoryId)
+            is ShowcaseItem.SeriesItem -> categoryName(state, true, item.series.categoryId)
         }
         return TitleHeader(
             item = item,
             genres = genres.distinct().take(3),
             tmdbRating = tmdb?.let { formatScore(it, locale) },
             providerRating = if (tmdb == null) provider?.let(format) else null,
-            plot = (details?.plot?.takeIf { it.isNotBlank() } ?: plot)?.trim()?.takeIf { it.isNotEmpty() },
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             category = category?.takeIf { it.isNotBlank() },
             logoUrl = state.tmdbLogos[item.key],
@@ -607,6 +576,13 @@ object UiMappers {
      */
     fun tmdbScore(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): Double? =
         (tmdbRating(state, item) ?: kept?.rating)?.average?.takeIf { it > 0 }
+
+    /**
+     * TMDb's rating of [item] with its votes, as the featured title's facts and a title's page say it: the score of its
+     * badge ([tmdbScore]), what the device [kept] when TMDb did not answer this time.
+     */
+    private fun shownRating(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?): TmdbRating? =
+        (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }
 
     /** A score out of 10 as the header and the posters show it: "7.8", "7,8" in French. */
     fun formatScore(value: Double, locale: Locale): String = String.format(locale, "%.1f", value.coerceIn(0.0, 10.0))
@@ -647,7 +623,11 @@ object UiMappers {
     fun progress(entry: WatchEntry?): WatchProgress? =
         entry?.takeIf { it.isResumable || it.isFinished }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
 
-    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels): String {
+    /**
+     * The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device
+     * [kept] too. Without its number of votes, which its page says: the line is short, and the score must be whole.
+     */
+    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels, kept: TitleMetadata? = null): String {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
@@ -657,23 +637,24 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
+            ratingFact(details?.rating ?: item.rating, shownRating(state, item, kept), labels.locale, counted = false),
+            // Last: a line too short for it all cuts the genre, never the rating.
             genre,
-            ratingFact(details?.rating ?: item.rating, tmdbRating(state, item), labels.locale),
         ).joinToString(" · ")
     }
 
     /**
      * The facts of a title in the carousel ([meta]), with the day it came out in place of its year, since the carousel
-     * goes by it: "Movie · 3 Nov · Drama · ★ 7.8"; a series says why it is there, "Series · New episode · 3 Nov · …"
+     * goes by it: "Movie · 3 Nov · ★ 7.8 · Drama"; a series says why it is there, "Series · New episode · 3 Nov · …"
      * (its latest episode or season, not the year it started). Without a known day, [meta].
      */
-    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?): String {
-        val day = releaseDay ?: return meta(item, state, labels)
+    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?, kept: TitleMetadata? = null): String {
+        val day = releaseDay ?: return meta(item, state, labels, kept)
         val date = runCatching { java.time.format.DateTimeFormatter.ofPattern(labels.dayMonth, labels.locale) }
             .getOrElse { java.time.format.DateTimeFormatter.ofPattern("d MMM", labels.locale) }
             .format(java.time.LocalDate.ofEpochDay(day))
         val year = item.year?.toString()
-        val facts = meta(item, state, labels).split(" · ").toMutableList()
+        val facts = meta(item, state, labels, kept).split(" · ").toMutableList()
         val released = if (item is ShowcaseItem.SeriesItem) listOf(labels.newEpisode, date) else listOf(date)
         // The year, right after the kind, gives way to the day.
         if (year != null && facts.getOrNull(1) == year) facts.removeAt(1)
@@ -688,7 +669,7 @@ object UiMappers {
     fun carouselHidden(state: OndoState): Boolean = RowOrder.carouselHidden(state.library.rowOrder(RowOrder.HOME)?.hidden)
 
     /** [keptRead]: [kept] was read for this catalogue; before that, a selection may still get its titles ([homeRowsToCome]). */
-    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true): HomeUiState {
+    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true, plots: TitlePlots = TitlePlots()): HomeUiState {
         // The carousel leaves out the titles watched, as their check mark has them (off the main thread: Home's flow).
         val watched = watchedKeys(state)
         val showcase = showcase(state, kept, watched = watched)
@@ -698,20 +679,17 @@ object UiMappers {
         // Hidden: no title is picked for it.
         val hero = (if (noCarousel) emptyList() else showcase.heroItems(now)).map { item ->
             val resumable = (item as? ShowcaseItem.MovieItem)?.let { showcase.progress(defaultVersion(state, it.movie))?.isResumable } == true
-            val details = when (item) {
-                is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
-                is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
-            }
-            val plot = when (item) {
-                is ShowcaseItem.MovieItem -> item.movie.plot
-                is ShowcaseItem.SeriesItem -> item.series.plot
-            }
-            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item)), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
+            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, plots.of(state, item, labels.locale))
         }
-        val channelsById = visibleChannels(state, hidden).associateBy { it.id }
-        val favoriteChannels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }
-        val recentChannels = state.library.recentChannels(playlistId).mapNotNull { channelsById[it.itemId] }
-        val channels = favoriteChannels.ifEmpty { recentChannels }.ifEmpty { channelsById.values.take(ROW_LENGTH) }
+        val visibleChannels = visibleChannels(state, hidden)
+        val favorites = state.library.favorites(playlistId, ItemKind.CHANNEL)
+        val recents = state.library.recentChannels(playlistId)
+        // The few channels named, not a map of them all.
+        val named = favorites.mapTo(HashSet()) { it.itemId }.also { ids -> recents.mapTo(ids) { it.itemId } }
+        val channelsById = if (named.isEmpty()) emptyMap() else visibleChannels.filter { it.id in named }.associateBy { it.id }
+        val favoriteChannels = favorites.mapNotNull { channelsById[it.itemId] }
+        val recentChannels = recents.mapNotNull { channelsById[it.itemId] }
+        val channels = favoriteChannels.ifEmpty { recentChannels }.ifEmpty { visibleChannels.asSequence().distinctBy { it.id }.take(ROW_LENGTH).toList() }
         val savedOrder = state.library.rowOrder(RowOrder.HOME)
         // The viewer's order of Home's rows (Settings → Row order); a row they hid never shows.
         val selections = SelectionRows.rows(state, RowOrder.HOME, now, kept, ROW_LENGTH)
@@ -719,7 +697,7 @@ object UiMappers {
             .filter { !it.hidden }.map { it.key }
         return HomeUiState(
             playlistName = state.activePlaylist?.name.orEmpty(),
-            updatedAt = state.content.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
+            updatedAt = state.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
             now = now,
             hero = hero,
             // Never a title watched, as the carousel ([Showcase.continueWatching]).
@@ -799,6 +777,70 @@ object UiMappers {
         ItemKind.CHANNEL, ItemKind.PERSON -> null
     }
 
+    /** The rows of a tab's categories (their first [ROW_LENGTH] titles) and its row of the latest titles. */
+    internal class Shelves(val byCategory: Map<String, List<ShowcaseItem>>, val all: List<ShowcaseItem>, val allCount: Int) {
+        /**
+         * The ones last made for a tab: they change with the catalogue and with what is hidden or left out, not with the
+         * viewer's progress nor with what TMDb says, which make the tab's state again many times an evening.
+         */
+        class Kept {
+            private class Made(val list: List<Any>, val versions: Any, val hidden: Set<String>, val byName: Set<String>, val watched: Set<String>, val shelves: Shelves)
+
+            @Volatile private var last: Made? = null
+
+            fun of(list: List<Any>, versions: Any, hidden: Set<String>, byName: Set<String>, watched: Set<String>, make: () -> Shelves): Shelves {
+                last?.let { if (it.list === list && it.versions === versions && it.hidden == hidden && it.byName == byName && it.watched == watched) return it.shelves }
+                shelvesMade.incrementAndGet()
+                return make().also { last = Made(list, versions, hidden, byName, watched, it) }
+            }
+
+            fun keepOnly(list: List<Any>) {
+                if (last?.list !== list) last = null
+            }
+
+            fun forget() {
+                last = null
+            }
+        }
+
+        private class Row {
+            val items = ArrayList<ShowcaseItem>()
+            val groups = IntArray(ROW_LENGTH)
+        }
+
+        companion object {
+            /** One pass, a card for the titles shown only: a card for each title of a large catalogue was tens of megabytes. */
+            fun <T> make(
+                list: List<T>, shown: (T) -> Boolean, category: (T) -> String, group: ((T) -> Int)?, addedAt: (T) -> Long?, card: (T) -> ShowcaseItem,
+            ): Shelves {
+                val rows = LinkedHashMap<String, Row>()
+                val seen = java.util.BitSet(list.size)
+                val once = ArrayList<T>(list.size)
+                for (title in list) {
+                    if (!shown(title)) continue
+                    // Not grouped, or not in a group: always a title of its own.
+                    val own = group?.invoke(title) ?: -1
+                    if (own < 0 || !seen[own]) {
+                        once += title
+                        if (own >= 0) seen.set(own)
+                    }
+                    val row = rows.getOrPut(category(title)) { Row() }
+                    val size = row.items.size
+                    if (size == ROW_LENGTH || (own >= 0 && (0 until size).any { row.groups[it] == own })) continue
+                    row.groups[size] = own
+                    row.items += card(title)
+                }
+                return Shelves(rows.mapValues { it.value.items }, latest(once, ROW_LENGTH, addedAt).map(card), once.size)
+            }
+        }
+    }
+
+    private val movieShelves = Shelves.Kept()
+    private val seriesShelves = Shelves.Kept()
+
+    /** How many times a tab's shelves were made (the tests). */
+    internal val shelvesMade = java.util.concurrent.atomic.AtomicInteger()
+
     private fun vodState(
         state: OndoState,
         series: Boolean,
@@ -816,29 +858,24 @@ object UiMappers {
         val watched = hiddenMovieIds(state)
         // A title whose own name carries a hidden language stays out of its category's row, and out of All.
         val byName = CategoryFilter.hiddenTitles(state)
-        val all: List<ShowcaseItem>
-        val allCount: Int
-        val byCategory: Map<String, List<ShowcaseItem>>
-        if (series) {
+        // Each title once in a category's row, in every category one of its versions is in; All: each once.
+        val shelves = if (series) {
             val shows = shows(state)
-            val shown = state.content.series.filter { it.categoryId !in hidden && it.id !in byName.series }
-            // Each series once in a category's row, in every category one of its versions is in.
-            byCategory = shown.groupBy { it.categoryId }.mapValues { (_, list) -> shows.distinct(list).map { ShowcaseItem.SeriesItem(it) } }
-            // All: each series once.
-            val distinct = shows.distinct(shown)
-            allCount = distinct.size
-            all = latest(distinct, ROW_LENGTH) { it.addedAt }.map { ShowcaseItem.SeriesItem(it) }
+            seriesShelves.of(state.content.series, shows, hidden, byName.series, emptySet()) {
+                Shelves.make(state.content.series, { it.categoryId !in hidden && it.id !in byName.series }, { it.categoryId }, if (shows.isGrouped) shows::groupOf else null, { it.addedAt }) {
+                    ShowcaseItem.SeriesItem(it)
+                }
+            }
         } else {
             val films = films(state)
-            val shown = state.content.movies.filter { it.categoryId !in hidden && it.id !in watched && it.id !in byName.movies }
-            // Each film once in a category's row, in every category one of its versions is in.
-            byCategory = shown.groupBy { it.categoryId }.mapValues { (_, list) -> films.distinct(list).map { ShowcaseItem.MovieItem(it) } }
-            // All: each film once, as the grid of the whole catalogue lists them (a list of the same movies, not copies).
-            val distinct = films.distinct(shown)
-            allCount = distinct.size
-            all = latest(distinct, ROW_LENGTH) { it.addedAt }.map { ShowcaseItem.MovieItem(it) }
+            movieShelves.of(state.content.movies, films, hidden, byName.movies, watched) {
+                Shelves.make(
+                    state.content.movies, { it.categoryId !in hidden && it.id !in watched && it.id !in byName.movies }, { it.categoryId },
+                    if (films.isGrouped) films::groupOf else null, { it.addedAt },
+                ) { ShowcaseItem.MovieItem(it) }
+            }
         }
-        val rows = categories.mapNotNull { category -> byCategory[category.id]?.take(ROW_LENGTH)?.let { CategoryRow(category, it) } }
+        val rows = categories.mapNotNull { category -> shelves.byCategory[category.id]?.let { CategoryRow(category, it) } }
         val kind = if (series) ItemKind.SERIES else ItemKind.MOVIE
         // The catalogue not read yet: a card's title is not in it for now. Once read, a title not in it is gone (no title).
         val reading = state.isRestoring || state.content.isEmpty
@@ -857,8 +894,8 @@ object UiMappers {
             myList = showcase.myList().filter { (it is ShowcaseItem.SeriesItem) == series },
             rows = rows,
             awardWinners = rowTitles(state, GridSource.AWARDS, series, now, ROW_LENGTH, showcase, hidden),
-            all = all,
-            allCount = allCount,
+            all = shelves.all,
+            allCount = shelves.allCount,
             newReleases = rowTitles(state, GridSource.NEW, series, now, ROW_LENGTH, showcase, hidden),
             trending = showcase.trending().filter { (it is ShowcaseItem.SeriesItem) == series },
             order = order,
@@ -1358,7 +1395,7 @@ object UiMappers {
     /**
      * A movie's page: its details, and its film's versions as badges ([MovieDetailUiState.versions]) with [selected] (one
      * the viewer picked on the page), else the default version ([defaultVersion]), the one Play plays and whose progress
-     * shows.
+     * shows. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun movieDetail(
         state: OndoState,
@@ -1367,6 +1404,8 @@ object UiMappers {
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
         specWords: StreamSpecs.Words = StreamSpecs.Words(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
+        plots: TitlePlots = TitlePlots(),
     ): MovieDetailUiState {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
@@ -1378,11 +1417,12 @@ object UiMappers {
             specDescription = specDescription,
             item = item,
             details = state.movieDetails[movie.id],
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(state.movieDetails[movie.id]?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             progress = progress(showcase.progress(version)),
             // A film is watched once one of its versions is.
             watched = films(state).versions(movie).any { showcase.progress(it)?.isFinished == true },
@@ -1399,7 +1439,7 @@ object UiMappers {
     /**
      * A series' page: its versions as badges ([SeriesDetailUiState.versions]) with [selected] (one the viewer picked on the
      * page), else the default version ([defaultSeriesVersion]); the page shows that version's seasons, episodes and
-     * progress, and its Play, My List and marks act on it.
+     * progress, and its Play, My List and marks act on it. [kept]: what the device kept of TMDb's answers, by poster key.
      */
     fun seriesDetail(
         state: OndoState,
@@ -1409,6 +1449,8 @@ object UiMappers {
         locale: Locale = Locale.getDefault(),
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
+        kept: Map<String, TitleMetadata> = emptyMap(),
+        plots: TitlePlots = TitlePlots(),
     ): SeriesDetailUiState {
         val showcase = showcase(state)
         val versions = visibleSeriesVersions(state, listed)
@@ -1426,11 +1468,12 @@ object UiMappers {
         return SeriesDetailUiState(
             item = item,
             details = details?.info,
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(details?.info?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
-            votes = tmdbRating(state, item),
+            votes = shownRating(state, item, kept[item.key]),
             seasons = seasons,
             selectedSeason = selectedSeason ?: next?.second?.number,
             next = next?.first,
@@ -1458,7 +1501,8 @@ object UiMappers {
             val active = playlist.id == state.activePlaylistId
             PlaylistSummary(
                 playlist.id, playlist.name, listOfNotNull(kindLabel(playlist.isXtream), host).joinToString(" · "), active, playlist.isXtream,
-                updatedAt = state.content.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                updatedAt = state.fetchedAt.takeIf { active && it > 0 && !state.content.isEmpty },
+                refreshWaits = active && state.refreshWaits,
             )
         },
         showAdultCategories = state.settings.showAdultCategories,
@@ -1682,6 +1726,10 @@ object UiMappers {
                 synchronized(cached) { cached[key]?.let { return it } }
                 val index = SearchIndex(content, hidden, hiddenTags, films, shows)
                 synchronized(cached) { return cached.getOrPut(key) { index } }
+            }
+
+            internal fun keepOnly(content: PlaylistContent) {
+                synchronized(cached) { cached.keys.removeAll { it.content !== content } }
             }
 
             internal fun forget() {

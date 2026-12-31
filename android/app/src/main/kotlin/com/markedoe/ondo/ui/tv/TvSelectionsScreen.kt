@@ -90,7 +90,7 @@ fun TvSelectionsScreen(state: SelectionsUiState, actions: SelectionsActions) {
             }
             items(state.selections, key = { it.id }) { selection ->
                 val tab = selection.tabs.firstOrNull() ?: RowOrder.HOME
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().keepsToItsLine(), verticalAlignment = Alignment.CenterVertically) {
                     ListItem(
                         selected = false,
                         onClick = { actions.onEdit(selection.id, tab) },

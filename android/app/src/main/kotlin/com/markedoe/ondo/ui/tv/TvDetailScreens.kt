@@ -8,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -157,16 +155,16 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
                 // 4K, Dolby Vision, HEVC, 5.1 AAC: what that version is made of, as far as it is known.
                 specBadges = state.specBadges,
                 specDescription = state.specDescription,
-                plot = details?.plot ?: movie.plot,
+                plot = state.plot,
                 director = details?.director,
                 progress = state.progress?.takeIf { resumable && it.fraction > 0f },
                 watched = state.watched,
             ) {
-                TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.focusMemory("detail-play", initial = true).testTag("detailPlay")) {
+                TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.onAWrappedLine().focusMemory("detail-play", initial = true).testTag("detailPlay")) {
                     ButtonLabel(Icons.Rounded.PlayArrow, playLabel(resumable))
                 }
                 if (resumable) {
-                    TvActionButton(onClick = actions.onPlayFromStart, modifier = Modifier.focusMemory("detail-fromStart").testTag("detailFromStart")) {
+                    TvActionButton(onClick = actions.onPlayFromStart, modifier = Modifier.onAWrappedLine().focusMemory("detail-fromStart").testTag("detailFromStart")) {
                         ButtonLabel(Icons.Rounded.Replay, stringResource(R.string.from_start))
                     }
                 }
@@ -217,13 +215,13 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                 award = state.awards.firstOrNull(),
                 facts = facts,
                 badges = listOfNotNull(MediaFormat.label(state.seasons.flatMap { s -> s.episodes.map { it.streamUrl } })),
-                plot = details?.plot ?: series.plot,
+                plot = state.plot,
                 director = details?.director ?: series.director,
                 progress = state.nextProgress?.takeIf { resumable && it.fraction > 0f },
                 watched = state.watched,
             ) {
                 state.next?.let { next ->
-                    TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.focusMemory("detail-play", initial = true).testTag("detailPlay")) {
+                    TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.onAWrappedLine().focusMemory("detail-play", initial = true).testTag("detailPlay")) {
                         ButtonLabel(Icons.Rounded.PlayArrow, stringResource(if (resumable) R.string.resume_episode else R.string.play_episode, next.code))
                     }
                 }
@@ -248,7 +246,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                     LazyRow(
                         contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.testTag("seasons"),
+                        modifier = Modifier.testTag("seasons").keepsToItsLine(),
                     ) {
                         items(state.seasons, key = { it.number }) { item ->
                             TvChip(
@@ -275,7 +273,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             }
         }
         season?.takeIf { it.episodes.isNotEmpty() }?.let { current ->
-            tvShelf(episodesTitle, "episodes", start = PageStart) {
+            tvShelf(episodesTitle, "episodes", start = PageStart, order = { current.episodes.map { "episode:${it.id}" } }) {
                 items(current.episodes, key = { it.id }) { episode ->
                     TvEpisodeCard(
                         episode,
@@ -328,7 +326,7 @@ private fun TvDetailHeader(
     /** What the version Play plays is made of ("4K", "Dolby Vision", "5.1 AAC"), after [badges]; and in words. */
     specBadges: List<String> = emptyList(),
     specDescription: String = "",
-    buttons: @Composable FlowRowScope.() -> Unit,
+    buttons: @Composable () -> Unit,
 ) {
     val ink = TvTokens.Ink
     Box(Modifier.fillMaxWidth().heightIn(min = 280.dp).bringIntoViewAsAWhole().testTag("detailHeader")) {
@@ -373,10 +371,9 @@ private fun TvDetailHeader(
                 )
             }
             // Four buttons in a long language go on two lines rather than squeezing the last one.
-            FlowRow(
+            TvWrappedLines(
                 Modifier.padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                itemVerticalAlignment = Alignment.Top,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = buttons,
             )
@@ -474,15 +471,20 @@ private fun RowScope.ButtonLabel(icon: ImageVector, text: String) {
 @Composable
 private fun WatchedButton(watched: Boolean, onClick: () -> Unit) {
     val state = stringResource(if (watched) R.string.watched else R.string.not_watched)
-    TvActionButton(onClick = onClick, modifier = Modifier.focusMemory("detail-watched").semantics { stateDescription = state }.testTag("detailWatched")) {
-        ButtonLabel(if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline, stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched))
-    }
+    // Round, its words beneath it: beside Resume and From Start, long words on a button of their own would send the last
+    // button to a line of its own in most languages.
+    TvCircleAction(
+        if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+        stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched),
+        onClick = onClick,
+        modifier = Modifier.onAWrappedLine().focusMemory("detail-watched").semantics { stateDescription = state }.testTag("detailWatched"),
+    )
 }
 
 /** The provider's trailer, in the YouTube app. */
 @Composable
 private fun TrailerButton(youTubeId: String, actions: DetailActions) {
-    TvCircleAction(Icons.Rounded.OndemandVideo, trailerLabel(), onClick = { actions.onTrailer(youTubeId) }, modifier = Modifier.focusMemory("detail-trailer").testTag("detailTrailer"))
+    TvCircleAction(Icons.Rounded.OndemandVideo, trailerLabel(), onClick = { actions.onTrailer(youTubeId) }, modifier = Modifier.onAWrappedLine().focusMemory("detail-trailer").testTag("detailTrailer"))
 }
 
 @Composable
@@ -492,7 +494,7 @@ private fun MyListButton(inMyList: Boolean, onClick: () -> Unit) {
         myListIcon(inMyList),
         stringResource(R.string.my_list),
         onClick = onClick,
-        modifier = Modifier.focusMemory("detail-myList").semantics { stateDescription = state }.testTag("detailMyList"),
+        modifier = Modifier.onAWrappedLine().focusMemory("detail-myList").semantics { stateDescription = state }.testTag("detailMyList"),
     )
 }
 
@@ -504,7 +506,7 @@ private fun CollectionButton(collections: List<CollectionChoice>, requester: Foc
         if (held) Icons.Rounded.LibraryAddCheck else Icons.Rounded.LibraryAdd,
         stringResource(R.string.collection),
         onClick = onClick,
-        modifier = Modifier.focusRequester(requester).focusMemory("detail-collection").testTag("detailCollection"),
+        modifier = Modifier.onAWrappedLine().focusRequester(requester).focusMemory("detail-collection").testTag("detailCollection"),
     )
 }
 
@@ -699,6 +701,7 @@ private fun LazyListScope.peopleShelf(director: String?, cast: String?, faces: M
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(directors, key = { "director:$it" }) { name ->
                         TvPersonCard(name, onClick = { actions.onPerson(name) }, role = directorLabel, photoUrl = faces[TextNormalizer.normalize(name)], modifier = Modifier.focusMemory("person:$name"))
@@ -728,6 +731,7 @@ private fun LazyListScope.awardsShelf(awards: List<AwardRow>, actions: DetailAct
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(awards, key = { "${it.awardId}:${it.year}:${it.name}" }) { award ->
                         val status = when {
@@ -762,7 +766,7 @@ private fun LazyListScope.versionsShelf(versions: List<VersionChip>, selected: S
             LazyRow(
                 contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.testTag("versions"),
+                modifier = Modifier.testTag("versions").keepsToItsLine(),
             ) {
                 // Keyed by each chip's first stream: a chip that splits as specs arrive moves none of the others.
                 val keys = versionKeys(versions)
@@ -792,7 +796,7 @@ private fun LazyListScope.exploreShelf(genre: String?, year: Int?, actions: Deta
             LazyRow(
                 contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.testTag("explore"),
+                modifier = Modifier.testTag("explore").keepsToItsLine(),
             ) {
                 items(genres, key = { "genre:$it" }) { value ->
                     TvChip(
@@ -831,6 +835,7 @@ private fun LazyListScope.similarShelf(similar: List<ShowcaseItem>, actions: Det
                 LazyRow(
                     contentPadding = PaddingValues(start = PageStart, end = TvTokens.EdgeEnd, top = 8.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvTokens.CardGap),
+                    modifier = Modifier.keepsToItsLine(),
                 ) {
                     items(similar, key = { it.key }) { item ->
                         TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("similar:${item.key}"))

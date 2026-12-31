@@ -128,6 +128,8 @@ data class WatchProgress(val fraction: Float, val minutesLeft: Int, val finished
 data class MovieDetailUiState(
     val item: ShowcaseItem.MovieItem,
     val details: MediaDetails? = null,
+    /** What it is about, as shown ([com.markedoe.ondo.ui.TitlePlots]). */
+    val plot: String? = details?.plot ?: item.movie.plot,
     /** The provider's backdrop, else TMDb's (see `UiMappers.backdrop`). */
     val backdropUrl: String? = null,
     /** TMDb's picture of the title (its logo), shown in place of its name on a TV. */
@@ -163,6 +165,8 @@ data class MovieDetailUiState(
 data class SeriesDetailUiState(
     val item: ShowcaseItem.SeriesItem,
     val details: MediaDetails? = null,
+    /** What it is about, as shown ([com.markedoe.ondo.ui.TitlePlots]). */
+    val plot: String? = details?.plot ?: item.series.plot,
     /** The provider's backdrop, else TMDb's (see `UiMappers.backdrop`). */
     val backdropUrl: String? = null,
     /** TMDb's picture of the title (its logo), shown in place of its name on a TV. */
@@ -328,7 +332,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
                     }
                 }
             }
-            item { TextBlock(state.details?.plot ?: movie.plot, state.details, metrics, actions, year = movie.year, genre = state.details?.genre) }
+            item { TextBlock(state.plot, state.details, metrics, actions, year = movie.year, genre = state.details?.genre) }
             peopleRow(state.details?.director, state.details?.cast, state.faces, metrics, actions)
             if (state.awards.isNotEmpty()) item { AwardsBlock(state.awards, metrics) { actions.onBrowse(BrowseKind.AWARD, it) } }
             similarRow(state.similar, metrics, actions)
@@ -436,7 +440,7 @@ fun SeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                     }
                 }
             }
-            item { TextBlock(state.details?.plot ?: series.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
+            item { TextBlock(state.plot, state.details, metrics, actions, year = series.year, genre = state.details?.genre ?: series.genre) }
             peopleRow(state.details?.director ?: series.director, state.details?.cast ?: series.cast, state.faces, metrics, actions)
             state.error?.let { error -> item { PageMark(PageState.ERROR); Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = metrics.gutter)) } }
             if (state.seasons.size > 1) {

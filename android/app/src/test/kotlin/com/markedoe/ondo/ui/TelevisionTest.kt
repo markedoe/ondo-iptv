@@ -10,6 +10,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -447,7 +448,9 @@ class TelevisionTest {
         compose.mainClock.autoAdvance = false
         press(Key.DirectionRight)
         compose.mainClock.advanceTimeBy(100)
-        assertTrue("a spinner shows the tab about to open", compose.onAllNodesWithTag("tabOpening", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        val spinner = compose.onAllNodesWithTag("tabOpening", useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("a spinner shows the tab about to open", spinner.isNotEmpty())
+        assertEquals("said as work in progress", ProgressBarRangeInfo.Indeterminate, spinner.first().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo))
         compose.mainClock.autoAdvance = true
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("vod").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("tabMovies", focusedTag())

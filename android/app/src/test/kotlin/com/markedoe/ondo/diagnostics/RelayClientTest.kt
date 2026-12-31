@@ -60,6 +60,21 @@ class RelayClientTest {
         assertEquals("Ondo/9.9.9 diagnostics", batch.getHeader("User-Agent"))
     }
 
+    /** The player's "Report a playback problem": a relay deployed before it has no such address. */
+    @Test
+    fun aReportAsksForASessionWithoutACode() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"session":"ABCD2345","token":"token-example"}"""))
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"reason":"too-many"}"""))
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(RelayClaim(ClaimAnswer.ACCEPTED, "ABCD2345", "token-example"), client.report(address))
+        val asked = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("POST /v1/report", "${asked.method} ${asked.path}")
+        assertEquals("{}", asked.body.readUtf8())
+        assertEquals("Ondo/9.9.9 diagnostics", asked.getHeader("User-Agent"))
+        assertEquals(RelayClaim(ClaimAnswer.TOO_MANY), client.report(address))
+        assertEquals(RelayClaim(ClaimAnswer.UNREACHABLE), client.report(address))
+    }
+
     @Test
     fun aRefusedOrTooManyCodeSaysSo() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"reason":"bad-code"}"""))

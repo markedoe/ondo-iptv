@@ -52,6 +52,9 @@ class UiRecorder(private val window: Window, sink: DiagnosticsSink) {
         return answer
     }
 
+    /** The activity is no longer on screen: a key that opened another one gets no frame here. */
+    fun left() = stats.left()
+
     fun stop() {
         runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
         handler.removeCallbacks(summary)
@@ -98,6 +101,11 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
         // The first frame begun after the key was answered is the one that shows it.
         if (startNanos < key.handled) return
         pending = null
+        // It changed nothing: this frame is another thing's, seconds later on a page that stands still.
+        if (startNanos - key.handled > SHOWN_WITHIN_NANOS) {
+            withoutFrame++
+            return
+        }
         val ms = (endNanos - key.pressed) / 1_000_000L
         keys.add(ms)
         if (ms > SLOW_KEY_MS) {
@@ -118,6 +126,15 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
         if (before != null && handledNanos - before.handled < NO_FRAME_NANOS) return
         if (before != null) withoutFrame++
         pending = Key(name(code), current, pressedNanos, handledNanos)
+    }
+
+    /**
+     * The window is no longer drawn: the key that waits for its frame is let go. OK on a film would otherwise be timed to
+     * the first frame of Home after the film, minutes later.
+     */
+    @Synchronized
+    fun left() {
+        pending = null
     }
 
     /** The summary since the last one, if anything moved. */
@@ -171,6 +188,9 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
 
         /** A key with no frame this long after it changed nothing on screen. */
         private const val NO_FRAME_NANOS = 100_000_000L
+
+        /** A frame begun later than this after a key does not show that key. */
+        private const val SHOWN_WITHIN_NANOS = 1_000_000_000L
     }
 }
 

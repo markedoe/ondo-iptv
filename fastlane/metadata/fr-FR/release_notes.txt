@@ -1,5 +1,8 @@
-• Vous pouvez masquer le carrousel de l'accueil (Réglages, Ordre des rangées)
+• Sous-titres en avance ou en retard ? La synchronisation des sous-titres du lecteur les décale pendant le film, et Ondo la retient pour ce titre (fichiers de sous-titres et flux lus par le moteur VLC)
+• Avec TMDb, les résumés s'affichent dans votre langue quand TMDb en a un
+• Un film, un épisode, un replay ou une chaîne qui se fige est relancé tout seul. S'il ne peut pas reprendre, un message clair dit pourquoi, avec Réessayer
+• Rien ne s'actualise pendant que vous regardez : les playlists et le guide attendent la fin de la lecture
 • Quand la source d'un film ou d'un épisode est lente, le lecteur le dit et demande s'il faut patienter ou passer à une autre version, quand il y en a une. Rien ne change sans vous
-• Une lecture qui ne peut pas reprendre se termine maintenant par un message clair et Réessayer au lieu d'essayer sans fin, et les chaînes en direct se reconnectent plus vite
+• Le carrousel de l'accueil change chaque jour et ne ramène plus les mêmes titres
+• Le carrousel de l'accueil peut être masqué (Réglages, Ordre des rangées)
 • Pour une série en plusieurs versions, ce que vous avez vu est retenu pour chaque version, et les versions d'un même titre sont mieux regroupées
-• Un même épisode proposé deux fois n'apparaît plus qu'une fois

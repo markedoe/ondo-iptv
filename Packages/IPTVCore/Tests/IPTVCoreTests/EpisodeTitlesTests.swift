@@ -152,6 +152,6 @@ final class EpisodeTitlesTests: XCTestCase {
         XCTAssertEqual(info.cast.map(\.name), ["John Krasinski", "Nina Hoss"], "every season's, in their billing order")
         let asked = try XCTUnwrap(http.requested.first { $0.path == "/3/tv/73375" })
         let appended = URLComponents(url: asked, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "append_to_response" }?.value
-        XCTAssertEqual(appended, "aggregate_credits")
+        XCTAssertEqual(appended, "aggregate_credits,translations")
     }
 }

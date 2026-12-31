@@ -71,7 +71,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.tv.material3.Card
@@ -117,6 +119,9 @@ private val HOME_ROW_LEAD = 50.dp
 
 /** The space between Home's rows. */
 private val HOME_ROW_GAP = 22.dp
+
+/** The shortest row of Home, its name included (the channels', with nothing written under their names). */
+private val SHORTEST_ROW = 190.dp
 private val HeroShape = RoundedCornerShape(16.dp)
 private const val HERO_ADVANCE_MS = 8_000L
 
@@ -161,7 +166,12 @@ fun TvHomeScreen(
     // Nothing to focus: no carousel, no card, no row shown (the viewer may have hidden them all).
     val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty() && !state.nothingToShow
     val memory = LocalFocusMemory.current
-    LaunchedEffect(empty) { if (empty) memory?.given() }
+    LaunchedEffect(empty) {
+        if (!empty) return@LaunchedEffect
+        // Once the rows are gone: the card that had the focus waits for its row ([FocusMemory.awaiting]).
+        withFrameNanos { }
+        if (memory?.awaiting != true) memory?.given()
+    }
     // A playlist without featured titles has its name and when it was updated above the channels.
     val focusManager = LocalFocusManager.current
     // A card taken away hands the remote on before it goes: to the next card of its row, or the one before; the last
@@ -201,6 +211,11 @@ fun TvHomeScreen(
     val heroHeight = { lerp(fullHeight, compactHeight, compactness) }
     // Kept here, not in the rows: the same list whether the featured titles are there yet or not.
     val listState = rememberTabListState()
+    // A refresh takes rows away and brings them back: the focus stays with the title's row, never on the carousel's buttons.
+    KeepsFocusInItsRow(listState, state.shownRows, busy = state.isLoading || state.isRestoring || state.pending != null) {
+        val above = (if (heroRoom) 0 else 1) + (if (state.tagSuggestion != null) 1 else 0)
+        state.shownRows.mapIndexed { index, row -> above + index to state.focusKeys(row) }
+    }
     // A row coming above the first one while the list is at its top, the remote not in it (a selection's titles worked
     // out after Home was drawn): the list stays at its top, the new row shown, rather than kept on the row that was
     // first (a lazy list keeps its first item in place).
@@ -265,7 +280,7 @@ fun TvHomeScreen(
             return
         }
         handedTo.key = key
-        memory?.handTo(key)
+        memory.handTo(key)
     }
     LaunchedEffect(firstItem, initialKey) {
         if (viewerMoved || bar?.browsing == true) return@LaunchedEffect
@@ -328,7 +343,7 @@ fun TvHomeScreen(
     LaunchedEffect(restoring, carouselChanged, initialKey) {
         val key = initialKey
         if (!carouselChanged || restoring == null || key == null || restoring == key) return@LaunchedEffect
-        memory?.handTo(key)
+        memory.handTo(key)
     }
     var handledLaunch by rememberSaveable { mutableLongStateOf(launch) }
     LaunchedEffect(launch) {
@@ -378,14 +393,17 @@ fun TvHomeScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .onFocusChanged { rowsHaveFocus = it.hasFocus }
-                .tallerBy { if (heroRoom) heroHeight() - compactHeight else 0.dp }
+                .tallerBy { if (heroRoom) heroHeight().roundToPx() - compactHeight.roundToPx() else 0 }
                 .testTag("homeRows")
             val headerHeight = remember { HeaderHeight() }
+            // Under the frame, room enough after the last row for it too to come up to its place, however short it is: never
+            // lower, with the row above it still showing.
+            val endRoom = (windowHeight - tvTopBarSpace() - compactHeight - SHORTEST_ROW).coerceAtLeast(40.dp)
             val rows: @Composable () -> Unit = {
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
-                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = if (heroRoom) endRoom else 40.dp),
                     verticalArrangement = Arrangement.spacedBy(HOME_ROW_GAP),
                 ) {
                     if (!heroRoom) item(key = "hero") { TvHomeHeader(state, Modifier.onSizeChanged { headerHeight.pixels = it.height }) }
@@ -398,37 +416,37 @@ fun TvHomeScreen(
                     }
                     // The rows in the viewer's order (Settings → Row order), those hidden left out.
                     for (key in state.shownRows) when (key) {
-                        RowOrder.HOME_CONTINUE_MOVIES -> tvShelf(titles.movies, "shelfResumeMovies") {
+                        RowOrder.HOME_CONTINUE_MOVIES -> tvShelf(titles.movies, "shelfResumeMovies", order = { resumeMovies.map { "resume:${it.key}" } }) {
                             items(resumeMovies, key = { it.key }) { item ->
                                 TvResumeCard(item, onClick = { actions.onResume(item) }, modifier = Modifier.focusMemory("resume:${item.key}"), preparing = item.key == preparingKey, onRemove = if (item.upNext) null else ({ removeResume(resumeMovies, item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                             }
                         }
-                        RowOrder.HOME_CONTINUE_SERIES -> tvShelf(titles.series, "shelfResumeSeries") {
+                        RowOrder.HOME_CONTINUE_SERIES -> tvShelf(titles.series, "shelfResumeSeries", order = { resumeSeries.map { "resume:${it.key}" } }) {
                             items(resumeSeries, key = { it.key }) { item ->
                                 TvResumeCard(item, onClick = { actions.onResume(item) }, modifier = Modifier.focusMemory("resume:${item.key}"), preparing = item.key == preparingKey, onRemove = if (item.upNext) null else ({ removeResume(resumeSeries, item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                             }
                         }
-                        RowOrder.MY_LIST -> tvShelf(titles.myList, "shelfMyList") {
+                        RowOrder.MY_LIST -> tvShelf(titles.myList, "shelfMyList", order = { state.myList.map { "myList:${it.key}" } }) {
                             items(state.myList, key = { it.key }) { item ->
                                 CompositionLocalProvider(LocalShowsMyList provides true) { TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("myList:${item.key}")) }
                             }
                             item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllMyList, tall = true, modifier = Modifier.focusMemory("myList:seeAll")) }
                         }
                         RowOrder.HOME_CHANNELS -> channelShelf(state, titles.channels, actions)
-                        RowOrder.HOME_NEW_MOVIES -> tvShelf(titles.newMovies, "shelfNewMovies") {
+                        RowOrder.HOME_NEW_MOVIES -> tvShelf(titles.newMovies, "shelfNewMovies", order = { state.newMovies.map { "newMovies:${it.key}" } }) {
                             items(state.newMovies, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("newMovies:${item.key}")) }
                             item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllRow(GridSource.NEW, false) }, tall = true, modifier = Modifier.focusMemory("newMovies:seeAll")) }
                         }
-                        RowOrder.HOME_NEW_SERIES -> tvShelf(titles.newSeries, "shelfNewSeries") {
+                        RowOrder.HOME_NEW_SERIES -> tvShelf(titles.newSeries, "shelfNewSeries", order = { state.newSeries.map { "newSeries:${it.key}" } }) {
                             items(state.newSeries, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("newSeries:${item.key}")) }
                             item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllRow(GridSource.NEW, true) }, tall = true, modifier = Modifier.focusMemory("newSeries:seeAll")) }
                         }
-                        RowOrder.TRENDING -> tvShelf(titles.trending, "shelfTrending") {
+                        RowOrder.TRENDING -> tvShelf(titles.trending, "shelfTrending", order = { state.trending.map { "trending:${it.key}" } }) {
                             items(state.trending, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("trending:${item.key}")) }
                         }
                         // A selection's row: the titles of its tags, a new pick every day.
                         else -> state.selections[key]?.let { row ->
-                            tvShelf(selectionTitles[key].orEmpty(), "shelfSelection-${row.id}") {
+                            tvShelf(selectionTitles[key].orEmpty(), "shelfSelection-${row.id}", order = { row.items.map { "sel:${row.id}:${it.key}" } }) {
                                 items(row.items, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("sel:${row.id}:${item.key}")) }
                                 item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllSelection(row.id) }, tall = true, modifier = Modifier.focusMemory("sel:${row.id}:seeAll")) }
                             }
@@ -448,22 +466,30 @@ fun TvHomeScreen(
                     }
                 }
             }
-            // Without the frame, how far down the rows are: known while the header or what follows it is the first in view.
+            // How far down the rows are: known while the first item (the first row; without the frame, the header) is the
+            // first in view, or what follows the header.
             val rowGap = with(LocalDensity.current) { HOME_ROW_GAP.roundToPx() }
             val scrolled: () -> Float? = {
                 Snapshot.withoutReadObservation {
                     val offset = listState.firstVisibleItemScrollOffset
                     when (listState.firstVisibleItemIndex) {
                         0 -> offset.toFloat()
-                        1 -> headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
+                        1 -> if (heroRoom) null else headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
                         else -> null
                     }
+                }
+            }
+            // Where the first item ends with the rows at their top: known while it shows, as [scrolled] is.
+            val firstEnd: () -> Float = {
+                Snapshot.withoutReadObservation {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { (info.beforeContentPadding + it.size).toFloat() } ?: 0f
                 }
             }
             CompositionLocalProvider(LocalFocusedTitle provides focus) {
                 // Under the frame, the focused card lands at the same place at every press, never down to the screen's
                 // bottom: the rows run to it, the 5 % a TV may crop kept below the focused card.
-                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, content = rows)
+                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, firstEnd = firstEnd, scrolled = scrolled, content = rows)
                 // Without it, the first row (or the message's button) keeps Home at its very top, its header whole.
                 else TvPageTopList(edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
             }
@@ -471,15 +497,27 @@ fun TvHomeScreen(
     }
 }
 
+/** The focus keys of the cards of Home's row [key], in their order, as its shelf gives them. */
+private fun HomeUiState.focusKeys(key: String): List<String> = when (key) {
+    RowOrder.HOME_CONTINUE_MOVIES -> continueWatching.filter { !it.isSeries }.map { "resume:${it.key}" }
+    RowOrder.HOME_CONTINUE_SERIES -> continueWatching.filter { it.isSeries }.map { "resume:${it.key}" }
+    RowOrder.MY_LIST -> myList.map { "myList:${it.key}" }
+    RowOrder.HOME_CHANNELS -> channels.map { "channel:${it.channel.id}" }
+    RowOrder.HOME_NEW_MOVIES -> newMovies.map { "newMovies:${it.key}" }
+    RowOrder.HOME_NEW_SERIES -> newSeries.map { "newSeries:${it.key}" }
+    RowOrder.TRENDING -> trending.map { "trending:${it.key}" }
+    else -> selections[key]?.let { row -> row.items.map { "sel:${row.id}:${it.key}" } }.orEmpty()
+}
+
 private data class HomeTitles(val movies: String, val series: String, val myList: String, val newMovies: String, val newSeries: String, val trending: String, val channels: String)
 
 private fun androidx.compose.foundation.lazy.LazyListScope.channelShelf(state: HomeUiState, title: String, actions: HomeActions) {
     if (state.channels.isEmpty()) return
-    tvShelf(title, "shelfChannels") {
+    tvShelf(title, "shelfChannels", order = { state.channels.map { "channel:${it.channel.id}" } }) {
         items(state.channels, key = { it.channel.id }) { row ->
             TvChannelCard(row, onClick = { actions.onPlayChannel(row) }, modifier = Modifier.focusMemory("channel:${row.channel.id}"))
         }
-        item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllLive, tall = false, modifier = Modifier.focusMemory("channels:seeAll")) }
+        item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllLive, tall = false, modifier = Modifier.focusMemory("channel:seeAll")) }
     }
 }
 
@@ -557,7 +595,7 @@ private fun TvHero(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(heroHeight())
+                .laidOutHeight(heroHeight)
                 .clip(HeroShape)
                 .testTag("heroFrame"),
         ) {
@@ -589,12 +627,12 @@ private fun TvHero(
                         color = Color.White.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 8.dp).testTag("heroMeta"),
                     )
                     page.plot?.takeIf { it.isNotBlank() }?.let { HeroPlot(it, Modifier.weight(1f, fill = false)) }
                 }
                 Row(
-                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp),
+                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp).keepsToItsLine(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -710,11 +748,11 @@ private fun TvHeroPlaceholder(height: Dp, step: HomeStep, onFocus: (Boolean) -> 
 }
 
 /**
- * Measures the content [extra] taller than the room it is given, its top where it is: the part beyond hangs below
+ * Measures the content [extra] pixels taller than the room it is given, its top where it is: the part beyond hangs below
  * (off the screen at the page's bottom). The room it takes in its parent stays what it was given.
  */
-private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, constraints ->
-    val more = extra().roundToPx().coerceAtLeast(0)
+private fun Modifier.tallerBy(extra: Density.() -> Int): Modifier = layout { measurable, constraints ->
+    val more = extra().coerceAtLeast(0)
     if (!constraints.hasBoundedHeight || more == 0) {
         val placeable = measurable.measure(constraints)
         return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -722,6 +760,13 @@ private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, 
     val height = constraints.maxHeight + more
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+}
+
+/** As tall as [height] says, read as it is laid out: what is inside is not composed again at each frame it changes. */
+private fun Modifier.laidOutHeight(height: () -> Dp): Modifier = layout { measurable, constraints ->
+    val pixels = constraints.constrainHeight(height().roundToPx())
+    val placeable = measurable.measure(constraints.copy(minHeight = pixels, maxHeight = pixels))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** How long the frame takes to grow or shrink as the remote goes from its buttons to the rows and back. */
@@ -830,7 +875,7 @@ private fun TvTagSuggestion(suggestion: TagSuggestion, actions: HomeActions) {
     ) {
         Text(stringResource(R.string.tag_suggestion_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(pluralStringResource(R.plurals.tag_suggestion_message, count, count, kept), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Answered, the suggestion goes with the button that has the focus: Home takes the focus back (focusMemory).
             TvActionButton(onClick = { actions.onAcceptSuggestion(suggestion) }, modifier = Modifier.focusMemory("suggestion-keep").testTag("keepMyLanguages")) { Text(stringResource(R.string.keep_only_these)) }
             TvActionButton(onClick = actions.onChooseCategories, modifier = Modifier.focusMemory("suggestion-choose")) { Text(stringResource(R.string.choose)) }

@@ -23,6 +23,7 @@ extension PlayerController {
                 // The watchdogs of a film or an episode (PlayerController+Recovery), with or without an engine's sample.
                 self.sampleRecovery(receivedBytes: sample?.receivedBytes ?? 0)
                 self.sampleLive()
+                self.sampleStuck()
             }
         }
     }

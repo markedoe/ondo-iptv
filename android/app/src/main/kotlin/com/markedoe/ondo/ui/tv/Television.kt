@@ -7,8 +7,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -39,12 +44,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -56,7 +63,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -68,6 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
@@ -133,19 +147,106 @@ fun TvRow(content: @Composable () -> Unit) {
 }
 
 /**
- * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): the focused card [lead] pixels below the
- * list's top (room for its row's name above it), rather than a third of the way. A card already wholly in view, at
- * least [lead] below the top and its grown frame ([CARD_FOCUS_SCALE]) at least [edge] pixels above the list's bottom,
- * stays where it is: moving along a row on screen moves only the focus, the rows never jump under it (the first row,
- * right below the header, as any other). A list that runs to the screen's bottom keeps the 5 % a TV may crop as its
- * [edge]: a focused card never touches the screen's bottom.
+ * On a TV, the card with the focus in [row] stays whole on screen when the cards change places under it: back from a film
+ * that moved to the front of "Continue watching", say. The row keeps its first card in place then, and the focused one
+ * goes wherever its new place is, off screen too. It is scrolled as if the remote had just reached the card. The card a
+ * page gives the focus back to ([FocusMemory.restore]) is brought on screen likewise, for it to take it. A row at its
+ * start stays there: a card that comes first shows. [cards]: the cards' keys in the page's focus memory, in their order,
+ * the first ones of the row.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun KeepsFocusedCardWhole(row: LazyListState, cards: () -> List<String>) {
+    if (!isTelevision()) return
+    val order = cards()
+    val memory = LocalFocusMemory.current
+    val seen = remember { SeenOrder(order) }
+    if (seen.order != order) {
+        seen.order = order
+        Snapshot.withoutReadObservation {
+            if (row.firstVisibleItemIndex == 0 && row.firstVisibleItemScrollOffset == 0) row.requestScrollToItem(0)
+        }
+    }
+    // Before the cards themselves change (they are composed as the row is laid out): the card with the focus gone, the
+    // remote goes on from beside it.
+    SideEffect { memory?.row(row, order) }
+    DisposableEffect(memory, row) { onDispose { memory?.rowLeft(row) } }
+    val restoring = memory?.restore
+    LaunchedEffect(order, restoring) {
+        val index = order.indexOf(restoring ?: memory?.last ?: return@LaunchedEffect)
+        if (index < 0) return@LaunchedEffect
+        // Laid out in their new order.
+        withFrameNanos { }
+        val shown = row.layoutInfo
+        val width = shown.viewportSize.width
+        val card = shown.visibleItemsInfo.firstOrNull { it.index == index }
+        if (card == null) {
+            row.scrollToItem(index, -(width / 8 + shown.viewportStartOffset))
+        } else {
+            val distance = TvRowScrolling.calculateScrollDistance((card.offset - shown.viewportStartOffset).toFloat(), card.size.toFloat(), width.toFloat())
+            if (distance != 0f) row.scrollBy(distance)
+        }
+    }
+}
+
+/**
+ * A page of rows ([KeepsFocusedCardWhole]) whose rows come and go (Home, the Movies and Series tabs, as the catalogue is
+ * refreshed): the row of the card the focus goes back to is brought into view for it to take it, and the page says what
+ * [FocusEntry] needs while that row is not there. [rows]: each row's place in [list] and its cards' keys, in their order;
+ * asked for only when needed. [shown]: what changes when they do. [busy]: the catalogue is being read or fetched.
+ */
+@Composable
+fun KeepsFocusInItsRow(list: LazyListState, shown: Any?, busy: Boolean, rows: () -> List<Pair<Int, List<String>>>) {
+    if (!isTelevision()) return
+    val memory = LocalFocusMemory.current ?: return
+    val now by rememberUpdatedState(rows)
+    val working by rememberUpdatedState(busy)
+    DisposableEffect(memory) {
+        val page = FocusMemory.Rows(busy = { working }, all = { now().map { it.second } })
+        memory.page = page
+        onDispose { if (memory.page === page) memory.page = null }
+    }
+    val restoring = memory.restore
+    LaunchedEffect(restoring, shown) {
+        if (restoring == null) return@LaunchedEffect
+        val index = now().firstOrNull { memory.expectedIn(it.second) }?.first ?: return@LaunchedEffect
+        withFrameNanos { }
+        if (memory.restore != restoring || index >= list.layoutInfo.totalItemsCount) return@LaunchedEffect
+        if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
+    }
+}
+
+/** The order of a row's cards the last time it was composed ([KeepsFocusedCardWhole]). */
+private class SeenOrder(var order: List<String>)
+
+/**
+ * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): each row has one place, its focused card
+ * [lead] pixels below the list's top (room for its row's name above it), wherever the remote comes from. The first one
+ * keeps the list at its very top when it shows whole there, right below the header: [scrolled], how far down the list is
+ * in pixels, null when not known, and [firstEnd], where the list's first item ends with the list at its top. Only the
+ * first: on a tall window a short second row shows whole there too, and [scrolled] is known on the way down to it but
+ * not on the way back up.
+ *
+ * The answer never depends on how much of the card shows now: a scroll asks again at every frame and stops at the first
+ * 0, so "already whole in view: stay" left the row wherever it first showed whole, lower or higher with the frames'
+ * pace, the row above it still half on screen. Its grown frame ([CARD_FOCUS_SCALE]) stays at least [edge] pixels above
+ * the list's bottom. A list that runs to the screen's bottom keeps the 5 % a TV may crop as its [edge]: a focused card
+ * never touches the screen's bottom. [firstEdge]: the first row's own, with the list at its top, where nothing scrolled it
+ * as the page opened: a list that stops short of the screen's bottom needs none.
  */
 @ExperimentalFoundationApi
-class TvPinnedScrolling(private val lead: Float, private val edge: Float = 0f) : BringIntoViewSpec {
+class TvPinnedScrolling(
+    private val lead: Float,
+    private val edge: Float = 0f,
+    private val firstEnd: () -> Float = { 0f },
+    private val firstEdge: Float = edge,
+    private val scrolled: () -> Float? = { null },
+) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         // Where the card's own end may come at most: its frame drawn grown around its middle stays above the edge.
         val end = containerSize - edge - size * CARD_FOCUS_SPILL
-        if (offset >= lead && offset + size <= end) return 0f
+        val down = scrolled()
+        if (down != null && offset + down < firstEnd() && offset + down + size <= end + edge - firstEdge) return if (down == 0f) 0f else -down
         return offset - lead.coerceAtMost((end - size).coerceAtLeast(0f))
     }
 }
@@ -192,12 +293,21 @@ fun TvPageTopList(edge: Dp, scrolled: () -> Float?, content: @Composable () -> U
 
 /**
  * [content]'s list scrolls as [TvPinnedScrolling] says on a TV, the focused card [lead] below its top and clear of
- * [edge] at its bottom, or with [byRows] as [TvRowPivotScrolling] says, the focused row's start at [lead]; elsewhere,
- * as it is.
+ * [edge] at its bottom ([scrolled]: how far down the list is, when known; [firstEnd]: where its first item ends;
+ * [firstEdge]: the first row's [edge], the list at its top), or with [byRows] as [TvRowPivotScrolling]
+ * says, the focused row's start at [lead]; elsewhere, as it is.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, content: @Composable () -> Unit) {
+fun TvPinnedHeaderList(
+    lead: Dp,
+    byRows: Boolean = false,
+    edge: Dp = 0.dp,
+    firstEdge: Dp = edge,
+    firstEnd: () -> Float = { 0f },
+    scrolled: () -> Float? = { null },
+    content: @Composable () -> Unit,
+) {
     if (LocalBringIntoViewSpec.current !== TvScrolling) {
         content()
         return
@@ -205,7 +315,12 @@ fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, conte
     val density = LocalDensity.current
     val pixels = with(density) { lead.toPx() }
     val edgePixels = with(density) { edge.toPx() }
-    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels) }
+    val firstEdgePixels = with(density) { firstEdge.toPx() }
+    val down by rememberUpdatedState(scrolled)
+    val end by rememberUpdatedState(firstEnd)
+    val spec = remember(pixels, edgePixels, firstEdgePixels, byRows) {
+        if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels, firstEnd = { end() }, firstEdge = firstEdgePixels) { down() }
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
@@ -358,6 +473,95 @@ private fun Modifier.grownFrame(focused: Boolean, shape: Shape, grow: Float, fra
             scaleY = scale
         }
         .border(3.dp, color, shape)
+}
+
+/**
+ * A line of items beside each other on a TV (a row of cards, a line of buttons or chips): Left and Right move along it
+ * and stop at its ends. Without it, Compose takes them past an end to whatever reaches further that way anywhere on the
+ * page, a line above or below or the top bar. [start] or [end] false: that way out leads somewhere (Settings' sections,
+ * before its rows: on their left, on their right in Arabic). Elsewhere, nothing.
+ */
+fun Modifier.keepsToItsLine(start: Boolean = true, end: Boolean = true): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val kept = listOfNotNull(
+        FocusDirection.Left.takeIf { if (leftToRight) start else end },
+        FocusDirection.Right.takeIf { if (leftToRight) end else start },
+    )
+    focusProperties { onExit = { if (requestedFocusDirection in kept) cancelFocusChange() } }.focusGroup()
+}
+
+/**
+ * Where the items of a wrapped group ([TvWrappedLines]) are, to know which end a line: the group is one container, whose
+ * edge a short line does not reach. Looked at when the remote moves, never while the page is laid out or drawn.
+ */
+@Stable
+internal class WrappedLines {
+    private val items = HashMap<Any, LayoutCoordinates>()
+
+    fun place(item: Any, at: LayoutCoordinates) {
+        items[item] = at
+    }
+
+    fun leave(item: Any) {
+        items.remove(item)
+    }
+
+    /** Nothing is beside [item] on its own line, on its left ([left]) or on its right. */
+    fun isAnEnd(item: Any, left: Boolean): Boolean {
+        val own = items[item]?.takeIf { it.isAttached } ?: return false
+        val root = own.findRootCoordinates()
+        fun place(at: LayoutCoordinates) = root.localBoundingBoxOf(at, clipBounds = false)
+        val here = place(own)
+        return items.none { (other, at) ->
+            if (other == item || !at.isAttached) return@none false
+            val there = place(at)
+            there.top < here.bottom && there.bottom > here.top && if (left) there.center.x < here.center.x else there.center.x > here.center.x
+        }
+    }
+}
+
+/** The wrapped group an item is in, on a TV; null elsewhere. */
+internal val LocalWrappedLines = staticCompositionLocalOf<WrappedLines?> { null }
+
+/**
+ * An item of [TvWrappedLines]: Left and Right stop at the two ends of its own line, rather than going from the end of a
+ * short one to a longer one. Outside such a group, nothing.
+ */
+fun Modifier.onAWrappedLine(): Modifier = composed {
+    val lines = LocalWrappedLines.current ?: return@composed this
+    val item = remember { Any() }
+    DisposableEffect(lines) { onDispose { lines.leave(item) } }
+    onPlaced { lines.place(item, it) }.focusProperties {
+        if (lines.isAnEnd(item, left = true)) left = FocusRequester.Cancel
+        if (lines.isAnEnd(item, left = false)) right = FocusRequester.Cancel
+    }
+}
+
+/** An item alone on its line on a TV (a channel of a list, with nothing to focus beside it): Left and Right do nothing. */
+fun Modifier.aloneOnItsLine(): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        left = FocusRequester.Cancel
+        right = FocusRequester.Cancel
+    }
+}
+
+/**
+ * The item [key] of [grid] on a TV: Left and Right stop at the two ends of its line, a last line that is not full
+ * included ([keepsToItsLine], for a grid, whose lines have no container of their own). Its place is read when the remote
+ * moves, never as the grid scrolls.
+ */
+fun Modifier.keepsToItsLine(grid: LazyGridState, key: Any): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        Snapshot.withoutReadObservation {
+            val shown = grid.layoutInfo.visibleItemsInfo
+            val own = shown.firstOrNull { it.key == key } ?: return@withoutReadObservation
+            if (shown.none { it.row == own.row && it.column < own.column }) start = FocusRequester.Cancel
+            if (shown.none { it.row == own.row && it.column > own.column }) end = FocusRequester.Cancel
+        }
+    }
 }
 
 /**
@@ -524,13 +728,59 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val mode = LocalInputModeManager.current.inputMode
     val memory = LocalFocusMemory.current
     val bar = LocalTvTopBar.current
+    val currentBar by rememberUpdatedState(bar)
+    // The page is back, and nothing pressed since: the remote is on the item the viewer left. Tied to what happens, not to
+    // a time: it takes the focus as it shows, and each time something else took it (the page that closes, the top bar when
+    // the item that had it leaves the screen), until the page is whole on screen with the focus in it, or a key is pressed.
+    LaunchedEffect(memory, mode) {
+        if (memory == null) return@LaunchedEffect
+        snapshotFlow {
+            when {
+                memory.owed == null || memory.moved || !memory.takesFocus -> null
+                hasFocus -> if (memory.resumed) SETTLED else null
+                else -> memory.arrivals
+            }
+        }.collectLatest { arrival ->
+            when (arrival) {
+                null -> Unit
+                SETTLED -> {
+                    repeat(2) { withFrameNanos { } }
+                    memory.settled()
+                }
+                else -> repeat(ARRIVAL_FRAMES) {
+                    if (currentBar?.browsing == true || hasFocus || memory.focusLast()) return@collectLatest
+                    withFrameNanos { }
+                }
+            }
+        }
+    }
+    // Back, and that item not on the page any more: its first item.
+    LaunchedEffect(memory?.returns) {
+        if (memory == null || memory.returns == 0) return@LaunchedEffect
+        repeat(RETURN_CHECKS) { check ->
+            delay(RETURN_CHECK_MS)
+            if (memory.moved || memory.away || currentBar?.browsing == true) return@LaunchedEffect
+            if (hasFocus || memory.focusLast()) return@repeat
+            // Its row is still to come: the remote waits for it.
+            if (memory.waitsForRow()) return@LaunchedEffect
+            if (check < RETURN_CHECKS - 1) return@repeat
+            // That item is not on the page any more.
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) memory.given()
+        }
+    }
     // Again when the item with the focus leaves the page with it ([FocusMemory.dropped]).
     LaunchedEffect(mode, memory?.drops) {
         // The page's own first item (or the one to come back to) takes it first; the content may still be loading.
         repeat(50) {
+            // Never as the page leaves the screen, its content late: it took the focus back from the page under it, and left
+            // it on the top bar as it went.
+            if (memory != null) snapshotFlow { memory.takesFocus }.first { it }
             delay(100)
+            if (memory?.takesFocus == false) return@repeat
             // A page opened as the remote moves along the top bar leaves the focus there (OK on its tab goes in).
             if (hasFocus || bar?.browsing == true) return@LaunchedEffect
+            // Never on whatever comes first (Play) while the row of the card left is still to come.
+            if (memory?.awaiting == true || memory?.waitsForRow() == true) return@LaunchedEffect
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
                 memory?.given()
                 Diag.event(DiagEvent.FOCUS, "what" to Word("placed"), "screen" to Word(Diag.screen))
@@ -538,15 +788,93 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         }
         if (!hasFocus) Diag.event(DiagEvent.FOCUS, "what" to Word("nowhere"), "screen" to Word(Diag.screen))
     }
-    Box(modifier.focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()) { content() }
+    // The card with the focus went with its row (emptied as the catalogue is refreshed, the page itself loading again):
+    // the remote waits on nothing, where OK does nothing, until the row is back.
+    val awaiting = memory?.awaiting == true
+    val place = remember { FocusRequester() }
+    var placeHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(memory?.waits) {
+        if (memory == null) return@LaunchedEffect
+        var still = 0
+        while (memory.awaiting) {
+            withFrameNanos { }
+            if (currentBar?.browsing == true) {
+                memory.stopWaiting()
+                return@LaunchedEffect
+            }
+            if (memory.awaiting && !hasFocus && memory.takesFocus) runCatching { place.requestFocus() }
+            delay(WAIT_CHECK_MS)
+            // The page is whole, and the row not in it: it is not coming back.
+            still = if (memory.page?.busy?.invoke() == false) still + 1 else 0
+            if (still >= WAIT_CHECKS && memory.awaiting) {
+                memory.giveUpRow()
+                still = 0
+            }
+        }
+    }
+    Box(
+        modifier
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown) memory?.viewerMoved()
+                false
+            }
+            .focusRequester(requester)
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .focusGroup(),
+    ) {
+        content()
+        if (memory != null && (awaiting || placeHasFocus)) {
+            DisposableEffect(Unit) { onDispose { placeHasFocus = false } }
+            Box(
+                Modifier
+                    .size(1.dp)
+                    .focusRequester(place)
+                    .onFocusChanged { placeHasFocus = it.isFocused }
+                    // A key pressed there does nothing but put the remote on a card; Back is the page's.
+                    .onPreviewKeyEvent { event ->
+                        if (!memory.awaiting || event.key !in REMOTE_KEYS) return@onPreviewKeyEvent false
+                        // Nothing on the page yet: Up still goes to the bar.
+                        if (!memory.hasRows()) {
+                            if (event.key != Key.DirectionUp) return@onPreviewKeyEvent true
+                            memory.stopWaiting()
+                            return@onPreviewKeyEvent false
+                        }
+                        if (event.type == KeyEventType.KeyDown) memory.giveUpRow()
+                        true
+                    }
+                    .testTag(FOCUS_WAITS_TAG)
+                    .focusable(),
+            )
+        }
+    }
 }
+
+/** Where the remote waits for the card it was on, its row gone for now ([FocusEntry]). */
+const val FOCUS_WAITS_TAG = "focusWaits"
+
+/** The keys that move the remote or choose. */
+private val REMOTE_KEYS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/** How often the remote waiting for a row looks for it, and how many times on a page that is whole. */
+private const val WAIT_CHECK_MS = 100L
+private const val WAIT_CHECKS = 15
+
+/** The page is back, whole, with the focus in it: nothing is left to give ([FocusEntry]). */
+private const val SETTLED = -1
+
+/** How many frames an item that just showed is given to take the focus: it can once it is laid out. */
+private const val ARRIVAL_FRAMES = 10
+
+/** How many times, and how often, a page that came back without its item looks whether the remote is on it ([FocusEntry]). */
+private const val RETURN_CHECKS = 10
+private const val RETURN_CHECK_MS = 50L
 
 /**
  * Where the focus was on a page, kept across navigation: back from a detail page, the remote lands on the card it
  * left, not on the first one. [restore] is the key to give the focus back to, once.
  */
 @Stable
-class FocusMemory(key: String? = null) {
+class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
     var last: String? = key
         private set
     var restore: String? by mutableStateOf(key)
@@ -557,9 +885,139 @@ class FocusMemory(key: String? = null) {
         private set
 
     fun focused(key: String) {
-        if (leaving) return
+        // On the way back ([comingBack]), a place the viewer moves to counts already.
+        if (leaving && !(coming && moved)) return
         last = key
         chosen = true
+        // Something else took it while a row was awaited: the card of that row no longer does.
+        if (awaiting && restore != key) restore = null
+        awaiting = false
+        if (key != stand) lost = null
+        if (key != owed) owed = null
+        // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
+        if (restore == key) restore = null
+    }
+
+    /** What the page of rows ([KeepsFocusInItsRow]) says of itself: whether more is coming, and its rows' keys. */
+    internal class Rows(val busy: () -> Boolean, val all: () -> List<List<String>>)
+
+    /** The page's rows; null while the page is not drawn (still loading), or has none. */
+    internal var page: Rows? = null
+
+    /** The item that has the focus now, on this page. */
+    internal var holder: String? = null
+
+    /** The rows on screen and their cards' keys ([KeepsFocusedCardWhole]). */
+    private val rows = HashMap<Any, List<String>>()
+
+    /** The row the viewer's card was last in, once the card is gone from it, or the row is gone: its order then. */
+    private var around: List<String> = beside
+
+    /** The card the viewer was on, gone from its row, the focus on the one beside it ([stand]): back, it has it again. */
+    private var lost: String? = null
+    private var stand: String? = null
+
+    /** The card with the focus went with its row: the remote waits for the row to come back ([FocusEntry]). */
+    internal var awaiting: Boolean by mutableStateOf(false)
+        private set
+
+    /** How many times it started to. */
+    internal var waits: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * The cards of [row] are now [order]. The viewer's card gone from it (a film seen to its end, a refresh), the next one
+     * still there stands for it, else the one before, else the one now in its place; it comes back to it if the title
+     * does, until a key is pressed.
+     */
+    internal fun row(row: Any, order: List<String>) {
+        val before = rows.put(row, order)
+        if (before == order) return
+        lost?.takeIf { it in order }?.let { back ->
+            lost = null
+            stand?.let { moveTo(it, back) }
+            return
+        }
+        val key = restore ?: last?.takeIf { chosen } ?: return
+        if (key in order || order.isEmpty()) return
+        val old = before?.takeIf { key in it } ?: around.takeIf { key in it && it.any { card -> card in order } } ?: return
+        val at = old.indexOf(key)
+        val beside = old.drop(at + 1).firstOrNull { it in order } ?: old.take(at).lastOrNull { it in order } ?: order[at.coerceAtMost(order.lastIndex)]
+        around = old
+        if (lost == null) lost = key
+        stand = beside
+        moveTo(key, beside)
+    }
+
+    /** The place [from] is now [to]'s: the focus goes there when it was there, or was about to be. */
+    private fun moveTo(from: String, to: String) {
+        val had = holder == from
+        if (restore == from || (!leaving && (had || awaiting))) {
+            // The card with the focus is about to go: it is handed on whatever is pressed meanwhile.
+            returning = if (had) null else to
+            restore = to
+        }
+        if (owed == from) owed = to
+        if (leaving || !had) last = to
+    }
+
+    /** [row] left the screen: its order is kept while the viewer's card was in it. */
+    internal fun rowLeft(row: Any) {
+        val order = rows.remove(row) ?: return
+        if ((restore ?: last) in order) around = order
+    }
+
+    /** The row [key] is in, or was in when it went. Its See all card is not among the cards ([KeepsFocusedCardWhole]). */
+    private fun rowOf(key: String): List<String>? =
+        rows.values.firstOrNull { key in it } ?: around.takeIf { key in it } ?: listOf(key).takeIf { key.endsWith(SEE_ALL_KEY) }
+
+    /** Whether the row of [cards] is the one of the item waiting for the focus. */
+    internal fun expectedIn(cards: List<String>): Boolean {
+        val key = restore ?: return false
+        return key in cards || (key.endsWith(SEE_ALL_KEY) && cards.any { it.startsWith(key.removeSuffix(SEE_ALL_KEY) + ":") }) ||
+            (key in around && around.any { it in cards })
+    }
+
+    /** The item waiting for the focus is a row's card, not on screen: the remote waits for it. False: no such item. */
+    internal fun waitsForRow(): Boolean {
+        val key = restore ?: return false
+        around = rowOf(key) ?: return false
+        if (!awaiting) waits++
+        awaiting = true
+        return true
+    }
+
+    /** The viewer went elsewhere (along the top bar) while a row was awaited. */
+    internal fun stopWaiting() {
+        awaiting = false
+        restore = null
+        owed = null
+        lost = null
+    }
+
+    /** Whether the page has a card to go to. */
+    internal fun hasRows(): Boolean = page?.all?.invoke().orEmpty().any { it.isNotEmpty() }
+
+    /**
+     * The awaited row is not coming, or the viewer pressed a key meanwhile: the first card of a row of the same kind, else
+     * of the page's first row. No row at all: the page's first item.
+     */
+    internal fun giveUpRow() {
+        val kind = (restore ?: last)?.substringBefore(':')
+        val all = page?.all?.invoke().orEmpty().filter { it.isNotEmpty() }
+        val row = all.firstOrNull { it.first().substringBefore(':') == kind } ?: all.firstOrNull()
+        lost = null
+        owed = null
+        returning = null
+        if (row == null) {
+            restore = null
+            awaiting = false
+            chosen = false
+            drops++
+            return
+        }
+        around = row
+        restore = row.first()
     }
 
     /**
@@ -567,13 +1025,97 @@ class FocusMemory(key: String? = null) {
      * on it meanwhile (the item that had it gone, the page coming back under the one closing) is no place the viewer
      * chose. The item they left stays [last], and gets the focus back when the page is shown again ([cameBack]).
      */
-    internal var leaving = false
+    internal var leaving: Boolean by mutableStateOf(false)
+
+    /**
+     * The page left the screen before it was ever whole on it (Back pressed as it faded in): its first item, still loading
+     * then, no longer takes the focus, which goes back to the page under it.
+     */
+    internal var closed: Boolean by mutableStateOf(false)
+
+    /** Not on screen (another page over it, or Ondo in the background): it takes no focus back until it starts again. */
+    internal var away: Boolean by mutableStateOf(false)
+
+    /** Whole on screen, nothing over it nor closing over it. */
+    internal var resumed: Boolean by mutableStateOf(false)
+
+    /** Whether the page may take the focus: on screen, or coming back to it; never on its way out, whatever loads in it. */
+    internal val takesFocus: Boolean get() = !closed && !away && (!leaving || coming)
+
+    /** The item the viewer left, to have the focus until the page is whole again ([settled]) or a key is pressed. */
+    internal var owed: String? by mutableStateOf(key)
+        private set
+
+    /** How many times the item [owed] showed ([attach]). */
+    internal var arrivals: Int by mutableIntStateOf(0)
+        private set
+
+    internal fun settled() {
+        owed = null
+    }
+
+    /** A key was pressed since the page came back: the remote stays where the viewer takes it. */
+    internal var moved: Boolean by mutableStateOf(false)
+
+    /** The [restore] a return set ([giveBack]), as opposed to one an item was handed ([handTo]). */
+    private var returning: String? = null
+
+    /**
+     * A key pressed on the page: the viewer goes on from where the remote is. The item left, not on screen yet, no longer
+     * takes the focus when it shows; one handed the focus since ([handTo]) still does.
+     */
+    internal fun viewerMoved() {
+        moved = true
+        lost = null
+        owed = null
+        // Waiting for a row, the key puts the remote on a card itself ([FocusEntry]).
+        if (awaiting) return
+        if (returning != null && restore == returning) restore = null
+        returning = null
+    }
+
+    /** On its way back, the page over it still fading out ([comingBack]). */
+    internal var coming: Boolean by mutableStateOf(false)
+
+    /** How many times the page came back with an item to give the focus back to ([FocusEntry] sees to it). */
+    internal var returns: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * The page over this one closes, before its fade ends (Back pressed as that page faded in: this one was never taken
+     * down): [last] takes the focus at once, as it does on a page built anew, rather than once the closing page takes the
+     * focus away with it and the top bar gets it.
+     */
+    internal fun comingBack() {
+        if (!leaving) return
+        coming = true
+        giveBack()
+    }
 
     /** The page shown again without being built anew (Back from a page that opened over it): [last] takes the focus. */
     internal fun cameBack() {
         if (!leaving) return
         leaving = false
-        if (chosen) last?.let { restore = it }
+        val movedOn = coming && moved
+        coming = false
+        if (!movedOn) giveBack()
+    }
+
+    private fun giveBack() {
+        val key = last?.takeIf { chosen } ?: return
+        restore = key
+        returning = key
+        owed = key
+        moved = false
+        returns++
+    }
+
+    /** The focus to [last] now, while it is on screen and no other item waits for it ([handTo]); whether it took it. */
+    internal fun focusLast(): Boolean {
+        if (restore != null && restore != last) return false
+        val took = runCatching { lastOnScreen()?.requestFocus() == true }.getOrDefault(false)
+        if (took) restore = null
+        return took
     }
 
     /**
@@ -582,6 +1124,17 @@ class FocusMemory(key: String? = null) {
      */
     fun given() {
         chosen = false
+    }
+
+    /**
+     * The focus enters a page that came back with the remote still on the top bar: to the item the viewer left, which the
+     * page has kept on screen, when it still waits for it. It is waited for no longer, on screen or not.
+     */
+    fun comeBack(): Boolean {
+        val key = restore ?: owed ?: return false
+        restore = null
+        owed = null
+        return focusNow(key)
     }
 
     /** How many times the item with the focus left the page with it ([dropped]). */
@@ -594,6 +1147,16 @@ class FocusMemory(key: String? = null) {
      * back.
      */
     fun dropped() {
+        // On the way out of the page, or back to it: the item left stays the one to come back to, if it shows again.
+        if (leaving) return
+        // A row's card: the one beside it takes the focus ([row]), or the remote waits for the row, never on Play.
+        if (chosen && !leaving && last?.let(::rowOf) != null) {
+            if (restore == null) restore = last
+            if (waitsForRow()) {
+                Diag.event(DiagEvent.FOCUS, "what" to Word("lost"), "screen" to Word(Diag.screen))
+                return
+            }
+        }
         chosen = false
         drops++
         Diag.event(DiagEvent.FOCUS, "what" to Word("lost"), "screen" to Word(Diag.screen))
@@ -614,6 +1177,7 @@ class FocusMemory(key: String? = null) {
 
     internal fun attach(key: String, requester: FocusRequester) {
         requesters[key] = requester
+        if (key == owed) arrivals++
     }
 
     internal fun detach(key: String, requester: FocusRequester) {
@@ -628,6 +1192,9 @@ class FocusMemory(key: String? = null) {
      * leave (a card taken away), and the remote goes on from beside it.
      */
     fun handTo(key: String) {
+        returning = null
+        lost = null
+        awaiting = false
         restore = key
     }
 
@@ -642,8 +1209,24 @@ class FocusMemory(key: String? = null) {
         if (restore == key) restore = null
     }
 
+    /** [last], then the cards around it in its row: enough to find the one beside it on a page built anew. */
+    private fun saved(): String {
+        val key = last ?: return ""
+        val row = rowOf(key).orEmpty()
+        val at = row.indexOf(key)
+        val near = if (at < 0) emptyList() else row.subList((at - SAVED_BESIDE).coerceAtLeast(0), (at + SAVED_BESIDE + 1).coerceAtMost(row.size))
+        return (listOf(key) + near).joinToString(SEPARATOR)
+    }
+
     companion object {
-        val Saver: Saver<FocusMemory, String> = Saver(save = { it.last ?: "" }, restore = { FocusMemory(it.ifEmpty { null }) })
+        private const val SEPARATOR = "\u001F"
+        private const val SAVED_BESIDE = 5
+        private const val SEE_ALL_KEY = ":seeAll"
+
+        val Saver: Saver<FocusMemory, String> = Saver(
+            save = { it.saved() },
+            restore = { saved -> saved.split(SEPARATOR).let { FocusMemory(it.first().ifEmpty { null }, it.drop(1)) } },
+        )
     }
 }
 
@@ -661,11 +1244,25 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
         var shown = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
+                Lifecycle.Event.ON_START -> {
+                    memory.away = false
+                    memory.closed = false
+                    if (shown) memory.comingBack()
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     shown = true
                     memory.cameBack()
+                    memory.resumed = true
                 }
-                Lifecycle.Event.ON_PAUSE -> if (shown) memory.leaving = true
+                Lifecycle.Event.ON_PAUSE -> {
+                    memory.resumed = false
+                    if (shown) memory.leaving = true
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    memory.away = true
+                    memory.coming = false
+                    if (!shown) memory.closed = true
+                }
                 else -> Unit
             }
         }
@@ -693,10 +1290,11 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
     val bar = LocalTvTopBar.current
     LaunchedEffect(restoring, television, mode, memory?.drops) {
         val wanted = when {
+            memory?.takesFocus == false -> false
             // The remote moving along the tabs stays on the bar while each page opens.
             bar?.browsing == true -> false
             // Still wanted when the effect runs: a key pressed since may have called the hand-over off.
-            restoring != null -> restoring == key && memory?.restore == key
+            restoring != null -> restoring == key && memory.restore == key
             else -> television && initial && (memory?.last == null || !memory.chosen)
         }
         if (wanted && runCatching { requester.requestFocus() }.getOrDefault(false)) memory?.restored()
@@ -705,7 +1303,12 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
     SideEffect { focus.key = key }
     val scope = rememberCoroutineScope()
     // Gone with the focus, unless it was handed on just before ([FocusMemory.handTo]): it then went elsewhere already.
-    DisposableEffect(memory) { onDispose { if (focus.held && memory?.last == focus.key) memory.dropped() } }
+    DisposableEffect(memory) {
+        onDispose {
+            if (focus.held && memory?.last == focus.key) memory.dropped()
+            if (memory != null && memory.holder == focus.key) memory.holder = null
+        }
+    }
     DisposableEffect(memory, key, initial) {
         if (initial) memory?.first = key
         memory?.attach(key, requester)
@@ -717,12 +1320,16 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
             val change = ++focus.changes
             if (it.isFocused) {
                 focus.held = true
+                memory?.holder = key
                 memory?.focused(key)
             } else if (focus.held) {
                 // An item leaving the page loses the focus just before it goes: it still holds it until the next frame.
                 scope.launch {
                     withFrameNanos {}
-                    if (focus.changes == change) focus.held = false
+                    if (focus.changes == change) {
+                        focus.held = false
+                        if (memory != null && memory.holder == key) memory.holder = null
+                    }
                 }
             }
         }

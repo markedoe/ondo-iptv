@@ -1,4 +1,7 @@
-• Puedes ocultar el carrusel de Inicio (Ajustes, Orden de las filas)
-• ¿Fuente lenta en una película o episodio? El reproductor lo dice y pregunta: esperar, o cambiar a otra versión si la hay. Nada cambia sin ti
-• Lo que no puede reanudarse termina con un mensaje claro y Reintentar, sin intentos sin fin. Los canales en vivo cortados se reconectan solos
-• En series con varias versiones se recuerda lo visto en cada una, y las versiones de un título se agrupan mejor
+• Sincronización de subtítulos: ajusta en el reproductor los que llegan antes o después
+• Con TMDb, resúmenes en tu idioma
+• Una película o un canal congelados se reinician solos. Si la fuente va lenta, tú eliges: esperar o cambiar de versión
+• Nada se actualiza mientras ves algo
+• En la TV, Inicio, Películas y Series se desplazan con más fluidez
+• El carrusel cambia cada día, sin repetir los mismos títulos
+• El carrusel se puede ocultar (Ajustes, Orden de las filas)

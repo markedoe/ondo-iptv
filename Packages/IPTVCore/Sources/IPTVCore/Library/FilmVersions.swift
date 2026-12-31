@@ -842,7 +842,7 @@ public struct FilmVersions: Sendable {
     ) -> [VersionChoice] {
         guard !versions.isEmpty else { return [] }
         let tags = labelTags(versions, categoryName: categoryName)
-        let known: [StreamSpecs?] = versions.map { movie in specs(movie.id).flatMap { $0.isEmpty ? nil : $0 } }
+        let known: [StreamSpecs?] = labelledSpecs(versions, tags: tags, specs: specs)
         struct Key: Hashable {
             var tags: [VersionTag]
             var container: String?
@@ -884,12 +884,16 @@ public struct FilmVersions: Sendable {
         words: VersionWords = VersionWords(),
         specs: (String) -> StreamSpecs? = { _ in nil }
     ) -> [String] {
-        labels(
-            versions,
-            tags: labelTags(versions, categoryName: categoryName),
-            specs: versions.map { movie in specs(movie.id).flatMap { $0.isEmpty ? nil : $0 } },
-            words: words
-        )
+        let tags = labelTags(versions, categoryName: categoryName)
+        return labels(versions, tags: tags, specs: labelledSpecs(versions, tags: tags, specs: specs), words: words)
+    }
+
+    /// What is known of each version's stream, as the labels say it next to its name's `tags` (`StreamSpecs.labelled`).
+    private static func labelledSpecs(_ versions: [Movie], tags: [[VersionTag]], specs: (String) -> StreamSpecs?) -> [StreamSpecs?] {
+        zip(versions, tags).map { movie, tags in
+            guard let known = specs(movie.id), !known.isEmpty else { return nil }
+            return known.labelled(tags)
+        }
     }
 
     /// A word of a chip and its place: `VersionAspect`'s order, its sound after its picture (`soundSlot`).

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Language
@@ -480,6 +481,7 @@ private fun Controls(
             }
             // A narrow screen scrolls the chips rather than cutting the last one.
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                LocalPlaybackReport.current?.let { ActionChip(Icons.Rounded.Flag, stringResource(R.string.report_playback), "reportPlayback", it) }
                 if (channels != null) {
                     ActionChip(Icons.AutoMirrored.Rounded.List, stringResource(R.string.channels), "phoneChannels") { controls.open(PlayerPanel.CHANNELS) }
                 }

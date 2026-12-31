@@ -29,6 +29,50 @@ final class SubtitleTests: XCTestCase {
         XCTAssertEqual(SubtitleParser.parse(big).first?.text, "L’été")
     }
 
+    /// When the line on screen changes next: a cue's start, or the end of one showing, those that overlap included.
+    func testTheNextChangeOfTheLine() {
+        let cues = [SubtitleCue(start: 1, end: 2, text: "a"), SubtitleCue(start: 1.5, end: 4, text: "b"), SubtitleCue(start: 6, end: 7, text: "c")]
+        XCTAssertEqual(SubtitleParser.nextChange(after: 0, in: cues), 1)
+        XCTAssertEqual(SubtitleParser.nextChange(after: 1, in: cues), 1.5)
+        XCTAssertEqual(SubtitleParser.nextChange(after: 1.6, in: cues), 2)
+        XCTAssertEqual(SubtitleParser.nextChange(after: 2, in: cues), 4)
+        XCTAssertEqual(SubtitleParser.nextChange(after: 4, in: cues), 6)
+        XCTAssertEqual(SubtitleParser.nextChange(after: 6.5, in: cues), 7)
+        XCTAssertNil(SubtitleParser.nextChange(after: 7, in: cues))
+        XCTAssertNil(SubtitleParser.nextChange(after: 0, in: []))
+    }
+
+    func testOffsetsAreKeptPerVersionAndPerFile() {
+        var kept = SubtitleOffsets.remember([], key: "p|movie|4k", file: nil, seconds: 0.5, at: 1)
+        kept = SubtitleOffsets.remember(kept, key: "p|movie|4k", file: "film.srt", seconds: -2.3, at: 2)
+        XCTAssertEqual(SubtitleOffsets.remembered(kept, key: "p|movie|4k", file: nil), 0.5)
+        XCTAssertEqual(SubtitleOffsets.remembered(kept, key: "p|movie|4k", file: "film.srt"), -2.3)
+        XCTAssertEqual(SubtitleOffsets.remembered(kept, key: "p|movie|4k", file: "other.srt"), 0)
+        XCTAssertEqual(SubtitleOffsets.remembered(kept, key: "p|movie|hd", file: nil), 0, "another version")
+        kept = SubtitleOffsets.remember(kept, key: "p|movie|4k", file: nil, seconds: 0, at: 3)
+        XCTAssertEqual(kept.map(\.file), ["film.srt"], "in sync again: nothing is kept")
+        for index in 0..<600 { kept = SubtitleOffsets.remember(kept, key: "\(index)", file: nil, seconds: 1, at: 4) }
+        XCTAssertEqual(kept.count, SubtitleOffsets.maxOffsets)
+        XCTAssertEqual(kept.first?.key, "599")
+    }
+
+    func testOffsetsStayOnTenthsWithinAMinute() {
+        XCTAssertEqual(SubtitleOffsets.rounded(0.1 + 0.2), 0.3)
+        XCTAssertEqual(SubtitleOffsets.rounded(75), 60)
+        XCTAssertEqual(SubtitleOffsets.rounded(-75), -60)
+        XCTAssertEqual(SubtitleOffsets.rounded(-75, in: -10...60), -10)
+        XCTAssertEqual(SubtitleOffsets.rounded(.nan), 0)
+    }
+
+    func testTheLibraryKeepsTheOffsets() throws {
+        var library = UserLibrary()
+        library.subtitleOffsets = [SubtitleOffset(key: "p|movie|m1", file: "film.srt", seconds: 1.5, at: 7)]
+        XCTAssertEqual(try JSONDecoder().decode(UserLibrary.self, from: JSONEncoder().encode(library)).subtitleOffsets, library.subtitleOffsets)
+        XCTAssertEqual(try JSONDecoder().decode(UserLibrary.self, from: Data("{}".utf8)).subtitleOffsets, [])
+        let damaged = try JSONDecoder().decode(UserLibrary.self, from: Data(#"{"subtitleOffsets":[{"key":"a"},{"key":"b","seconds":2}]}"#.utf8))
+        XCTAssertEqual(damaged.subtitleOffsets, [SubtitleOffset(key: "b", seconds: 2)])
+    }
+
     func testWebVTT() {
         let vtt = "WEBVTT\n\nintro\n00:01.000 --> 00:02.000 align:start\n{\\an8}Short <b>form</b>\n\n01:00:00.000 --> 01:00:01.000\nHour\n"
         let cues = SubtitleParser.parse(vtt)

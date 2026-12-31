@@ -216,7 +216,7 @@ class ProfileScopeTest {
                 val movie = state.content.movies.first()
                 assertNotNull(repository.playRequest(movie))
                 repository.recordProgress("${state.activePlaylistId}|MOVIE|${movie.id}|", 600.0, 6000.0)
-                repository.playbackEnded()
+                repository.playerClosed()
             },
             read = { library.history.firstOrNull { it.position > 0 }?.itemId },
         ),
@@ -238,7 +238,7 @@ class ProfileScopeTest {
             set = {
                 val request = requireNotNull(repository.playRequest(state.content.movies.first()))
                 repository.rememberTracks(request.trackKeys, audio = TrackPick(language = "fr"))
-                repository.playbackEnded()
+                repository.playerClosed()
             },
             read = { library.titleTracks.firstOrNull()?.let { it.key to it.audio?.language } },
         ),

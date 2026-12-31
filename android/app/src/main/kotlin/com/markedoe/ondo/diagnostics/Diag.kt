@@ -12,6 +12,10 @@ object Diag {
     @Volatile private var session: DiagnosticsSession? = null
     @Volatile private var early: EarlyEvents? = null
 
+    /** Where the player tells what it does, session or not: null in an ordinary build, which then records nothing. */
+    @Volatile var playback: PlaybackRecord? = null
+        private set
+
     /** A session runs. */
     val isOn: Boolean get() = session != null
 
@@ -49,15 +53,17 @@ object Diag {
     private val metadataMs = Durations()
     private val metadataFailures = AtomicInteger()
 
-    /** Keeps the launch and the refreshes from now on: only in a build with diagnostics, at its start. */
+    /** Keeps the launch, the refreshes and the last minutes of playback from now on: only in a build with diagnostics, at its start. */
     fun keepEarly(clock: () -> Long) {
         early = EarlyEvents(clock)
+        playback = PlaybackRecord(clock)
     }
 
     /** Tests: as in an ordinary build. */
     internal fun forget() {
         session = null
         early = null
+        playback = null
         page = ""
         inPlayer = false
         lastKeyNanos = 0
@@ -74,11 +80,13 @@ object Diag {
         lastKeyNanos = 0
         sessions++
         session = started
-        early?.take()?.let(started::replay)
+        val before = early?.take().orEmpty()
+        playback?.begin(started, before) ?: started.replay(before)
     }
 
     internal fun end(ended: DiagnosticsSession) {
         if (session === ended) session = null
+        playback?.end(ended)
     }
 
     /** Said only while a session runs. */

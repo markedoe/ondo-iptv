@@ -141,6 +141,68 @@ final class MetadataStoreTests: XCTestCase {
         store.save([TitleMetadata(key: "movie:9", kind: "movie", fetchedAt: Date(), releaseDate: "2026-11-02")])
         XCTAssertEqual(try SQLiteMetadataStore(directory: folder).titles(["movie:9"])["movie:9"]?.releaseDate, "2026-11-02")
     }
+
+    /// The app killed at any step of an upgrade: the next launch finds the file as it was before it, and upgrades it with
+    /// all it holds.
+    func testAnUpgradeKilledMidwayLosesNothing() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("MetadataStoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (version, steps) in [(2, 3), (3, 2)] {
+            let folder = root.appendingPathComponent("v\(version)", isDirectory: true)
+            let file: URL
+            do {
+                let store = try SQLiteMetadataStore(directory: folder)
+                store.save([TitleMetadata(key: "movie:9", kind: "movie", tmdbID: 9, voteAverage: 7, voteCount: 300, fetchedAt: Date())])
+                file = store.fileURL
+            }
+            var db: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(file.path, &db), SQLITE_OK)
+            XCTAssertEqual(sqlite3_exec(db, "DROP TABLE overview", nil, nil, nil), SQLITE_OK)
+            if version == 2 { XCTAssertEqual(sqlite3_exec(db, "ALTER TABLE title DROP COLUMN release_date", nil, nil, nil), SQLITE_OK) }
+            XCTAssertEqual(sqlite3_exec(db, "PRAGMA user_version = \(version)", nil, nil, nil), SQLITE_OK)
+            sqlite3_close(db)
+
+            // What a kill leaves at each step: the files as they are then.
+            var left: [URL] = []
+            let upgraded = try SQLiteMetadataStore(directory: folder) {
+                let copy = root.appendingPathComponent("v\(version)-killed-\(left.count)", isDirectory: true)
+                try? FileManager.default.copyItem(at: folder, to: copy)
+                left.append(copy)
+            }
+            XCTAssertEqual(upgraded.titles(["movie:9"])["movie:9"]?.voteCount, 300)
+            XCTAssertEqual(left.count, steps)
+            for (step, copy) in left.enumerated() {
+                let place = "from version \(version), step \(step + 1)"
+                let store = try SQLiteMetadataStore(directory: copy)
+                XCTAssertEqual(store.titles(["movie:9"])["movie:9"]?.voteCount, 300, "\(place): the title is kept")
+                store.saveOverview(TitleOverview(language: "fr-FR", text: "Un gardien."), of: .movie, tmdbID: 9, at: Date())
+                XCTAssertEqual(store.overviews(["movie:9"])["movie:9"]?.overview?.text, "Un gardien.", place)
+            }
+        }
+    }
+
+    /// A file of the third version has no overviews: its titles stay, fresh, and theirs can be kept.
+    func testAFileOfTheThirdVersionKeepsItsTitlesAndGetsOverviews() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MetadataStoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file: URL
+        do {
+            let store = try SQLiteMetadataStore(directory: folder)
+            store.save([TitleMetadata(key: "movie:9", kind: "movie", tmdbID: 9, fetchedAt: Date(), releaseDate: "2026-11-02")])
+            file = store.fileURL
+        }
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(file.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "DROP TABLE overview", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "PRAGMA user_version = 3", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let store = try SQLiteMetadataStore(directory: folder)
+        XCTAssertTrue(MetadataFreshness.isFresh(try XCTUnwrap(store.titles(["movie:9"])["movie:9"], "the title is kept")))
+        XCTAssertEqual(store.overviews(["movie:9"])["movie:9"], KeptOverview(tmdbID: 9, overview: nil))
+        let overview = TitleOverview(language: "fr-FR", text: "Un gardien.")
+        store.saveOverview(overview, of: .movie, tmdbID: 9, at: Date())
+        XCTAssertEqual(store.overviews(["movie:9"])["movie:9"]?.overview, overview)
+    }
     #endif
 
     /// What every store must do.

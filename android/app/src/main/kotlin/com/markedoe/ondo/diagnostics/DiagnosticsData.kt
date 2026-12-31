@@ -89,6 +89,7 @@ enum class DiagEvent(val wire: String) {
     MEMORY_BLOCKED("memory.blocked"),
     MEMORY_TRIM("memory.trim"),
     THERMAL("thermal"),
+    VIEWER_REPORT("viewer.report"),
 }
 
 /**

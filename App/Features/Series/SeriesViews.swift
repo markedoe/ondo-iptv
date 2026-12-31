@@ -165,9 +165,7 @@ struct SeriesVersionView: View {
                     .padding(.horizontal, metrics.gutter)
             }
             VStack(alignment: .leading, spacing: 16) {
-                if let plot = details?.info.plot ?? series.plot, !plot.isEmpty {
-                    ExpandablePlot(text: plot)
-                }
+                TitlePlot(item: .series(series), details: details?.info) { ExpandablePlot(text: $0) }
                 InfoLines(details: details?.info, year: series.year, genre: details?.info.genre ?? series.genre)
                 AwardsList(awards: model.awards(for: series))
                 if let errorMessage {

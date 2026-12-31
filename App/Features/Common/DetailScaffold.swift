@@ -304,6 +304,35 @@ struct TrailerAction: View {
     }
 }
 
+/// What a title is about, on every screen that says it (its page, Home's carousel): the best text known
+/// (`AppModel.plot(of:details:)`), kept while it is read (`SteadyPlot`). Its room is held, without its words, for the
+/// moment the store is read: never one text, then another at once. Nothing without a text.
+struct TitlePlot<Content: View>: View {
+    @Environment(AppModel.self) private var model
+    let item: ShowcaseItem
+    let details: MediaDetails?
+    /// On screen to be read: not a page of the carousel beside the one shown.
+    var isRead = true
+    @ViewBuilder let content: (String) -> Content
+    @State private var steady = SteadyPlot()
+
+    var body: some View {
+        let ready = model.isOverviewRead(for: item)
+        if let text = shownText(ready: ready) {
+            content(text)
+                .opacity(ready ? 1 : 0)
+                .accessibilityHidden(!ready)
+        }
+    }
+
+    private func shownText(ready: Bool) -> String? {
+        let best = model.plot(of: item, details: details)
+        if ready && isRead { return steady.next(best) }
+        steady.reset()
+        return best?.text
+    }
+}
+
 /// Plot limited to a few lines, with More / Less when it is long.
 struct ExpandablePlot: View {
     let text: String

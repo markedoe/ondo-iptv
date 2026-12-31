@@ -66,9 +66,15 @@ class PlayerControls(
     /** Where the progress bar starts, as a share of the screen's height (0 at the top), as last drawn. */
     internal var bottomTop by mutableStateOf<Float?>(null)
 
-    /** Where the bottom of the screen is covered from, by the controls or the progress shown for a moment; null: clear. */
+    /** Where the "Up next" panel starts while it shows, as a share of the screen's height; null: not shown. */
+    internal var upNextTop by mutableStateOf<Float?>(null)
+
+    /**
+     * Where the bottom of the screen is covered from, by the controls or the progress shown for a moment, or by "Up next";
+     * null: clear.
+     */
     val coveredFrom: Float?
-        get() = bottomTop.takeIf { (shown || peeking) && !locked && panel != PlayerPanel.SUBTITLE_SYNC }
+        get() = listOfNotNull(bottomTop.takeIf { (shown || peeking) && !locked && panel != PlayerPanel.SUBTITLE_SYNC }, upNextTop).minOrNull()
 
     /** More, Back to the previous version: there once the viewer switched to another source of the film or the episode. */
     var previousVersion by mutableStateOf<PreviousVersion?>(null)

@@ -29,7 +29,9 @@ public enum M3UContentBuilder {
         }
 
         var classifier = ContentClassifier()
-        for entry in playlist.entries {
+        for (position, entry) in playlist.entries.enumerated() {
+            // The load was stopped: what is built so far is dropped by the caller (`PlaylistLoader.parse`).
+            if position & 0x3FF == 0, Task.isCancelled { break }
             let type = classifier.classify(entry)
             let headers = entry.headers.isEmpty ? nil : entry.headers
             switch type {

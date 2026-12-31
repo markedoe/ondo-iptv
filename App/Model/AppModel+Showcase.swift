@@ -208,7 +208,7 @@ extension AppModel {
         guard !items.isEmpty else { return }
         await readStoredMetadata(items.flatMap { metadataKeys(for: $0) })
         state.carouselRevision += 1
-        guard !Task.isCancelled, hasTMDbKey, !isTMDbKeyRefused, !state.isPaused else { return }
+        guard !Task.isCancelled, hasTMDbKey, !isTMDbKeyRefused, !screenMetadataWaits() else { return }
         let ask = RatingFill.toAsk(items) { item in
             if state.attempted.contains(item.id) || state.prefetching[item.id] != nil || state.opened[item.id] != nil { return true }
             let kept = tmdbTitle(for: item)
@@ -227,7 +227,7 @@ extension AppModel {
     /// One title of the carousel's fill: asked unless something else did meanwhile; true when TMDb gave its release date.
     private func fetchRelease(_ item: ShowcaseItem?) async -> Bool {
         let state = tmdbMetadata
-        guard let item, hasTMDbKey, !isTMDbKeyRefused, !state.isPaused, !state.attempted.contains(item.id),
+        guard let item, hasTMDbKey, !isTMDbKeyRefused, !screenMetadataWaits(), !state.attempted.contains(item.id),
               state.prefetching[item.id] == nil, state.opened[item.id] == nil else { return false }
         state.queue.remove(item.id)
         state.waiting[item.id] = nil

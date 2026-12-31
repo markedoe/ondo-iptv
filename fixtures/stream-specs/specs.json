@@ -413,6 +413,31 @@
   "badges": [
     {
       "name": "Copper Valley 4K DV",
+      "specs": {
+        "height": 2160,
+        "range": "HDR10"
+      },
+      "badges": [
+        "4K",
+        "Dolby Vision"
+      ],
+      "description": "4K, Dolby Vision"
+    },
+    {
+      "name": "Copper Valley 4K DV",
+      "specs": {
+        "height": 2160,
+        "range": "HDR10",
+        "source": "MEASURED"
+      },
+      "badges": [
+        "4K",
+        "HDR10"
+      ],
+      "description": "4K, HDR10"
+    },
+    {
+      "name": "Copper Valley 4K DV",
       "specs": null,
       "badges": [
         "4K",

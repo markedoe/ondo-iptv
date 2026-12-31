@@ -9,11 +9,13 @@ import com.markedoe.ondo.core.library.CreditRecord
 import com.markedoe.ondo.core.library.EpisodeText
 import com.markedoe.ondo.core.library.GenreText
 import com.markedoe.ondo.core.library.IndexedPerson
+import com.markedoe.ondo.core.library.KeptOverview
 import com.markedoe.ondo.core.library.MetadataFreshness
 import com.markedoe.ondo.core.library.MetadataKey
 import com.markedoe.ondo.core.library.MetadataStore
 import com.markedoe.ondo.core.library.RelatedTitle
 import com.markedoe.ondo.core.library.TitleMetadata
+import com.markedoe.ondo.core.library.TitleOverview
 import com.markedoe.ondo.core.library.TmdbEpisode
 import com.markedoe.ondo.diagnostics.Diag
 
@@ -36,6 +38,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
             db.execSQL("CREATE TABLE dead_image (url TEXT PRIMARY KEY, at INTEGER NOT NULL)")
             createPersonWorks(db)
             createSeasons(db)
+            createOverviews(db)
         }
 
         /** A person's movies and series on TMDb, one line per title ([RelatedTitle.encode]). */
@@ -45,6 +48,19 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         /** TMDb's episodes of a season, one line per episode ([EpisodeText.encode]). */
         private fun createSeasons(db: SQLiteDatabase) =
             db.execSQL("CREATE TABLE IF NOT EXISTS season (key TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, episodes TEXT NOT NULL)")
+
+        /**
+         * The titles' overviews ([TitleOverview]), once per TMDb title, in a table of their own: long texts in the titles'
+         * would make every read that goes through them longer (at launch, [namedTitles]).
+         */
+        private fun createOverviews(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS overview (key TEXT PRIMARY KEY, language TEXT NOT NULL, text TEXT NOT NULL, " +
+                    "english INTEGER NOT NULL, fetched_at INTEGER NOT NULL)",
+            )
+            // The old ones leave at each start ([onOpen]): found without reading the texts.
+            db.execSQL("CREATE INDEX IF NOT EXISTS overview_age ON overview (fetched_at)")
+        }
 
         /** Entries older than [KEPT_FOR_MS] leave the file: a title nobody opens for months is not kept for ever. */
         override fun onOpen(db: SQLiteDatabase) {
@@ -56,6 +72,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
                 db.delete("dead_image", "at < ?", arrayOf(before))
                 db.delete("person_works", "fetched_at < ?", arrayOf(before))
                 db.delete("season", "fetched_at < ?", arrayOf(before))
+                db.delete("overview", "fetched_at < ?", arrayOf(before))
             }
         }
 
@@ -64,10 +81,10 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
          * the people's movies and series; version 4, the titles' logos (a title kept before has none until it is asked
          * again); version 5, the seasons' episodes, and a series' cast of every season (its kept credits, its latest
          * season's only, are asked again as it shows); version 6, the titles' release dates (a title kept before has
-         * none: asked again as it shows, or as the carousel needs it).
+         * none: asked again as it shows, or as the carousel needs it); version 7, their overviews.
          */
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            if (oldVersion !in 1..5) return restart(db)
+            if (oldVersion !in 1..6) return restart(db)
             try {
                 if (oldVersion < 2) {
                     db.execSQL("ALTER TABLE title ADD COLUMN genres TEXT")
@@ -77,6 +94,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
                 if (oldVersion < 6 && !hasColumn(db, "title", "release_date")) db.execSQL("ALTER TABLE title ADD COLUMN release_date TEXT")
                 createPersonWorks(db)
                 createSeasons(db)
+                createOverviews(db)
                 if (oldVersion < 5) {
                     // Kept (the page shows them at once) but old: asked again as they show.
                     val stale = System.currentTimeMillis() - MetadataFreshness.FOUND_MS - 1
@@ -97,7 +115,7 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
 
         /** A cache: another layout starts empty. */
         private fun restart(db: SQLiteDatabase) {
-            for (table in listOf("title", "credit", "dead_image", "person_works", "season")) db.execSQL("DROP TABLE IF EXISTS $table")
+            for (table in listOf("title", "credit", "dead_image", "person_works", "season", "overview")) db.execSQL("DROP TABLE IF EXISTS $table")
             onCreate(db)
         }
     }
@@ -249,6 +267,33 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
         }
     }
 
+    override fun overviews(keys: List<String>): Map<String, KeptOverview> = read("overviews", emptyMap()) { db ->
+        val result = HashMap<String, KeptOverview>()
+        for (chunk in keys.distinct().chunked(MAX_ARGUMENTS)) {
+            db.rawQuery(
+                "SELECT title.key, title.tmdb_id, overview.language, overview.text, overview.english FROM title " +
+                    "LEFT JOIN overview ON overview.key = title.kind || ':' || title.tmdb_id WHERE title.key IN (${chunk.joinToString(",") { "?" }})",
+                chunk.toTypedArray(),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val overview = if (c.isNull(2)) null else TitleOverview(c.getString(2), c.getString(3), english = c.getInt(4) != 0)
+                    result[c.getString(0)] = KeptOverview(if (c.isNull(1)) null else c.getInt(1), overview)
+                }
+            }
+        }
+        result
+    }
+
+    override fun saveOverview(series: Boolean, tmdbId: Int, overview: TitleOverview, fetchedAt: Long) = write("saveOverview") { db ->
+        db.insertWithOnConflict("overview", null, ContentValues().apply {
+            put("key", MetadataKey.tmdb(series, tmdbId))
+            put("language", overview.language)
+            put("text", overview.text)
+            put("english", if (overview.english) 1 else 0)
+            put("fetched_at", fetchedAt)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     override fun credits(titleKey: String): List<CreditRecord> = read("credits", emptyList()) { db ->
         db.rawQuery(
             "SELECT person_key, name, role, position, photo FROM credit WHERE title_key = ? ORDER BY role = 'cast', position",
@@ -317,14 +362,14 @@ class SqliteMetadataStore(context: Context, name: String? = FILE_NAME) : Metadat
     }
 
     override fun removeAll() = write("removeAll") { db ->
-        for (table in listOf("title", "credit", "dead_image", "season")) db.delete(table, null, null)
+        for (table in listOf("title", "credit", "dead_image", "season", "overview")) db.delete(table, null, null)
     }
 
     fun close() = helper.close()
 
     companion object {
         const val FILE_NAME = "metadata.sqlite"
-        private const val VERSION = 6
+        private const val VERSION = 7
         private const val COLUMNS = "key, kind, tmdb_id, backdrop, trailer, vote_average, vote_count, fetched_at, found, genres, related, logo, release_date"
         private const val KEPT_FOR_MS = 180L * 24 * 60 * 60 * 1000
 

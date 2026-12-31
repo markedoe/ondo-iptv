@@ -24,10 +24,10 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Profiles** ([PROFILES.md](PROFILES.md)): "Who's watching?", profile PIN, Kids profiles, shared collections.
 - **Versions** ([VERSIONS.md](VERSIONS.md)): a film's or a series' versions show as one card, its versions on its page.
 - **Playback recovery** ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)): a film or an episode that stops is opened
-  again where it was; another version is asked, shown and can be undone; an unasked refresh waits while it plays.
-  Channels and replays are unchanged.
+  again where it was; another version is asked, shown and can be undone.
+  Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
-  six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
+  six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
   (`tools/diagnostics-relay`), kept 24 hours, never an address or a login. Only in a build made on purpose for internal testing, never in a push's or a tag's.
 - **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.
@@ -54,7 +54,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Automatic refresh** (Settings → Playlists → Automatic refresh: Only when I ask, Every 6 hours, Every 12 hours,
   Every day (default), Every week), checked when Ondo opens and when it comes back to the front
   (`MainActivity.onStart`, `OndoRepository.refreshIfStale`). One setting for all the playlists on Android (Apple has
-  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…".
+  one per playlist). Refresh in Settings shows a spinner and "Updating the playlist…", or that it waits while the player is open.
 - **Home at once at launch** (`data/HomeSnapshot.kt`, `ui/HomeSnapshots.kt`): each time Home is worked out with its
   catalogue, its featured titles and the first titles of each row are kept (`home-<playlist>.json`,
   next to the catalogue), with or without a carousel (a playlist whose titles were not released lately has none: its
@@ -102,10 +102,11 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   before the first screen is drawn (`MainActivity.onCreate` asks for it): none of it waits for the main thread. A
   playlist added or refreshed is shown first and written to the device after (tens of megabytes on a large panel);
   adding still ends once it is written. With nothing kept of TMDb (a first playlist, no token), the index of the
-  catalogue's titles is not built to match nothing. The grouping of a catalogue's films into versions, which reads
-  every title, is made once: its groups are kept next to the saved catalogue (`data/FilmGroupsFile.kt`,
-  `film-groups.bin`: numbers only) and taken back at the next start for the very same movies, rules and build of the
-  app; anything else groups again. The app times these moments itself (`data/LaunchMarks.kt`:
+  catalogue's titles is not built to match nothing. A catalogue's titles are read
+  once (`ui/CatalogueTitles.kt`): the versions of its films and series, and the numbers the awards and TMDb's titles
+  find them by. What was found is kept next to the saved catalogue (`data/TitleFiles.kt`, `titles-*.bin`): the very
+  same catalogue reads no title at the next start nor in the next version of the app, and a refreshed one only the
+  names that were not in it; other rules, or another version of Android, read them all again. The app times these moments itself (`data/LaunchMarks.kt`:
   durations only, in the system log under `OndoLaunch`, from the process's start): `ready`, `catalogue read`,
   `home kept shown`, `home rows`, `home whole`, `movies tab`, `series tab`, and for a playlist added
   `add: downloaded and parsed`, `add: catalogue shown`, `add: catalogue saved`; the TV release check prints them
@@ -119,7 +120,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   with soft shades only (dark at the start side, darker towards the bottom), its title (TMDb's logo of the title in
   the app's language, else English, else one without words, crossfading from the name; the name without the
   provider's tags such as "|FR|" or "VFF" until then or without one), year and genres (else its category), TMDb's rating with its badge
-  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis.
+  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis (TMDb's in the app's language first, below).
   A title's page on a TV has the same title slot (its logo, else its name without the provider's tags, nothing moving
   when the logo arrives). Everywhere else a title shows as text (posters' captions, Continue watching, Search, a phone's
   title page, the player, Up next), it reads without the provider's tags too; the stored name is unchanged.
@@ -144,11 +145,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the check's place while it is fetched again and a warning sign when that failed, in one slot that the remote passes
   over and that keeps its width (TalkBack reads the playlist's name and the whole sentence; `TvPlaylistStatusTest`).
   While Ondo works in the background, the spinner turns and a few words before it say what it does
-  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading the playlist…" (the saved catalogue, Home kept on
-  screen meanwhile), "Downloading the playlist…", "Updating the playlist…", "Sorting movies and series…" (the
-  catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
+  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading playlist…" (the saved catalogue, Home kept on
+  screen meanwhile), "Downloading playlist…", "Updating playlist…", "Sorting titles…" (the
+  catalogue grouped and Home worked out for it), "Loading TV guide…", "Details 12/300"
   (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
-  words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
+  words take only the room the tabs leave (whole in the seven languages, `TvTextsFitTest`), so nothing in the
+  bar moves when they come, change
   or go, and the remote never stops on them. Work over within 300 ms is not said (no words flashing by), and the
   words are read only where they are drawn: the bar and the pages are not drawn again as the count goes up.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again
@@ -185,6 +187,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the provider's is missing or does not load, its trailer, rating with votes and the photos of its cast and directors
   (`TmdbClient.titleInfo`, one call, by the provider's TMDb id or the title; a series' `aggregate_credits`, every
   season's cast, and its creators, `created_by`), TMDb's people in Search, and a person's titles from TMDb's credits.
+  What a title is about is TMDb's overview in the app's language (`TitleOverview`, `ui/TitlePlots.kt`) on its page, in the
+  TV header and in Home's carousel; else the provider's text; TMDb's English one only when the provider gives none. It
+  comes in the same call (`translations`), in TMDb's names of the languages (`TmdbLanguage`: pt-BR, zh-CN…), and is kept
+  with its language in a table of its own (`overview`), read for the titles on screen only, never at launch; another
+  language or another match asks again when the title shows. A text on screen changes once at most, within two seconds of
+  showing (`SteadyPlot`), never while it is read. The same rules hold on Apple.
   The season a series' page shows gets TMDb's stills and names for the episodes its provider leaves without them
   (`TmdbClient.seasonEpisodes`, `/tv/{id}/season/{n}`, one call per season, kept as `tv:<id>:<season>`); every screen
   naming an episode shows its own title, without the series' name, tags or code (`EpisodeTitles`, as on Apple). What TMDb answers is kept on the device (`SqliteMetadataStore`, `metadata.sqlite`, like
@@ -256,12 +264,13 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   (`player/FrameRateMatching.kt`). Live channels keep the screen as it is (each channel change would blank it).
 - **Storage**: JSON documents in the app's private storage (`data/AppStore.kt`), left out of backups
   (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`): settings, playlists with their logins, My List,
-  collections, progress and reminders, each playlist's catalogue and guide (the guide used for 6 hours before it
-  is downloaded again, as on Apple devices; Refresh downloads it at once), and the movie and series pages opened (up to
-  1,000 movies and 300 series per playlist, fetched again after 7 days for a movie and 12 hours for a series,
-  still shown when the provider cannot be reached; `data/DetailsArchive.kt`). Posters and thumbnails are kept
-  on disk by Coil 3 until the app is uninstalled (in its own storage, not the cache folder Android empties; up to a
-  tenth of the free space, 256 MB to 2 GB; `OndoApplication.kt`).
+  collections, progress and reminders, each playlist's catalogue and guide (the guide used for 6 hours before it is
+  downloaded again, as on Apple devices; Refresh downloads it at once; in memory its programmes are a few arrays,
+  their texts read from a nameless temporary file, `core/model/PackedPrograms.kt`), and the movie and series pages
+  opened (up to 1,000 movies and 300 series per playlist, fetched again after 7 days for a movie and 12 hours for a
+  series, still shown when the provider cannot be reached; `data/DetailsArchive.kt`). Posters and thumbnails are
+  kept on disk by Coil 3 until the app is uninstalled (in its own storage, not the cache folder Android empties; up
+  to a tenth of the free space, 256 MB to 2 GB; `OndoApplication.kt`).
 - **Sync on the local network** (Settings → Sync on this network, off until turned on; `data/LocalSync.kt`,
   `data/SyncData.kt`, `core/sync/`, specified in [SYNC.md](SYNC.md)): while Ondo is in front, the device announces
   itself with Bonjour (`NsdManager`, `_ondo._tcp`), answers sessions on a TCP port, finds the other Android devices
@@ -278,7 +287,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   reach of the remote (`TvSettingsScreen.kt`; Delete asks first, starting on Cancel), cards that rise with a soft shadow and a sheen on focus and
   rows peeking past the right edge; the other pages are the Compose screens within the TV's safe area
   (48 × 27 dp). A focus that comes back to the card left (`FocusMemory`) and enters each page by itself
-  (`FocusEntry`), rows scrolled to a third of the way. Player: its own controls for the remote over Media3's video
+  (`FocusEntry`), rows scrolled to a third of the way. Left and Right move along a line and stop at its ends, on every page (`keepsToItsLine`). Player: its own controls for the remote over Media3's video
   view (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`): large round buttons, a progress bar whose target moves
   in growing steps and is reached once the remote stops (one seek per move), Subtitles, Audio, Speed and More panels
   with the tracks named by language (`player/TrackChoices.kt`), hidden 5 s after the last key while playing; OK
