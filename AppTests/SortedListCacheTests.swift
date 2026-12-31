@@ -48,4 +48,67 @@ final class SortedListCacheTests: XCTestCase {
         }
         XCTAssertEqual(model.listSorts, sorts + 1, "not sorted again while the rows scroll by")
     }
+
+    /// Freed when nothing holds it any more.
+    private final class Probe {}
+
+    /// The lists worked out from a catalogue go with it, whatever replaces it: they stayed in memory beside the new
+    /// one's. A new way to replace the catalogue is added here.
+    func testTheListsOfTheOldCatalogueAreReleasedWhenItChanges() async throws {
+        let file = root.appendingPathComponent("list.m3u")
+        func write(films: Int) throws {
+            var text = "#EXTM3U\n#EXTINF:-1 tvg-id=\"news\" group-title=\"News\",News\nhttp://127.0.0.1:9/news.m3u8\n"
+            for index in 0..<films { text += "#EXTINF:5400 group-title=\"Movies\",Film \(index) (2020)\nhttp://127.0.0.1:9/\(index).mp4\n" }
+            try Data(text.utf8).write(to: file)
+        }
+        try write(films: 3)
+        let other = root.appendingPathComponent("other.m3u")
+        try FileManager.default.copyItem(at: file, to: other)
+        let model = AppModel(storageRoot: root, secrets: InMemorySecretStore(), reminderScheduler: InMemoryReminderScheduler())
+        await model.bootstrap()
+        try await model.addPlaylist(Playlist(name: "Other", source: .remote(other), autoRefreshHours: 0))
+        let second = try XCTUnwrap(model.activePlaylist)
+        try await model.addPlaylist(Playlist(name: "Test", source: .remote(file), autoRefreshHours: 0))
+        let first = try XCTUnwrap(model.activePlaylist)
+
+        let changes: [(name: String, run: @MainActor () async throws -> Void)] = [
+            ("a refresh", {
+                try write(films: 4)
+                await model.refreshActivePlaylist()
+                XCTAssertEqual(model.content.movies.count, 4)
+            }),
+            ("a channel renamed", {
+                var edited = try XCTUnwrap(model.activePlaylist)
+                let channel = try XCTUnwrap(model.content.channels.first)
+                edited.channelEdits[channel.id] = ChannelEdit(name: "First")
+                await model.updatePlaylist(edited)
+                XCTAssertEqual(model.content.channels.first?.name, "First")
+            }),
+            ("another playlist", { await model.activate(second) }),
+            ("the last playlist deleted", {
+                await model.deletePlaylist(first)
+                await model.deletePlaylist(second)
+                XCTAssertTrue(model.content.isEmpty)
+            }),
+        ]
+        for change in changes {
+            _ = model.movies(in: nil, sort: .name)
+            _ = model.selectionTags()
+            _ = model.channelsByGuideID()
+            model.selectionTitlesCache["probe"] = []
+            XCTAssertGreaterThan(model.sortedListCache.count, 0, change.name)
+            weak var old: Probe?
+            do {
+                let probe = Probe()
+                old = probe
+                model.sortedListCache.store(probe, key: "probe")
+            }
+            XCTAssertNotNil(old)
+            try await change.run()
+            XCTAssertNil(old, "\(change.name): the old lists are released")
+            XCTAssertNil(model.selectionTagsCache, change.name)
+            XCTAssertNil(model.channelsByGuideIDCache, change.name)
+            XCTAssertNil(model.selectionTitlesCache["probe"], change.name)
+        }
+    }
 }

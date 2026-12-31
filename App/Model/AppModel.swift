@@ -763,10 +763,7 @@ final class AppModel {
         rawContent = .empty
         index = ContentIndex()
         posterScores = [:]
-        versionChoicesCache = [:]
-        seriesChoicesCache = [:]
-        distinctSeriesCache = [:]
-        versionTagsCache = [:]
+        dropCatalogueCaches()
         peopleIndex = PeopleIndex()
         categoryTags = CategoryTagIndex()
         movieAwards = [:]
@@ -774,6 +771,20 @@ final class AppModel {
         epg = .empty
         phase = .idle
         epgPhase = .idle
+    }
+
+    /// The catalogue in memory changed: what was worked out from the one before goes at once. Their keys name the
+    /// catalogue, so they would not be read again, but they kept its lists in memory beside the new one's until as many
+    /// others had come.
+    private func dropCatalogueCaches() {
+        versionChoicesCache = [:]
+        seriesChoicesCache = [:]
+        distinctSeriesCache = [:]
+        versionTagsCache = [:]
+        sortedListCache.removeAll()
+        selectionTagsCache = nil
+        selectionTitlesCache = [:]
+        channelsByGuideIDCache = nil
     }
 
     /// Playback ended after sync changed the playlist in use (`activatesAfterPlayback`): the one in use now opens.
@@ -821,10 +832,7 @@ final class AppModel {
                 rawContent = .empty
                 index = ContentIndex()
                 posterScores = [:]
-                versionChoicesCache = [:]
-                seriesChoicesCache = [:]
-                distinctSeriesCache = [:]
-                versionTagsCache = [:]
+                dropCatalogueCaches()
                 peopleIndex = PeopleIndex()
                 categoryTags = CategoryTagIndex()
                 movieAwards = [:]
@@ -998,10 +1006,7 @@ final class AppModel {
         rawContent = newContent
         content = edited
         index = built
-        versionChoicesCache = [:]
-        seriesChoicesCache = [:]
-        distinctSeriesCache = [:]
-        versionTagsCache = [:]
+        dropCatalogueCaches()
         categoryTags = tags
         // The posters' TMDb scores, from what the device kept, at once.
         updatePosterScores(now: true)
