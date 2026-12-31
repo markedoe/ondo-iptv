@@ -78,6 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
@@ -694,15 +695,38 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val memory = LocalFocusMemory.current
     val bar = LocalTvTopBar.current
     val currentBar by rememberUpdatedState(bar)
-    // The page is back, and nothing pressed since: the remote is on the item the viewer left, whatever took the focus as
-    // the page over it went (the top bar takes it when the item that had it leaves the screen).
+    // The page is back, and nothing pressed since: the remote is on the item the viewer left. Tied to what happens, not to
+    // a time: it takes the focus as it shows, and each time something else took it (the page that closes, the top bar when
+    // the item that had it leaves the screen), until the page is whole on screen with the focus in it, or a key is pressed.
+    LaunchedEffect(memory, mode) {
+        if (memory == null) return@LaunchedEffect
+        snapshotFlow {
+            when {
+                memory.owed == null || memory.moved || !memory.takesFocus -> null
+                hasFocus -> if (memory.resumed) SETTLED else null
+                else -> memory.arrivals
+            }
+        }.collectLatest { arrival ->
+            when (arrival) {
+                null -> Unit
+                SETTLED -> {
+                    repeat(2) { withFrameNanos { } }
+                    memory.settled()
+                }
+                else -> repeat(ARRIVAL_FRAMES) {
+                    if (currentBar?.browsing == true || hasFocus || memory.focusLast()) return@collectLatest
+                    withFrameNanos { }
+                }
+            }
+        }
+    }
+    // Back, and that item not on the page any more: its first item.
     LaunchedEffect(memory?.returns) {
         if (memory == null || memory.returns == 0) return@LaunchedEffect
         repeat(RETURN_CHECKS) { check ->
             delay(RETURN_CHECK_MS)
             if (memory.moved || memory.away || currentBar?.browsing == true) return@LaunchedEffect
-            if (hasFocus || memory.focusLast() || check < RETURN_CHECKS - 1) return@repeat
-            // That item is not on the page any more.
+            if (hasFocus || check < RETURN_CHECKS - 1) return@repeat
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) memory.given()
         }
     }
@@ -710,8 +734,11 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     LaunchedEffect(mode, memory?.drops) {
         // The page's own first item (or the one to come back to) takes it first; the content may still be loading.
         repeat(50) {
+            // Never as the page leaves the screen, its content late: it took the focus back from the page under it, and left
+            // it on the top bar as it went.
+            if (memory != null) snapshotFlow { memory.takesFocus }.first { it }
             delay(100)
-            if (memory?.closed == true) return@repeat
+            if (memory?.takesFocus == false) return@repeat
             // A page opened as the remote moves along the top bar leaves the focus there (OK on its tab goes in).
             if (hasFocus || bar?.browsing == true) return@LaunchedEffect
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
@@ -733,7 +760,13 @@ fun FocusEntry(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** How many times, and how often, a page that came back looks whether the remote is on it ([FocusEntry]). */
+/** The page is back, whole, with the focus in it: nothing is left to give ([FocusEntry]). */
+private const val SETTLED = -1
+
+/** How many frames an item that just showed is given to take the focus: it can once it is laid out. */
+private const val ARRIVAL_FRAMES = 10
+
+/** How many times, and how often, a page that came back without its item looks whether the remote is on it ([FocusEntry]). */
 private const val RETURN_CHECKS = 10
 private const val RETURN_CHECK_MS = 50L
 
@@ -757,6 +790,7 @@ class FocusMemory(key: String? = null) {
         if (leaving && !(coming && moved)) return
         last = key
         chosen = true
+        if (key != owed) owed = null
         // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
         if (restore == key) restore = null
     }
@@ -766,19 +800,37 @@ class FocusMemory(key: String? = null) {
      * on it meanwhile (the item that had it gone, the page coming back under the one closing) is no place the viewer
      * chose. The item they left stays [last], and gets the focus back when the page is shown again ([cameBack]).
      */
-    internal var leaving = false
+    internal var leaving: Boolean by mutableStateOf(false)
 
     /**
      * The page left the screen before it was ever whole on it (Back pressed as it faded in): its first item, still loading
      * then, no longer takes the focus, which goes back to the page under it.
      */
-    internal var closed = false
+    internal var closed: Boolean by mutableStateOf(false)
 
     /** Not on screen (another page over it, or Ondo in the background): it takes no focus back until it starts again. */
-    internal var away = false
+    internal var away: Boolean by mutableStateOf(false)
+
+    /** Whole on screen, nothing over it nor closing over it. */
+    internal var resumed: Boolean by mutableStateOf(false)
+
+    /** Whether the page may take the focus: on screen, or coming back to it; never on its way out, whatever loads in it. */
+    internal val takesFocus: Boolean get() = !closed && !away && (!leaving || coming)
+
+    /** The item the viewer left, to have the focus until the page is whole again ([settled]) or a key is pressed. */
+    internal var owed: String? by mutableStateOf(key)
+        private set
+
+    /** How many times the item [owed] showed ([attach]). */
+    internal var arrivals: Int by mutableIntStateOf(0)
+        private set
+
+    internal fun settled() {
+        owed = null
+    }
 
     /** A key was pressed since the page came back: the remote stays where the viewer takes it. */
-    internal var moved = false
+    internal var moved: Boolean by mutableStateOf(false)
 
     /** The [restore] a return set ([giveBack]), as opposed to one an item was handed ([handTo]). */
     private var returning: String? = null
@@ -789,12 +841,13 @@ class FocusMemory(key: String? = null) {
      */
     internal fun viewerMoved() {
         moved = true
+        owed = null
         if (returning != null && restore == returning) restore = null
         returning = null
     }
 
     /** On its way back, the page over it still fading out ([comingBack]). */
-    internal var coming = false
+    internal var coming: Boolean by mutableStateOf(false)
 
     /** How many times the page came back with an item to give the focus back to ([FocusEntry] sees to it). */
     internal var returns: Int by mutableIntStateOf(0)
@@ -824,6 +877,7 @@ class FocusMemory(key: String? = null) {
         val key = last?.takeIf { chosen } ?: return
         restore = key
         returning = key
+        owed = key
         moved = false
         returns++
     }
@@ -849,8 +903,9 @@ class FocusMemory(key: String? = null) {
      * page has kept on screen, when it still waits for it. It is waited for no longer, on screen or not.
      */
     fun comeBack(): Boolean {
-        val key = restore ?: return false
+        val key = restore ?: owed ?: return false
         restore = null
+        owed = null
         return focusNow(key)
     }
 
@@ -864,6 +919,8 @@ class FocusMemory(key: String? = null) {
      * back.
      */
     fun dropped() {
+        // On the way out of the page, or back to it: the item left stays the one to come back to, if it shows again.
+        if (leaving) return
         chosen = false
         drops++
         Diag.event(DiagEvent.FOCUS, "what" to Word("lost"), "screen" to Word(Diag.screen))
@@ -884,6 +941,7 @@ class FocusMemory(key: String? = null) {
 
     internal fun attach(key: String, requester: FocusRequester) {
         requesters[key] = requester
+        if (key == owed) arrivals++
     }
 
     internal fun detach(key: String, requester: FocusRequester) {
@@ -940,8 +998,12 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
                 Lifecycle.Event.ON_RESUME -> {
                     shown = true
                     memory.cameBack()
+                    memory.resumed = true
                 }
-                Lifecycle.Event.ON_PAUSE -> if (shown) memory.leaving = true
+                Lifecycle.Event.ON_PAUSE -> {
+                    memory.resumed = false
+                    if (shown) memory.leaving = true
+                }
                 Lifecycle.Event.ON_STOP -> {
                     memory.away = true
                     memory.coming = false
@@ -974,7 +1036,7 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
     val bar = LocalTvTopBar.current
     LaunchedEffect(restoring, television, mode, memory?.drops) {
         val wanted = when {
-            memory?.closed == true -> false
+            memory?.takesFocus == false -> false
             // The remote moving along the tabs stays on the bar while each page opens.
             bar?.browsing == true -> false
             // Still wanted when the effect runs: a key pressed since may have called the hand-over off.
