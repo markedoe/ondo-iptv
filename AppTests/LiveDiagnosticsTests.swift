@@ -345,6 +345,69 @@ final class LiveDiagnosticsTests: XCTestCase {
         XCTAssertTrue(types.contains("stream.open"), "\(types)")
     }
 
+    /// What a session is told of a live channel. Before the fix the next address was "RECONNECT, attempt 0 of 5", giving up
+    /// on an address with 5 reconnections "5 of 10", and the minute without a picture or a stop with automatic reconnection off said nothing.
+    func testALiveChannelThatStopsSaysWhatIsDone() async throws {
+        accepting()
+        let diagnostics = makeDiagnostics()
+        _ = await diagnostics.turnOn("123456")
+
+        func channel(addresses: Int = 1) -> PlayerController {
+            let controller = PlayerController()
+            controllers.append(controller)
+            // Waits far longer than the test: nothing opens again meanwhile.
+            controller.makeLiveReconnects = { LiveReconnects(jitter: { 1_000 }) }
+            var item = PlaybackItem(reference: MediaReference(playlistID: UUID(), type: .live, itemID: "1"), title: "Channel",
+                                    streamURL: URL(string: "http://127.0.0.1:9/1.m3u8")!, isLive: true)
+            item.fallbackURLs = (1..<addresses).map { URL(string: "http://127.0.0.1:9/backup\($0).m3u8")! }
+            controller.load(item)
+            return controller
+        }
+        var read = 0
+        /// The next `count` decisions sent, some of them perhaps by the session's own timer.
+        func decisions(_ count: Int) async throws -> [String] {
+            await diagnostics.session?.flush()
+            func sent() -> [[String: Any]] {
+                RelayStub.requests.filter { $0.url.hasSuffix("/events") }.flatMap { Sent.events($0.body) }
+            }
+            func live() -> [[String: Any]] { sent().filter { $0["type"] as? String == "live.decision" } }
+            try await settle { live().count >= read + count }
+            let events = sent()
+            XCTAssertFalse(events.contains { ($0["type"] as? String)?.hasPrefix("recovery.") == true }, "a film's words")
+            let new = live().dropFirst(read)
+            read += new.count
+            return new.map { event in
+                ["cause", "step", "afterMs", "count", "of"].map { event[$0].map { "\($0)" } ?? "-" }.joined(separator: " ")
+            }
+        }
+
+        let two = channel(addresses: 2)
+        while two.reconnectLive() != nil {}
+        var told = try await decisions(8)
+        XCTAssertEqual(told, [
+            "ended Reconnect 0 1 10", "ended NextAddress 1000000 2 10", "ended Reconnect 2000000 3 10",
+            "ended Reconnect 4000000 4 10", "ended Reconnect 8000000 5 10", "ended Reconnect 8000000 6 10",
+            "ended Reconnect 8000000 7 10", "ended Error - 7 10",
+        ])
+
+        let still = channel()
+        still.reconnectLive(.stalled)
+        for _ in 0..<130 where !still.isFailed {
+            still.playbackStart = still.playbackStart.addingTimeInterval(-0.5)
+            still.sampleLive()
+        }
+        XCTAssertTrue(still.isFailed)
+        told = try await decisions(2)
+        XCTAssertEqual(told, ["stalled Reconnect 0 1 5", "tooLong Error - 1 5"])
+
+        let off = channel()
+        off.autoRetry = false
+        off.reconnectLive()
+        XCTAssertTrue(off.isFailed)
+        told = try await decisions(1)
+        XCTAssertEqual(told, ["ended Error - 0 5"])
+    }
+
     func testNothingStartsWithoutAnAcceptedCode() async {
         RelayStub.answer { _ in .init(status: 401) }
         let diagnostics = makeDiagnostics()
@@ -361,14 +424,19 @@ final class LiveDiagnosticsTests: XCTestCase {
     }
 
     func testACodeAnsweredAfterTurningOffStartsNothing() async throws {
+        // The relay answers when the test says so. `RelayStub.requests` would wait for the answer: not read here.
+        let asked = expectation(description: "asked")
+        let release = DispatchSemaphore(value: 0)
         RelayStub.answer { _ in
-            Thread.sleep(forTimeInterval: 0.3)
+            asked.fulfill()
+            release.wait()
             return .init(body: #"{"session":"ABCD2345","token":"example-token"}"#)
         }
         let diagnostics = makeDiagnostics()
         let claim = Task { await diagnostics.turnOn("123456") }
-        try await Task.sleep(for: .milliseconds(50))
+        await fulfillment(of: [asked], timeout: 30)
         diagnostics.turnOff()
+        release.signal()
         let answer = await claim.value
         XCTAssertEqual(answer, .unreachable)
         XCTAssertNil(diagnostics.session)

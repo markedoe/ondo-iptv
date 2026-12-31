@@ -456,30 +456,31 @@ final class PlayerController: NSObject {
         if restartRemuxIfItsServerFailed() { return }
         if isLive { liveReconnects.stopped() }
         let onTV = isExternalPlaybackActive || player.isExternalPlaybackActive
+        let (message, attribution) = onTV
+            ? (String(localized: "Your TV could not open this stream over AirPlay. Some providers only accept the device that opened it; for Xtream, the HLS (m3u8) format works best."), ErrorAttribution.provider)
+            : Self.describe(error, item: playerItem)
         // 1. Next candidate URL (e.g. `.m3u8` variant of a `.ts` stream, other catch-up endpoint).
         if let next = nextCandidate(from: candidateIndex + 1) {
-            candidateIndex = next
-            loadCurrentCandidate()
+            moveOn(to: next, after: (message, attribution))
             return
         }
         // 1b. Format AVFoundation cannot play: hand the stream over to VLC, which draws in the app only: never while a
         // TV shows this player's picture, nor in picture in picture once the item played there.
         if !onTV, !keepsOffVLC, PlayerEngine.isVLCAvailable && enginePreference == .automatic && !forceVLCForItem {
             forceVLCForItem = true
-            candidateIndex = 0
-            loadCurrentCandidate()
+            moveOn(to: 0, after: (message, attribution))
             return
         }
         // 1c. A film or an episode: the same source again after a wait, never another one by itself.
-        if !onTV, recover(from: Self.recoveryFault(error, item: playerItem), saying: Self.describe(error, item: playerItem)) { return }
-        let (message, attribution) = onTV
-            ? (String(localized: "Your TV could not open this stream over AirPlay. Some providers only accept the device that opened it; for Xtream, the HLS (m3u8) format works best."), ErrorAttribution.provider)
-            : Self.describe(error, item: playerItem)
+        if !onTV, recover(from: Self.recoveryFault(error, item: playerItem), saying: (message, attribution)) { return }
         // 2. Automatic reconnection for live streams (providers drop connections all the time), bounded.
         if autoRetry, isLive {
-            reconnectLive(failure: (message, attribution))
+            reconnectLive(.failed, failure: (message, attribution))
             return
         }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.live(.failed, .error)
+        #endif
         // Play in the picture in picture window then tries again (`rateChanged`).
         if showsElsewhere { holdItem() }
         state = .failed(message: message, attribution: attribution)
@@ -533,6 +534,7 @@ final class PlayerController: NSObject {
         if restartRecovery() { return }
         keepPositionForFallback()
         liveReconnects = makeLiveReconnects()
+        if isLive { recoveryNotice = nil }
         candidateIndex = nextCandidate(from: 0) ?? 0
         playsWhenReady = true
         loadCurrentCandidate()
@@ -554,51 +556,49 @@ final class PlayerController: NSObject {
         return shouldUseVLC(for: url) && !canRemux(url: url, item: item)
     }
 
-    /// A live channel opened again by itself (closed by the provider, stalled, failed after opening): what plays is
-    /// closed, then it opens again after `LiveReconnects`' wait, at the same address; closed twice, at the next one; after
-    /// a `failure`, which every address had, at the first. Past its limit without a good stretch of playback, the
-    /// error with Try Again (`failure`, else that the channel keeps stopping); with automatic reconnection off, that error at
-    /// once. A paused channel stays paused. The wait, nil when it gave up or for a film.
+    /// A live channel opened again by itself (`stop`: closed by the provider, stalled, failed after opening): what plays is
+    /// closed, then it opens again after `LiveReconnects`' wait, at the same address; closed twice, at the next one; at
+    /// `another` when an error leads there (`moveOn`); after a `failure` which every address had, at the first. Past its
+    /// limit without a good stretch of playback, the error with Try Again (`failure`, else that the channel keeps
+    /// stopping); with automatic reconnection off, that error at once. A paused channel stays paused. The wait, nil when it
+    /// gave up or for a film.
     @discardableResult
-    func reconnectLive(failure: (String, ErrorAttribution)? = nil) -> Double? {
+    func reconnectLive(_ stop: LiveStop = .ended, failure: (String, ErrorAttribution)? = nil, at another: Int? = nil) -> Double? {
         guard let item, item.isLive else { return nil }
         closeForWait()
         guard autoRetry else {
             note("live stream stopped, automatic reconnection off")
-            stopLive(failure: failure)
+            stopLive(stop, failure: failure)
             return nil
         }
         liveReconnects.stopped()
-        var delay: Double = 0
-        if failure == nil, liveReconnects.leavesAddress, let next = nextCandidate(from: candidateIndex + 1) {
-            note("live stream stopped again: next address")
-            liveReconnects.nextAddress()
-            candidateIndex = next
-        } else {
-            guard let wait = liveReconnects.next() else {
-                note("live reconnections: gave up after \(liveReconnects.total)")
-                #if TESTFLIGHT_DOWNLOADS || DEBUG
-                diagnostics?.decided(RecoveryAction(.giveUp, attempt: liveReconnects.total, of: LiveReconnects.totalLimit))
-                #endif
-                stopLive(failure: failure)
-                return nil
-            }
-            note("live reconnection \(liveReconnects.count) of \(LiveReconnects.limit) in \(String(format: "%.1f", wait)) s")
-            delay = wait
-            if failure != nil { candidateIndex = 0 }
+        var address = candidateIndex
+        if let another {
+            address = another
+        } else if failure != nil {
+            address = nextCandidate(from: 0) ?? 0
+        } else if liveReconnects.leavesAddress {
+            address = nextCandidate(from: candidateIndex + 1) ?? candidateIndex
         }
+        let changes = address != candidateIndex
+        guard let delay = liveReconnects.next(changingAddress: changes) else {
+            note("live reconnections: gave up after \(liveReconnects.total)")
+            stopLive(stop, failure: failure)
+            return nil
+        }
+        let (count, limit) = liveCount
+        note("live reconnection \(count) of \(limit)\(changes ? ", another address," : "") in \(String(format: "%.1f", delay)) s")
         #if TESTFLIGHT_DOWNLOADS || DEBUG
-        diagnostics?.retries(RecoveryAction(.reconnect, after: delay, attempt: liveReconnects.count, of: LiveReconnects.limit), in: delay)
+        diagnostics?.live(stop, address > candidateIndex ? .nextAddress : .reconnect, after: delay)
         #endif
+        candidateIndex = address
+        if playsWhenReady { recoveryNotice = .reconnecting(attempt: count, of: limit) }
         // Paused by the viewer, the sleep timer or a cast: it opens again paused, at the channel's edge.
         state = playsWhenReady ? .loading : .paused
         retryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self else { return }
             self.candidateIndex = self.nextCandidate(from: self.candidateIndex) ?? self.nextCandidate(from: 0) ?? 0
-            #if TESTFLIGHT_DOWNLOADS || DEBUG
-            self.diagnostics?.opensAgain(retrying: true)
-            #endif
             self.loadCurrentCandidate()
         }
         return delay
@@ -900,7 +900,7 @@ extension PlayerController {
         stallTask = Task { [weak self, limit = liveStallLimit] in
             try? await Task.sleep(for: .seconds(limit))
             guard !Task.isCancelled, let self, self.isBuffering, self.isLive, !self.player.isExternalPlaybackActive else { return }
-            self.reconnectLive()
+            self.reconnectLive(.stalled)
         }
     }
 
@@ -1367,18 +1367,20 @@ extension PlayerController {
         diagnostics?.vlcFailed()
         #endif
         if isLive { liveReconnects.stopped() }
+        let message = String(localized: "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider.")
         if candidateIndex + 1 < candidates.count {
-            candidateIndex += 1
-            loadCurrentCandidate()
+            moveOn(to: candidateIndex + 1, after: (message, .provider))
             return
         }
-        let message = String(localized: "The stream could not be opened, even with the VLC engine. It may be offline or blocked by the provider.")
         // A film or an episode: the same source again after a wait (VLC does not say what failed).
         if recover(from: .other, saying: (message, .provider)) { return }
         if autoRetry, isLive {
-            reconnectLive(failure: (message, .provider))
+            reconnectLive(.failed, failure: (message, .provider))
             return
         }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.live(.failed, .error)
+        #endif
         state = .failed(message: message, attribution: .provider)
         lookUpSources()
     }

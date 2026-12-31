@@ -36,6 +36,7 @@ enum DiagEvent: Sendable {
         case recoveryDecision = "recovery.decision"
         case recoveryRetry = "recovery.retry"
         case recoveryStep = "recovery.step"
+        case liveDecision = "live.decision"
         case watchdog
         case sourcePrompt = "source.prompt"
         case sourceAccept = "source.accept"
@@ -54,6 +55,9 @@ enum DiagEvent: Sendable {
     enum System: String, Sendable { case iOS, iPadOS, macOS }
     enum Rejection: String, Sendable { case tooLarge, bad }
     enum SwitchReason: String, Sendable { case notResponding = "NOT_RESPONDING", wentBack = "WENT_BACK" }
+
+    /// What a live channel that stopped does, in Android's words.
+    enum LiveStep: String, Sendable { case reconnect = "Reconnect", nextAddress = "NextAddress", error = "Error" }
 
     /// One line of the player each second.
     struct Stats: Sendable {
@@ -93,6 +97,7 @@ enum DiagEvent: Sendable {
     case recoveryDecision(RecoveryAction, phase: PlaybackRecovery.Phase?, resume: Double?)
     case recoveryRetry(RecoveryAction.Kind, attempt: Int, of: Int, delay: Double, position: Double)
     case recoveryStep(RecoveryAction.Kind, attempt: Int, position: Double)
+    case liveDecision(LiveStop, LiveStep, after: Double?, count: Int, of: Int, played: Bool)
     case watchdog(RecoveryAction, position: Double, receivedBytes: Int)
     case sourcePrompt(AlternateSource.Kind?, alternates: Int, slow: Bool)
     case sourceAccept(AlternateSource.Kind?)
@@ -164,6 +169,9 @@ enum DiagEvent: Sendable {
                                      "positionMs": Self.milliseconds(position)])
         case .recoveryStep(let action, let attempt, let position):
             return (.recoveryStep, ["action": action.rawValue, "attempt": attempt, "positionMs": Self.milliseconds(position)])
+        case .liveDecision(let cause, let step, let delay, let count, let of, let played):
+            return (.liveDecision, ["cause": cause.rawValue, "step": step.rawValue, "afterMs": delay.flatMap(Self.milliseconds),
+                                    "count": count, "of": of, "played": played])
         case .watchdog(let action, let position, let bytes):
             return (.watchdog, ["action": action.kind.rawValue, "fault": action.fault?.rawValue,
                                 "positionMs": Self.milliseconds(position), "receivedBytes": bytes])

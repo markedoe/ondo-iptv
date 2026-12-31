@@ -64,7 +64,7 @@ extension PlayerController {
         }
         if state == .playing, isLive, health.currentStall >= liveStallLimit {
             freezeShown = false
-            reconnectLive()
+            reconnectLive(.stalled)
         }
     }
 

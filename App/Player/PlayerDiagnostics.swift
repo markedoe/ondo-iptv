@@ -245,6 +245,13 @@ final class PlayerDiagnostics {
         pendingTry = nil
     }
 
+    /// What a live channel that stopped does; nothing for a film.
+    func live(_ stop: LiveStop, _ step: DiagEvent.LiveStep, after delay: Double? = nil) {
+        guard let controller, controller.isLive else { return }
+        let (count, limit) = controller.liveCount
+        session.record(.liveDecision(stop, step, after: delay, count: count, of: limit, played: controller.liveReconnects.played))
+    }
+
     /// The questions about another source, and the changes.
     func source(_ event: DiagEvent) { session.record(event) }
 }

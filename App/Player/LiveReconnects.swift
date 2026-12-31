@@ -1,22 +1,33 @@
 import Foundation
 import IPTVCore
 
+/// Why a live channel stopped, in the words of Android's `LiveRecovery` (`stalled` is Apple's own).
+enum LiveStop: String, Sendable {
+    case ended, stalled, failed
+    /// `LiveReconnects.stillLimit` without a moving picture.
+    case tooLong
+}
+
 /// The reconnections a live channel makes by itself (the provider closed it, it stalled, it failed after opening): the
-/// first at once (a short drop costs the viewer nothing), then each after a longer wait than the one before, on the
-/// schedule of `PlaybackRecovery` (`baseDelay` doubled each time, at most `maxDelay`, times a jitter so that many players
-/// do not come back to a provider at the same instant), and at most `limit` in a row for an address of the channel,
-/// `totalLimit` for all of them: then the error with Try Again. An address closed `closes` times gives way to the channel's
-/// next one. Once the channel stopped, `stillLimit` without a moving picture ends it all, however long each opening
-/// takes. The same numbers as Android's `LiveReconnects` and `LiveRecovery`. They are forgotten after `freshAfter` of
-/// pictures moving in a row, not when the stream opens: a provider that answers a channel with a short clip, an empty
-/// body or a list that ends opens it each time. A channel keeps its own behaviour otherwise (no film recovery ladder, no other source).
+/// first at once (a short drop costs the viewer nothing), then each, whatever the address it opens, after a longer wait
+/// than the one before (a provider that refuses a second connection is not asked faster because the channel has two
+/// addresses): `baseDelay` of `PlaybackRecovery` doubled each time, at most `longestWait`, times a jitter so
+/// that many players do not come back to a provider at the same instant. At most `limit` in a row for an address of the
+/// channel, `totalLimit` for all of them: then the error with Try Again. An address closed `closes` times gives way to
+/// the channel's next one, and has its closes from nothing when its turn comes again. Once the channel stopped,
+/// `stillLimit` without a moving picture ends it all, however long each opening takes. The same numbers as Android's
+/// `LiveReconnects` and `LiveRecovery`. They are forgotten after `freshAfter` of pictures moving in a row, not when the
+/// stream opens: a provider that answers a channel with a short clip, an empty body or a list that ends opens it each
+/// time. A channel keeps its own behaviour otherwise (no film recovery ladder, no other source).
 struct LiveReconnects {
     /// Reconnections in a row without a good stretch of playback.
     static let limit = 5
-    /// The same for a channel with several addresses, all of them together.
+    /// The same for a channel with several addresses, all of them together, each change of address included.
     static let totalLimit = 10
     /// An address closed, or stalled, this many times in a row gives way to the next one.
     static let closes = 2
+    /// The longest wait before a reconnection, in seconds (before the jitter).
+    static let longestWait: Double = 8
     /// A channel that stopped shows the error after this many seconds without a moving picture.
     static let stillLimit: Double = 60
     /// The time between two samples counts for this long at most (the app suspended).
@@ -27,10 +38,12 @@ struct LiveReconnects {
     private let rules = PlaybackRecovery.Rules()
     private let jitter: () -> Double
 
-    /// The reconnections made since the last good stretch of playback, on the address playing.
+    /// The reconnections made since the last good stretch of playback, on the address playing since it became that one.
     private(set) var count = 0
-    /// The same, whatever the address.
+    /// The same, whatever the address, the changes of address included.
     private(set) var total = 0
+    /// Something of the channel played since it was chosen, or since Try Again.
+    private(set) var played = false
     /// The channel stopped and no picture moved since: for how long, while meant to play. Nil otherwise.
     private var still: Double?
     private var sampledAt: Double?
@@ -52,11 +65,14 @@ struct LiveReconnects {
             movingSince = now
         }
         lastMoved = now
-        still = nil
+        showsLife()
     }
 
     /// VLC shows pictures, or plays sound, of a channel whose clock it does not read.
-    mutating func showsLife() { still = nil }
+    mutating func showsLife() {
+        played = true
+        still = nil
+    }
 
     /// The channel closed, stalled or failed.
     mutating func stopped() {
@@ -79,21 +95,16 @@ struct LiveReconnects {
     /// The address playing closed often enough to leave its place to the next one.
     var leavesAddress: Bool { count >= Self.closes - 1 }
 
-    /// Another address of the channel, which has its own reconnections, within `totalLimit`.
-    mutating func nextAddress() {
-        count = 0
+    /// The wait before the next reconnection (0: at once), or nil once they are spent: the error then. `changingAddress`:
+    /// it opens another address, which has its own reconnections within `totalLimit`; the wait goes on growing.
+    mutating func next(changingAddress: Bool = false) -> Double? {
         movingSince = nil
-    }
-
-    /// The wait before the next reconnection (0: at once), or nil once they are spent: the error then.
-    mutating func next() -> Double? {
-        movingSince = nil
-        guard count < Self.limit, total < Self.totalLimit else { return nil }
-        count += 1
+        guard total < Self.totalLimit, changingAddress || count < Self.limit else { return nil }
+        count = changingAddress ? 0 : count + 1
         total += 1
-        guard count > 1 else { return 0 }
+        guard total > 1 else { return 0 }
         var delay = rules.baseDelay
-        for _ in 2..<count { delay = min(rules.maxDelay, delay * 2) }
+        for _ in 2..<total { delay = min(Self.longestWait, delay * 2) }
         return delay * jitter()
     }
 }
@@ -103,15 +114,41 @@ extension PlayerController {
     /// is being tried, ends on the error, not on a spinner. Over AirPlay the TV buffers by itself.
     func sampleLive() {
         guard isLive else { return }
+        // It plays, or the viewer paused it: the line that said it was opening again goes.
+        if state != .loading, recoveryNotice != nil { recoveryNotice = nil }
         let wantsToPlay = playsWhenReady && (state == .loading || state == .playing) && !isExternalPlaybackActive
         guard liveReconnects.tooLong(now: clock, wantsToPlay: wantsToPlay) else { return }
         note("live stream: nothing for \(Int(LiveReconnects.stillLimit)) s")
-        stopLive()
+        stopLive(.tooLong)
+    }
+
+    /// The reconnections in a row and how many there can be, as the line on screen says them: the address's when the
+    /// channel has one, the whole channel's when it has several.
+    var liveCount: (count: Int, of: Int) {
+        candidates.count > 1 ? (liveReconnects.total, LiveReconnects.totalLimit) : (liveReconnects.count, LiveReconnects.limit)
+    }
+
+    /// After an error, the address `index`: at once while the channel's addresses are first walked through, or for a
+    /// film; as a reconnection, with its wait, once the channel played or was opened again.
+    func moveOn(to index: Int, after failure: (String, ErrorAttribution)) {
+        if isLive, autoRetry, liveReconnects.played || liveReconnects.total > 0 {
+            reconnectLive(.failed, failure: failure, at: index)
+            return
+        }
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.live(.failed, index > candidateIndex ? .nextAddress : .reconnect, after: 0)
+        #endif
+        candidateIndex = index
+        loadCurrentCandidate()
     }
 
     /// The channel is not opened again by itself any more: the error with Try Again.
-    func stopLive(failure: (String, ErrorAttribution)? = nil) {
+    func stopLive(_ stop: LiveStop, failure: (String, ErrorAttribution)? = nil) {
         closeForWait()
+        recoveryNotice = nil
+        #if TESTFLIGHT_DOWNLOADS || DEBUG
+        diagnostics?.live(stop, .error)
+        #endif
         let (message, attribution) = failure ?? (liveReconnects.total > 0
             ? String(localized: "This channel keeps stopping: the provider may have closed it, or the connection limit is reached.")
             : String(localized: "This channel stopped: the provider may have closed it, or the connection limit is reached."), .provider)

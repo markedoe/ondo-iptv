@@ -41,13 +41,15 @@ final class LiveReconnectsTests: XCTestCase {
         XCTAssertEqual(waits, [0, 1, 2, 4, 8])
         XCTAssertEqual(waits.count, LiveReconnects.limit)
         XCTAssertNil(reconnects.next(), "and none after")
-        // Another address has its own, within the channel's.
-        var made = waits.count
+        // Another address has its own, within the channel's; the wait goes on from where it was.
+        waits = []
         for _ in 0..<5 {
-            reconnects.nextAddress()
-            while reconnects.next() != nil { made += 1 }
+            if let wait = reconnects.next(changingAddress: true) { waits.append(wait) }
+            while let wait = reconnects.next() { waits.append(wait) }
         }
-        XCTAssertEqual(made, LiveReconnects.totalLimit)
+        XCTAssertEqual(waits, [8, 8, 8, 8, 8])
+        XCTAssertEqual(reconnects.total, LiveReconnects.totalLimit)
+        XCTAssertNil(reconnects.next(changingAddress: true), "nor another address")
     }
 
     /// Before the fix a channel its provider kept closing went back to its first address each time.
@@ -62,7 +64,7 @@ final class LiveReconnectsTests: XCTestCase {
             waits.append(wait)
             addresses.append(controller.candidateIndex)
         }
-        XCTAssertEqual(waits, [0, 0, 0, 1_000, 2_000, 4_000, 8_000])
+        XCTAssertEqual(waits, [0, 1_000, 2_000, 4_000, 8_000, 8_000, 8_000], "a change of address waits its turn")
         XCTAssertEqual(addresses, [0, 1, 1, 1, 1, 1, 1])
         XCTAssertTrue(controller.isFailed)
         // Every address failed: from the first.
@@ -70,6 +72,85 @@ final class LiveReconnectsTests: XCTestCase {
         controller.candidateIndex = 1
         XCTAssertNotNil(controller.reconnectLive(failure: ("Playback failed.", .provider)))
         XCTAssertEqual(controller.candidateIndex, 0)
+    }
+
+    /// The connection limit reached: one address opens and closes at once, the other answers 403. Before the fix each change
+    /// of address was made at once and started the waits again, and the first address was left after one close: 22
+    /// openings in a row with no wait.
+    /// The same sequence as Android's `twoAddressesThatCloseAndFailInTurnWaitLongerEachTime`.
+    func testTwoAddressesThatCloseAndFailInTurnWaitLongerEachTime() async throws {
+        let controller = player(jitter: 1_000)
+        controller.enginePreference = .apple
+        var item = channel()
+        item.fallbackURLs = [URL(string: "http://127.0.0.1:9/backup.m3u8")!]
+        controller.load(item)
+        var addresses = [controller.candidateIndex]
+        while !controller.isFailed, addresses.count < 50 {
+            // Closed on the first address, refused on the second.
+            if controller.candidateIndex == 0 {
+                controller.reconnectLive()
+            } else {
+                fail(controller)
+                try await settle { controller.player.currentItem == nil }
+            }
+            guard !controller.isFailed else { break }
+            XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: addresses.count, of: LiveReconnects.totalLimit))
+            addresses.append(controller.candidateIndex)
+            // The wait is over.
+            controller.loadCurrentCandidate()
+        }
+        XCTAssertTrue(controller.isFailed)
+        XCTAssertNil(controller.recoveryNotice)
+        XCTAssertEqual(addresses, [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0], "two closes each time before the first address is left")
+        let waits = controller.log.entries.filter { $0.event.hasPrefix("live reconnection ") }.compactMap { entry in
+            entry.event.components(separatedBy: " in ").last.flatMap { Double($0.replacingOccurrences(of: " s", with: "")) }
+        }
+        XCTAssertEqual(waits, [0, 1_000, 2_000, 4_000] + Array(repeating: 8_000, count: 6), "only the first at once")
+    }
+
+    /// The first walk through the addresses of a channel is no reconnection: it waits for nothing. Once it played, an
+    /// error that leads to another address counts.
+    func testAnErrorLeadsToTheNextAddressAtOnceUntilTheChannelPlayed() {
+        var item = channel()
+        item.fallbackURLs = [URL(string: "http://127.0.0.1:9/backup.m3u8")!]
+        let first = player(jitter: 1_000)
+        first.load(item)
+        first.moveOn(to: 1, after: ("Playback failed.", .provider))
+        XCTAssertEqual(first.candidateIndex, 1)
+        XCTAssertEqual(first.liveReconnects.total, 0)
+        XCTAssertNotNil(first.player.currentItem, "opened at once")
+        XCTAssertNil(first.recoveryNotice, "nothing to say")
+
+        let played = player(jitter: 1_000, used: 1)
+        played.load(item)
+        played.liveReconnects.moved(now: played.clock)
+        played.moveOn(to: 1, after: ("Playback failed.", .provider))
+        XCTAssertEqual(played.candidateIndex, 1)
+        XCTAssertEqual(played.liveReconnects.total, 2)
+        XCTAssertNil(played.player.currentItem, "it waits")
+        XCTAssertEqual(played.state, .loading)
+    }
+
+    /// The line on screen counts the reconnections of a channel with one address out of 5, and goes when it plays, fails or
+    /// is tried again.
+    func testTheLineOnScreenSaysTheReconnections() {
+        let controller = player(jitter: 1_000)
+        controller.load(channel())
+        controller.reconnectLive()
+        controller.reconnectLive()
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 2, of: 5))
+        controller.sampleLive()
+        XCTAssertNotNil(controller.recoveryNotice, "still waiting")
+        controller.state = .playing
+        controller.sampleLive()
+        XCTAssertNil(controller.recoveryNotice)
+        while controller.reconnectLive() != nil {}
+        XCTAssertNil(controller.recoveryNotice, "the error says it")
+        controller.retry()
+        controller.reconnectLive()
+        XCTAssertEqual(controller.recoveryNotice, .reconnecting(attempt: 1, of: 5))
+        controller.retry()
+        XCTAssertNil(controller.recoveryNotice)
     }
 
     /// Each opening can take long to fail: a minute without a moving picture ends them all on the error. A pause and the

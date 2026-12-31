@@ -43,6 +43,7 @@ final class DiagnosticsPrivacyTests: XCTestCase {
             .loadError(ErrorCode(domain: ErrorCode.Domain(address), code: 403), http: 403),
             .recoveryError(.httpBusy, phase: .playing), .recoveryDecision(action, phase: .recovering, resume: 5),
             .recoveryRetry(.reconnect, attempt: 1, of: 5, delay: 1.5, position: 5), .recoveryStep(.reconnect, attempt: 1, position: 5),
+            .liveDecision(.ended, .nextAddress, after: 1, count: 2, of: 10, played: true),
             .watchdog(action, position: 5, receivedBytes: 1_000), .sourcePrompt(.quality, alternates: 2, slow: false),
             .sourceAccept(.quality), .sourceKeepTrying(nil), .sourceSwitch(from: nil, to: .language, .notResponding, position: 5),
         ]
