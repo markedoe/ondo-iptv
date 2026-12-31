@@ -32,8 +32,8 @@ internal abstract class ReservePiece {
 
 /** Where the pieces of the reserve come from, and what the device says of itself; asked by the reserve's thread only. */
 internal interface ReserveStore {
-    /** The memory for a film that opens now; 0: none. */
-    fun memoryBytes(): Long
+    /** The memory for a film, the [held] bytes it has already included; 0: none. */
+    fun memoryBytes(held: Long): Long
 
     /** Whether the device still has memory to spare, whoever took it: the reserve holds some of it. */
     fun pressure(): Pressure
@@ -50,10 +50,10 @@ internal class DeviceReserve(private val context: Context) : ReserveStore {
     private fun memory(): ActivityManager.MemoryInfo? =
         context.getSystemService(ActivityManager::class.java)?.let { manager -> ActivityManager.MemoryInfo().also(manager::getMemoryInfo) }
 
-    override fun memoryBytes(): Long {
+    override fun memoryBytes(held: Long): Long {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return 0
         val now = memory()?.takeUnless { it.lowMemory } ?: return 0
-        return ReadAheadRules.memoryBytes(now.availMem, now.threshold)
+        return ReadAheadRules.memoryBytes(now.availMem + held, now.threshold)
     }
 
     override fun pressure(): Pressure {

@@ -808,6 +808,122 @@ class ReadAheadTest {
         assertEquals(before + 3, server.starts.size)
     }
 
+    /** The player is told as the reserve runs out, and opens again: the answer on its way then serves it, for good. */
+    @Test
+    fun anAnswerThatComesOnceThePlayerWasToldLeavesNothingBehind() {
+        server.bytesPerMs = 40 * 1024
+        server.lifeBytes = 3L * MB
+        ahead.film(address)
+        val source = opened()
+        server.holds = true
+        eventually("cut, asked again") { server.starts.size == 2 }
+        server.lifeBytes = Long.MAX_VALUE
+        plays(source, 0, 3L * MB)
+        assertTrue("told", runCatching { source.read(ByteArray(10), 0, 10) }.exceptionOrNull() is IOException)
+        source.close()
+        server.holds = false
+        eventually("answered") { state().connected }
+        opened(at = 3L * MB, from = source)
+        plays(source, 3L * MB, MB.toLong())
+        ahead.suspend(true)
+        eventually("closed") { connected.get() == 0 }
+        ahead.suspend(false)
+        var done = false
+        val player = thread { runCatching { plays(source, 4L * MB, 2L * MB); done = true } }
+        player.join(3_000)
+        assertTrue("the film goes on", done)
+        source.close()
+    }
+
+    /** The first bytes go to the player before the device is asked anything. */
+    @Test
+    fun nothingIsMeasuredBeforeTheFirstBytes() {
+        for (at in listOf(0L, 9L * MB)) {
+            var early = 0
+            var came = 0L
+            ahead.received = { came += it }
+            store.onAsked = { if (came == 0L) early++ }
+            ahead.film(null)
+            eventually("nothing held") { store.out.get() == 0 }
+            came = 0
+            server.answerMs = 30
+            ahead.film(address)
+            val source = opened(at = at)
+            plays(source, at, 1_000)
+            assertEquals(0, early)
+            eventually("and it is afterwards") { state().memoryBytes >= 14L * MB }
+            source.close()
+        }
+    }
+
+    @Test
+    fun aScreenLeftBehindIsNotWaitedFor() {
+        val shortest = (1..5).minOf {
+            ahead.film(address)
+            plays(opened(), 0, 100_000)
+            val front = ReadAhead(TestStore(), SCALE) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }
+            front.film(address)
+            val source = front.factory { Nothing }.createDataSource()
+            val asked = System.nanoTime()
+            opened(from = source)
+            ((System.nanoTime() - asked) / 1_000_000).also {
+                source.close()
+                front.close()
+            }
+        }
+        assertTrue("$shortest ms", shortest < 40)
+    }
+
+    /** What was just given back takes a moment to show; and a shortage that is over is not for the whole film. */
+    @Test
+    fun aShortageIsAnsweredOnceAndForgottenAfterAMinute() {
+        store.memory = 64L * MB
+        server.length = 400L * MB
+        ahead.film(address)
+        val source = opened()
+        eventually("full") { state().memoryBytes >= 60L * MB }
+        store.pressure = Pressure.SEVERE
+        eventually("half goes") { state().memoryBytes <= 32L * MB }
+        // Five seconds are 50 ms here: read at once, once only.
+        store.pressure = Pressure.NONE
+        Thread.sleep(150)
+        assertTrue("${state()}", state().memoryBytes in 28L * MB..32L * MB)
+        plays(source, 0, 40L * MB, bytesPerMs = 50 * 1024)
+        eventually("measured again after a minute") { state().memoryBytes >= 60L * MB }
+        source.close()
+    }
+
+    /** The film's start was kept aside, and is in the reserve too: nothing to wait for between the two. */
+    @Test
+    fun aNewPlayerThatReadsPastTheKeptStartFindsTheRest() {
+        // At the real pace: the wait that must not be is a second.
+        val ahead = ReadAhead(store) { FilmConnection(it, FilmIdentity("Example/1", emptyMap())) }
+        fun held() = checkNotNull(ahead.playing(null, 0)).aheadBytes
+        store.memory = 32L * MB
+        server.length = 60L * MB
+        ahead.film(address)
+        val source = opened(from = ahead.factory { Nothing }.createDataSource())
+        plays(source, 0, 50_000)
+        eventually("its first piece") { held() >= 3L * MB }
+        source.close()
+        opened(at = server.length - 100_000, from = source)
+        plays(source, server.length - 100_000, 100_000)
+        source.close()
+        // The film from its first pieces: the reserve starts where what is kept ends.
+        opened(at = 2L * MB, from = source)
+        plays(source, 2L * MB, MB.toLong())
+        eventually("full") { held() >= 20 * MB }
+        source.close()
+        val asked = server.starts.size
+        ahead.film(address, keep = true)
+        val again = opened(from = ahead.factory { Nothing }.createDataSource())
+        val longest = plays(again, 0, 6L * MB)
+        assertEquals(asked, server.starts.size)
+        assertTrue("$longest ms", longest < 500)
+        again.close()
+        ahead.close()
+    }
+
     private companion object {
         const val MB = 1024 * 1024
         const val SCALE = 0.01

@@ -110,6 +110,11 @@ internal class ReadAhead(
     private val free = ArrayDeque<ReservePiece>()
     private var checkAt = 0L
     private var shortSince = 0L
+    private var severeAt = 0L
+
+    /** [room] was lowered in this film, and the device was last short at [calmSince]. */
+    private var lowered = false
+    private var calmSince = 0L
     private var mayGrow = true
     private var metered = false
 
@@ -395,6 +400,11 @@ internal class ReadAhead(
                 val there = opening in openings
                 if (there) opening.firstOrNull { position < it.end && position >= it.start }?.let { return it }
                 if (position == total) return null
+                if (position < end && position >= (pieces.firstOrNull()?.start ?: end)) {
+                    // It is in the reserve itself.
+                    openAt(source, checkNotNull(source.spec).at(position))
+                    continue
+                }
                 // It read a little further than the player before, and leaves for the place it plays; or it stays.
                 val left = until - now()
                 if (there && left > 0) {
@@ -505,7 +515,7 @@ internal class ReadAhead(
     /** Short, not there yet, and small beside the reserve. */
     private fun canSetAside(read: List<Held>): Boolean = read.size in 1..OPENING_PIECES && total != UNKNOWN &&
         openings.none { it.first().start <= read.first().start && it.last().end > read.first().start } &&
-        openings.sumOf { it.size } + read.size <= minOf(MAX_OPENING_PIECES, limit() / 8)
+        openings.sumOf { it.size } + read.size <= if (room == UNKNOWN) MAX_OPENING_PIECES else minOf(MAX_OPENING_PIECES, limit() / 8)
 
     /** Pieces the player is done with go back, but for the film's first; true when one did. */
     private fun trim(): Boolean {
@@ -526,8 +536,14 @@ internal class ReadAhead(
 
     private fun halve() {
         if (room == UNKNOWN) return
-        room = minOf(room, allocated.toLong() * ReservePiece.SIZE) / 2
+        lower(minOf(room, allocated.toLong() * ReservePiece.SIZE) / 2)
         trim()
+    }
+
+    private fun lower(bytes: Long) {
+        room = bytes
+        lowered = true
+        calmSince = now()
     }
 
     /** What is furthest ahead goes at once: the film is asked again from there when there is room. */
@@ -663,7 +679,8 @@ internal class ReadAhead(
                     if (leaves <= 0) return Step.Hang
                     await(leaves)
                 }
-                now >= checkAt -> return Step.Check
+                // Never while the player waits for bytes on their way.
+                (now >= checkAt || room == UNKNOWN) && (current == null || end > wanted) -> return Step.Check
                 ended && current != null -> return Step.Hang
                 ended || owner == null -> idle()
                 current == null -> when {
@@ -708,10 +725,12 @@ internal class ReadAhead(
         lock.withLock { checkAt = now() + scaled(CHECK_MS) }
         val pressure = store.pressure()
         val counts = store.isMetered()
+        measure()
         lock.withLock {
             val now = now()
             metered = counts
             mayGrow = pressure == Pressure.NONE
+            if (pressure != Pressure.NONE) calmSince = now
             when (pressure) {
                 Pressure.NONE -> shortSince = 0
                 Pressure.SHORT -> if (shortSince == 0L) {
@@ -720,11 +739,26 @@ internal class ReadAhead(
                     shortSince = now
                     halve()
                 }
-                Pressure.SEVERE -> if (pieces.size > LEAST_PIECES) {
+                // What was given back takes a moment to be seen.
+                Pressure.SEVERE -> if (pieces.size > LEAST_PIECES && now - severeAt > scaled(SEVERE_MS)) {
+                    severeAt = now
                     halve()
                     cutShort()
                 }
             }
+        }
+    }
+
+    /** What this film may take: at its start, and once more a minute after a shortage. */
+    private fun measure() {
+        val held = lock.withLock {
+            if (room != UNKNOWN && !(lowered && now() - calmSince > scaled(CALM_MS))) return
+            allocated.toLong() * ReservePiece.SIZE
+        }
+        val bytes = store.memoryBytes(held)
+        lock.withLock {
+            room = maxOf(room, bytes)
+            lowered = false
         }
     }
 
@@ -748,16 +782,15 @@ internal class ReadAhead(
 
     /** One more piece at the end of the reserve. */
     private fun newPiece(generation: Int) {
-        if (lock.withLock { room == UNKNOWN }) {
-            val bytes = store.memoryBytes()
-            lock.withLock { room = bytes }
-        }
         val kept = lock.withLock { free.removeLastOrNull() }
-        val piece = kept ?: (if (room > 0) store.piece() else null) ?: if (lock.withLock { pieces.size < LEAST_PIECES }) HeapPiece() else null
+        // The player waits for these bytes: the device is measured after them, its memory asked for then.
+        val urgent = kept == null && lock.withLock { pieces.isEmpty() && openings.sumOf { it.count { held -> held.piece is HeapPiece } } < LEAST_PIECES }
+        if (kept == null && !urgent) measure()
+        val piece = kept ?: (if (room > 0 && !urgent) store.piece() else null) ?: if (lock.withLock { pieces.size < LEAST_PIECES }) HeapPiece() else null
         lock.withLock {
             when {
                 // The device has nothing more to give: what there is now is the size.
-                piece == null -> room = allocated.toLong() * ReservePiece.SIZE
+                piece == null -> lower(allocated.toLong() * ReservePiece.SIZE)
                 generation != this.generation -> free.addLast(piece)
                 else -> pieces.addLast(Held(piece, end, generation))
             }
@@ -769,8 +802,9 @@ internal class ReadAhead(
     private fun ask(step: Step.Ask, scratch: ByteArray) {
         val request = connect(step.spec)
         // Never two at once: neither this film's last request nor that of a screen left open behind, which gives way.
-        while (!CONNECTION.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) {
+        while (!CONNECTION.tryAcquire()) {
             holder?.takeIf { it !== this }?.giveWay()
+            if (CONNECTION.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) break
             if (lock.withLock { closed || suspended || generation != step.generation }) return
         }
         holder = this
@@ -828,6 +862,8 @@ internal class ReadAhead(
         asked = false
         cutAt = 0
         fault = null
+        // The player may have been told meanwhile: this connection answers for it, and the next ones are the thread's.
+        retryAt = 0
         refused = false
         lastTry = false
         ended = total != UNKNOWN && end >= total
@@ -997,5 +1033,7 @@ internal class ReadAhead(
 
         /** Short of memory for this long, the device gets half of the reserve back. */
         const val SHORT_MS = 10_000L
+        const val SEVERE_MS = 5_000L
+        const val CALM_MS = 60_000L
     }
 }

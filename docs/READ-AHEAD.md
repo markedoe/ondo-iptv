@@ -37,8 +37,9 @@ its thread), `player/FilmConnection.kt` (the request), `player/ReserveStore.kt` 
   leaves at once. What the film keeps behind the picture makes a step back of 10 s instant, when that fits in half of the
   reserve (it does not for the heaviest films, where the time ahead matters more).
 - **A film opened again** by recovery, by Try Again or by another source starts from nothing: what was read may be what
-  failed. A new player for a stuck decoder keeps the reserve: the film's first bytes and its index are kept aside for it, so
-  that it opens the film without asking anything.
+  failed. A stuck player's successor keeps the reserve: the film's first bytes and its index are kept aside for it, so that
+  it opens the film without asking anything. So does the same player preparing again after a decoder's error; the new player
+  tried next starts from nothing, as the bytes may be what the decoder cannot read.
 - **Behind the app, and after 30 minutes of pause**, the connection is closed and all of the memory given back. Behind the
   app nothing is asked, for the player either, until the viewer is back; the film then goes on from where it was.
 - **On a network that counts what it carries** (a phone's plan), no more than 60 s are read ahead.
@@ -62,7 +63,8 @@ app's own carry the film as it comes.
 
 Android 14 to 17 no longer tell an app on screen that memory is short, so the thread looks every second, whoever took
 it: under one and a half times that level nothing more is taken, and half goes back if it lasts 10 s; at that level half goes
-back at once. The next film measures the device again.
+back at once, then at most every 5 s. A minute after the shortage, and at the next film, the device is measured again. The
+first measure comes after the film's first bytes, never before.
 
 Nothing is written to disk. Media3's `CacheDataSource` was not used: it stores what the player reads, at the player's pace;
 reading ahead of it (`CacheWriter`) is a second connection; and it keeps an index and files, which is a download.
