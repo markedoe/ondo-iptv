@@ -119,6 +119,8 @@
     <string name="try_again">إعادة المحاولة</string>
     <string name="loading">جارٍ التحميل…</string>
     <string name="error_provider_refused">رفض المزوّد هذا البث. ربما انتهى اشتراكك أو بلغت حد الاتصالات.</string>
+    <string name="error_channel_unavailable">هذه القناة غير متاحة لدى المزوّد حاليًا. أعد المحاولة لاحقًا أو اختر قناة أخرى.</string>
+    <string name="error_title_unavailable">هذا الفيديو غير متاح لدى المزوّد حاليًا. أعد المحاولة لاحقًا.</string>
     <string name="error_network">تعذّر الوصول إلى خادم المزوّد. تحقق من اتصالك.</string>
     <string name="error_format">لا يمكن تشغيل تنسيق البث هذا على هذا الجهاز.</string>
     <string name="error_generic">لا يمكن تشغيل هذا البث حاليًا.</string>
@@ -737,6 +739,7 @@
     <string name="keep_trying">متابعة المحاولة</string>
     <string name="slow_source_prompt">هذا المصدر بطيء جدًا: الفيديو يتوقف باستمرار.</string>
     <string name="slow_source_waiting">مصدر بطيء: في انتظار الفيديو…</string>
+    <string name="playing_without_sound">لا يصل أي صوت: تُعرض الصورة فقط</string>
     <string name="switched_from_to">تم التبديل: %1$s ← %2$s</string>
     <string name="back_to_previous_version">العودة إلى النسخة السابقة</string>
     <string name="version_stream_number">%1$s (البث %2$d)</string>

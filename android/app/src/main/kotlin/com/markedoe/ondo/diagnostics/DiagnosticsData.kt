@@ -45,6 +45,7 @@ enum class DiagEvent(val wire: String) {
     PLAYER_ERROR("player.error"),
     LOAD_ERROR("load.error"),
     POLICY_RETRY("policy.retry"),
+    PLAYER_STUCK("player.stuck"),
     PLAYLIST_ASKED_AGAIN("playlist.askedAgain"),
     RECOVERY_ERROR("recovery.error"),
     RECOVERY_DECISION("recovery.decision"),

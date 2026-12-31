@@ -66,6 +66,7 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
         RecoveryNotice.WaitingForNetwork -> stringResource(R.string.waiting_for_network)
         is RecoveryNotice.Busy -> stringResource(R.string.provider_busy_retry, notice.seconds)
         RecoveryNotice.SlowSource -> stringResource(R.string.slow_source_waiting)
+        RecoveryNotice.WithoutSound -> stringResource(R.string.playing_without_sound)
     }
     Text(
         text,

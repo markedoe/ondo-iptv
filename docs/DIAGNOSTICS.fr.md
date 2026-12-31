@@ -86,6 +86,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `stats` (chaque seconde en lecture ou en mise en mémoire tampon, pas en pause) | tous | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (les octets vraiment reçus depuis la ligne précédente), `bandwidthBps` (l'estimation de Media3, seulement une fois fondée sur des données : elle est faite à la fin d'un transfert, et un film ou une chaîne est un seul transfert), `loading`, `loadingMs` et `loads` (le temps passé à charger depuis la ligne précédente, et le nombre de départs) |
 | `player.error` | tous | `code` (nom du code de `PlaybackException`), `causes` (noms de classe de la chaîne des causes), `http`, `positionMs` |
 | `load.error` | tous | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `player.stuck` | Android | le lecteur est immobile avec assez de réserve et sans erreur : `verdict` (STUCK, WITHOUT_SOUND), `aheadMs`, et ce que chaque décodeur a reçu, rendu et sauté : `videoIn`, `videoOut`, `videoSkipped`, `audioIn`, `audioOut`, `audioSkipped` |
 | `playlist.askedAgain` | Android | un rechargement de la liste d'un direct redirigé a été refusé (`http`) et l'adresse de la chaîne demandée à la place ; pas de `load.error` quand elle répond |
 | `policy.retry` | Android | la réponse de `StreamLoadErrorPolicy` : `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
 | `recovery.error` | tous | `RecoveryDriver` reçoit une erreur : `fault`, `retryAfterS`, `phase` |

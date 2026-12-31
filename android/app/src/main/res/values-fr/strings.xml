@@ -116,6 +116,8 @@
     <string name="try_again">Réessayer</string>
     <string name="loading">Chargement…</string>
     <string name="error_provider_refused">Le fournisseur a refusé ce flux. Votre abonnement a peut-être expiré ou la limite de connexions est atteinte.</string>
+    <string name="error_channel_unavailable">Cette chaîne est indisponible chez le fournisseur pour le moment. Réessayez plus tard ou choisissez-en une autre.</string>
+    <string name="error_title_unavailable">Cette vidéo est indisponible chez le fournisseur pour le moment. Réessayez plus tard.</string>
     <string name="error_network">Le serveur du fournisseur est injoignable. Vérifiez votre connexion.</string>
     <string name="error_format">Ce format de flux ne peut pas être lu sur cet appareil.</string>
     <string name="error_generic">Ce flux ne peut pas être lu pour le moment.</string>
@@ -695,6 +697,7 @@
     <string name="keep_trying">Continuer d\'essayer</string>
     <string name="slow_source_prompt">Cette source est trop lente : la vidéo s’arrête sans cesse.</string>
     <string name="slow_source_waiting">Source lente : en attente de la vidéo…</string>
+    <string name="playing_without_sound">Aucun son n’arrive : lecture de l’image seule</string>
     <string name="switched_from_to">Changement : %1$s → %2$s</string>
     <string name="back_to_previous_version">Revenir à la version précédente</string>
     <string name="version_stream_number">%1$s (flux %2$d)</string>

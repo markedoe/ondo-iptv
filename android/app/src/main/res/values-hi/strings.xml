@@ -115,6 +115,8 @@
     <string name="try_again">फिर से कोशिश करें</string>
     <string name="loading">लोड हो रहा है…</string>
     <string name="error_provider_refused">प्रदाता ने इस स्ट्रीम का ऐक्सेस नहीं दिया। हो सकता है आपका सब्सक्रिप्शन समाप्त हो गया हो या कनेक्शन सीमा पूरी हो गई हो।</string>
+    <string name="error_channel_unavailable">यह चैनल अभी प्रदाता के पास उपलब्ध नहीं है। बाद में फिर कोशिश करें या कोई दूसरा चैनल चुनें।</string>
+    <string name="error_title_unavailable">यह वीडियो अभी प्रदाता के पास उपलब्ध नहीं है। बाद में फिर कोशिश करें।</string>
     <string name="error_network">प्रदाता के सर्वर तक नहीं पहुँचा जा सकता। अपना कनेक्शन जाँचें।</string>
     <string name="error_format">यह स्ट्रीम फ़ॉर्मैट इस डिवाइस पर नहीं चल सकता।</string>
     <string name="error_generic">यह स्ट्रीम अभी नहीं चल सकती।</string>
@@ -681,6 +683,7 @@
     <string name="keep_trying">कोशिश जारी रखें</string>
     <string name="slow_source_prompt">यह स्रोत बहुत धीमा है: वीडियो बार-बार रुक रहा है।</string>
     <string name="slow_source_waiting">धीमा स्रोत: वीडियो का इंतज़ार है…</string>
+    <string name="playing_without_sound">आवाज़ नहीं आ रही: सिर्फ़ तस्वीर चल रही है</string>
     <string name="switched_from_to">बदला गया: %1$s → %2$s</string>
     <string name="back_to_previous_version">पिछले संस्करण पर वापस जाएँ</string>
     <string name="version_stream_number">%1$s (स्ट्रीम %2$d)</string>

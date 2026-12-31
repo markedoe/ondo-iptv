@@ -116,6 +116,8 @@
     <string name="try_again">Tentar novamente</string>
     <string name="loading">Carregando…</string>
     <string name="error_provider_refused">O provedor recusou este stream. Sua assinatura pode ter expirado ou o limite de conexões foi atingido.</string>
+    <string name="error_channel_unavailable">Este canal está indisponível no provedor no momento. Tente mais tarde ou escolha outro.</string>
+    <string name="error_title_unavailable">Este vídeo está indisponível no provedor no momento. Tente mais tarde.</string>
     <string name="error_network">Não foi possível acessar o servidor do provedor. Verifique sua conexão.</string>
     <string name="error_format">Este formato de stream não pode ser reproduzido neste dispositivo.</string>
     <string name="error_generic">Este stream não pode ser reproduzido agora.</string>
@@ -695,6 +697,7 @@
     <string name="keep_trying">Continuar tentando</string>
     <string name="slow_source_prompt">Esta fonte está lenta demais: o vídeo para o tempo todo.</string>
     <string name="slow_source_waiting">Fonte lenta: aguardando o vídeo…</string>
+    <string name="playing_without_sound">O som não chega: reproduzindo só a imagem</string>
     <string name="switched_from_to">Troca: %1$s → %2$s</string>
     <string name="back_to_previous_version">Voltar à versão anterior</string>
     <string name="version_stream_number">%1$s (fluxo %2$d)</string>

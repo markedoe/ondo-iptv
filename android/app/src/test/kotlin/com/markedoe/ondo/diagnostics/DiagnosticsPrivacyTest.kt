@@ -247,6 +247,12 @@ class DiagnosticsPrivacyTest {
             open(DataSpec(requireNotNull(uri)))
         }
 
+        // A player stuck with its buffer full.
+        androidx.media3.exoplayer.ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build().run {
+            com.markedoe.ondo.player.StuckSamples.tell(session, this, com.markedoe.ondo.player.StuckPlayer.Verdict.STUCK)
+            release()
+        }
+
         // Recovery's decisions, steps, retries and watchdog, on its own scope.
         val recoveryScope = TestScope(dispatcher)
         val driver = RecoveryDriver(recoveryScope, { testScheduler.currentTime }, NoHost, diagnostics = session)

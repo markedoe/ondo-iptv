@@ -51,15 +51,20 @@ class LiveReconnects(private val jitter: () -> Double = { 0.8 + Random.nextDoubl
         closes += 1
     }
 
-    /** The pictures moved at [now] (seconds of the player's clock). */
-    fun moved(now: Double) {
+    /** The pictures moved at [now] (seconds of the player's clock); true once they did for `freshAfter`: all is forgotten. */
+    fun moved(now: Double): Boolean {
+        var fresh = false
         val since = movingSince
         if (since != null && now - lastMoved <= GAP) {
-            if (now - since >= rules.freshAfter) forget()
+            if (now - since >= rules.freshAfter) {
+                forget()
+                fresh = true
+            }
         } else {
             movingSince = now
         }
         lastMoved = now
+        return fresh
     }
 
     /** The seconds to wait before the next reconnection (0: at once), or null once they are spent. */

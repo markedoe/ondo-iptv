@@ -20,6 +20,10 @@ and `SourceSwitching` on Apple (`App/Player/`).
 - **A film that stops without an error**: the picture has not moved for 12 seconds and nothing has arrived from the
   network either, or the picture has not moved for 30 seconds whatever arrives. A pause, a seek and the time the
   device slept are not a stall.
+- **A player stuck with its buffer full** (Android, `StuckPlayer`): meant to play, 12 seconds or more loaded ahead (or 2
+  once it stopped loading), and for 8 seconds neither the position nor the decoder moved. ExoPlayer waits like that
+  for good, without an error, when one of its parts never becomes ready. A slow start, a pause, a seek and a decoder
+  still on its way to the picture are none of this. The same rule watches channels and replays.
 - **A film that drips**: once started, the picture stood still 40 seconds in all within the last 90, in short stops
   (it plays a moment, then waits again while the data trickles in). Each stop alone is shorter than the bounds above.
   The first time the same source is opened again; the next time the viewer is asked: about another source or, when there is none to offer,
@@ -42,6 +46,12 @@ and blocks nothing:
    30 s at most), with a random part so that many players do not come back together.
 2. The fourth time the player itself is rebuilt before the source opens again.
 3. After that the error shows, with Retry, which starts the ladder again. The connection is closed behind it.
+
+A player stuck with its buffer full has its own steps, counted apart, each after 5 more seconds stuck: a seek of half a second in what is
+loaded, then a new player (decoders and audio output new too), then the error with the other sources. When a picture shows
+and the decoders' counts say that no sound comes for it, the picture plays without the sound and a line says so: after
+3 seconds if the stream brings none, after the two steps if its decoder gives none. The Audio panel or the next opening
+tries the sound again.
 
 Nothing is tried while the app is not on screen: a wait is cut, the network coming back is only noted, and what was
 waiting is done when the app is back.
@@ -129,4 +139,6 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   (HTTP 4xx), the same request asks the channel's own address again and goes on from there (`RedirectedPlaylists`): no
   cut, and no reconnection counted. On Apple, AVFoundation reloads the playlist itself and does not say from which address: a
   refusal ends in the reconnections above.
+- On Android, a channel or a replay stuck with its buffer full takes the same steps (a small seek, a new player), then the
+  channel's next address, then the error; they start again after a minute of pictures.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.

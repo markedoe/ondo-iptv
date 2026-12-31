@@ -13,7 +13,9 @@ import kotlin.math.min
  * - [failed], an error: the channel's next address; from the last one, a channel that played reconnects from its first
  *   address; one that never played shows the error at once;
  * - [behindWindow], the player fell behind the stream's window: back to the live edge at once, a few times in a row
- *   ([LiveReopening]), then the next address, then the error.
+ *   ([LiveReopening]), then the next address, then the error;
+ * - [stuck], it stands still with its buffer full and says no error ([StuckPlayer]): a small seek, then a new player, once
+ *   each until a minute of pictures, then the next address, then the error.
  *
  * Only the first opening after a stop is at once: each later one, a change of address included, waits longer. A channel
  * chosen that has shown nothing yet tries its addresses one after the other without a wait.
@@ -30,6 +32,12 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
 
         /** The channel's next address after [afterMs] (0: at once), the connection closed meanwhile. */
         data class NextAddress(val afterMs: Long) : Step
+
+        /** A small seek: the decoders and the sound start again, with what is loaded. */
+        data object Nudge : Step
+
+        /** The same address in a new player, its decoders and its audio output new too. */
+        data object NewPlayer : Step
         data object Error : Step
     }
 
@@ -40,6 +48,9 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
 
     /** The channel's pictures moved since it was chosen, or since Try Again. */
     private var played = false
+
+    /** The steps made for a stuck player since a minute of pictures. */
+    private var unstuck = 0
 
     /** The channel stopped and no picture moved since: how long, while meant to play. Null otherwise. */
     private var stillMs: Long? = null
@@ -57,6 +68,7 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         reconnects.reset()
         catchingUp.reset()
         played = false
+        unstuck = 0
         several = false
         stillMs = null
     }
@@ -68,7 +80,7 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
     fun moved(nowMs: Long) {
         played = true
         stillMs = null
-        reconnects.moved(nowMs / 1_000.0)
+        if (reconnects.moved(nowMs / 1_000.0)) unstuck = 0
     }
 
     /**
@@ -90,6 +102,9 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
     fun failed(nextAddress: Boolean): Step = decided("failed", afterFailure(nextAddress))
 
     fun behindWindow(nowMs: Long, nextAddress: Boolean): Step = decided("behindWindow", afterFallingBehind(nowMs, nextAddress))
+
+    /** The player stands still with its buffer full; [seekable]: it can seek in the stream. */
+    fun stuck(nextAddress: Boolean, seekable: Boolean): Step = decided("stuck", afterStanding(nextAddress, seekable))
 
     private fun decided(cause: String, step: Step): Step {
         val afterMs = when (step) {
@@ -125,6 +140,16 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
     private fun afterFallingBehind(nowMs: Long, nextAddress: Boolean): Step {
         stopped(nextAddress)
         return if (catchingUp.reopens(nowMs)) Step.BackToLiveEdge else otherwise(nextAddress)
+    }
+
+    private fun afterStanding(nextAddress: Boolean, seekable: Boolean): Step {
+        stopped(nextAddress)
+        unstuck = if (unstuck == 0 && !seekable) 2 else unstuck + 1
+        return when (unstuck) {
+            1 -> Step.Nudge
+            2 -> Step.NewPlayer
+            else -> otherwise(nextAddress)
+        }
     }
 
     private fun stopped(nextAddress: Boolean) {

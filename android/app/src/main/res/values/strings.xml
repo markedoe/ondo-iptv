@@ -117,6 +117,8 @@
     <string name="try_again">Try Again</string>
     <string name="loading">Loading…</string>
     <string name="error_provider_refused">The provider refused this stream. Your subscription may have expired or the connection limit is reached.</string>
+    <string name="error_channel_unavailable">This channel is unavailable at the provider for now. Try again later, or choose another one.</string>
+    <string name="error_title_unavailable">This video is unavailable at the provider for now. Try again later.</string>
     <string name="error_network">The provider\'s server cannot be reached. Check your connection.</string>
     <string name="error_format">This stream format cannot be played on this device.</string>
     <string name="error_generic">This stream cannot be played right now.</string>
@@ -693,6 +695,7 @@
     <string name="keep_trying">Keep trying</string>
     <string name="slow_source_prompt">This source is too slow: the video keeps stopping.</string>
     <string name="slow_source_waiting">Slow source: waiting for the video…</string>
+    <string name="playing_without_sound">No sound arrives: playing the picture only</string>
     <string name="switched_from_to">Switched: %1$s → %2$s</string>
     <string name="back_to_previous_version">Back to the previous version</string>
     <string name="version_stream_number">%1$s (stream %2$d)</string>

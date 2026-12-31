@@ -116,6 +116,8 @@
     <string name="try_again">Reintentar</string>
     <string name="loading">Cargando…</string>
     <string name="error_provider_refused">El proveedor rechazó esta transmisión. Puede que tu suscripción haya caducado o que se haya alcanzado el límite de conexiones.</string>
+    <string name="error_channel_unavailable">Este canal no está disponible en el proveedor por ahora. Inténtalo más tarde o elige otro.</string>
+    <string name="error_title_unavailable">Este vídeo no está disponible en el proveedor por ahora. Inténtalo más tarde.</string>
     <string name="error_network">No se puede acceder al servidor del proveedor. Comprueba tu conexión.</string>
     <string name="error_format">Este formato de transmisión no se puede reproducir en este dispositivo.</string>
     <string name="error_generic">Esta transmisión no se puede reproducir ahora mismo.</string>
@@ -695,6 +697,7 @@
     <string name="keep_trying">Seguir intentando</string>
     <string name="slow_source_prompt">Esta fuente es demasiado lenta: el vídeo se detiene continuamente.</string>
     <string name="slow_source_waiting">Fuente lenta: esperando el vídeo…</string>
+    <string name="playing_without_sound">No llega sonido: se reproduce solo la imagen</string>
     <string name="switched_from_to">Cambio: %1$s → %2$s</string>
     <string name="back_to_previous_version">Volver a la versión anterior</string>
     <string name="version_stream_number">%1$s (flujo %2$d)</string>
