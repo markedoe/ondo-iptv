@@ -20,6 +20,11 @@ data class PlaylistContent(
     val account: AccountInfo? = null,
     /** When the content was downloaded, epoch millis (0 = unknown). */
     val fetchedAt: Long = 0L,
+    /**
+     * What each list came from (an Xtream panel's answer, by its action): a digest of the answer and of how it is read.
+     * The same answer again is not read again. Empty for the sources read in one piece.
+     */
+    val digests: Map<String, String> = emptyMap(),
 ) {
     val isEmpty: Boolean
         get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty()
@@ -52,6 +57,15 @@ data class PlaylistContent(
             },
         )
     }
+
+    /**
+     * Whether the lists are the very ones of [other] (`PlaylistContent.reusing`): the same catalogue downloaded again, but
+     * for its time and the account's figures. By identity: no title is compared.
+     */
+    fun holdsSameAs(other: PlaylistContent): Boolean =
+        channels === other.channels && movies === other.movies && series === other.series &&
+            liveCategories === other.liveCategories && movieCategories === other.movieCategories &&
+            seriesCategories === other.seriesCategories && providerEpgUrls === other.providerEpgUrls
 
     override fun equals(other: Any?): Boolean = this === other
 

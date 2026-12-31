@@ -70,7 +70,7 @@ object TitleParser {
      * Next year, the latest a release year can be (a film announced for then). Read once: titles are split by the
      * thousand while a catalogue loads.
      */
-    private val latestYear = java.time.Year.now().value + 1
+    internal val latestYear = java.time.Year.now().value + 1
 
     /**
      * `"Lighthouse (2010)"` -> (`"Lighthouse"`, 2010). A number later than next year is part of the title
