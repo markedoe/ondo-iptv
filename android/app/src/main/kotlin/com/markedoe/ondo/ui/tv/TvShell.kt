@@ -11,6 +11,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.markedoe.ondo.ui.shortAge
 import com.markedoe.ondo.ui.shortAgeSamples
 import com.markedoe.ondo.ui.updatedAgoText
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,8 +53,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -289,11 +296,7 @@ fun TvNavigationFrame(
                     // A tab about to open: a small spinner after the tabs, in the gap (it takes no room of its own).
                     if (openingTab != null) {
                         Box(Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(18.dp), contentAlignment = Alignment.Center) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp).testTag("tabOpening"),
-                            )
+                            TvBarWheel(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f), Modifier.size(16.dp).testTag("tabOpening"))
                         }
                     }
                     // What runs in the background, in words, then the playlist's status: the words take only the room
@@ -519,11 +522,8 @@ fun TvPlaylistStatusSlot(
     ) {
         Box(Modifier.size(STATUS_ICON), contentAlignment = Alignment.Center) {
             when {
-                status.refreshing || busy -> androidx.compose.material3.CircularProgressIndicator(
-                    color = tint,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(STATUS_ICON - 2.dp).semantics { hideFromAccessibility() }.testTag("playlistRefreshing"),
-                )
+                status.refreshing || busy ->
+                    TvBarWheel(tint, Modifier.size(STATUS_ICON - 2.dp).semantics { hideFromAccessibility() }.testTag("playlistRefreshing"))
                 status.failed -> Icon(Icons.Rounded.Warning, contentDescription = null, tint = STATUS_WARNING, modifier = Modifier.size(STATUS_ICON).testTag("playlistFailed"))
                 else -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = tint, modifier = Modifier.size(STATUS_ICON).testTag("playlistUpdated"))
             }
@@ -540,6 +540,37 @@ fun TvPlaylistStatusSlot(
         }
     }
 }
+
+/**
+ * The top bar's wheel, turning for as long as the background work lasts (minutes after a cold start): an arc drawn once,
+ * its own layer turned a step at a time, [WHEEL_STEPS] a second. Material's draws itself, and with it all that shares its
+ * layer, at every frame the screen has, for as long as it shows: the rows then had no frame of their own to scroll in.
+ */
+@Composable
+private fun TvBarWheel(color: Color, modifier: Modifier = Modifier) {
+    val step = remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L / WHEEL_STEPS)
+            step.intValue = (step.intValue + 1) % WHEEL_STEPS
+        }
+    }
+    Canvas(modifier.graphicsLayer { rotationZ = step.intValue * 360f / WHEEL_STEPS }) {
+        val stroke = 2.dp.toPx()
+        drawArc(
+            color,
+            startAngle = -90f,
+            sweepAngle = 270f,
+            useCenter = false,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** How many times a second the bar's wheel moves, for one turn: enough to be seen turning. */
+private const val WHEEL_STEPS = 10
 
 /** The background activity's words, then the playlist's status: the only place [activity] is read. */
 @Composable

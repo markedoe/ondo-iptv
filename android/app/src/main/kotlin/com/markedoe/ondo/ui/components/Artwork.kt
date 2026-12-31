@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -140,6 +141,9 @@ fun BlurredPoster(url: String?, title: String, modifier: Modifier = Modifier) {
     Artwork(url = url, title = title, modifier = modifier.blur(40.dp), showsTitleFallback = false, decodeSize = BLURRED_DECODE_SIZE)
 }
 
+/** Longer than the image loader's own fade of a picture that has just come (200 ms). */
+private const val BACKDROP_FADE_MS = 300L
+
 /**
  * A wide background picture (movie and series pages). While it loads, without one, or when its address leads
  * nowhere, the poster fills the space, blurred, rather than an empty frame. Cropped to fill, it keeps the part of the
@@ -147,12 +151,22 @@ fun BlurredPoster(url: String?, title: String, modifier: Modifier = Modifier) {
  */
 @Composable
 fun Backdrop(url: String?, posterUrl: String?, title: String, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center, onFailed: (String) -> Unit = {}) {
+    // The backdrop has come, and no longer fades in: nothing of the poster shows under it. It goes, rather than being
+    // drawn across the whole screen, unseen, at every frame.
+    var arrived by remember(url) { mutableStateOf(false) }
+    var covered by remember(url) { mutableStateOf(false) }
+    if (arrived && !covered) {
+        LaunchedEffect(url) {
+            delay(BACKDROP_FADE_MS)
+            covered = true
+        }
+    }
     Box(modifier) {
-        BlurredPoster(url = posterUrl, title = title, modifier = Modifier.fillMaxSize())
+        if (!covered) BlurredPoster(url = posterUrl, title = title, modifier = Modifier.fillMaxSize().testTag("backdropPoster"))
         if (!url.isNullOrBlank()) {
             // Over the blurred poster, which stays visible until the backdrop arrives (or for good if it fails: then
             // [onFailed], and TMDb's may take its place).
-            AsyncImage(model = url, contentDescription = null, alignment = alignment, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { onFailed(url) })
+            AsyncImage(model = url, contentDescription = null, alignment = alignment, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { arrived = true }, onError = { onFailed(url) })
         }
     }
 }

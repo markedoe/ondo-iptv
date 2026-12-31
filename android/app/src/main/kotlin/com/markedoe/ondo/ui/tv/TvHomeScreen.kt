@@ -71,7 +71,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.tv.material3.Card
@@ -381,7 +383,7 @@ fun TvHomeScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .onFocusChanged { rowsHaveFocus = it.hasFocus }
-                .tallerBy { if (heroRoom) heroHeight() - compactHeight else 0.dp }
+                .tallerBy { if (heroRoom) heroHeight().roundToPx() - compactHeight.roundToPx() else 0 }
                 .testTag("homeRows")
             val headerHeight = remember { HeaderHeight() }
             // Under the frame, room enough after the last row for it too to come up to its place, however short it is: never
@@ -564,7 +566,7 @@ private fun TvHero(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(heroHeight())
+                .laidOutHeight(heroHeight)
                 .clip(HeroShape)
                 .testTag("heroFrame"),
         ) {
@@ -717,11 +719,11 @@ private fun TvHeroPlaceholder(height: Dp, step: HomeStep, onFocus: (Boolean) -> 
 }
 
 /**
- * Measures the content [extra] taller than the room it is given, its top where it is: the part beyond hangs below
+ * Measures the content [extra] pixels taller than the room it is given, its top where it is: the part beyond hangs below
  * (off the screen at the page's bottom). The room it takes in its parent stays what it was given.
  */
-private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, constraints ->
-    val more = extra().roundToPx().coerceAtLeast(0)
+private fun Modifier.tallerBy(extra: Density.() -> Int): Modifier = layout { measurable, constraints ->
+    val more = extra().coerceAtLeast(0)
     if (!constraints.hasBoundedHeight || more == 0) {
         val placeable = measurable.measure(constraints)
         return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -729,6 +731,13 @@ private fun Modifier.tallerBy(extra: () -> Dp): Modifier = layout { measurable, 
     val height = constraints.maxHeight + more
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+}
+
+/** As tall as [height] says, read as it is laid out: what is inside is not composed again at each frame it changes. */
+private fun Modifier.laidOutHeight(height: () -> Dp): Modifier = layout { measurable, constraints ->
+    val pixels = constraints.constrainHeight(height().roundToPx())
+    val placeable = measurable.measure(constraints.copy(minHeight = pixels, maxHeight = pixels))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** How long the frame takes to grow or shrink as the remote goes from its buttons to the rows and back. */

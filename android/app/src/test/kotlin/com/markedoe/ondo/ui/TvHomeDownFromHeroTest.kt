@@ -30,6 +30,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Selections
@@ -257,6 +258,37 @@ class TvHomeDownFromHeroTest {
         advance(80)
         press(Key.DirectionDown)
         rests(shelves[1], "Down twice from Play")
+    }
+
+    /** The featured titles, counting the frames that compose their frame again: each reads how many there are. */
+    private class CountedPages(private val pages: List<HeroPage>) : AbstractList<HeroPage>() {
+        var reads = 0
+        override val size: Int get() = pages.size.also { reads++ }
+        override fun get(index: Int) = pages[index]
+    }
+
+    /** The frame's words and buttons are laid out as it shrinks, not composed again at each of its frames. */
+    @Test
+    fun theFrameShrinksWithoutBeingComposedAtEveryFrame() {
+        val pages = CountedPages(hero)
+        show(state(RowOrder.HOME_CONTINUE_MOVIES).copy(hero = pages))
+        onPlay()
+        val full = bounds("heroFrame").height
+        press(Key.DirectionDown)
+        var composed = 0
+        var moved = 0
+        var height = full
+        // Its 220 ms: before the header changes to the poster reached.
+        repeat(12) {
+            val before = pages.reads
+            advance(16)
+            if (pages.reads > before) composed++
+            val now = bounds("heroFrame").height
+            if (now != height) moved++
+            height = now
+        }
+        assertTrue("the frame shrinks over these frames ($moved of 12)", moved >= 8)
+        assertTrue("composed again at $composed of the 12 frames", composed <= 5)
     }
 
     @Test

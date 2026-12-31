@@ -3,9 +3,11 @@ package com.markedoe.ondo.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
@@ -208,6 +210,44 @@ class TvPlaylistStatusTest {
 
     private fun text(tag: String): String =
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString()
+
+    /**
+     * The spinner turns for minutes after a cold start, while the viewer scrolls: it moves a few times a second, not at
+     * every frame the screen has, and neither the page nor its rows are composed again for it.
+     */
+    @Test
+    fun theSpinnerMovesAFewTimesASecondAndTouchesNothingOfThePage() {
+        status = status.copy(refreshing = true)
+        compose.mainClock.autoAdvance = false
+        var pages = 0
+        compose.setContent {
+            OndoTheme {
+                TelevisionFrame {
+                    TvNavigationFrame(TopLevel.HOME, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}, profile = Profile.main("Me"), playlist = status, activity = { activity }) {
+                        SideEffect { pages++ }
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        fun frames(count: Int) = repeat(count) {
+            compose.mainClock.advanceTimeBy(16)
+            compose.runOnIdle { Snapshot.sendApplyNotifications() }
+        }
+        frames(60)
+        assertTrue("the spinner shows", exists("playlistRefreshing"))
+        val composed = pages
+        var moves = 0
+        val observer = Snapshot.registerApplyObserver { changed, _ -> if (changed.isNotEmpty()) moves++ }
+        try {
+            frames(63)
+        } finally {
+            observer.dispose()
+        }
+        assertTrue("it turns: moved $moves times in a second", moves >= 5)
+        assertTrue("moved $moves times in a second, nearly every frame", moves <= 15)
+        assertEquals("the page is not composed again", composed, pages)
+    }
 
     /**
      * What Ondo does in the background is said in words before the playlist's status, with the spinner turning: the
