@@ -752,13 +752,14 @@ object UiMappers {
         if (key == RowOrder.TRENDING) state.settings.tmdbToken != null && !state.tmdbRefused else Selections.idOfRow(key) != null
 
     /**
-     * Whether one of those rows may still fill: Trending until TMDb was asked, whatever came of it, and a selection until
+     * Whether one of those rows may still fill: Trending until TMDb was asked, whatever came of it (never asked for a
+     * playlist of channels only: [com.markedoe.ondo.data.OndoRepository.loadTrending]), and a selection until
      * what its titles are picked by is read (what the device kept of them, [keptRead], and the awards for one made of them).
      */
     private fun homeRowsToCome(state: OndoState, order: List<String>, keptRead: Boolean): Boolean = order.any { key ->
         when {
             !fillsByItself(state, key) -> false
-            key == RowOrder.TRENDING -> state.trendingAskedFor != state.activePlaylistId
+            key == RowOrder.TRENDING -> (state.content.movies.isNotEmpty() || state.content.series.isNotEmpty()) && state.trendingAskedFor != state.activePlaylistId
             !keptRead -> true
             else -> state.awardsPending && Selections.idOfRow(key).let { id -> state.library.selections.any { it.id == id && it.tags.any { tag -> tag.startsWith(Selections.AWARD) } } }
         }

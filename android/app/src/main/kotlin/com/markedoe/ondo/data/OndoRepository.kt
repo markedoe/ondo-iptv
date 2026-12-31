@@ -662,6 +662,8 @@ class OndoRepository(
                     it.copy(
                         playlists = it.playlists + saved, settings = it.settings.copy(activePlaylistId = saved.id), content = shown,
                         isLoading = false, isRestoring = false, guide = null, movieDetails = emptyMap(), seriesDetails = emptyMap(), detailsFailures = emptyMap(),
+                        // Those of the playlist shown before; this one's are asked below.
+                        trending = emptyList(),
                     )
                 }
                 LaunchMarks.timed("add: catalogue shown", started)
@@ -674,6 +676,7 @@ class OndoRepository(
                 // wait for the device's storage. Written before this returns all the same.
                 val saving = persist { saveContent(saved.id, content) }
                 loadGuide(saved, content)
+                loadTrending()
                 saving.join()
                 LaunchMarks.timed("add: catalogue saved", started)
             }
