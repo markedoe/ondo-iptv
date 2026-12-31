@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.MainActivity
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.player.ChannelBanner
 import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.player.PlayerActivity
 import com.markedoe.ondo.player.PlayerPanel
@@ -97,6 +98,13 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
         player { it.controls.hide() }
         settle()
         clear("the film alone", listOf("recoveryPill"), least = 1)
+        player { it.showBanner(ChannelBanner("104  " + "Harbor and Islands World Report ".repeat(6), "The Long Way Around ".repeat(12))) }
+        waitFor("channelBanner")
+        clear("a channel's banner")
+        compose.waitUntil(timeoutMillis = 15_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            compose.onAllNodesWithTag("channelBanner", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
         // The top corner, on the end side.
         val sign = compose.onNodeWithTag("liveDiagIndicator", useUnmergedTree = true).fetchSemanticsNode()
         val screen = sign.layoutInfo.coordinates.findRootCoordinates().size
@@ -109,6 +117,9 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
         player { it.toggleStatistics() }
         waitFor("streamStatistics")
         clear("the statistics")
+        player { it.controls.hide() }
+        settle()
+        clear("the statistics over the film alone", listOf("recoveryPill"))
         for (panel in PlayerPanel.entries) {
             player { it.controls.show(panel) }
             settle()

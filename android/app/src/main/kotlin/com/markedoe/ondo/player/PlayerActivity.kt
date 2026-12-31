@@ -247,6 +247,8 @@ class PlayerActivity : ComponentActivity() {
 
             override fun play(source: PlaySource, positionMs: Long) {
                 errorMessage = null
+                // Paused for long, its player stopped: only the source chosen opens.
+                restIsOver()
                 // Chosen: it plays, even if the film was paused.
                 player?.play()
                 recovery?.reopen(positionMs)
@@ -880,7 +882,9 @@ class PlayerActivity : ComponentActivity() {
                         controls.previousVersion = before?.let { PreviousVersion(it.label) { switching.back() } }
                     }
                     banner?.takeIf { !inPictureInPicture }?.let {
-                        ChannelBannerView(it, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp))
+                        // A long name reaches the other corner: under the sign of live diagnostics.
+                        val top = if (diagnosing == null) 16.dp else if (television) 24.dp else 92.dp
+                        ChannelBannerView(it, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = top, end = 16.dp))
                     }
                     typedNumber.takeIf { it.isNotEmpty() && !inPictureInPicture }?.let {
                         Text(
@@ -1053,8 +1057,11 @@ class PlayerActivity : ComponentActivity() {
         val position = exoPlayer.currentPosition
         health.restart()
         exoPlayer.setMediaItem(item.buildUpon().setSubtitleConfigurations(listOf(SideLoadedSubtitle.configuration(chosen))).build(), position)
-        exoPlayer.prepare()
-        recovery?.opened(position)
+        // Paused for long, nothing opens until Play, which does ([openAfterRest]).
+        if (restingAtMs == null) {
+            exoPlayer.prepare()
+            recovery?.opened(position)
+        }
         controls.closePanel()
     }
 
@@ -2068,7 +2075,8 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun showBanner(value: ChannelBanner) {
+    @VisibleForTesting
+    internal fun showBanner(value: ChannelBanner) {
         banner = value
         bannerJob?.cancel()
         bannerJob = lifecycleScope.launch {
