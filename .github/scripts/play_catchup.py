@@ -5,6 +5,7 @@ Every build of internal testing also goes to closed testing (CLAUDE.md). While G
 the next one waits: promoting commits with changesInReviewBehavior ERROR_IF_IN_REVIEW (Fastfile, KEEP_PLAY_REVIEW), so
 Google Play refuses it rather than cancel and restart that review. No API shows whether a review is pending; that
 refusal is how it shows. Once the review is over, the newest internal build is promoted, once: alpha then holds it.
+A build with live diagnostics, or one whose run cannot be read, is not (diagnostics_build.py): a newer one is waited for.
 
   play_catchup.py decide           reads the tracks inside an edit that is deleted, never committed, and writes
                                    version_code=<code> to GITHUB_OUTPUT when internal testing is ahead of closed testing
@@ -20,9 +21,15 @@ import re
 import sys
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("play_status", Path(__file__).resolve().parent / "play_status.py")
-play_status = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(play_status)
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+play_status, diagnostics_build = _load("play_status"), _load("diagnostics_build")
 
 # Releases testers get: a draft of internal testing has reached no one.
 DELIVERED = {"completed", "inProgress", "halted"}
@@ -93,6 +100,10 @@ def main_decide() -> int:
     code = decide(tracks)
     if code is None:
         print("Closed testing is up to date: nothing to do.")
+        return 0
+    kind = diagnostics_build.kind(code)
+    if kind != diagnostics_build.ORDINARY:
+        print(f"Version code {code} stays in internal testing: {diagnostics_build.REASONS[kind]}. Nothing to do.")
         return 0
     print(f"Closed testing is behind: version code {code} goes there, unless a review is in progress.")
     write_output(f"version_code={code}")

@@ -1,11 +1,14 @@
 name: Release Android
+# A build with live diagnostics is known by the title of its run: diagnostics_build.py reads it and nothing promotes the
+# build. Otherwise GitHub's own title.
+run-name: ${{ github.event.inputs.diagnostics == 'true' && 'Release Android with diagnostics' || '' }}
 
 # Tests, builds the signed release bundle and sends it to Google Play. A version tag (v1.2.0: the user's go, CLAUDE.md;
 # pushed by a human) sends it with the listing to closed testing, for review at once (managed publishing off); Ship
 # (ship.yml) creates the tag itself and starts this workflow from it on internal testing with the listing, which then
 # goes to closed testing like a push's build, never cancelling a review in progress (KEEP_PLAY_REVIEW); a push to main sends the
 # build alone to internal testing (deliver.yml); a run by hand goes to the chosen track. Every build that reaches internal
-# testing then goes to closed testing too, with its release notes, sent for review (CLAUDE.md); while Google reviews
+# testing, except one with live diagnostics, then goes to closed testing too, with its release notes, sent for review (CLAUDE.md); while Google reviews
 # closed testing, Play catch-up (play-catchup.yml) sends it there once the review is over. Production gets only a commit
 # whose long Android tests passed (android.yml at night or by hand: step "Long tests passed on this commit").
 on:
@@ -28,6 +31,10 @@ on:
         type: choice
         default: upload
         options: [upload, skip]
+      diagnostics:
+        description: "Live diagnostics (docs/DIAGNOSTICS.md), from a branch to internal testing only: the build stays there, without the listing"
+        type: boolean
+        default: false
 
 # One release at a time, whatever the tag: two uploads at once would race on the same Google Play app.
 concurrency:
@@ -42,7 +49,8 @@ jobs:
     name: Google Play
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # actions: read: the step "Long tests passed on this commit" reads this repository's Android runs.
+    # actions: read: the step "Long tests passed on this commit" reads this repository's Android runs, and the promote
+    # lane this workflow's (diagnostics_build.py).
     permissions:
       actions: read
       contents: read
@@ -52,10 +60,17 @@ jobs:
       # A tag: closed testing. Production waits for the closed test Google asks of new accounts (docs/RELEASE-ANDROID.md).
       TRACK: ${{ github.event.inputs.track || 'alpha' }}
       RELEASE_STATUS: ${{ github.event.inputs.status || 'completed' }}
-      LISTING: ${{ github.event.inputs.listing || 'upload' }}
+      LISTING: ${{ github.event.inputs.diagnostics == 'true' && 'skip' || github.event.inputs.listing || 'upload' }}
+      # Only a run by hand can have it: never a tag's build nor a push's (deliver.yml), which go to closed testing.
+      DIAGNOSTICS: ${{ github.event.inputs.diagnostics == 'true' && github.event.inputs.track == 'internal' && github.ref_type == 'branch' }}
       # Internal testing is not reviewed: its uploads must not cancel and restart a review in progress (Fastfile).
       KEEP_PLAY_REVIEW: ${{ (github.event.inputs.track || 'alpha') == 'internal' }}
     steps:
+      - name: Diagnostics go to internal testing only
+        if: github.event.inputs.diagnostics == 'true' && env.DIAGNOSTICS != 'true'
+        run: |
+          echo "::error::A build with live diagnostics is made from a branch, for the internal track only (this run: track $TRACK, on the $GITHUB_REF_TYPE $GITHUB_REF_NAME)."
+          exit 1
       - name: Production comes from a version tag
         # From a branch, or another tag, the bundle would keep the default versionName of
         # android/app/build.gradle.kts.
@@ -117,6 +132,10 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # Read, never saved: the bundle's build cache holds the diagnostics relay's address, and pull requests can
+          # read main's caches. The Android workflow fills them.
+          cache-read-only: true
       - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
         with:
           ruby-version: "3.3"
@@ -138,7 +157,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # The diagnostics relay's address (docs/DIAGNOSTICS.md), a secret so that the logs mask it.
+          ONDO_DIAGNOSTICS_RELAY: ${{ env.DIAGNOSTICS == 'true' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}
         run: |
+          if [ "$DIAGNOSTICS" = true ] && [ -z "$ONDO_DIAGNOSTICS_RELAY" ]; then
+            echo "::error::The secret ONDO_DIAGNOSTICS_RELAY is not set: the build would have no live diagnostics."
+            exit 1
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
           # Version code: always increasing (Play refuses reuse); version name from the tag.
@@ -162,6 +187,8 @@ jobs:
           python3 -I .github/scripts/listing_screenshots.py android/app/src/test/screenshots/play fastlane/metadata-android
           find fastlane/metadata-android -name "*.png" | sort
       - name: Release bundle
+        # Anyone can download it: never a bundle that holds the diagnostics relay's address.
+        if: env.DIAGNOSTICS != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ondo-release-bundle
@@ -177,9 +204,11 @@ jobs:
         # (KEEP_PLAY_REVIEW): while Google reviews something, Play refuses it and the step ends with a notice, and Play
         # catch-up sends the newest build once the review is over. Any other refusal (a language the listing lacks)
         # turns this step red with an error, while the internal build stays delivered.
-        if: env.TRACK == 'internal' && steps.upload.outputs.delivered == 'true'
+        # A build with live diagnostics stays in internal testing.
+        if: env.TRACK == 'internal' && env.DIAGNOSTICS != 'true' && steps.upload.outputs.delivered == 'true'
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           # The Google Play reviewer tests with the review playlist (Review playlist answers, skipped for internal).

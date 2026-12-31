@@ -3,7 +3,8 @@ name: Promote Android
 # Releases a version already in internal testing (the bundle testers checked) on closed or open testing, with the
 # release notes of fastlane/metadata-android: no new build, same version code. Completed (the default) sends it for
 # review at once; draft leaves it to review and roll out in the Play Console. A push to main does this for closed
-# testing by itself, and a vX.Y.Z tag sends a new build there (Release Android).
+# testing by itself, and a vX.Y.Z tag sends a new build there (Release Android). A build with live diagnostics is refused
+# (the Fastfile's promote lane, diagnostics_build.py).
 on:
   workflow_dispatch:
     inputs:
@@ -35,6 +36,10 @@ jobs:
     name: Google Play
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # actions: read: the promote lane reads which Release Android run built the version code.
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Version code
         env:
@@ -53,6 +58,7 @@ jobs:
           bundler-cache: true
       - name: Promote to ${{ github.event.inputs.track }}
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION_CODE: ${{ github.event.inputs.version_code }}
           TRACK: ${{ github.event.inputs.track }}

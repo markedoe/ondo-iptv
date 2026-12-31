@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.annotation.RequiresApi
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -78,9 +79,16 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         LaunchMarks.begin(agoMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())
         // Ondo in the background: a title finished before is no longer a moment for the rating prompt (docs/RATING.md).
         // Nothing is made for it here: only a prompter that exists is told.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && ratePromptHolder.isInitialized()) ratePrompt.appBackgrounded()
-        })
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event -> processEvent(event) })
+    }
+
+    /** Ondo's process came on screen or left it (every activity stopped: Home, another app, the TV asleep). */
+    @VisibleForTesting
+    internal fun processEvent(event: Lifecycle.Event) {
+        if (event != Lifecycle.Event.ON_STOP) return
+        if (ratePromptHolder.isInitialized()) ratePrompt.appBackgrounded()
+        // Live diagnostics never sends while its indicator cannot be seen (docs/DIAGNOSTICS.md).
+        if (liveDiagnosticsHolder.isInitialized()) liveDiagnostics.appLeft()
     }
 
     /**
@@ -144,6 +152,34 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         )
     }
     val ratePrompt: RatePrompter by ratePromptHolder
+
+    /**
+     * Live diagnostics (Settings → Diagnostics, docs/DIAGNOSTICS.md): off at each launch; made the first time Home or
+     * Settings asks whether it runs, which reads nothing from the disk.
+     */
+    val liveDiagnostics: com.markedoe.ondo.diagnostics.LiveDiagnostics get() = liveDiagnosticsHolder.value
+
+    /** Tests: Live diagnostics with a fake relay, before anything asks for it. */
+    @VisibleForTesting
+    internal var liveDiagnosticsForTests: com.markedoe.ondo.diagnostics.LiveDiagnostics? = null
+
+    private val liveDiagnosticsHolder = lazy {
+        liveDiagnosticsForTests ?: makeLiveDiagnostics()
+    }
+
+    private fun makeLiveDiagnostics(): com.markedoe.ondo.diagnostics.LiveDiagnostics {
+        // The HTTP client only once the relay is asked: Home asking whether a session runs costs nothing.
+        val relay by lazy { com.markedoe.ondo.diagnostics.RelayClient(okHttp, BuildConfig.VERSION_NAME) }
+        return com.markedoe.ondo.diagnostics.LiveDiagnostics(
+            address = BuildConfig.DIAGNOSTICS_RELAY,
+            claim = { address, code -> relay.claim(address, code) },
+            send = { address, token, session, batch -> relay.send(address, token, session, batch) },
+            about = { com.markedoe.ondo.diagnostics.DeviceFacts.about(this) },
+            memory = com.markedoe.ondo.diagnostics.DeviceFacts::memory,
+            watchNetwork = { sink -> com.markedoe.ondo.diagnostics.DeviceFacts.watchNetwork(this, sink) },
+            clock = SystemClock::elapsedRealtime,
+        )
+    }
 
     /** Google Play's own rating card (In-App Review), made at its first ask. */
     val reviews: ReviewRequester by lazy { PlayReviewRequester(this) }
