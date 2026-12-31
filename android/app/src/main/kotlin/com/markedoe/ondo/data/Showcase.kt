@@ -162,9 +162,7 @@ class Showcase(
     /** [entry]'s card in Continue Watching ([continueWatching]), or null when it has none. */
     private fun card(entry: WatchEntry, watched: Set<String>, details: (String) -> SeriesDetails?): WatchEntry? {
         val key = if (entry.kind == ItemKind.MOVIE) "m-${entry.itemId}" else "s-${entry.itemId}"
-        // An episode left halfway is proof its version is not watched: its card stays though another version of the
-        // series, watched later to its end, gives the series its check mark (`UiMappers.watchedKeys`).
-        if (key in watched && (entry.kind != ItemKind.SERIES || entry.isFinished)) return null
+        if (key in watched && entry.leavesOnceWatched) return null
         if (entry.kind != ItemKind.SERIES || !entry.isFinished) return entry
         val series = seriesById[entry.itemId] ?: return entry
         val seasons = details(series.id) ?: return entry
@@ -362,3 +360,10 @@ class Showcase(
 
 /** How many titles the carousel shows at most. */
 const val HERO_TITLES = 15
+
+/**
+ * Whether this entry's card leaves Continue Watching, Home kept for the next start included, once its title is watched
+ * (`UiMappers.watchedKeys`). Not an episode left halfway, proof its version is not watched: its card stays though
+ * another version of the series, watched later to its end, gives the series its check mark.
+ */
+internal val WatchEntry.leavesOnceWatched: Boolean get() = kind != ItemKind.SERIES || isFinished

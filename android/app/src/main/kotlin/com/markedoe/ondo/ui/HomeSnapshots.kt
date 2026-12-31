@@ -6,6 +6,7 @@ import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.data.WatchedTitles
+import com.markedoe.ondo.data.leavesOnceWatched
 import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.ResumeItem
@@ -112,7 +113,7 @@ object HomeSnapshots {
                 if (entry.key != card.entryKey || entry.isResumable != card.entryResumable) return@mapNotNull null
                 // Never a title watched since it was kept (another version of its film, every episode of its series), as
                 // Continue watching once the catalogue is read ([com.markedoe.ondo.data.Showcase.continueWatching]).
-                if (card.showcase?.let { isWatched(it, watched, latest, state) } == true) return@mapNotNull null
+                if (entry.leavesOnceWatched && card.showcase?.let { isWatched(it, watched, latest, state) } == true) return@mapNotNull null
                 val same = entry.key == card.key && !card.upNext
                 ResumeItem(
                     card.key, card.title, card.subtitle, card.imageUrl,

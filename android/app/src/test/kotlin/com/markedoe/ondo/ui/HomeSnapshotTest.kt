@@ -16,6 +16,7 @@ import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.Favorite
 import com.markedoe.ondo.data.FakeHttp
+import com.markedoe.ondo.data.HomeSnapshot
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoRepository
@@ -286,6 +287,16 @@ class HomeSnapshotTest {
         assertTrue("in progress in its other version, it stays", first.name in carousel(finishedThenOther))
         val otherThenFinished = watchedToItsEnd(mine.copy(history = mine.history + inProgress), Fixtures.NOW + 2_000)
         assertFalse("watched to its end last, it leaves", first.name in carousel(otherThenFinished))
+
+        // Its card in Continue watching stays both times, as on the live Home: an episode is left halfway.
+        val card = HomeSnapshot.Resume(
+            inProgress.key, first.name, "", null, 0.2f, 35, isSeries = true, hasPage = true,
+            showcase = HomeSnapshot.Title(series = first.copy(id = second), ids = listOf(first.id, second)), entryKey = inProgress.key, entryResumable = true,
+        )
+        for ((name, library) in mapOf("in progress last" to finishedThenOther, "finished last" to otherThenFinished)) {
+            val drawn = HomeSnapshots.home(snapshot.copy(continueWatching = listOf(card)), state.copy(library = library, isRestoring = true), Fixtures.NOW)
+            assertEquals("$name: its episode left halfway", listOf(inProgress.key), drawn.continueWatching.map { it.key })
+        }
     }
 
     // The view model, on a store as the app keeps it.
