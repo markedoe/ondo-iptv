@@ -144,6 +144,15 @@ class StuckPlayerTest {
         compose.waitForIdle()
     }
 
+    /** What the player's own threads bring (the local server's answer) takes real time: the app's hardly moves meanwhile. */
+    private fun waitFor(done: () -> Boolean) {
+        repeat(1_000) {
+            if (done()) return
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        }
+    }
+
     private fun player(): Player {
         var found: Player? = null
         scenario.onActivity { activity ->
@@ -158,7 +167,7 @@ class StuckPlayerTest {
 
     /** Loaded, waiting: the state of the player on the box. */
     private fun assertWaitsWithItsBufferFull() {
-        repeat(100) { if (player().totalBufferedDuration < 40_000) settle(250) }
+        waitFor { player().totalBufferedDuration > 40_000 }
         assertTrue("${player().totalBufferedDuration} ms ahead", player().totalBufferedDuration > 40_000)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
         assertEquals(null, player().playerError)
@@ -192,6 +201,7 @@ class StuckPlayerTest {
     fun aFilmThatStartsSlowlyOrIsPausedIsLeftAlone() {
         val renderers = Renderers()
         play(film(), renderers)
+        waitFor { player().totalBufferedDuration > 40_000 }
         settle(6_000)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
         assertEquals("nothing was done", 0, player().currentPosition)
@@ -214,17 +224,45 @@ class StuckPlayerTest {
         // A picture was drawn; its sound's decoder was given nothing.
         val renderers = Renderers(DecoderCounters().apply { renderedOutputBufferCount = 1 } to DecoderCounters())
         play(film(), renderers)
-        repeat(40) { if (!shown("recoveryPill")) settle(250) }
+        waitFor { player().totalBufferedDuration > 40_000 }
+        settle(7_000)
+        assertFalse("not while the audio output may still be opening", soundIsOff())
+        repeat(80) { if (!soundIsOff()) settle(250) }
+        assertTrue(soundIsOff())
         compose.onNodeWithText("No sound arrives: playing the picture only").assertExists()
         val from = player().currentPosition
         settle(3_000)
         assertEquals(Player.STATE_READY, player().playbackState)
         assertTrue("it plays", player().currentPosition > from + 1_000)
-        assertEquals("in the same player", 1, renderers.built)
+        assertEquals("a new player was tried first", 2, renderers.built)
         settle(8_000)
         assertFalse("the line goes", shown("recoveryPill"))
         assertFalse(shown("tryAgain"))
     }
+
+    /** A new player takes the speed and the downloaded subtitle of the one it replaces. */
+    @Test
+    fun aNewPlayerKeepsTheSpeedAndTheDownloadedSubtitle() {
+        val renderers = Renderers()
+        play(film(), renderers)
+        val file = java.io.File(app.subtitleServices.folder.apply { mkdirs() }, "a.srt").apply { writeText("1\n00:00:01,000 --> 00:00:02,000\nHello\n") }
+        scenario.onActivity {
+            it.loadSubtitle(null, com.markedoe.ondo.data.ChosenSubtitle(file.path, "en", "srt", "Service"))
+            player().setPlaybackSpeed(1.25f)
+        }
+        fun chosen() = SideLoadedSubtitle.isChosen(player().trackSelectionParameters)
+        waitFor { chosen() && player().totalBufferedDuration > 40_000 }
+        assertTrue(chosen())
+        val stuck = player()
+        repeat(100) { if (renderers.built < 2) settle(250) }
+        waitFor(::chosen)
+        assertEquals("a new player, once (${player().playbackState}, ${player().totalBufferedDuration} ms ahead)", 2, renderers.built)
+        assertTrue(stuck !== player())
+        assertEquals(1.25f, player().playbackParameters.speed)
+        assertTrue("its subtitle still chosen", chosen())
+    }
+
+    private fun soundIsOff() = C.TRACK_TYPE_AUDIO in player().trackSelectionParameters.disabledTrackTypes
 
     // The rule alone.
 
@@ -264,13 +302,20 @@ class StuckPlayerTest {
         assertEquals("the app runs again: it is counted from there", 8.0, stuck.watch(10) { full }.first().first, 0.0)
     }
 
+    /** Near its edge a channel has no more to load: a few seconds ahead are an ordinary wait. */
     @Test
-    fun aSoundThatDoesNotComeIsLeftOutAndASilentDecoderOnlyAfterANewPlayer() {
-        assertEquals(3.5 to Verdict.WITHOUT_SOUND, StuckPlayer().watch(8) { full.copy(sound = Sound.ABSENT) }.first())
-        assertEquals(
-            listOf(8.5 to Verdict.STUCK, 13.5 to Verdict.STUCK, 18.5 to Verdict.WITHOUT_SOUND),
-            StuckPlayer().watch(20) { full.copy(sound = Sound.SILENT) },
-        )
+    fun aChannelNearItsEdgeIsNotStuck() {
+        assertEquals(emptyList<Any>(), StuckPlayer().watch(60) { full.copy(aheadMs = 6_000, live = true) })
+        assertEquals("a film stopped loading for good reason", 8.5 to Verdict.STUCK, StuckPlayer().watch(10) { full.copy(aheadMs = 6_000) }.first())
+        assertEquals(8.5 to Verdict.STUCK, StuckPlayer().watch(10) { full.copy(live = true) }.first())
+    }
+
+    /**
+     * No sound out yet is no proof: sent as it is to the TV it is never counted as given to a decoder, and a film resumed
+     * in the middle skips its first sound. Only a seek and a new player without any leave the picture alone.
+     */
+    @Test
+    fun aSoundIsLeftOutOnlyAfterASeekAndANewPlayer() {
         fun counts(given: Int = 0, out: Int = 0, skipped: Int = 0) = DecoderCounters().apply {
             queuedInputBufferCount = given
             renderedOutputBufferCount = out
@@ -280,9 +325,13 @@ class StuckPlayerTest {
         assertEquals(Sound.PLAYS, StuckSamples.sound(picture, null))
         assertEquals("no picture yet", Sound.PLAYS, StuckSamples.sound(counts(5, 0), counts()))
         assertEquals(Sound.PLAYS, StuckSamples.sound(picture, counts(50, 40, 10)))
-        assertEquals("nothing for the decoder", Sound.ABSENT, StuckSamples.sound(picture, counts()))
-        assertEquals("only sound from before the picture", Sound.ABSENT, StuckSamples.sound(picture, counts(50, 0, 48)))
-        assertEquals("a decoder or an output that gives nothing", Sound.SILENT, StuckSamples.sound(picture, counts(50)))
+        assertEquals("sent as it is, and it plays", Sound.PLAYS, StuckSamples.sound(picture, counts(0, 40)))
+        val waits = mapOf("sent as it is" to counts(), "resumed in the middle" to counts(50, 0, 48), "a decoder that gives nothing" to counts(50))
+        for ((what, audio) in waits) {
+            val sample = full.copy(sound = StuckSamples.sound(picture, audio))
+            assertEquals("$what: 7 s to open the audio output", emptyList<Any>(), StuckPlayer().watch(7) { sample })
+            assertEquals(what, listOf(8.5 to Verdict.STUCK, 13.5 to Verdict.STUCK, 18.5 to Verdict.WITHOUT_SOUND), StuckPlayer().watch(20) { sample })
+        }
     }
 
     @Test

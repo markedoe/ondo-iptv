@@ -167,7 +167,12 @@ fun TvHomeScreen(
     // Nothing to focus: no carousel, no card, no row shown (the viewer may have hidden them all).
     val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty() && !state.nothingToShow
     val memory = LocalFocusMemory.current
-    LaunchedEffect(empty) { if (empty) memory?.given() }
+    LaunchedEffect(empty) {
+        if (!empty) return@LaunchedEffect
+        // Once the rows are gone: the card that had the focus waits for its row ([FocusMemory.awaiting]).
+        withFrameNanos { }
+        if (memory?.awaiting != true) memory?.given()
+    }
     // A playlist without featured titles has its name and when it was updated above the channels.
     val focusManager = LocalFocusManager.current
     // A card taken away hands the remote on before it goes: to the next card of its row, or the one before; the last
@@ -207,6 +212,11 @@ fun TvHomeScreen(
     val heroHeight = { lerp(fullHeight, compactHeight, compactness) }
     // Kept here, not in the rows: the same list whether the featured titles are there yet or not.
     val listState = rememberTabListState()
+    // A refresh takes rows away and brings them back: the focus stays with the title's row, never on the carousel's buttons.
+    KeepsFocusInItsRow(listState, state.shownRows, busy = state.isLoading || state.isRestoring || state.pending != null) {
+        val above = (if (heroRoom) 0 else 1) + (if (state.tagSuggestion != null) 1 else 0)
+        state.shownRows.mapIndexed { index, row -> above + index to state.focusKeys(row) }
+    }
     // A row coming above the first one while the list is at its top, the remote not in it (a selection's titles worked
     // out after Home was drawn): the list stays at its top, the new row shown, rather than kept on the row that was
     // first (a lazy list keeps its first item in place).
@@ -488,6 +498,18 @@ fun TvHomeScreen(
     }
 }
 
+/** The focus keys of the cards of Home's row [key], in their order, as its shelf gives them. */
+private fun HomeUiState.focusKeys(key: String): List<String> = when (key) {
+    RowOrder.HOME_CONTINUE_MOVIES -> continueWatching.filter { !it.isSeries }.map { "resume:${it.key}" }
+    RowOrder.HOME_CONTINUE_SERIES -> continueWatching.filter { it.isSeries }.map { "resume:${it.key}" }
+    RowOrder.MY_LIST -> myList.map { "myList:${it.key}" }
+    RowOrder.HOME_CHANNELS -> channels.map { "channel:${it.channel.id}" }
+    RowOrder.HOME_NEW_MOVIES -> newMovies.map { "newMovies:${it.key}" }
+    RowOrder.HOME_NEW_SERIES -> newSeries.map { "newSeries:${it.key}" }
+    RowOrder.TRENDING -> trending.map { "trending:${it.key}" }
+    else -> selections[key]?.let { row -> row.items.map { "sel:${row.id}:${it.key}" } }.orEmpty()
+}
+
 private data class HomeTitles(val movies: String, val series: String, val myList: String, val newMovies: String, val newSeries: String, val trending: String, val channels: String)
 
 private fun androidx.compose.foundation.lazy.LazyListScope.channelShelf(state: HomeUiState, title: String, actions: HomeActions) {
@@ -496,7 +518,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelShelf(state: H
         items(state.channels, key = { it.channel.id }) { row ->
             TvChannelCard(row, onClick = { actions.onPlayChannel(row) }, modifier = Modifier.focusMemory("channel:${row.channel.id}"))
         }
-        item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllLive, tall = false, modifier = Modifier.focusMemory("channels:seeAll")) }
+        item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllLive, tall = false, modifier = Modifier.focusMemory("channel:seeAll")) }
     }
 }
 

@@ -3,6 +3,7 @@ package com.markedoe.ondo.ui.screens
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.markedoe.ondo.ui.components.LocalShowsMyList
+import com.markedoe.ondo.ui.tv.KeepsFocusInItsRow
 import com.markedoe.ondo.ui.tv.rememberTabListState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -159,6 +160,18 @@ data class VodUiState(
             }
         }
 
+    /** The focus keys of the cards of the row [key], the first [length] titles, in their order, as its shelf gives them. */
+    fun focusKeys(key: String, length: Int): List<String> = when (key) {
+        RowOrder.ALL -> all.take(length).map { "all:${it.key}" }
+        RowOrder.CONTINUE_WATCHING -> continueWatching.map { "resume:${it.key}" }
+        RowOrder.MY_LIST -> myList.take(length).map { "myList:${it.key}" }
+        RowOrder.NEW_RELEASES -> newReleases.take(length).map { "new:${it.key}" }
+        RowOrder.TRENDING -> trending.map { "trending:${it.key}" }
+        RowOrder.AWARD_WINNERS -> awardWinners.take(length).map { "awards:${it.key}" }
+        else -> selections[key]?.let { row -> row.items.take(length).map { "sel:${row.id}:${it.key}" } }
+            ?: rows.firstOrNull { it.key == key }?.let { row -> row.items.take(length).map { "${row.category.id}:${it.key}" } }.orEmpty()
+    }
+
     /** The first title of a row: the one the focus starts on when the tab opens. */
     fun firstTitle(key: String?): ShowcaseItem? = when (key) {
         null -> null
@@ -241,6 +254,11 @@ private fun VodRows(state: VodUiState, actions: VodActions, list: LazyListState,
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
         val top = item.offset - info.viewportStartOffset
         if (top < 0 || top + item.size > info.viewportSize.height) list.animateScrollToItem(item.index)
+    }
+    // A refresh takes rows away and brings them back: the focus stays with the title's row (a TV's page starts with its
+    // first row).
+    KeepsFocusInItsRow(list, state.shownRows, busy = state.reading) {
+        state.shownRows.mapIndexed { index, row -> index to state.focusKeys(row, rowLength) }
     }
     LazyColumn(
         state = list,

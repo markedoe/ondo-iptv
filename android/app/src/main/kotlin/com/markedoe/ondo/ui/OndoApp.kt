@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -707,6 +708,8 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             viewModel.cancelHeldPlay()
         }
     }
+    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again.
+    val kept = rememberSaveableStateHolder()
     // Never the Home of the profile left, kept while the new one's is worked out.
     val state = home?.takeIf { viewModel.isActive(it.profile?.id) } ?: return Loading()
     // The series of the carousel and of Continue watching are fetched ahead while Home is shown: Play starts at once.
@@ -738,32 +741,38 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             onShowBackdrop = viewModel::wantBackdrop,
             onBackdropFailed = viewModel::backdropFailed,
         )
-    if (isTelevision()) TvHomeScreen(state, actions, preparingKey = preparing, launch = launch) else HomeScreen(state = state, preparingKey = preparing, actions = actions)
+    kept.SaveableStateProvider("home:${state.profile?.id}") {
+        if (isTelevision()) TvHomeScreen(state, actions, preparingKey = preparing, launch = launch) else HomeScreen(state = state, preparingKey = preparing, actions = actions)
+    }
 }
 
 @Composable
 private fun VodDestination(viewModel: OndoViewModel, navController: NavHostController, series: Boolean) {
     val flow = if (series) viewModel.series else viewModel.movies
     val vod by flow.collectAsStateWithLifecycle()
+    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again.
+    val kept = rememberSaveableStateHolder()
     val state = vod?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     val title = stringResource(if (series) R.string.series else R.string.movies)
-    VodScreen(
-        state = state.copy(title = title),
-        actions = VodActions(
-            onOpen = navController::open,
-            onResume = { viewModel.resume(it.key) },
-            onRemoveResume = { viewModel.removeFromContinueWatching(it.key) },
-            onOpenResume = { item -> viewModel.resumedTitle(item.key)?.let(navController::open) },
-            onCategory = { category -> navController.navigate(Routes.Grid(series = series, categoryId = category?.id)) },
-            onSeeAllMyList = { navController.navigate(Routes.Grid(series = series, myList = true)) },
-            onSeeAllRow = { source -> navController.navigate(Routes.Grid(series = series, source = source.name)) },
-            onSeeAllSelection = { id ->
-                navController.navigate(Routes.Grid(series = series, selection = id, selectionTab = if (series) RowOrder.SERIES else RowOrder.MOVIES))
-            },
-            onSearch = { navController.openSearch(viewModel) },
-            onCategories = { navController.navigate(Routes.Categories(if (series) "series" else "movie")) },
-        ),
-    )
+    kept.SaveableStateProvider("vod:${state.profileId}") {
+        VodScreen(
+            state = state.copy(title = title),
+            actions = VodActions(
+                onOpen = navController::open,
+                onResume = { viewModel.resume(it.key) },
+                onRemoveResume = { viewModel.removeFromContinueWatching(it.key) },
+                onOpenResume = { item -> viewModel.resumedTitle(item.key)?.let(navController::open) },
+                onCategory = { category -> navController.navigate(Routes.Grid(series = series, categoryId = category?.id)) },
+                onSeeAllMyList = { navController.navigate(Routes.Grid(series = series, myList = true)) },
+                onSeeAllRow = { source -> navController.navigate(Routes.Grid(series = series, source = source.name)) },
+                onSeeAllSelection = { id ->
+                    navController.navigate(Routes.Grid(series = series, selection = id, selectionTab = if (series) RowOrder.SERIES else RowOrder.MOVIES))
+                },
+                onSearch = { navController.openSearch(viewModel) },
+                onCategories = { navController.navigate(Routes.Categories(if (series) "series" else "movie")) },
+            ),
+        )
+    }
 }
 
 @Composable

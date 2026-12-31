@@ -216,11 +216,17 @@ final class PlayerController: NSObject {
     @ObservationIgnored var candidateIndex = 0
     /// The reconnections a live channel made by itself (`LiveReconnects`): bounded, forgotten after a good stretch only.
     @ObservationIgnored var liveReconnects = LiveReconnects()
+    /// The watch over a channel or a replay that stands still with enough loaded (`StuckPlayer`).
+    @ObservationIgnored var stuckPlayer = StuckPlayer()
     /// A new `liveReconnects` (tests give one with set waits).
     @ObservationIgnored var makeLiveReconnects: () -> LiveReconnects = { LiveReconnects() }
     /// The item kept, paused, while what is shown over AirPlay or in picture in picture waits to open again
     /// (`closeForWait`): its own late failure, end or clock says nothing any more.
-    @ObservationIgnored private weak var heldItem: AVPlayerItem?
+    @ObservationIgnored weak var heldItem: AVPlayerItem?
+    /// When the item was held, and how long after it a rate above zero may still be this class's own play, which AVPlayer
+    /// tells late: over the error, one that lasts longer is the viewer's (`rateChanged`).
+    @ObservationIgnored private var heldAt = Date.distantPast
+    @ObservationIgnored var lateRateSeconds: Double = 1
     /// AVPlayer showed the item moving: shown elsewhere, it is no longer handed to VLC (`keepsOffVLC`).
     @ObservationIgnored var itemPlayed = false
     @ObservationIgnored private var rateObserver: NSObjectProtocol?
@@ -346,6 +352,7 @@ final class PlayerController: NSObject {
         itemPlayed = false
         liveReconnects = makeLiveReconnects()
         lastLiveSample = nil
+        stuckPlayer = StuckPlayer()
         currentTime = item.startPosition ?? 0
         duration = 0
         audioTracks = []
@@ -493,7 +500,7 @@ final class PlayerController: NSObject {
         let onTV = isExternalPlaybackActive || player.isExternalPlaybackActive
         let (message, attribution) = onTV
             ? (String(localized: "Your TV could not open this stream over AirPlay. Some providers only accept the device that opened it; for Xtream, the HLS (m3u8) format works best."), ErrorAttribution.provider)
-            : Self.describe(error, item: playerItem)
+            : Self.describe(error, item: playerItem, isLive: isLive)
         // 1. Next candidate URL (e.g. `.m3u8` variant of a `.ts` stream, other catch-up endpoint).
         if let next = nextCandidate(from: candidateIndex + 1) {
             moveOn(to: next, after: (message, attribution))
@@ -524,18 +531,21 @@ final class PlayerController: NSObject {
         lookUpSources()
     }
 
+    /// What the provider's HTTP status says, as on Android: a stream it does not have or cannot send now (404, 410, 5xx) says
+    /// nothing of the subscription, which plays the next one; a refusal (401, 403, 429…) does.
+    nonisolated static func refusalMessage(httpStatus code: Int, isLive: Bool) -> String {
+        guard code >= 500 || code == 404 || code == 410 else {
+            return String(localized: "The provider refused access to this stream (HTTP \(code)). Your subscription may have expired or the connection limit is reached.")
+        }
+        return isLive
+            ? String(localized: "This channel is unavailable at the provider for now (HTTP \(code)). Try again later, or choose another one.")
+            : String(localized: "This video is unavailable at the provider for now (HTTP \(code)). Try again later.")
+    }
+
     /// Turns AVFoundation errors into a readable message and says who is responsible.
-    static func describe(_ error: Error?, item: AVPlayerItem) -> (String, ErrorAttribution) {
+    static func describe(_ error: Error?, item: AVPlayerItem, isLive: Bool) -> (String, ErrorAttribution) {
         if let event = item.errorLog()?.events.last, event.errorStatusCode >= 400 {
-            let code = event.errorStatusCode
-            switch code {
-            case 401, 403:
-                return (String(localized: "The provider refused access to this stream (HTTP \(code)). Your subscription may have expired or the connection limit is reached."), .provider)
-            case 404:
-                return (String(localized: "This stream does not exist on the provider's server (HTTP 404)."), .provider)
-            default:
-                return (String(localized: "The provider's server returned an error (HTTP \(code))."), .provider)
-            }
+            return (refusalMessage(httpStatus: event.errorStatusCode, isLive: isLive), .provider)
         }
         let nsError = (error as NSError?)
         let underlying = nsError?.userInfo[NSUnderlyingErrorKey] as? NSError
@@ -569,6 +579,7 @@ final class PlayerController: NSObject {
         if restartRecovery() { return }
         keepPositionForFallback()
         liveReconnects = makeLiveReconnects()
+        stuckPlayer = StuckPlayer()
         if isLive { recoveryNotice = nil }
         candidateIndex = nextCandidate(from: 0) ?? 0
         playsWhenReady = true
@@ -705,11 +716,21 @@ final class PlayerController: NSObject {
         }
         playsWhenReady = true
         guard playing === heldItem else { return }
-        if isFailed {
-            // Play over the error, in the picture in picture window: Try Again.
-            retry()
-        } else {
+        guard isFailed else {
             state = .loading
+            return
+        }
+        // Play over the error, in the picture in picture window: Try Again. Not the play of the opening that failed: each
+        // Try Again starts the tries from nothing, and the channel would open for ever.
+        let wait = lateRateSeconds - Date().timeIntervalSince(heldAt)
+        guard wait > 0 else {
+            retry()
+            return
+        }
+        Task { [weak self, weak playing] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, let playing, playing === self.heldItem, self.isFailed, self.player.rate > 0 else { return }
+            self.rateChanged(asked: false)
         }
     }
 
@@ -750,6 +771,7 @@ final class PlayerController: NSObject {
         health.restart()
         recovery?.seeked(now: clock, position: target, withinBuffer: withinBuffer)
         stallWatch?.seeked(now: clock, position: target)
+        stuckPlayer.interrupted()
         if activeEngine == .vlc {
             pendingStart = nil
             seekVLC(to: target)
@@ -932,7 +954,7 @@ extension PlayerController {
     }
 
     /// A live stream stuck buffering for `liveStallLimit` gets reconnected, or shows the error.
-    private func scheduleStallRecovery() {
+    func scheduleStallRecovery() {
         // During AirPlay the TV buffers and this player waits: reconnecting would restart the TV's stream
         // every 12 s (the AirPlay icon blinking, no picture).
         guard isLive, !player.isExternalPlaybackActive else { return }
@@ -1225,6 +1247,7 @@ extension PlayerController {
     /// the item's connection and keep the item: only a remuxed film's is closed meanwhile (`stopRemux`).
     func holdItem() {
         heldItem = player.currentItem
+        heldAt = .now
         player.pause()
     }
 

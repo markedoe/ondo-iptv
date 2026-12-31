@@ -2,16 +2,22 @@ package com.markedoe.ondo.ui
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -32,6 +38,7 @@ import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.ContentType
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.Movie
+import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.ResumeItem
 import com.markedoe.ondo.ui.model.ShowcaseItem
@@ -42,6 +49,8 @@ import com.markedoe.ondo.ui.screens.VodActions
 import com.markedoe.ondo.ui.screens.VodScreen
 import com.markedoe.ondo.ui.screens.VodUiState
 import com.markedoe.ondo.ui.theme.OndoTheme
+import com.markedoe.ondo.ui.tv.FOCUS_WAITS_TAG
+import com.markedoe.ondo.ui.tv.FocusEntry
 import com.markedoe.ondo.ui.tv.LocalFocusMemory
 import com.markedoe.ondo.ui.tv.TelevisionFrame
 import com.markedoe.ondo.ui.tv.TvHomeScreen
@@ -64,7 +73,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvFocusedCardStaysWholeTest {
-    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard(limitSeconds = 300)
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -79,8 +88,11 @@ class TvFocusedCardStaysWholeTest {
     }
     private val drama = MediaCategory("m-drama", "Drama", ContentType.MOVIE)
 
-    /** The card at [index] first, the others after it in their order: what watching it does to Continue watching. */
-    private fun <T> List<T>.first(index: Int?): List<T> = if (index == null) this else listOf(get(index)) + filterIndexed { place, _ -> place != index }
+    /**
+     * The card at [index] first, the others after it in their order: what watching it does to Continue watching. [GONE]:
+     * without the third card.
+     */
+    private fun <T> List<T>.first(index: Int?): List<T> = if (index == null) this else if (index == GONE) filterIndexed { place, _ -> place != 2 } else listOf(get(index)) + filterIndexed { place, _ -> place != index }
 
     private fun selection(first: Int?) = SelectionRow("s1", "Example Selection", emptyList(), emptyMap(), movies.first(first))
 
@@ -179,6 +191,163 @@ class TvFocusedCardStaysWholeTest {
     @Test
     fun everyRowOfTheMoviesTab() = check(TopLevel.MOVIES, "Movies", tabRows) { VodScreen(it, VodActions()) }
 
+    private val hero = listOf(HeroPage(movie("99"), meta = "Movie · 2024", inMyList = false, resumable = false))
+
+    /** A page's state, [refreshing] without its rows, [loading] not drawn at all, [open] false: another page over it. */
+    private var refreshing by mutableStateOf(false)
+    private var loading by mutableStateOf(false)
+    private var open by mutableStateOf(true)
+
+    /** [page] as the app shows a tab's: its place kept while it loads or another page is over it, the focus seen to. */
+    private fun show(tab: TopLevel, page: @Composable () -> Unit) {
+        var inputModes: InputModeManager? = null
+        compose.setContent {
+            inputModes = LocalInputModeManager.current
+            OndoTheme {
+                TelevisionFrame {
+                    TvNavigationFrame(tab, showBar = true, onSelect = {}, onSearch = {}, onSettings = {}) {
+                        val pages = rememberSaveableStateHolder()
+                        if (open) {
+                            pages.SaveableStateProvider("page") {
+                                CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
+                                    val kept = rememberSaveableStateHolder()
+                                    FocusEntry { if (loading) Box(Modifier.fillMaxSize()) else kept.SaveableStateProvider("content") { page() } }
+                                }
+                            }
+                        } else {
+                            Box(Modifier.fillMaxSize().testTag("over").focusable())
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
+        compose.mainClock.autoAdvance = false
+        advance(1_000)
+    }
+
+    private fun focusedIn(tag: String) = compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(tag))).fetchSemanticsNodes().isNotEmpty()
+
+    private fun focusedTag(): String = compose.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
+    private fun change(ms: Long = 1_000, what: () -> Unit) {
+        compose.runOnUiThread { what() }
+        advance(ms)
+    }
+
+    private fun press(key: Key) {
+        focused().performKeyInput { pressKey(key) }
+        advance(600)
+    }
+
+    private fun onThirdCardOf(shelf: String) {
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(shelf))).onFirst().requestFocus()
+        advance(1_000)
+        repeat(2) { press(Key.DirectionRight) }
+    }
+
+    private fun assertOn(number: Int, shelf: String, step: String) {
+        assertTrue("$shelf, $step: the focus in the row, not on ${name()} (${focusedTag()})", focusedIn(shelf))
+        assertEquals("$shelf, $step", number, Regex("Example (?:Film|Channel) (\\d+)").find(name())?.groupValues?.get(1)?.toInt())
+    }
+
+    /**
+     * The catalogue refreshed under the remote, in every row: its title gone, back again; every row gone, back again; the
+     * page loading again; the page left, then opened again while it still loads; and opened again without the title. The
+     * focus stays on the title, else on the one beside it, and meanwhile on nothing that does something (Play).
+     */
+    private fun <T> refreshed(tab: TopLevel, rows: Map<String, (Int?) -> T>, without: T, content: @Composable (T) -> Unit) {
+        var row by mutableStateOf(rows.keys.first())
+        var cards by mutableStateOf<Int?>(null)
+        show(tab) { androidx.compose.runtime.key(row) { content(if (refreshing) without else rows.getValue(row)(cards)) } }
+        fun assertWaits(step: String) = assertEquals("$row, $step: the remote waits on nothing", FOCUS_WAITS_TAG, focusedTag())
+        for (tag in rows.keys) {
+            change {
+                row = tag
+                cards = null
+            }
+            onThirdCardOf(tag)
+            assertOn(3, tag, "to start with")
+            change { cards = GONE }
+            assertOn(4, tag, "its title gone")
+            change { cards = null }
+            assertOn(3, tag, "its title back")
+            change { refreshing = true }
+            assertWaits("the rows gone")
+            change { refreshing = false }
+            assertOn(3, tag, "the rows back")
+            change(ms = 6_000) { loading = true }
+            assertWaits("the page loading again")
+            change { loading = false }
+            assertOn(3, tag, "the page loaded again")
+            change { open = false }
+            change(ms = 6_000) {
+                loading = true
+                open = true
+            }
+            assertWaits("opened again, loading")
+            change { loading = false }
+            assertOn(3, tag, "opened again, loaded")
+            change { open = false }
+            change {
+                cards = GONE
+                open = true
+            }
+            assertOn(4, tag, "opened again without its title")
+        }
+    }
+
+    private fun HomeUiState.withCarousel() = copy(carouselHidden = false, hero = this@TvFocusedCardStaysWholeTest.hero)
+
+    @Test
+    fun everyRowOfHomeRefreshed() = refreshed(TopLevel.HOME, homeRows, home().copy(isLoading = true)) { TvHomeScreen(it.withCarousel(), HomeActions(), autoAdvance = false) }
+
+    @Test
+    fun everyRowOfTheMoviesTabRefreshed() = refreshed(TopLevel.MOVIES, tabRows, VodUiState(title = "Movies", reading = true)) { VodScreen(it, VodActions()) }
+
+    /** A row down the page, all of them gone then back: the page goes down to it again. */
+    @Test
+    fun aRowDownThePageComesBackIntoView() {
+        val full = home().copy(continueWatching = resumed, myList = movies, newMovies = movies, newSeries = movies, trending = movies).withCarousel()
+        show(TopLevel.HOME) { TvHomeScreen(if (refreshing) home().copy(isLoading = true).withCarousel() else full, HomeActions(), autoAdvance = false) }
+        repeat(12) { if (!focusedIn("shelfTrending")) press(Key.DirectionDown) }
+        onThirdCardOf("shelfTrending")
+        assertOn(3, "shelfTrending", "to start with")
+        change { refreshing = true }
+        assertEquals(FOCUS_WAITS_TAG, focusedTag())
+        change(ms = 2_000) { refreshing = false }
+        assertOn(3, "shelfTrending", "the rows back")
+    }
+
+    /**
+     * "Continue watching" emptied by a refresh with the remote on it: Right then OK never reach the carousel's buttons
+     * (Play, My List). A key puts the remote on a card; so does the row not coming back.
+     */
+    @Test
+    fun theCarouselsButtonsNeverTakeTheFocusOfARowThatWent() {
+        val pressed = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        val actions = HomeActions(onPlay = { pressed += "play" }, onToggleMyList = { pressed += "my list" }, onOpen = { opened += it.title })
+        val full = home().copy(continueWatching = resumed, newMovies = movies).withCarousel()
+        var state by mutableStateOf(full)
+        show(TopLevel.HOME) { TvHomeScreen(state, actions, autoAdvance = false) }
+        onThirdCardOf("shelfResumeMovies")
+        change { state = full.copy(continueWatching = emptyList(), isLoading = true) }
+        assertEquals(FOCUS_WAITS_TAG, focusedTag())
+        press(Key.DirectionRight)
+        assertOn(1, "shelfNewMovies", "a key pressed while the row is gone")
+        press(Key.DirectionCenter)
+        assertEquals("OK opens the card it is on", listOf("Example Film 1"), opened)
+        // Now the row never comes back, and no key is pressed.
+        change { state = full }
+        repeat(3) { if (!focusedIn("shelfResumeMovies")) press(Key.DirectionUp) }
+        onThirdCardOf("shelfResumeMovies")
+        change(ms = 4_000) { state = full.copy(continueWatching = emptyList()) }
+        assertOn(1, "shelfNewMovies", "the row not coming back")
+        assertEquals("nothing done by the carousel's buttons", emptyList<String>(), pressed)
+    }
+
     /** A new row is added above: Home's are all `tvShelf`s, whose order is asked for; the tabs' `Shelf`s give theirs. */
     @Test
     fun everyRowIsHere() {
@@ -187,5 +356,10 @@ class TvFocusedCardStaysWholeTest {
         assertEquals(tabRows.keys, tags("screens/VodScreens.kt", Regex(" Shelf\\([^\n]*testTag\\(\"(shelf[^\"]*)\"\\)[^\n]*, order = ")))
         val shelves = Regex(" Shelf\\(").findAll(File("src/main/kotlin/com/markedoe/ondo/ui/screens/VodScreens.kt").readText()).count()
         assertEquals("a row of the tabs without its order", tabRows.size, shelves)
+    }
+
+    private companion object {
+        /** The third card of a row gone ([first]). */
+        const val GONE = -1
     }
 }

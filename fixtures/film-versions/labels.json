@@ -367,6 +367,22 @@
         {"name": "Copper Valley 1080p", "specs": {"height": 1080, "audioCodec": "AC-3", "channels": 6}}
       ],
       "chips": ["4K · Atmos", "1080p · 5.1"]
+    },
+    {
+      "name": "specs: a name's Dolby Vision stays over the provider's HDR10",
+      "rows": [
+        {"name": "Copper Valley 4K DV", "specs": {"height": 2160, "range": "HDR10"}},
+        {"name": "Copper Valley 1080p", "specs": {"height": 1080, "range": "SDR"}}
+      ],
+      "chips": ["4K Dolby Vision", "1080p"]
+    },
+    {
+      "name": "specs: HDR10 measured overrules a name's Dolby Vision",
+      "rows": [
+        {"name": "Copper Valley 4K DV", "specs": {"height": 2160, "range": "HDR10", "source": "MEASURED"}},
+        {"name": "Copper Valley 1080p", "specs": {"height": 1080, "range": "SDR"}}
+      ],
+      "chips": ["4K HDR10", "1080p"]
     }
   ]
 }

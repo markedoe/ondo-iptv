@@ -23,7 +23,7 @@ et `SourceSwitching` sur Apple (`App/Player/`).
   plus, ou l'image n'a pas bougé depuis 30 secondes quoi qu'il arrive. Une pause, un déplacement et le temps où
   l'appareil dormait ne sont pas un blocage.
 - **Un lecteur bloqué avec sa réserve pleine** (Android, `StuckPlayer`) : il devrait lire, 12 secondes ou plus sont
-  chargées d'avance (ou 2 une fois le chargement arrêté), et depuis 8 secondes ni la position ni le décodeur n'ont bougé.
+  chargées d'avance (ou 2 une fois le chargement d'un film arrêté), et depuis 8 secondes ni la position ni le décodeur n'ont bougé.
   ExoPlayer attend ainsi pour toujours, sans erreur, quand l'une de ses parties n'est jamais prête. Un démarrage lent,
   une pause, un déplacement et un décodeur encore en route vers l'image n'en sont pas. La même règle surveille les
   chaînes et le replay.
@@ -54,9 +54,9 @@ ne prend pas le focus et ne bloque rien :
 
 Un lecteur bloqué avec sa réserve pleine a ses propres marches, comptées à part, chacune après 5 secondes de blocage de plus : un déplacement
 d'une demi-seconde dans ce qui est chargé, puis un lecteur neuf (décodeurs et sortie audio neufs aussi), puis l'erreur
-avec les autres sources. Quand une image s'affiche et que les compteurs des décodeurs disent qu'aucun son ne vient
-avec elle, l'image est lue sans le son et une ligne le dit : après 3 secondes si le flux n'en apporte pas, après les deux
-marches si son décodeur n'en donne pas. Le panneau Audio ou l'ouverture suivante essaie de nouveau le son.
+avec les autres sources. Quand une image s'affiche et que les compteurs disent qu'aucun son n'est sorti même après ces
+deux marches, l'image est lue sans le son et une ligne le dit : jamais avant, une sortie audio peut n'être que lente à
+s'ouvrir. Le lecteur neuf garde la vitesse et le sous-titre téléchargé. Le panneau Audio ou l'ouverture suivante essaie de nouveau le son.
 
 Rien n'est tenté quand l'app n'est pas à l'écran : une attente est coupée, le retour du réseau est seulement noté, et
 ce qui attendait est fait au retour de l'app.
@@ -167,3 +167,9 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
 - Sur Android, une chaîne ou un replay bloqué avec sa réserve pleine suit les mêmes marches (un petit déplacement, un lecteur
   neuf), puis l'adresse suivante de la chaîne, puis l'erreur ; elles repartent du début après une minute d'images.
 - Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.
+- Sur Apple, une chaîne ou un replay dont le lecteur a de quoi lire (AVPlayer le dit, 2 secondes ou plus d'avance) et qui
+  reste immobile 8 secondes suit les mêmes marches : un petit déplacement, 5 secondes plus tard un lecteur neuf, 5
+  secondes plus tard l'adresse suivante, sinon l'erreur avec Réessayer. Un replay lu par VLC, qui ne dit pas ce qu'il a
+  en réserve, reçoit un lecteur neuf après 30 secondes, puis l'adresse suivante ou l'erreur après 30 de plus. Les films et
+  les épisodes sont surveillés par la règle de blocage ci-dessus. Reconnexion automatique désactivée, le petit
+  déplacement est suivi de l'erreur.
