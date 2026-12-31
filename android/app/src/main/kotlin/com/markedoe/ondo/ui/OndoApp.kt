@@ -708,7 +708,8 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             viewModel.cancelHeldPlay()
         }
     }
-    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again.
+    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again,
+    // and its profile renamed by sync; the viewer's own switch builds the pages anew ([OndoApp]).
     val kept = rememberSaveableStateHolder()
     // Never the Home of the profile left, kept while the new one's is worked out.
     val state = home?.takeIf { viewModel.isActive(it.profile?.id) } ?: return Loading()
@@ -741,7 +742,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             onShowBackdrop = viewModel::wantBackdrop,
             onBackdropFailed = viewModel::backdropFailed,
         )
-    kept.SaveableStateProvider("home:${state.profile?.id}") {
+    kept.SaveableStateProvider("home") {
         if (isTelevision()) TvHomeScreen(state, actions, preparingKey = preparing, launch = launch) else HomeScreen(state = state, preparingKey = preparing, actions = actions)
     }
 }
@@ -750,11 +751,12 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
 private fun VodDestination(viewModel: OndoViewModel, navController: NavHostController, series: Boolean) {
     val flow = if (series) viewModel.series else viewModel.movies
     val vod by flow.collectAsStateWithLifecycle()
-    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again.
+    // What the page keeps of itself (its place, whether the remote was used) outlives the page loading again,
+    // and its profile renamed by sync; the viewer's own switch builds the pages anew ([OndoApp]).
     val kept = rememberSaveableStateHolder()
     val state = vod?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     val title = stringResource(if (series) R.string.series else R.string.movies)
-    kept.SaveableStateProvider("vod:${state.profileId}") {
+    kept.SaveableStateProvider("vod") {
         VodScreen(
             state = state.copy(title = title),
             actions = VodActions(
