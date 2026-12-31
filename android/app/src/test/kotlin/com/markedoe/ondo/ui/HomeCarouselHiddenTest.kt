@@ -178,6 +178,39 @@ class HomeCarouselHiddenTest {
         assertFalse("kept from the last start", HomeSnapshots.home(kept, waiting, Fixtures.NOW).everythingHidden)
     }
 
+    /**
+     * A row left on that stays empty never leaves Home blank: once TMDb was asked for Trending, whatever came of it, and
+     * once what a selection's titles are picked by is read, Home says there is nothing to show; not before, and never
+     * that everything is hidden.
+     */
+    @Test
+    fun aRowThatStaysEmptyIsSaidOnceItsWorkIsDone() {
+        val token = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, serviceKeys = listOf(SyncKey(SyncKey.TMDB, "example-token", 1)))
+        val rowKeys = UiMappers.rowOrder(Fixtures.state()).home.map { it.key } + RowOrder.HOME_CAROUSEL
+        fun state(shown: String?, tag: String? = null) = Fixtures.state(
+            library = LibraryState(
+                rowOrders = listOf(SyncRows(SyncRows.HOME, hidden = rowKeys.filter { it != shown }, updatedAt = 1)),
+                selections = listOfNotNull(tag?.let { SyncSelection("4d3c2b1a-0000-4000-8000-000000000001", "Evening", tags = listOf(it), tabs = listOf(RowOrder.HOME), updatedAt = 1) }),
+            ),
+            settings = token,
+        )
+        fun check(what: String, home: HomeUiState, says: Boolean) {
+            assertTrue("$what: no row", home.shownRows.isEmpty())
+            assertEquals("$what: says there is nothing to show", says, home.nothingToShow)
+            assertFalse("$what: not everything is hidden", home.everythingHidden)
+        }
+        val trending = state(RowOrder.TRENDING)
+        check("TMDb not asked yet", UiMappers.home(trending, labels, Fixtures.NOW), says = false)
+        check("TMDb asked for another playlist", UiMappers.home(trending.copy(trendingAskedFor = "another"), labels, Fixtures.NOW), says = false)
+        check("TMDb asked", UiMappers.home(trending.copy(trendingAskedFor = trending.activePlaylistId), labels, Fixtures.NOW), says = true)
+        val genre = state(shown = null, tag = Selections.GENRE + "no such genre")
+        check("what the device kept not read yet", UiMappers.home(genre, labels, Fixtures.NOW, keptRead = false), says = false)
+        check("a selection without titles", UiMappers.home(genre, labels, Fixtures.NOW), says = true)
+        val award = state(shown = null, tag = Selections.AWARD + "no such award")
+        check("the awards not read yet", UiMappers.home(award.copy(awardsPending = true), labels, Fixtures.NOW), says = false)
+        check("a selection of awards without titles", UiMappers.home(award, labels, Fixtures.NOW), says = true)
+    }
+
     // Every Home.
 
     /** How many times Row order was opened from Home. */
@@ -265,6 +298,28 @@ class HomeCarouselHiddenTest {
                 compose.waitForIdle()
                 assertEquals("${each.name}, $name: no message", 0, count("everythingHidden"))
             }
+        }
+    }
+
+    /** What is left on stays empty: every Home ([surfaces]) says so in its own words, with the same button; nothing meanwhile. */
+    @Test
+    fun everyHomeWhoseRowsStayEmptySaysSo() {
+        var surface by mutableIntStateOf(0)
+        var state by mutableStateOf(nothing)
+        compose.setContent { surfaces[surface].content(state) }
+        surfaces.forEachIndexed { index, each ->
+            compose.runOnIdle {
+                surface = index
+                state = nothing.copy(rowsLeftOn = true, rowsToCome = true)
+                rowOrderOpened = 0
+            }
+            compose.waitForIdle()
+            assertEquals("${each.name}: nothing said while a row may fill", 0, count("everythingHidden"))
+            compose.runOnIdle { state = nothing.copy(rowsLeftOn = true) }
+            compose.waitForIdle()
+            compose.onNodeWithText("Nothing to show on Home right now. Choose what to show in Settings, Row order.").assertIsDisplayed()
+            compose.onNodeWithTag("openRowOrder").performSemanticsAction(SemanticsActions.OnClick)
+            compose.runOnIdle { assertEquals("${each.name}: its button opens Row order", 1, rowOrderOpened) }
         }
     }
 

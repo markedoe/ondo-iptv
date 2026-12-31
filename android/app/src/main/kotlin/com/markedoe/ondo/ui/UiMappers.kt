@@ -683,7 +683,8 @@ object UiMappers {
      */
     fun carouselHidden(state: OndoState): Boolean = RowOrder.carouselHidden(state.library.rowOrder(RowOrder.HOME)?.hidden)
 
-    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap()): HomeUiState {
+    /** [keptRead]: [kept] was read for this catalogue; before that, a selection may still get its titles ([homeRowsToCome]). */
+    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true): HomeUiState {
         // The carousel leaves out the titles watched, as their check mark has them (off the main thread: Home's flow).
         val watched = watchedKeys(state)
         val showcase = showcase(state, kept, watched = watched)
@@ -733,16 +734,39 @@ object UiMappers {
             tagSuggestion = CategoryFilter.suggestion(state, labels.viewerCodes, labels.locale),
             profile = state.activeProfile.takeIf { state.profiles.isNotEmpty() },
             carouselHidden = noCarousel,
-            rowsToCome = homeRowsToCome(state, order),
-        )
+        ).let { withRowsLeftOn(it, state, keptRead) }
+    }
+
+    /**
+     * [home] with whether its rows left on fill by themselves, and may still fill: only for a Home with nothing on it, its
+     * carousel hidden, the only one it matters to. Any other stays equal to itself as they fill: no new state to draw.
+     */
+    fun withRowsLeftOn(home: HomeUiState, state: OndoState, keptRead: Boolean): HomeUiState {
+        val order = home.order
+        if (!home.carouselHidden || order == null || home.shownRows.isNotEmpty()) return home
+        return home.copy(rowsLeftOn = homeRowsLeftOn(state, order), rowsToCome = homeRowsToCome(state, order, keptRead))
     }
 
     /**
      * Whether one of Home's rows left on ([order]) fills by itself: Trending with a TMDb token that TMDb takes (asked at
      * each start, and again when it could not be reached), or a selection.
      */
-    fun homeRowsToCome(state: OndoState, order: List<String>): Boolean = order.any { key ->
+    private fun homeRowsLeftOn(state: OndoState, order: List<String>): Boolean = order.any { fillsByItself(state, it) }
+
+    private fun fillsByItself(state: OndoState, key: String): Boolean =
         if (key == RowOrder.TRENDING) state.settings.tmdbToken != null && !state.tmdbRefused else Selections.idOfRow(key) != null
+
+    /**
+     * Whether one of those rows may still fill: Trending until TMDb was asked, whatever came of it, and a selection until
+     * what its titles are picked by is read (what the device kept of them, [keptRead], and the awards for one made of them).
+     */
+    private fun homeRowsToCome(state: OndoState, order: List<String>, keptRead: Boolean): Boolean = order.any { key ->
+        when {
+            !fillsByItself(state, key) -> false
+            key == RowOrder.TRENDING -> state.trendingAskedFor != state.activePlaylistId
+            !keptRead -> true
+            else -> state.awardsPending && Selections.idOfRow(key).let { id -> state.library.selections.any { it.id == id && it.tags.any { tag -> tag.startsWith(Selections.AWARD) } } }
+        }
     }
 
     /**

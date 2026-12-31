@@ -157,7 +157,7 @@ fun TvHomeScreen(
     )
     val (resumeSeries, resumeMovies) = state.continueWatching.partition { it.isSeries }
     // Nothing to focus: no carousel, no card, no row shown (the viewer may have hidden them all).
-    val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty() && !state.everythingHidden
+    val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty() && !state.nothingToShow
     val memory = LocalFocusMemory.current
     LaunchedEffect(empty) { if (empty) memory?.given() }
     // A playlist without featured titles has its name and when it was updated above the channels.
@@ -223,7 +223,7 @@ fun TvHomeScreen(
         heroPending -> HERO_PENDING
         state.tagSuggestion != null -> "suggestion-keep"
         else -> when (firstRow) {
-            null -> if (state.everythingHidden) OPEN_ROW_ORDER else null
+            null -> if (state.nothingToShow) OPEN_ROW_ORDER else null
             RowOrder.HOME_CONTINUE_MOVIES -> resumeMovies.firstOrNull()?.let { "resume:${it.key}" }
             RowOrder.HOME_CONTINUE_SERIES -> resumeSeries.firstOrNull()?.let { "resume:${it.key}" }
             RowOrder.MY_LIST -> state.myList.firstOrNull()?.let { "myList:${it.key}" }
@@ -309,12 +309,12 @@ fun TvHomeScreen(
     var arrangementSeen by rememberSaveable { mutableStateOf<String?>(null) }
     var allWasHidden by rememberSaveable { mutableStateOf(false) }
     val back = remember { ReturnToHome(arrangementSeen != null) }
-    LaunchedEffect(state.everythingHidden, arrangement, state.isRestoring) {
+    LaunchedEffect(state.nothingToShow, arrangement, state.isRestoring) {
         if (state.isRestoring) return@LaunchedEffect
         val rearranged = arrangementSeen != null && arrangementSeen != arrangement
-        val changed = allWasHidden != state.everythingHidden
+        val changed = allWasHidden != state.nothingToShow
         arrangementSeen = arrangement
-        allWasHidden = state.everythingHidden
+        allWasHidden = state.nothingToShow
         if (!rearranged || !back.untouched) return@LaunchedEffect
         back.untouched = false
         if (!changed) return@LaunchedEffect
@@ -432,7 +432,7 @@ fun TvHomeScreen(
                             }
                         }
                     }
-                    if (state.everythingHidden) item(key = "everythingHidden") { TvEverythingHidden(actions) }
+                    if (state.nothingToShow) item(key = "everythingHidden") { TvNothingToShow(state.everythingHidden, actions) }
                     if (!state.hasVod && state.channels.isEmpty() && !state.isLoading && !state.isRestoring) {
                         item(key = "empty") {
                             Text(
@@ -799,14 +799,14 @@ private fun TvHomeHeader(state: HomeUiState, modifier: Modifier = Modifier) {
     }
 }
 
-/** Home with its carousel and every row hidden: where to show them again, a press away. */
+/** Home with nothing on it, all hidden ([everythingHidden]) or what is left on empty: where to show more, a press away. */
 @Composable
-private fun TvEverythingHidden(actions: HomeActions) {
+private fun TvNothingToShow(everythingHidden: Boolean, actions: HomeActions) {
     Column(
         Modifier.padding(start = TvTokens.ContentStart, end = TvTokens.EdgeEnd).testTag("everythingHidden"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.home_everything_hidden), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(if (everythingHidden) R.string.home_everything_hidden else R.string.home_nothing_to_show), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TvActionButton(onClick = actions.onRowOrder, modifier = Modifier.focusMemory(OPEN_ROW_ORDER).testTag("openRowOrder")) { Text(stringResource(R.string.row_order)) }
     }
 }

@@ -151,6 +151,28 @@ class TmdbDataTest {
         assertTrue(tv.state.value.trending.isEmpty())
     }
 
+    /** Trending's request over, whatever came of it (titles, none of the playlist, TMDb out of reach), Home no longer waits for it. */
+    @Test
+    fun trendingIsNoLongerWaitedForOnceTmdbWasAsked() = runTest {
+        val http = Http(answers.apply {
+            put(authentication + "NONE", """{"success":true}""")
+            put(trending + "NONE", """{"results":[{"id":6,"media_type":"movie","title":"Somewhere Else","release_date":"2019-01-01"}]}""")
+            put(authentication + "AWAY", """{"success":true}""")
+            put(trending + "AWAY", UnknownHostException("api.themoviedb.org"))
+        })
+        val tv = device("tv", http).ready()
+        tv.addPlaylist("Home", list)
+        tv.state.first { it.content.movies.isNotEmpty() }
+        assertNull("never asked without a token", tv.state.value.trendingAskedFor)
+        for ((token, found) in listOf("GOOD" to 1, "NONE" to 0, "AWAY" to 0)) {
+            assertEquals(TmdbCheck.ACCEPTED, tv.checkAndSaveTmdbToken(token))
+            assertNull("$token: asked anew", tv.state.value.trendingAskedFor)
+            val asked = tv.state.first { it.trendingAskedFor != null }
+            assertEquals(token, asked.activePlaylistId, asked.trendingAskedFor)
+            assertEquals(token, found, asked.trending.size)
+        }
+    }
+
     /** A person's page asks TMDb for their credits once a week (kept on the device): back on the page, they show at once. */
     @Test
     fun aPersonsCreditsAreAskedOnceAWeek() = runTest {
