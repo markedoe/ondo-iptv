@@ -209,8 +209,8 @@ fun VodScreen(state: VodUiState, actions: VodActions) {
     }
 }
 
-/** The room a row's name takes above its posters ([Shelf]'s title line on a TV). */
-private val SHELF_TITLE_ROOM = 52.dp
+/** The room a row's name takes above its posters ([Shelf]'s title line on a TV), as the first row has it under the header. */
+private val SHELF_TITLE_ROOM = 56.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -117,6 +117,9 @@ private val HOME_ROW_LEAD = 50.dp
 
 /** The space between Home's rows. */
 private val HOME_ROW_GAP = 22.dp
+
+/** The shortest row of Home, its name included (the channels', with nothing written under their names). */
+private val SHORTEST_ROW = 190.dp
 private val HeroShape = RoundedCornerShape(16.dp)
 private const val HERO_ADVANCE_MS = 8_000L
 
@@ -381,11 +384,14 @@ fun TvHomeScreen(
                 .tallerBy { if (heroRoom) heroHeight() - compactHeight else 0.dp }
                 .testTag("homeRows")
             val headerHeight = remember { HeaderHeight() }
+            // Under the frame, room enough after the last row for it too to come up to its place, however short it is: never
+            // lower, with the row above it still showing.
+            val endRoom = (windowHeight - tvTopBarSpace() - compactHeight - SHORTEST_ROW).coerceAtLeast(40.dp)
             val rows: @Composable () -> Unit = {
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
-                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
+                    contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = if (heroRoom) endRoom else 40.dp),
                     verticalArrangement = Arrangement.spacedBy(HOME_ROW_GAP),
                 ) {
                     if (!heroRoom) item(key = "hero") { TvHomeHeader(state, Modifier.onSizeChanged { headerHeight.pixels = it.height }) }
@@ -448,14 +454,15 @@ fun TvHomeScreen(
                     }
                 }
             }
-            // Without the frame, how far down the rows are: known while the header or what follows it is the first in view.
+            // How far down the rows are: known while the first item (the first row; without the frame, the header) is the
+            // first in view, or what follows the header.
             val rowGap = with(LocalDensity.current) { HOME_ROW_GAP.roundToPx() }
             val scrolled: () -> Float? = {
                 Snapshot.withoutReadObservation {
                     val offset = listState.firstVisibleItemScrollOffset
                     when (listState.firstVisibleItemIndex) {
                         0 -> offset.toFloat()
-                        1 -> headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
+                        1 -> if (heroRoom) null else headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
                         else -> null
                     }
                 }
@@ -463,7 +470,7 @@ fun TvHomeScreen(
             CompositionLocalProvider(LocalFocusedTitle provides focus) {
                 // Under the frame, the focused card lands at the same place at every press, never down to the screen's
                 // bottom: the rows run to it, the 5 % a TV may crop kept below the focused card.
-                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, content = rows)
+                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
                 // Without it, the first row (or the message's button) keeps Home at its very top, its header whole.
                 else TvPageTopList(edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
             }

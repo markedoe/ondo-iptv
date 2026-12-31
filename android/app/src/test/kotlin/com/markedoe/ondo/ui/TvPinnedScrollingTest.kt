@@ -15,10 +15,36 @@ class TvPinnedScrollingTest {
     private val spec = TvPinnedScrolling(lead = 104f)
 
     @Test
-    fun aCardWhollyInViewBelowTheLeadStaysWhereItIs() {
-        // The first row, right below the header: moving along it moves only the focus.
-        assertEquals(0f, spec.calculateScrollDistance(offset = 272f, size = 336f, containerSize = 646f), 0f)
+    fun aCardAtTheLeadStaysWhereItIs() {
+        // Moving along its row moves only the focus.
         assertEquals(0f, spec.calculateScrollDistance(offset = 104f, size = 336f, containerSize = 646f), 0f)
+    }
+
+    /**
+     * A scroll asks again at every frame, and stops at the first 0: while the card comes up from below, or down from above,
+     * it is told the same place all along, though it shows whole well before.
+     */
+    @Test
+    fun aScrollOnItsWayIsNeverToldToStopShortOfTheLead() {
+        for (offset in listOf(640f, 400f, 296f, 272f, 180f, 106f, 104f, 60f, -40f)) {
+            val distance = spec.calculateScrollDistance(offset, size = 336f, containerSize = 646f)
+            assertEquals("from $offset", 104f, offset - distance, 0.01f)
+        }
+    }
+
+    /** The first row, whole with the list at its top: the list goes back there from anywhere; the next row, to the lead. */
+    @Test
+    fun aRowWholeWithTheListAtItsTopKeepsItThere() {
+        var down: Float? = 0f
+        val home = TvPinnedScrolling(lead = 100f, edge = 54f) { down }
+        assertEquals(0f, home.calculateScrollDistance(offset = 132f, size = 270f, containerSize = 620f), 0f)
+        down = 90f
+        assertEquals(-90f, home.calculateScrollDistance(offset = 42f, size = 270f, containerSize = 620f), 0f)
+        // The second row, on its way up: not at the top's place, always the lead.
+        for (scrolled in listOf(0f, 200f, 420f)) {
+            down = scrolled
+            assertEquals(670f - scrolled - 100f, home.calculateScrollDistance(offset = 670f - scrolled, size = 270f, containerSize = 620f), 0.01f)
+        }
     }
 
     @Test
