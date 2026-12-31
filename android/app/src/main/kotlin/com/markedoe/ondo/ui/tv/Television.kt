@@ -50,6 +50,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -1027,12 +1028,6 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
      */
     internal var leaving: Boolean by mutableStateOf(false)
 
-    /**
-     * The page left the screen before it was ever whole on it (Back pressed as it faded in): its first item, still loading
-     * then, no longer takes the focus, which goes back to the page under it.
-     */
-    internal var closed: Boolean by mutableStateOf(false)
-
     /** Not on screen (another page over it, or Ondo in the background): it takes no focus back until it starts again. */
     internal var away: Boolean by mutableStateOf(false)
 
@@ -1040,7 +1035,7 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
     internal var resumed: Boolean by mutableStateOf(false)
 
     /** Whether the page may take the focus: on screen, or coming back to it; never on its way out, whatever loads in it. */
-    internal val takesFocus: Boolean get() = !closed && !away && (!leaving || coming)
+    internal val takesFocus: Boolean get() = !away && (!leaving || coming)
 
     /** The item the viewer left, to have the focus until the page is whole again ([settled]) or a key is pressed. */
     internal var owed: String? by mutableStateOf(key)
@@ -1231,8 +1226,8 @@ class FocusMemory(key: String? = null, beside: List<String> = emptyList()) {
 }
 
 /**
- * The focus memory of a page shown in [lifecycle]'s place (a screen of the navigation): once the page was on screen
- * (resumed), it is [FocusMemory.leaving] from the moment another page starts to replace it until it is back, and back,
+ * The focus memory of a page shown in [lifecycle]'s place (a screen of the navigation): it is [FocusMemory.leaving] from
+ * the moment another page starts to replace it, whole on screen by then or still fading in, until it is back, and back,
  * the item the viewer left takes the focus again.
  */
 @Composable
@@ -1241,27 +1236,25 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
     // A remote's concern: a phone's page does not put the focus back on a card.
     if (!isTelevision()) return memory
     DisposableEffect(lifecycle, memory) {
-        var shown = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     memory.away = false
-                    memory.closed = false
-                    if (shown) memory.comingBack()
+                    memory.comingBack()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    shown = true
                     memory.cameBack()
                     memory.resumed = true
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     memory.resumed = false
-                    if (shown) memory.leaving = true
+                    memory.leaving = true
                 }
                 Lifecycle.Event.ON_STOP -> {
                     memory.away = true
                     memory.coming = false
-                    if (!shown) memory.closed = true
+                    // Left before it was ever whole on screen (OK on a card as the page faded in): it was not paused.
+                    memory.leaving = true
                 }
                 else -> Unit
             }
@@ -1270,6 +1263,17 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
         onDispose { lifecycle.removeObserver(observer) }
     }
     return memory
+}
+
+/**
+ * The viewer takes the card [key] of [row] away: the remote goes on before the card does, to the next one of its row, or
+ * the one before; from the last one, its row going with it, to the row below, or above. Nothing is waited for
+ * ([FocusMemory.awaiting]): the card is not coming back.
+ */
+fun FocusManager.handsOnFrom(key: String, row: List<String>, memory: FocusMemory?) {
+    val index = row.indexOf(key)
+    val neighbour = row.getOrNull(index + 1) ?: row.getOrNull(index - 1)
+    if (neighbour != null) memory?.handTo(neighbour) else if (!moveFocus(FocusDirection.Down)) moveFocus(FocusDirection.Up)
 }
 
 /** The page's focus memory; none outside a page that keeps one. */

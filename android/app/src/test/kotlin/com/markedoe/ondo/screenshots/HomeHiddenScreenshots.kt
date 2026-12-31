@@ -96,7 +96,7 @@ class HomeHiddenScreenshots(private val locale: String) {
 
     private fun home(state: OndoState) = ApplicationProvider.getApplicationContext<Context>().let { words ->
         val labels = appLabels(words.getString(R.string.kind_movie), words.getString(R.string.kind_series), words.getString(R.string.hero_new_episode), Locale.forLanguageTag(locale))
-        UiMappers.home(state, labels, ShowcaseCatalogue.NOW, catalogue.kept())
+        UiMappers.home(state, labels, ShowcaseCatalogue.NOW, catalogue.kept(), day = catalogue.carouselDay)
     }
 
     /** [content] on a device of [qualifiers] in this language, the remote in use on a TV; still once drawn. */

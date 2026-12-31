@@ -88,6 +88,7 @@ enum class DiagEvent(val wire: String) {
     PLAYBACK_MATCH("playback.match"),
     MEMORY_BLOCKED("memory.blocked"),
     SCREEN_MODE("screen.mode"),
+    MEMORY_FULL("memory.full"),
     MEMORY_TRIM("memory.trim"),
     THERMAL("thermal"),
     VIEWER_REPORT("viewer.report"),

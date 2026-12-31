@@ -53,8 +53,8 @@ time (`PlaybackRecord`): every playback event below, the network and the memory;
 oldest let go, never on the disk. That is over 5 minutes of a film that opens again every 2 seconds, and about half an hour of
 one that plays; what says which stream plays (`stream.open`, `tracks`, the formats, the decoders) stays however old.
 
-The player then has a button, **Report a playback problem** (a flag), for films, episodes and channels: beside Play/Pause
-in a TV's controls (one press to the right), first of the bottom row on a phone, beside Try Again on the error, and on a TV in the
+The player then has a button, **Report a playback problem** (a flag), for films, episodes and channels: last of a
+TV's controls (after More, at the end of the row), first of the bottom row on a phone, beside Try Again on the error, and on a TV in the
 question about another source. It never pauses, seeks or changes what plays. A press, without a code:
 
 - opens a session (`POST /v1/report`) that gets `viewer.report` first (the position), then what was kept, then the
@@ -94,6 +94,7 @@ playback](#report-a-playback-problem-android) in memory, never on the disk, and 
 | `memory` (every 10 s) | all | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
 | `memory.blocked` (player open) | Android | a garbage collection the whole app waited for, what plays too: `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (what the player's buffer holds) and `limitMb` (what it may) |
 | `screen.mode` (TV before Android 12, setting on) | Android | the display mode for a film: `filmRate`, `source` (`stream`, `pictures`, `known`), `width`, `height`, `beforeHz`, `askedHz` (absent when the screen stays as it is), `obtainedHz`, `tookMs` |
+| `memory.full` (player open) | Android | the buffer is full below its best and the memory has no room to try more; once until the next collection: `usedMb`, `maxMb`, `bufferMb`, `limitMb`, `positionMs`, `aheadMs` |
 | `memory.trim`, `thermal` | Android | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | all | `network` (as in `session.start`), `validated`, `downKbps` |
 | `player.created` | all | a new player (each title, each rebuild) |

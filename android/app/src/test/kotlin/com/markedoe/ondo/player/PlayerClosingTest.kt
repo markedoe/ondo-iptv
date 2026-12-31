@@ -9,8 +9,10 @@ import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.data.OndoRepository
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,6 +79,37 @@ class PlayerClosingTest {
         assertFalse("plays again", app.repository.countsIdlePlayer)
         controller.pause().stop().destroy()
         assertFalse(app.repository.playerOpenNow.value)
+    }
+
+    /**
+     * Paused for half an hour, the refreshes run again: the buffer goes to them, whole, and Play opens the film again where
+     * it was.
+     */
+    @Test
+    fun aLongPauseGivesTheBuffersMemoryToTheRefreshes() {
+        val start = 600_000L
+        val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request.copy(startPositionMs = start))).setup()
+        val activity = controller.get()
+        val player = playerOf(activity)
+        val allocator = activity.bufferRoom.allocator
+        List(100) { allocator.allocate() }.forEach(allocator::release)
+        player.pause()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OndoRepository.IDLE_PLAYER_MS - 5_000))
+        assertEquals("a shorter pause keeps it", Player.STATE_BUFFERING, player.playbackState)
+        assertTrue(allocator.unusedBytesAllocated > 0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10_000))
+        assertFalse("the refreshes run", app.repository.playerOpenNow.value)
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+        assertEquals(0, allocator.unusedBytesAllocated + allocator.totalBytesAllocated)
+        assertEquals("where it was", start, player.currentPosition)
+
+        player.play()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("opened again", Player.STATE_BUFFERING, player.playbackState)
+        assertEquals(start, player.currentPosition)
+        assertTrue("the refreshes stop", app.repository.playerOpenNow.value)
+        assertSame("its room serves again", allocator, activity.bufferRoom.allocator)
+        controller.pause().stop().destroy()
     }
 
     /** Something over the player (a system dialog) pauses the activity: the film stays opened. */

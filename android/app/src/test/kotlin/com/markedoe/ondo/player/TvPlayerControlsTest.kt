@@ -19,17 +19,21 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
+import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.R
 import com.markedoe.ondo.core.playback.SubtitleOffsets
 import com.markedoe.ondo.data.VideoScale
 import com.markedoe.ondo.ui.tv.OndoTvTheme
 import java.util.Date
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The TV player's controls with a player that has tracks: the Subtitles and Audio panels name them by language in the
@@ -75,14 +80,14 @@ class TvPlayerControlsTest {
     private var offset by mutableIntStateOf(0)
     private var subtitleSize by mutableStateOf(com.markedoe.ondo.data.SubtitleSize.NORMAL)
 
-    private fun start(player: FakeTracksPlayer = movie, info: PlayerInfo = PlayerInfo("Northern Lights", "2025", live = false), rtl: Boolean = false, channels: ChannelList? = null, sizes: Boolean = false, episodes: EpisodeList? = null, syncs: Boolean = false) {
+    private fun start(player: FakeTracksPlayer = movie, info: PlayerInfo = PlayerInfo("Northern Lights", "2025", live = false), rtl: Boolean = false, channels: ChannelList? = null, sizes: Boolean = false, episodes: EpisodeList? = null, syncs: Boolean = false, report: (() -> Unit)? = null) {
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current
             val scope = rememberCoroutineScope()
             controls = androidx.compose.runtime.remember { PlayerControls(scope) }
             sleep = androidx.compose.runtime.remember { SleepTimer(scope, now = { NOW }) { sleepEnds++ } }
-            CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, LocalPlaybackReport provides report) {
                 OndoTvTheme {
                     TvPlayerOverlay(
                         player, controls, info, statisticsShown = false, onToggleStatistics = {}, onReportProblem = {},
@@ -104,6 +109,35 @@ class TvPlayerControlsTest {
     private fun press(key: Key, times: Int = 1) = repeat(times) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    /** The remote on each button in turn, first to last: none moves, each name is whole on the screen, the report is last. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // The names at their real width.
+    fun noButtonMovesAsTheRemoteGoesAlongThem() {
+        start(info = PlayerInfo("Harbor Lights", "S01E02 · Episode 2", live = false), episodes = harbor, report = {})
+        val names = listOf(
+            "tvSkipBack" to R.string.skip_back_10, "tvPlayPause" to R.string.pause, "tvSkipForward" to R.string.skip_forward_10,
+            "tvEpisodes" to R.string.episodes, "tvSubtitles" to R.string.subtitles, "tvAudio" to R.string.audio, "tvSpeed" to R.string.speed,
+            "tvMore" to R.string.more, "reportPlayback" to R.string.report_playback,
+        )
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        // The button under the remote grows around its centre.
+        fun centres() = names.map { (tag, _) -> compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center.x.roundToInt() }
+        press(Key.DirectionLeft)
+        val before = centres()
+        assertEquals("in this order", before.sorted(), before)
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for ((tag, name) in names) {
+            compose.onNodeWithTag(tag).assertIsFocused()
+            assertEquals("the remote on $tag", before, centres())
+            val label = compose.onNodeWithText(app.getString(name)).fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag's name on the screen: $label", label.left >= screen.left && label.right <= screen.right)
+            // As the player does at each key: the controls stay.
+            compose.runOnIdle { controls.touch() }
+            press(Key.DirectionRight)
+        }
+        compose.onNodeWithTag("reportPlayback").assertIsFocused()
     }
 
     private fun row(tag: String) = compose.onNode(hasTestTag(tag), useUnmergedTree = false)

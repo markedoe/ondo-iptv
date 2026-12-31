@@ -56,8 +56,8 @@ dernières minutes de lecture (`PlaybackRecord`) : chaque événement de lecture
 rouvre toutes les 2 secondes, et environ une demi-heure d'un film qui passe bien ; ce qui dit quel flux est lu (`stream.open`,
 `tracks`, les formats, les décodeurs) reste, même ancien.
 
-Le lecteur a alors un bouton, **Signaler un problème de lecture** (un drapeau), pour les films, les épisodes et les chaînes : à
-côté de Lecture/Pause dans les commandes d'un téléviseur (une touche à droite), premier de la rangée du bas sur un téléphone, à
+Le lecteur a alors un bouton, **Signaler un problème de lecture** (un drapeau), pour les films, les épisodes et les chaînes : dernier
+des commandes d'un téléviseur (après Plus, au bout de la rangée), premier de la rangée du bas sur un téléphone, à
 côté de Réessayer sur l'erreur et, sur un téléviseur, dans la question sur une autre source. Il ne met jamais en pause, ne
 déplace pas la lecture et ne change pas ce qui est lu. Un appui, sans code :
 
@@ -102,6 +102,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `memory` (toutes les 10 s) | tous | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb` ; depuis le lancement, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (ramasse-miettes, et ceux que l'app a attendus) |
 | `memory.blocked` (lecteur ouvert) | Android | un nettoyage de la mémoire que toute l'app a attendu, la lecture aussi : `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (ce que tient la réserve du lecteur) et `limitMb` (ce qu'elle peut tenir) |
 | `screen.mode` (TV avant Android 12, réglage activé) | Android | le mode d'affichage pour un film : `filmRate`, `source` (`stream`, `pictures`, `known`), `width`, `height`, `beforeHz`, `askedHz` (absent quand l'écran reste comme il est), `obtainedHz`, `tookMs` |
+| `memory.full` (lecteur ouvert) | Android | la réserve est pleine sous sa meilleure taille et la mémoire n'a pas la place d'en essayer plus ; une fois jusqu'au prochain nettoyage : `usedMb`, `maxMb`, `bufferMb`, `limitMb`, `positionMs`, `aheadMs` |
 | `memory.trim`, `thermal` | Android | Android demande de la mémoire : `level` ; la chaleur de l'appareil : `status` (0 aucune à 6 arrêt, Android 10 et plus) |
 | `network.available`, `network.lost`, `network.capabilities` | tous | `network` (comme dans `session.start`), `validated`, `downKbps` |
 | `player.created` | tous | un nouveau lecteur (chaque titre, chaque reconstruction) |

@@ -21,6 +21,7 @@ import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.model.SeriesDetails
+import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.HomeSnapshot
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LaunchMarks
@@ -31,11 +32,13 @@ import com.markedoe.ondo.data.PosterSort
 import com.markedoe.ondo.data.Reminder
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.data.identity
 import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.Title
 import com.markedoe.ondo.diagnostics.Word
 import com.markedoe.ondo.player.PlayRequest
+import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
@@ -111,6 +114,8 @@ class OndoViewModel(
     private val computation: CoroutineDispatcher = Dispatchers.Default,
     /** The time, every minute: "now on" and progress of live programmes. */
     private val minutes: Flow<Long> = everyMinute(clock),
+    /** Keeps the picture at this address on the device, ahead of the start that shows it. */
+    private val keepPicture: (String) -> Unit = {},
 ) : ViewModel() {
     val state: StateFlow<OndoState> = repository.state
 
@@ -269,7 +274,11 @@ class OndoViewModel(
         // Watched anew (back from the player), what was kept is read again: the same Home is not worked out twice.
         .distinctUntilChanged { old, new -> new.sameAs(old) }
         // Home shows again: its carousel says the best that is known of its titles, then keeps to it while it is read.
-        .onStart { heroPlots = keptPlots() }
+        .onStart {
+            heroPlots = keptPlots()
+            // And it is the day's now: while Home stays on screen, midnight does not change it under the viewer.
+            carouselSince = null
+        }
         .transform<HomeInput, HomeUiState?> { input ->
             // A refreshed catalogue: Home stays as it is on screen until what the device kept of it is read too (the
             // carousel comes of it), rather than without its carousel for a moment, or for the length of a film.
@@ -288,6 +297,20 @@ class OndoViewModel(
         }
         .flowOn(computation)
         .stateIn(viewModelScope, sharing, null)
+
+    /** When Home came on screen: its carousel is that day's until Home is left. */
+    @Volatile private var carouselSince: Long? = null
+
+    /** The title Home kept from the last start opened on, when it was today's carousel's to be: it stays first. */
+    @Volatile private var carouselLead: String? = null
+
+    private fun carouselDay(state: OndoState, now: Long) =
+        CarouselDay(now, state.activeProfile.id, repository.carouselMemory(state.activeProfile.id), carouselLead)
+
+    /** This page of the carousel was seen: the next days' go by it, never the one on screen. */
+    fun carouselSeen(page: HeroPage) = repository.carouselSeen(page.item.identity, page.released, page.item is ShowcaseItem.SeriesItem, epochDay(clock()))
+
+    private fun epochDay(time: Long): Long = java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
     /** The last Home sent to the screen, whose it was, and the catalogue Home's rows were last worked out for. */
     @Volatile private var lastHome: HomeUiState? = null
@@ -355,7 +378,9 @@ class OndoViewModel(
         }
         savedHomesShown.incrementAndGet()
         LaunchMarks.mark("home kept shown")
-        return HomeSnapshots.home(snapshot, state, input.now)
+        return HomeSnapshots.home(snapshot, state, input.now).also { home ->
+            carouselLead = home.hero.firstOrNull()?.item?.identity.takeIf { HomeSnapshots.showsNextHero(snapshot, input.now) }
+        }
     }
 
     private fun workedOutHome(input: HomeInput): HomeUiState {
@@ -379,7 +404,11 @@ class OndoViewModel(
         }
         // Worked out for this catalogue the first time: part of getting it ready ([sortingNow]).
         val first = !state.content.isEmpty && (rowsFor?.content !== state.content || (whole && homeWorkedOut.value?.content !== state.content))
-        val home = sorting(first) { UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content, plots = heroPlots) }.copy(pending = pending)
+        val day = if (state.content.isEmpty) CarouselDay(input.now) else carouselDay(state, carouselSince ?: input.now.also { carouselSince = it })
+        var nextHero = emptyList<HeroPage>()
+        val home = sorting(first) {
+            UiMappers.home(state, input.labels, input.now, input.kept.facts, keptRead = input.kept.content === state.content, plots = heroPlots, day = day) { nextHero = it }
+        }.copy(pending = pending)
         homeNanos.addAndGet(System.nanoTime() - start)
         Diag.built("home", start, atLaunch = first)
         if (Diag.isOn) sayRows(home)
@@ -391,6 +420,12 @@ class OndoViewModel(
         }
         // Whole: kept for the next start, and the tabs worked out.
         if (whole) {
+            if (home.hero.isNotEmpty()) {
+                // Today's carousel from now on, whatever is learnt of the titles meanwhile.
+                val titles = home.hero.map { it.item.identity }
+                repository.updateCarousel(day.profileId) { it.planning(state.activePlaylistId.orEmpty(), epochDay(day.now), titles) }
+                carouselLead = null
+            }
             if (home.hero.isNotEmpty() || home.carouselHidden) {
                 workedOutWhole.compareAndSet(0L, System.nanoTime())
                 LaunchMarks.mark("home whole")
@@ -399,7 +434,7 @@ class OndoViewModel(
             // start as they do with one, rather than a wheel where no carousel will come. Only once it is known that
             // none will come ([carouselSettled]): kept before TMDb gave the release dates, the next start would show
             // the rows, then the carousel pushing them down.
-            if (home.hero.isNotEmpty() || (home.shownRows.isNotEmpty() && carouselSettled(state))) keepHome(home, state, input.labels, input.kept.facts)
+            if (home.hero.isNotEmpty() || (home.shownRows.isNotEmpty() && carouselSettled(state))) keepHome(home, nextHero, day.now, state, input.labels, input.kept.facts)
             homeWorkedOut.value = TabsFor(state.content, state.activeProfile.id)
         }
         return home
@@ -442,13 +477,28 @@ class OndoViewModel(
         if (state.value.content === content && lastHome?.hero.isNullOrEmpty()) carouselVersion.value += 1
     }
 
-    private fun keepHome(home: HomeUiState, state: OndoState, labels: Labels, kept: Map<String, TitleMetadata>) {
+    private fun keepHome(home: HomeUiState, nextHero: List<HeroPage>, heroAt: Long, state: OndoState, labels: Labels, kept: Map<String, TitleMetadata>) {
         // Its titles' scores too: their badges show at once at the next start.
-        val scores = UiMappers.posterScores(state, kept, labels.locale, only = HomeSnapshots.keys(home))
+        val scores = UiMappers.posterScores(state, kept, labels.locale, only = HomeSnapshots.keys(home) + nextHero.map { it.item.key })
         // And what its carousel's titles are about, the best that is known: the next start has it at once.
         val hero = home.hero.map { it.copy(plot = heroPlots.best(state, it.item, labels.locale)?.text) }
-        val snapshot = HomeSnapshots.of(home.copy(hero = hero), state, labels, scores) ?: return
+        // The next day's too, read once for each.
+        val known = keptHome?.takeIf { it.fingerprint == HomeSnapshots.fingerprint(state, labels) }?.nextHero.orEmpty()
+            .associate { (it.title.movie ?: it.title.series) to it.plot }
+        val next = nextHero.map { page ->
+            val title: Any = when (val item = page.item) {
+                is ShowcaseItem.MovieItem -> item.movie
+                is ShowcaseItem.SeriesItem -> item.series
+            }
+            page.copy(plot = known[title] ?: heroPlots.best(state, page.item, labels.locale)?.text)
+        }
+        val snapshot = HomeSnapshots.of(home.copy(hero = hero), state, labels, scores, next, heroAt) ?: return
         if (snapshot == keptHome) return
+        // The first start of the next day opens on this title: its picture is there at once, as its words.
+        val opensOn = nextHero.firstOrNull()
+        if (opensOn != null && snapshot.nextHero.first().title != keptHome?.nextHero?.firstOrNull()?.title) {
+            listOfNotNull(opensOn.backdropUrl, opensOn.item.posterUrl).filter { it.isNotBlank() }.forEach(keepPicture)
+        }
         keptHome = snapshot
         repository.keepHomeSnapshot(snapshot)
     }
@@ -1437,7 +1487,7 @@ class OndoViewModel(
                 val titles = withContext(computation) {
                     val current = state.value
                     // The carousel hidden: neither its titles nor those whose release it needs.
-                    UiMappers.showcase(current).aheadTitles(now, PREPARE_LIMIT, carousel = !UiMappers.carouselHidden(current))
+                    UiMappers.showcase(current).aheadTitles(now, PREPARE_LIMIT, carousel = !UiMappers.carouselHidden(current), day = carouselDay(current, now))
                 }
                 try {
                     val askedBefore = repository.titlesAskedAhead.get()

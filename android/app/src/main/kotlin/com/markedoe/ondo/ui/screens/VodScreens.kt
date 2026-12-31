@@ -4,6 +4,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.markedoe.ondo.ui.components.LocalShowsMyList
 import com.markedoe.ondo.ui.tv.KeepsFocusInItsRow
+import com.markedoe.ondo.ui.tv.handsOnFrom
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
+import androidx.compose.ui.platform.LocalFocusManager
 import com.markedoe.ondo.ui.tv.rememberTabListState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -260,6 +263,13 @@ private fun VodRows(state: VodUiState, actions: VodActions, list: LazyListState,
     KeepsFocusInItsRow(list, state.shownRows, busy = state.reading) {
         state.shownRows.mapIndexed { index, row -> index to state.focusKeys(row, rowLength) }
     }
+    val memory = LocalFocusMemory.current
+    val focusManager = LocalFocusManager.current
+    // Taken away by the viewer, a card hands the remote on before it goes: its row is not coming back.
+    fun removeResume(item: ResumeItem) {
+        if (television) focusManager.handsOnFrom("resume:${item.key}", state.continueWatching.map { "resume:${it.key}" }, memory)
+        actions.onRemoveResume(item)
+    }
     LazyColumn(
         state = list,
         modifier = modifier.testTag("vod"),
@@ -317,7 +327,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, list: LazyListState,
             RowOrder.CONTINUE_WATCHING -> item(key = "vod:resume") {
                 Shelf(stringResource(R.string.continue_watching), metrics, Modifier.row("vod:resume").testTag("shelfResume"), order = { state.continueWatching.map { "resume:${it.key}" } }) {
                     itemsIndexed(state.continueWatching, key = { _, it -> it.key }) { index, item ->
-                        ContinueCard(item, wideWidth, onClick = { actions.onResume(item) }, initialFocus = first == key && index == 0, onRemove = if (item.upNext) null else ({ actions.onRemoveResume(item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
+                        ContinueCard(item, wideWidth, onClick = { actions.onResume(item) }, initialFocus = first == key && index == 0, onRemove = if (item.upNext) null else ({ removeResume(item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                     }
                 }
             }

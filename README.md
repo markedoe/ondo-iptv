@@ -156,10 +156,11 @@ interface changes.
 
 - **Home**: carousel of recent releases, by release date and never by the day the provider added a title: movies
   released in the last 90 days, series with an episode out in the last 30 days (a series from 2014 with a new episode
-  this week is in, one with nothing new is not), nothing announced for later; one card per series and per film; the
-  best first by TMDb's average vote weighted for new titles (with a TMDb token; 5 votes at least) plus a small bonus
-  for the newest, the others after them by date; movies and series in turn; never a title already watched (a movie, a series watched to its last
-  episode; one in progress stays); hidden when nothing came out lately;
+  this week is in, one with nothing new is not), nothing announced for later; one card per series and per film; another choice every day,
+  the same all day: first those the profile has not seen in it yet, the best rated ahead (TMDb's average vote weighted
+  for new titles, with a TMDb token; 5 votes at least; a small bonus for the newest), then a daily draw among the
+  others; a title seen on two days rests for two weeks while there are others, unless a new episode comes out; movies and series in
+  turn; never a title already watched, nor one in progress unless a new episode came out since; hidden when nothing came out lately;
   each title says the day it came out (a series: "New episode" and
   the day) in place of its year. Home shows at once at launch as it was last, and is worked out anew behind; on a TV,
   a first start says which step it is at ("Getting Home ready", "Step 2 of 3") and the top bar says what runs in the

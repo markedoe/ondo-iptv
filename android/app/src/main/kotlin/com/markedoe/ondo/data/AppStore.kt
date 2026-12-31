@@ -1,5 +1,6 @@
 package com.markedoe.ondo.data
 
+import com.markedoe.ondo.core.library.CarouselMemory
 import com.markedoe.ondo.core.library.MeasuredSpecs
 import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.model.Profile
@@ -90,11 +91,12 @@ class AppStore(
     fun saveLibrary(library: LibraryState, document: String = MAIN_LIBRARY) =
         write("$document.json", LibraryState.serializer(), library, keepPrevious = true)
 
-    /** A deleted profile's library, with its previous version and any damaged copy. */
+    /** A deleted profile's library, with its previous version, any damaged copy and what it saw of the carousel. */
     fun deleteLibrary(document: String) {
         require(document != MAIN_LIBRARY) { "The main profile's library is never deleted" }
         File(directory, "$document.json").delete()
         File(directory, "$document.json.bak").delete()
+        synchronized(snapshotLock) { File(directory, "carousel-$document.json").delete() }
         directory.listFiles { file -> file.name.startsWith("$document.json.corrupt-") || file.name.startsWith("$document.json.too-large-") }
             ?.forEach(File::delete)
     }
@@ -172,6 +174,15 @@ class AppStore(
     }
 
     private val snapshotLock = Any()
+
+    /**
+     * What a profile saw of Home's carousel ([CarouselMemory]), by its library's document: on this device only, gone with
+     * the profile ([deleteLibrary]). Read and written as Home's snapshot, never behind the catalogue's.
+     */
+    fun loadCarousel(document: String): CarouselMemory? =
+        synchronized(snapshotLock) { readFile("carousel-$document.json", CarouselMemory.serializer(), disposable = true) }
+    fun saveCarousel(document: String, memory: CarouselMemory) =
+        synchronized(snapshotLock) { writeFile("carousel-$document.json", CarouselMemory.serializer(), memory, keepPrevious = false) }
 
     /** The movie and series details kept for a playlist; they can be fetched again: no previous version is kept. */
     fun loadDetails(playlistId: String): DetailsArchive? = read("details-$playlistId.json", DetailsArchive.serializer(), disposable = true)

@@ -87,6 +87,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.MediaMetadata
@@ -815,9 +816,16 @@ class PlayerActivity : ComponentActivity() {
                         LiveDiagnosticsIndicator(
                             when {
                                 inPictureInPicture -> Modifier.align(Alignment.BottomStart).padding(4.dp)
-                                // Where nothing else is drawn: on a TV above the title, the clock and the panels; on a phone
-                                // at the edge, between the title's bar and the buttons in the middle.
-                                television -> Modifier.align(Alignment.TopCenter).padding(top = 3.dp)
+                                // Where nothing else is drawn: over the film alone, the top corner (on a phone, under the
+                                // line recovery may show).
+                                !controls.shown && !controls.peeking ->
+                                    Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea)
+                                        .then(if (television) Modifier else Modifier.padding(top = 56.dp, end = 16.dp))
+                                // With the controls: on a TV between the title and the statistics, beside the side panel;
+                                // on a phone at the edge, between the title's bar and the buttons in the middle.
+                                // The subtitles' line takes that place, and leaves the bottom, without the buttons.
+                                television && controls.panel == PlayerPanel.SUBTITLE_SYNC -> Modifier.align(Alignment.BottomStart).then(safeArea)
+                                television -> Modifier.align(Alignment.TopEnd).then(safeArea).padding(top = 68.dp, end = 360.dp)
                                 else -> Modifier.align(BiasAlignment(1f, -0.44f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)
                             },
                             compact = inPictureInPicture,
@@ -883,7 +891,8 @@ class PlayerActivity : ComponentActivity() {
                                 .align(Alignment.TopEnd)
                                 .windowInsetsPadding(WindowInsets.safeDrawing)
                                 .then(safeArea)
-                                .padding(16.dp)
+                                // Under the corner that says live diagnostics is on.
+                                .padding(horizontal = 16.dp, vertical = 24.dp)
                                 .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .testTag("typedNumber"),
@@ -908,6 +917,7 @@ class PlayerActivity : ComponentActivity() {
                 sampleHealth()
             }
         }
+        lifecycleScope.launch { (application as OndoApplication).repository.playerOpenNow.collect { open -> if (!open) restBuffer() } }
         // What plays, kept up to date while it plays: a restart of the whole device leaves it behind (PlayingNow).
         lifecycleScope.launch {
             while (isActive) {
@@ -1211,20 +1221,22 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * The viewer paused or played ([LivePause]): a live channel paused a while resumes where it was paused, from the
-     * provider's archive. After the player's own listener: the player changes once its callback is over.
+     * provider's archive. After the player's own listener: the player changes once its callback is over. True when it
+     * will.
      */
-    private fun livePause(playing: Boolean) {
-        val exoPlayer = player ?: return
+    private fun livePause(playing: Boolean): Boolean {
+        val exoPlayer = player ?: return false
         if (!playing) {
             livePausedAt = LivePause.pausedAt(request, exoPlayer.isCurrentMediaItemSeekable, System.currentTimeMillis())
-            return
+            return false
         }
         val from = LivePause.resumeFrom(livePausedAt, System.currentTimeMillis())
         livePausedAt = null
-        val channelId = request.channelId ?: return
-        val replay = from?.let { repository.pausedLiveRequest(channelId, it) } ?: return
+        val channelId = request.channelId ?: return false
+        val replay = from?.let { repository.pausedLiveRequest(channelId, it) } ?: return false
         reporter.note("live pause: resumed from the archive")
         lifecycleScope.launch { switchTo(replay) }
+        return true
     }
 
     /** Up next shows in the last seconds of an episode that has a next one ([UpNext.offer]). */
@@ -1302,7 +1314,8 @@ class PlayerActivity : ComponentActivity() {
         declineUpNextOnBack.isEnabled = false
     }
 
-    private fun toggleStatistics() {
+    @VisibleForTesting
+    internal fun toggleStatistics() {
         showsStatistics = !showsStatistics
         statistics = if (showsStatistics) currentStatistics() else null
     }
@@ -1331,6 +1344,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun buildPlayer(): ExoPlayer {
+        // The last picture of a long pause ([restBuffer]) is not the next title's.
+        playerView?.setKeepContentOnPlayerReset(false)
         // Streams go out with the same player identity as the catalogue (providers filter on it), unless
         // the playlist sets its own.
         val http = DefaultHttpDataSource.Factory()
@@ -1422,7 +1437,9 @@ class PlayerActivity : ComponentActivity() {
                         if (!playWhenReady && frameRateSwitch !== exoPlayer) clearPlayingNow()
                         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) soundLeft(exoPlayer)
                         // The viewer's own pause, not the system's (a call, the audio focus lost, the end of the video).
-                        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) livePause(playWhenReady)
+                        val switches = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && livePause(playWhenReady)
+                        // A channel that goes on from its archive opens that alone: one connection.
+                        if (playWhenReady && player === exoPlayer && !switches) openAfterRest(exoPlayer)
                     }
 
                     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -1473,7 +1490,11 @@ class PlayerActivity : ComponentActivity() {
                         savePlayingNow()
                     }
 
-                    override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) = reporter.firstFrame()
+                    override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+                        reporter.firstFrame()
+                        // Back from a long pause: the picture kept meanwhile has its successor.
+                        if (restingAtMs == null) playerView?.setKeepContentOnPlayerReset(false)
+                    }
 
                     override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) =
                         reporter.droppedFrames(droppedFrames, elapsedMs)
@@ -1509,9 +1530,60 @@ class PlayerActivity : ComponentActivity() {
         val limit = bufferRoom.limitBytes
         val collected = bufferRoom.sample()
         if (bufferRoom.limitBytes != limit) reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB now")
+        bufferRoom.takeFull()?.let {
+            reporter.note("app memory full: ${it.usedBytes / MEGABYTE} of ${it.maxBytes / MEGABYTE} MB used, no room to try more than ${bufferRoom.limitBytes / MEGABYTE} MB of buffer")
+            BufferDiagnostics.full(diagnosticsSink, exoPlayer, it, bufferRoom)
+        }
         if (collected == null) return
         reporter.note("app memory collected: all stopped ${collected.stoppedMs} ms")
         BufferDiagnostics.collected(diagnosticsSink, exoPlayer, collected, bufferRoom)
+    }
+
+    /** Where the film was when its player was stopped for a long pause ([restBuffer]); null while it is opened. */
+    private var restingAtMs: Long? = null
+
+    /**
+     * Paused for so long that the refreshes run again (`OndoRepository.IDLE_PLAYER_MS`): they need the memory, and what the
+     * player holds only comes back when it stops. The picture stays; Play opens the film again where it was.
+     */
+    private fun restBuffer() {
+        val exoPlayer = player ?: return
+        if (exoPlayer.playWhenReady || exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED) return
+        saveProgress()
+        reporter.note("paused for long: the buffer goes, Play opens the video again")
+        restingAtMs = exoPlayer.currentPosition
+        playerView?.setKeepContentOnPlayerReset(true)
+        bufferRoom.rest()
+        // Nothing is opened while it rests: the network coming back is heard once it plays.
+        recovery?.suspend()
+        exoPlayer.stop()
+    }
+
+    /** Play after a long pause ([restBuffer]): the video opens again where it was, a channel at what is on air. */
+    private fun openAfterRest(exoPlayer: ExoPlayer) {
+        val position = restingAtMs?.let { exoPlayer.currentPosition } ?: return
+        restIsOver()
+        health.restart()
+        // Said first: a slow opening is judged as one, not as a film that stands still.
+        recovery?.opened(position)
+        if (request.isLive) exoPlayer.seekToDefaultPosition()
+        exoPlayer.prepare()
+    }
+
+    private fun restIsOver() {
+        if (restingAtMs == null) return
+        restingAtMs = null
+        if (!behindApp) recovery?.resume()
+    }
+
+    /**
+     * The player as the remote's keys and the media session drive it: their Play prepares a stopped player first, then
+     * plays. After a long pause, it is playing that opens the video ([openAfterRest]).
+     */
+    private inner class DrivenPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
+        override fun prepare() {
+            if (restingAtMs == null) super.prepare()
+        }
     }
 
     /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
@@ -1630,6 +1702,7 @@ class PlayerActivity : ComponentActivity() {
     private fun play(index: Int, startMs: Long) {
         val url = playingUrls.getOrNull(index) ?: return
         restoreSubtitleOffset()
+        restIsOver()
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
         (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
         // A stream that starts (another title, or another address after an error): an earlier error is over.
@@ -1728,7 +1801,7 @@ class PlayerActivity : ComponentActivity() {
         session?.release()
         // Media3 refuses two sessions of one ID: a player opened just after another was closed is created before
         // Android destroys the closed one, which still holds its session then.
-        session = MediaSession.Builder(this, exoPlayer).setId("player-${++sessionCount}").build()
+        session = MediaSession.Builder(this, DrivenPlayer(exoPlayer)).setId("player-${++sessionCount}").build()
     }
 
     /** Whether the media session is open (tests). */
@@ -1738,8 +1811,9 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
-        // What recovery was waiting to open when the app left the screen.
-        recovery?.resume()
+        // What recovery was waiting to open when the app left the screen. Resting after a long pause, nothing is, and its
+        // last picture went with the screen: the controls say what is there.
+        if (restingAtMs == null) recovery?.resume() else controls.show()
         behindApp = false
         if (liveOpening != null) openLiveAgain()
         if (television && session == null) player?.let(::openSession)
@@ -1795,10 +1869,10 @@ class PlayerActivity : ComponentActivity() {
         if (event.repeatCount > 0 && !seeks) return true
         when (action) {
             RemoteAction.TogglePlay -> {
-                Util.handlePlayPauseButtonAction(exoPlayer)
+                Util.handlePlayPauseButtonAction(DrivenPlayer(exoPlayer))
                 showControls()
             }
-            RemoteAction.Play -> Util.handlePlayButtonAction(exoPlayer)
+            RemoteAction.Play -> Util.handlePlayButtonAction(DrivenPlayer(exoPlayer))
             RemoteAction.Pause -> Util.handlePauseButtonAction(exoPlayer)
             // 10 s, where the video lands shown a moment on a TV (the controls stay hidden: the next press skips again).
             RemoteAction.SeekBack -> controls.skip(exoPlayer, -PlayerControls.SKIP_MS)
@@ -2509,6 +2583,8 @@ class PlayerActivity : ComponentActivity() {
         val duration = exoPlayer.duration
         if (duration == C.TIME_UNSET || duration <= 0) return
         val position = if (ended) duration else exoPlayer.currentPosition
+        // Stopped for a long pause: said as it stopped, with the chapters its tracks had.
+        if (!ended && position == restingAtMs) return
         val creditsStart = CreditsChapter.start(chapters(exoPlayer.currentTracks), duration / 1000.0)
         (application as OndoApplication).repository.recordProgress(key, position / 1000.0, duration / 1000.0, creditsStart)
     }

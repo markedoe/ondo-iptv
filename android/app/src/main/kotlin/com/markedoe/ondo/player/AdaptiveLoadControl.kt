@@ -28,19 +28,22 @@ class AdaptiveLoadControl(
     private val room: BufferRoom? = null,
     private val onRaised: () -> Unit = {},
 ) : LoadControl {
-    override fun onPrepared(playerId: PlayerId) = base.onPrepared(playerId)
+    override fun onPrepared(playerId: PlayerId) {
+        room?.wake()
+        base.onPrepared(playerId)
+    }
 
     override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection?>) =
         base.onTracksSelected(parameters, trackGroups, trackSelections)
 
     override fun onStopped(playerId: PlayerId) {
         base.onStopped(playerId)
-        room?.trimIfClosed()
+        room?.trimIfUnused()
     }
 
     override fun onReleased(playerId: PlayerId) {
         base.onReleased(playerId)
-        room?.trimIfClosed()
+        room?.trimIfUnused()
     }
 
     override fun getAllocator(playerId: PlayerId): Allocator = base.getAllocator(playerId)
@@ -81,7 +84,7 @@ class AdaptiveLoadControl(
         )
     }
 
-    private val isFull: Boolean get() = room != null && room.allocator.totalBytesAllocated >= room.limitBytes
+    private val isFull: Boolean get() = room?.isFull == true
 
     private companion object {
         const val MEDIA3_WAIT_US = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS * 1_000L

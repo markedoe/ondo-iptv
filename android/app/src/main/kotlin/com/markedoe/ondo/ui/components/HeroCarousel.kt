@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.components
 
+import com.markedoe.ondo.core.library.CarouselRotation
 import com.markedoe.ondo.core.library.CatalogueMatcher
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -79,6 +81,9 @@ import com.markedoe.ondo.ui.tv.isTelevision
 import com.markedoe.ondo.ui.tv.startToEndGradient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 
 /** Off when the system's animations are turned off (accessibility) and in screenshots. */
 val LocalCarouselAutoAdvance = staticCompositionLocalOf { true }
@@ -92,7 +97,25 @@ data class HeroPage(
     /** A wide picture from the title's details, once they are known (the TV shows it full screen). */
     val backdropUrl: String? = null,
     val plot: String? = null,
+    /** The day it came out (an epoch day; a series: its latest episode), when known. */
+    val released: Long? = null,
 )
+
+/**
+ * Says [page] was seen ([onSeen]) once it was on screen for [CarouselRotation.SEEN_MS], Ondo in front all that time: the
+ * carousel then shows others the next days. Null: no page of the carousel shows.
+ */
+@Composable
+fun CarouselPageSeen(page: HeroPage?, onSeen: (HeroPage) -> Unit) {
+    val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    val latest by rememberUpdatedState(page)
+    val seen by rememberUpdatedState(onSeen)
+    LaunchedEffect(page?.item?.key, inFront) {
+        if (page == null || !inFront) return@LaunchedEffect
+        delay(CarouselRotation.SEEN_MS)
+        latest?.let(seen)
+    }
+}
 
 /** The featured titles' frame: rounded, inset from the screen's edges like the shelves below it. */
 private val HeroShape = RoundedCornerShape(16.dp)
@@ -119,6 +142,7 @@ fun HeroCarousel(
     autoAdvance: Boolean = true,
     /** The title whose Play is getting ready: its button shows progress. */
     preparingKey: String? = null,
+    onSeen: (HeroPage) -> Unit = {},
     topBar: @Composable () -> Unit = {},
 ) {
     val pager = rememberPagerState { pages.size }
@@ -132,6 +156,7 @@ fun HeroCarousel(
             pager.animateScrollToPage((pager.currentPage + 1) % pages.size)
         }
     }
+    CarouselPageSeen(pages.getOrNull(pager.settledPage), onSeen)
     val window = LocalWindowInfo.current.containerDpSize
     val screenHeight = window.height.value
     val screenWidth = window.width.value

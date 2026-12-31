@@ -3,6 +3,10 @@ package com.markedoe.ondo.ui
 import androidx.lifecycle.viewModelScope
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.CarouselMemory
+import com.markedoe.ondo.core.library.RecentReleases
+import com.markedoe.ondo.data.CarouselDay
+import com.markedoe.ondo.data.identity
 import com.markedoe.ondo.endAndJoin
 import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.model.Channel
@@ -25,6 +29,7 @@ import com.markedoe.ondo.data.PosterSort
 import com.markedoe.ondo.data.SavedPlaylist
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.player.PlayRequest
+import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.screens.HomeUiState
@@ -78,7 +83,20 @@ class HomeSnapshotTest {
 
     private val state: OndoState = Fixtures.state(library = mine).copy(profiles = listOf(me, kids), playlists = listOf(Fixtures.playlist, other))
 
-    private fun snapshotOf(state: OndoState) = requireNotNull(HomeSnapshots.of(UiMappers.home(state, labels, Fixtures.NOW, Fixtures.kept()), state, labels))
+    /** Today's carousel, chosen before the films in progress were started: they stay in it for the day. */
+    private val today = CarouselDay(
+        Fixtures.NOW,
+        memory = CarouselMemory().planning(
+            Fixtures.PLAYLIST_ID, requireNotNull(RecentReleases.epochDay(Fixtures.releasedDaysAgo(0))),
+            UiMappers.home(state.copy(library = LibraryState()), labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.identity },
+        ),
+    )
+
+    private fun snapshotOf(state: OndoState): HomeSnapshot {
+        var next = emptyList<HeroPage>()
+        val home = UiMappers.home(state, labels, Fixtures.NOW, Fixtures.kept(), day = today) { next = it }
+        return requireNotNull(HomeSnapshots.of(home, state, labels, nextHero = next))
+    }
 
     @Test
     fun theSameStateMatchesAndDrawsTheSameHome() {
@@ -157,9 +175,9 @@ class HomeSnapshotTest {
     }
 
     /**
-     * Kept on a day, still shown the next while the catalogue is read: the carousel and the selections' rows are a new
-     * pick each day, which Home worked out anew brings; the first start of a day never waits for it on a wheel. The day
-     * is kept with it all the same (Home of another day is written again).
+     * Kept on a day, still shown the next while the catalogue is read, with that day's carousel, prepared ahead; the
+     * selections' rows are a new pick each day, which Home worked out anew brings; the first start of a day never waits
+     * on a wheel.
      */
     @Test
     fun homeKeptOnADayIsStillShownTheNext() {
@@ -168,6 +186,9 @@ class HomeSnapshotTest {
         assertTrue("whatever the day", HomeSnapshots.matches(snapshot, state, labels))
         val drawn = HomeSnapshots.home(snapshot, state.copy(isRestoring = true), Fixtures.NOW + DAY)
         assertTrue("its carousel the next day", drawn.hero.isNotEmpty())
+        assertEquals("prepared for it", snapshot.nextHero.map { it.title.movie?.id ?: it.title.series?.id }, drawn.hero.map { (it.item as? ShowcaseItem.MovieItem)?.movie?.id ?: (it.item as ShowcaseItem.SeriesItem).series.id })
+        assertFalse("without the films in progress", drawn.hero.any { it.item.title in listOf("Northern Lights", "Glass City") })
+        assertEquals("kept by a version that prepared none: the day before's", snapshot.hero.size, HomeSnapshots.home(snapshot.copy(nextHero = emptyList()), state.copy(isRestoring = true), Fixtures.NOW + DAY).hero.size)
         assertNull("it waits for nothing", drawn.pending)
         assertFalse("no place kept for a carousel: it is there", drawn.awaitsCarousel)
     }
@@ -259,7 +280,7 @@ class HomeSnapshotTest {
         val drawn = HomeSnapshots.home(snapshot, restoring, Fixtures.NOW).hero.map { it.item.title }
         assertEquals(kept - "Glass City" - "Harbor Lights", drawn)
         assertTrue("in progress, it stays", "Northern Lights" in drawn)
-        assertEquals("as Home worked out anew", UiMappers.home(changed, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title }, drawn)
+        assertEquals("as Home worked out anew", UiMappers.home(changed, labels, Fixtures.NOW, Fixtures.kept(), day = today).hero.map { it.item.title }, drawn)
     }
 
     /**
@@ -437,6 +458,26 @@ class HomeSnapshotTest {
             assertTrue("no carousel nor its place while hidden", each.hero.isEmpty() && !each.awaitsCarousel)
         }
         assertTrue("shown again: the carousel is back at once", back?.hero?.isNotEmpty() == true)
+    }
+
+    /**
+     * The first start of another day opens on that day's carousel, prepared the day before, and stays on its first title
+     * once Home is worked out anew; every later start of that day shows the same carousel.
+     */
+    @Test
+    fun theFirstStartOfADayOpensOnItsOwnCarousel() {
+        fun keys(home: HomeUiState) = home.hero.map { it.item.key }
+        val first = start(store(launchProfile = me.id))
+        val kept = requireNotNull(AppStore(folder.root.resolve("app")).loadHomeSnapshot(Fixtures.PLAYLIST_ID))
+        val next = keys(HomeSnapshots.home(kept, state.copy(isRestoring = true), Fixtures.NOW + DAY))
+        assertTrue(next.isNotEmpty())
+        assertFalse("other titles, or in another order", next == keys(first.homes.last()))
+        val tomorrow = start(store(launchProfile = me.id), now = Fixtures.NOW + DAY, onHomeKept = true)
+        assertTrue(tomorrow.savedHomesShown > 0)
+        assertEquals("opens on that day's", next, keys(tomorrow.homes.first { it.hero.isNotEmpty() }))
+        assertEquals("the title on screen stays", next.first(), keys(tomorrow.homes.last()).first())
+        val again = start(store(launchProfile = me.id), now = Fixtures.NOW + DAY + 3_600_000L, onHomeKept = true)
+        for (home in again.homes.filter { it.hero.isNotEmpty() }) assertEquals("the same all day", keys(tomorrow.homes.last()), keys(home))
     }
 
     /**

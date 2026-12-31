@@ -509,10 +509,6 @@ private fun ButtonRow(
             if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) player.pause() else player.play()
             controls.touch()
         }
-        // Always one press from Play/Pause, whatever the stream lets the player do.
-        LocalPlaybackReport.current?.let { report ->
-            RoundButton(Icons.Rounded.Flag, stringResource(R.string.report_playback), tag = "reportPlayback", onClick = report)
-        }
         if (transport) {
             RoundButton(Icons.Rounded.Forward10, stringResource(R.string.skip_forward_10), tag = "tvSkipForward") {
                 controls.skip(player, PlayerControls.SKIP_MS)
@@ -553,13 +549,18 @@ private fun ButtonRow(
         RoundButton(Icons.Rounded.MoreHoriz, stringResource(R.string.more), tag = "tvMore", labelAlignment = Alignment.TopEnd, modifier = Modifier.focusRequester(buttons.getValue(PlayerPanel.MORE))) {
             controls.open(PlayerPanel.MORE)
         }
+        // Last, whatever the stream lets the player do: away from what plays, and where Right held stops.
+        LocalPlaybackReport.current?.let { report ->
+            RoundButton(Icons.Rounded.Flag, stringResource(R.string.report_playback), tag = "reportPlayback", labelAlignment = Alignment.TopEnd, onClick = report)
+        }
     }
 }
 
 /**
  * A large round button of the player: translucent, white with a dark icon when the remote is on it, its name beneath
- * then. [on] puts a white dot under it (subtitles on, another speed). The name may be wider than the button:
- * [labelAlignment] keeps the first and last ones inside the screen.
+ * then. [on] puts a white dot under it (subtitles on, another speed). The name may be wider than the button, which keeps
+ * its width all the same: no button moves as the remote goes along them. [labelAlignment] keeps the first and last
+ * names inside the screen.
  */
 @Composable
 private fun RoundButton(
@@ -573,7 +574,7 @@ private fun RoundButton(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.height(LargeButton + 30.dp)) {
+    Box(Modifier.size(width = size, height = LargeButton + 30.dp)) {
         IconButton(
             onClick = onClick,
             modifier = modifier
