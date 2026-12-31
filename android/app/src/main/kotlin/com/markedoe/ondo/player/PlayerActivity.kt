@@ -1791,12 +1791,10 @@ class PlayerActivity : ComponentActivity() {
 
     private val hasNextAddress: Boolean get() = urlIndex + 1 < playingUrls.size
 
-    /** Another address of the title (format or version of the channel). */
-    private fun playNextAddress() {
-        if (behindApp && request.isLive) {
-            // Nothing is opened behind the app: onStart does.
-            player?.stop()
-            liveOpening = urlIndex + 1
+    /** Another address of the title (format or version of the channel); a channel's, after the wait of [liveRecovery]. */
+    private fun playNextAddress(afterMs: Long = 0) {
+        if (request.isLive) {
+            reconnectLive(urlIndex + 1, afterMs)
             return
         }
         urlIndex += 1
@@ -1813,12 +1811,12 @@ class PlayerActivity : ComponentActivity() {
         cancelLiveReconnection()
         when (val step = liveRecovery.ended(hasNextAddress)) {
             is LiveRecovery.Step.Reconnect -> {
-                reporter.note("live stream ended: reconnection ${liveRecovery.count} of ${LiveReconnects.LIMIT} in ${step.afterMs / 1_000.0} s")
+                reporter.note("live stream ended: reconnection ${liveRecovery.count} of ${liveRecovery.of} in ${step.afterMs / 1_000.0} s")
                 reconnectLive(urlIndex, step.afterMs)
             }
-            LiveRecovery.Step.NextAddress -> {
-                reporter.note("live stream ended again: next address")
-                playNextAddress()
+            is LiveRecovery.Step.NextAddress -> {
+                reporter.note("live stream ended again: next address in ${step.afterMs / 1_000.0} s")
+                playNextAddress(step.afterMs)
             }
             else -> {
                 reporter.note("live stream ended again: error shown")
@@ -1851,7 +1849,7 @@ class PlayerActivity : ComponentActivity() {
         }
         player?.stop()
         liveOpening = index
-        liveNotice = RecoveryNotice.Reconnecting(liveRecovery.count, LiveReconnects.LIMIT)
+        if (liveRecovery.count > 0) liveNotice = RecoveryNotice.Reconnecting(liveRecovery.count, liveRecovery.of)
         if (behindApp) return
         liveReconnection = lifecycleScope.launch {
             delay(afterMs)
@@ -1886,7 +1884,7 @@ class PlayerActivity : ComponentActivity() {
         }
         // A live stream fell behind its window: back to the live edge, a few times in a row at most.
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            when (liveRecovery.behindWindow(SystemClock.elapsedRealtime(), hasNextAddress)) {
+            when (val step = liveRecovery.behindWindow(SystemClock.elapsedRealtime(), hasNextAddress)) {
                 LiveRecovery.Step.BackToLiveEdge -> {
                     reporter.note("behind the live window: back to the live edge")
                     player?.apply {
@@ -1895,9 +1893,9 @@ class PlayerActivity : ComponentActivity() {
                     }
                     return
                 }
-                LiveRecovery.Step.NextAddress -> {
+                is LiveRecovery.Step.NextAddress -> {
                     reporter.note("behind the live window again: next address")
-                    playNextAddress()
+                    playNextAddress(step.afterMs)
                     return
                 }
                 else -> {
@@ -1907,17 +1905,23 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
         }
-        // A channel that played and lost its connection: opened again after a wait, from its first address.
         if (request.isLive) {
-            val step = liveRecovery.failed(hasNextAddress)
-            if (step is LiveRecovery.Step.Reconnect) {
-                reporter.note("live stream failed: reconnection ${liveRecovery.count} of ${LiveReconnects.LIMIT} in ${step.afterMs / 1_000.0} s")
-                reconnectLive(0, step.afterMs)
-                return
+            when (val step = liveRecovery.failed(hasNextAddress)) {
+                // A channel that played and lost its connection: opened again from its first address.
+                is LiveRecovery.Step.Reconnect -> {
+                    reporter.note("live stream failed: reconnection ${liveRecovery.count} of ${liveRecovery.of} in ${step.afterMs / 1_000.0} s")
+                    reconnectLive(0, step.afterMs)
+                    return
+                }
+                is LiveRecovery.Step.NextAddress -> {
+                    reporter.note("live stream failed: next address in ${step.afterMs / 1_000.0} s")
+                    playNextAddress(step.afterMs)
+                    return
+                }
+                else -> Unit
             }
-        }
-        // Another address (format or version of the channel) before giving up.
-        if (hasNextAddress) {
+        } else if (hasNextAddress) {
+            // Another address (format or version) before giving up.
             reporter.note("fallback to the next address")
             playNextAddress()
             return

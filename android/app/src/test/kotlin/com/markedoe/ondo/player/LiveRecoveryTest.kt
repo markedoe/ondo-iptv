@@ -38,11 +38,59 @@ class LiveRecoveryTest {
         }
         recovery.moved(0)
         assertEquals(Step.Reconnect(0), recovery.ended(nextAddress = false))
-        assertEquals(Step.NextAddress, recovery.failed(nextAddress = true))
+        assertEquals(Step.NextAddress(1_000), recovery.failed(nextAddress = true))
         assertEquals(listOf("ended", "failed"), told.map { it["cause"] })
         assertEquals(listOf("Reconnect", "NextAddress"), told.map { it["step"] })
-        assertEquals("0", told[0]["afterMs"])
-        assertEquals("1", told[0]["count"])
+        assertEquals("the wait before another address too", listOf("0", "1000"), told.map { it["afterMs"] })
+        // One address: its own reconnections; several: the channel's openings, all together.
+        assertEquals(listOf("1" to "5", "2" to "10"), told.map { it["count"] to it["of"] })
+    }
+
+    /**
+     * A connection limit: the first address opens and closes, the second is refused. Before the fix each change of
+     * address forgot the count: every opening was at once, and the first address was left after one close.
+     */
+    @Test
+    fun twoAddressesThatCloseAndFailInTurnWaitLongerEachTime() {
+        val recovery = recovery()
+        recovery.moved(nowMs = 0)
+        val steps = generateSequence(0 to (null as Step?)) { (address, _) ->
+            when (val step = if (address == 0) recovery.ended(nextAddress = true) else recovery.failed(nextAddress = false)) {
+                is Step.NextAddress -> 1 to step
+                is Step.Reconnect -> 0 to step
+                else -> null
+            }
+        }.drop(1).take(100).map { it.second }.toList()
+        assertEquals(
+            listOf(
+                Step.Reconnect(0), Step.NextAddress(1_000), Step.Reconnect(2_000),
+                Step.Reconnect(4_000), Step.NextAddress(8_000), Step.Reconnect(8_000),
+                Step.Reconnect(8_000), Step.NextAddress(8_000), Step.Reconnect(8_000),
+                Step.Reconnect(8_000),
+            ),
+            steps,
+        )
+        assertEquals("the channel's openings", LiveReconnects.TOTAL, steps.size)
+    }
+
+    /** Both addresses refused: the channel's waits too, and the first is at once again after a minute of pictures. */
+    @Test
+    fun aMinuteOfPicturesForgetsTheOpeningsOfEveryAddress() {
+        val recovery = recovery()
+        recovery.moved(nowMs = 0)
+        assertEquals(Step.NextAddress(0), recovery.failed(nextAddress = true))
+        assertEquals(Step.Reconnect(1_000), recovery.failed(nextAddress = false))
+        assertEquals(Step.NextAddress(2_000), recovery.failed(nextAddress = true))
+        for (second in 0..61) recovery.moved(nowMs = 10_000 + second * 1_000L)
+        assertEquals(Step.Reconnect(0), recovery.failed(nextAddress = false))
+    }
+
+    /** Each address of a channel that has shown nothing yet is tried at once: no provider was asked twice. */
+    @Test
+    fun aChannelJustChosenTriesItsAddressesWithoutAWait() {
+        val recovery = recovery()
+        repeat(12) { assertEquals(Step.NextAddress(0), recovery.failed(nextAddress = true)) }
+        assertEquals(Step.Error, recovery.failed(nextAddress = false))
     }
 
     /** It was three reconnections, all at once. The first still is: a short drop costs the viewer no wait. */
@@ -87,10 +135,10 @@ class LiveRecoveryTest {
     fun anAddressClosedTwiceGivesWayToTheNextWhichHasItsOwnReconnections() {
         val recovery = recovery()
         assertEquals(Step.Reconnect(0), recovery.ended(nextAddress = true))
-        assertEquals("closed twice", Step.NextAddress, recovery.ended(nextAddress = true))
+        assertEquals("closed twice", Step.NextAddress(1_000), recovery.ended(nextAddress = true))
         recovery.addressChanged()
         val waits = List(5) { recovery.ended(nextAddress = false) }
-        assertEquals(listOf(0L, 1_000L, 2_000L, 4_000L, 8_000L).map { Step.Reconnect(it) }, waits)
+        assertEquals(listOf(2_000L, 4_000L, 8_000L, 8_000L, 8_000L).map { Step.Reconnect(it) }, waits)
         assertEquals(Step.Error, recovery.ended(nextAddress = false))
         recovery.reset()
         assertEquals("another channel, or Try Again", Step.Reconnect(0), recovery.ended(nextAddress = false))
@@ -101,11 +149,11 @@ class LiveRecoveryTest {
     fun aChannelThatPlayedReconnectsWhenItFailsAndOneThatNeverPlayedDoesNot() {
         val recovery = recovery()
         assertEquals("a channel that does not open says so at once", Step.Error, recovery.failed(nextAddress = false))
-        assertEquals(Step.NextAddress, recovery.failed(nextAddress = true))
+        assertEquals(Step.NextAddress(0), recovery.failed(nextAddress = true))
         recovery.moved(nowMs = 1_000)
-        assertEquals("another address first, at once", Step.NextAddress, recovery.failed(nextAddress = true))
+        assertEquals("another address first, at once", Step.NextAddress(0), recovery.failed(nextAddress = true))
         recovery.addressChanged()
-        for (wait in listOf(0L, 1_000L, 2_000L, 4_000L, 8_000L)) assertEquals(Step.Reconnect(wait), recovery.failed(nextAddress = false))
+        for (wait in listOf(1_000L, 2_000L, 4_000L, 8_000L, 8_000L)) assertEquals(Step.Reconnect(wait), recovery.failed(nextAddress = false))
         assertEquals(Step.Error, recovery.failed(nextAddress = false))
         recovery.reset()
         assertEquals("the channel zapped to has not played yet", Step.Error, recovery.failed(nextAddress = false))
@@ -127,8 +175,8 @@ class LiveRecoveryTest {
                 val step = if (next) recovery.ended(nextAddress = true) else recovery.failed(nextAddress = false)
                 if (step == Step.Error) break
                 openings++
-                assertTrue("$addresses addresses: still walking", openings < 100)
-                if (step == Step.NextAddress) address++ else if (!next) address = 0
+                assertTrue("$addresses addresses: at most ten openings", openings <= LiveReconnects.TOTAL)
+                if (step is Step.NextAddress) address++ else if (!next) address = 0
             }
         }
     }
@@ -171,7 +219,7 @@ class LiveRecoveryTest {
         assertEquals(Step.Error, recovery.behindWindow(1_010, nextAddress = false))
         val other = recovery()
         repeat(3) { other.behindWindow(1_000L + it, nextAddress = true) }
-        assertEquals(Step.NextAddress, other.behindWindow(1_010, nextAddress = true))
+        assertEquals(Step.NextAddress(0), other.behindWindow(1_010, nextAddress = true))
         // A stream that played a minute since counts afresh.
         assertEquals(Step.BackToLiveEdge, other.behindWindow(1_010 + 61_000, nextAddress = true))
     }

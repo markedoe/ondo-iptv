@@ -128,7 +128,9 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   les mêmes nombres et les mêmes attentes (`LiveReconnects` aussi) pour une chaîne que son serveur ferme et pour une
   chaîne qui échoue après avoir joué ; une chaîne qui ne s'est jamais ouverte affiche l'erreur aussitôt, un blocage
   attend les délais du lecteur lui-même, et les autres adresses de la chaîne sont essayées avant l'erreur : une adresse
-  fermée deux fois laisse la place à la suivante, qui a ses propres reconnexions (10 au plus en tout). Une fois la
+  fermée deux fois laisse la place à la suivante, qui a ses deux fermetures et ses reconnexions à elle. Les attentes suivent la
+  chaîne, pas l'adresse : seule la première ouverture après une minute d'images est immédiate, chacune des suivantes
+  attend plus longtemps, changement d'adresse compris, et il y en a 10 au plus en tout, changements comptés. Une fois la
   chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
   chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.

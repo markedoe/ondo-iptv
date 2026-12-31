@@ -120,7 +120,9 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   row, not when the stream opens. Android follows the same rule, counts and waits (`LiveReconnects` too) for a channel
   its server closes and for one that fails after it played; one that never opened shows the error at once, a stall
   waits for the player's own time limits, and the channel's other addresses are tried before the error: an address closed twice
-  gives way to the next, which has its own reconnections (10 at most in all). Once a channel has stopped, a minute
+  gives way to the next, which has its own two closes and its own reconnections. The waits follow the channel, not the
+  address: only the first opening after a minute of pictures is at once, each later one waits longer, a change of address
+  included, and there are 10 at most in all, changes counted. Once a channel has stopped, a minute
   without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.
