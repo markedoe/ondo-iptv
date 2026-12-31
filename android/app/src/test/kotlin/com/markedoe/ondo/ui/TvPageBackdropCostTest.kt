@@ -1,11 +1,14 @@
 package com.markedoe.ondo.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.core.app.ApplicationProvider
@@ -92,8 +95,19 @@ class TvPageBackdropCostTest {
     private var item by mutableStateOf(movie("1"))
     private var backdrop by mutableStateOf<String?>("https://example.com/backdrop/1.jpg")
 
+    private var view: View? = null
+
+    /** A frame drawn: a picture that has come fades in from its first one. */
+    private fun draw() = compose.runOnIdle {
+        val screen = checkNotNull(view).rootView
+        screen.draw(Canvas(Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)))
+    }
+
     private fun show() {
-        compose.setContent { OndoTheme { TvPageBackdrop(item, backdrop, Modifier.fillMaxSize()) { title, url -> failures += title.key to url } } }
+        compose.setContent {
+            view = LocalView.current
+            OndoTheme { TvPageBackdrop(item, backdrop, Modifier.fillMaxSize()) { title, url -> failures += title.key to url } }
+        }
         advance(1_000)
     }
 
@@ -110,6 +124,8 @@ class TvPageBackdropCostTest {
         show()
         assertEquals("the poster until the backdrop comes", 1, count("backdropPoster"))
         coming.complete(Unit)
+        advance(20)
+        draw()
         advance(1_000)
         assertEquals("the backdrop alone", 0, count("backdropPoster"))
         assertEquals(1, count("tvArtworkBackdrop"))

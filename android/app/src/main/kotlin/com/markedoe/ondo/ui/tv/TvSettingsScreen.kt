@@ -432,8 +432,8 @@ private fun PlaylistCard(playlist: PlaylistSummary, refreshing: Boolean, actions
                 Text(playlistDetail(playlist), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        // Left of the first button are the sections.
-        Row(Modifier.keepsToItsLine(left = false), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Before the first button are the sections.
+        Row(Modifier.keepsToItsLine(start = false), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // One button, Use then Refresh once the playlist is in use: the remote stays on it. It stays enabled while
             // the playlist refreshes (a press then does nothing): a disabled button would lose the remote's focus.
             TvActionButton(
@@ -606,7 +606,7 @@ private fun TvTmdbToken(state: SettingsUiState, actions: SettingsActions) {
             onImeAction = ::submit,
             modifier = Modifier.fillMaxWidth().focusMemory("settings-tmdb").testTag("tmdbTokenField"),
         )
-        Row(Modifier.keepsToItsLine(left = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.keepsToItsLine(start = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvActionButton(onClick = ::submit, enabled = token.isNotBlank() && !checking, modifier = Modifier.testTag("tmdbCheck")) {
                 Text(stringResource(R.string.tmdb_check_and_save))
             }

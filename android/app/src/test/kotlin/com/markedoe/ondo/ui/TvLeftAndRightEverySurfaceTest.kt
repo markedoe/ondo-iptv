@@ -85,6 +85,23 @@ import com.markedoe.ondo.ui.tv.TvSeriesDetailScreen
 import com.markedoe.ondo.ui.tv.TvSettingsScreen
 import com.markedoe.ondo.ui.tv.rememberFocusMemory
 import com.markedoe.ondo.ui.tv.tvSafeArea
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.core.library.Selections
+import com.markedoe.ondo.core.model.Profile
+import com.markedoe.ondo.ui.screens.ProfilesActions
+import com.markedoe.ondo.ui.screens.ProfilesScreen
+import com.markedoe.ondo.ui.screens.SelectionActions
+import com.markedoe.ondo.ui.screens.SelectionUiState
+import com.markedoe.ondo.ui.tv.TvActionButton
+import com.markedoe.ondo.ui.tv.TvSelectionScreen
+import com.markedoe.ondo.ui.tv.TvSettingsSection
+import com.markedoe.ondo.ui.tv.TvWrappedLines
+import com.markedoe.ondo.ui.tv.onAWrappedLine
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -103,7 +120,7 @@ import org.robolectric.annotation.Config
  * another line, nor the top bar (Up does). Each page is walked down; at every stop, Right until it stops, then Left
  * until it stops, the focus staying on the line at each press. The rows are of unequal lengths and the grids' last lines
  * not full, where Compose alone goes on to whatever reaches further that way anywhere on the page. Settings is the one
- * page where a way out of a line leads somewhere: Left, to its sections. Every source file with a row or a grid a TV
+ * page where a way out of a line leads somewhere: Left (Right in Arabic), to its sections. Every source file with a row or a grid a TV
  * shows is in [surfaces]: a new one is added there, with its walk here.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -136,14 +153,14 @@ class TvLeftAndRightEverySurfaceTest {
     }
 
     /** [content] as the app shows it on a TV: under the top bar ([bar]), clear of the screen's edges ([margins], [tab]). */
-    private fun show(tab: TopLevel = TopLevel.HOME, bar: Boolean = true, margins: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(tab: TopLevel = TopLevel.HOME, bar: Boolean = true, margins: Boolean = false, direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) {
         var inputModes: InputModeManager? = null
         compose.setContent {
             inputModes = LocalInputModeManager.current
             OndoTheme {
                 TelevisionFrame {
                     TvNavigationFrame(tab, showBar = bar, onSelect = {}, onSearch = {}, onSettings = {}) {
-                        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory(), LocalTitleHeaders provides Headers) {
+                        CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory(), LocalTitleHeaders provides Headers, LocalLayoutDirection provides direction) {
                             FocusEntry(if (margins) Modifier.tvSafeArea(tab = bar) else Modifier) { content() }
                         }
                     }
@@ -199,12 +216,12 @@ class TvLeftAndRightEverySurfaceTest {
         }
     }
 
-    /** From where the focus is, [downs] times Down; at each stop, Right to the line's end and Left to its start ([left]). */
-    private fun walk(page: String, downs: Int, left: Boolean = true) {
+    /** From where the focus is, [downs] times Down; at each stop, Right to the line's end and Left to its start. */
+    private fun walk(page: String, downs: Int) {
         for (stop in 0..downs) {
             if (stop > 0) press(Key.DirectionDown)
             alongTheLine(Key.DirectionRight, "$page, $stop down, Right")
-            if (left) alongTheLine(Key.DirectionLeft, "$page, $stop down, Left")
+            alongTheLine(Key.DirectionLeft, "$page, $stop down, Left")
         }
     }
 
@@ -224,6 +241,8 @@ class TvLeftAndRightEverySurfaceTest {
         "ui/screens/CollectionScreens.kt" to "a collection",
         "ui/tv/TvDetailScreens.kt" to "a movie's page, a series' page",
         "ui/tv/TvSearchScreen.kt" to "Search",
+        "ui/tv/TvSelectionScreen.kt" to "a selection",
+        "ui/screens/ProfileScreens.kt" to "the profiles",
     )
 
     /** Where rows are defined, a phone's own screens (a TV has its own of these), or the player (its own tests). */
@@ -239,10 +258,12 @@ class TvLeftAndRightEverySurfaceTest {
     @Test
     fun everySurfaceWithARowOrAGridIsWalked() {
         val root = File("src/main/kotlin/com/markedoe/ondo")
-        val rows = Regex("""(?<![A-Za-z])(LazyRow|LazyVerticalGrid|LazyHorizontalGrid|tvShelf|Shelf)\(""")
+        val rows = Regex("""(?<![A-Za-z])(LazyRow|LazyVerticalGrid|LazyHorizontalGrid|tvShelf|Shelf|TvWrappedLines)\(""")
         val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" && rows.containsMatchIn(it.readText()) }
             .map { it.relativeTo(root).invariantSeparatorsPath }.filter { it !in notAPage }.toSet()
         assertEquals("a surface with rows or a grid is added to `surfaces`, with its walk", surfaces.keys, found)
+        val wrapped = File(root, "ui/tv").walkTopDown().filter { it.extension == "kt" && Regex("(?<![A-Za-z])FlowRow\\(").containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals("a wrapped group of the TV's pages is a TvWrappedLines", listOf("TvDesign.kt"), wrapped)
     }
 
     /** Nothing takes the focus beside the channels: Right and Left leave it where it is, at the top and further down. */
@@ -366,6 +387,48 @@ class TvLeftAndRightEverySurfaceTest {
         walk("a movie's page", downs = 6)
     }
 
+    /** Lines of unequal lengths in one group: the end of the short one does not lead to the long one's. */
+    @Test
+    fun aGroupOnSeveralLines() {
+        show(bar = false) {
+            TvWrappedLines(Modifier.padding(100.dp).width(500.dp)) {
+                // Two short ones, a long line, three short ones, a short last one.
+                listOf(150, 150, 400, 150, 150, 150, 100).forEachIndexed { index, width ->
+                    TvActionButton(onClick = {}, modifier = Modifier.onAWrappedLine().width(width.dp).testTag("wrapped-$index")) {}
+                }
+            }
+        }
+        compose.onNodeWithTag("wrapped-0").requestFocus()
+        advance(600)
+        walk("a wrapped group", downs = 3)
+        assertEquals("Down went through every line", "wrapped-6", name(focused("a wrapped group")))
+        // Within a line, Left and Right move along it.
+        compose.onNodeWithTag("wrapped-3").requestFocus()
+        advance(600)
+        press(Key.DirectionRight)
+        assertEquals("wrapped-4", name(focused("a wrapped group")))
+        press(Key.DirectionLeft)
+        assertEquals("wrapped-3", name(focused("a wrapped group")))
+    }
+
+    @Test
+    fun aSelection() {
+        val choices = SelectionChoices(
+            genres = listOf("action", "adventure", "animation", "comedy", "crime", "documentary", "drama", "family", "history", "horror", "mystery").map { Selections.GENRE + it to "Example genre $it" },
+            decades = listOf(2020, 2010, 2000),
+        )
+        val state = SelectionUiState("s1", "Example Selection", emptyList(), false, listOf(RowOrder.MOVIES), choices)
+        show(bar = false) { TvSelectionScreen(state, SelectionActions()) }
+        walk("a selection", downs = 9)
+    }
+
+    @Test
+    fun theProfiles() {
+        val profiles = (1..9).map { Profile("p$it", "Example $it") }
+        show(bar = false) { ProfilesScreen(profiles, profiles[0], launchProfileId = null, whoIsWatching = false, actions = ProfilesActions()) }
+        walk("the profiles", downs = 3)
+    }
+
     @Test
     fun aSeriesPage() {
         show(bar = false) { TvSeriesDetailScreen(UiMappers.seriesDetail(Fixtures.state(), Fixtures.harborLights, null, null), DetailActions()) }
@@ -374,7 +437,7 @@ class TvLeftAndRightEverySurfaceTest {
 
     @Test
     fun search() {
-        val state = SearchUiState(query = "example", movies = movies.take(2), channels = channels.take(7), people = people)
+        val state = SearchUiState(query = "example", movies = movies.take(2), channels = channels.take(7), people = people.map { it.name })
         show(bar = false, margins = true) { TvSearchScreen(state, onQuery = {}, onOpen = {}, onPlayChannel = {}, onFilters = {}, onPerson = {}) }
         startOn("Example Film 1", "searchMovies")
         walk("Search", downs = 2)
@@ -382,14 +445,35 @@ class TvLeftAndRightEverySurfaceTest {
 
     /** Settings: Right stops at the end of a playlist's buttons; Left goes along them, then to the sections. */
     @Test
-    fun settings() {
+    fun settings() = settings(LayoutDirection.Ltr, toTheEnd = Key.DirectionRight, toTheSections = Key.DirectionLeft)
+
+    /** In Arabic, the sections are on the right: the other way round. */
+    @Test
+    fun settingsFromRightToLeft() = settings(LayoutDirection.Rtl, toTheEnd = Key.DirectionLeft, toTheSections = Key.DirectionRight)
+
+    private fun settings(direction: LayoutDirection, toTheEnd: Key, toTheSections: Key) {
         val playlists = listOf(PlaylistSummary("p1", "Example One", "example.com", active = true), PlaylistSummary("p2", "Example Two", "example.com", active = false))
-        show(bar = false) { TvSettingsScreen(SettingsUiState(playlists = playlists), SettingsActions()) }
-        press(Key.DirectionRight)
-        assertTrue("Right goes into the part shown", focusedIn(within("settingsPane")))
-        walk("Settings", downs = 3, left = false)
-        repeat(3) { if (focusedIn(within("settingsPane"))) press(Key.DirectionLeft) }
-        assertEquals("Left goes back to the sections", "settingsPlaylists", focused("Settings").config.getOrNull(SemanticsProperties.TestTag))
+        show(bar = false, direction = direction) { TvSettingsScreen(SettingsUiState(playlists = playlists, hasTmdbToken = true), SettingsActions()) }
+        fun section() = focused("Settings").config.getOrNull(SemanticsProperties.TestTag)
+        fun backToTheSections(from: String, expected: String) {
+            repeat(MOST_ALONG_A_LINE) { if (focusedIn(within("settingsPane"))) press(toTheSections) }
+            assertEquals("$from, back to the sections", expected, section())
+        }
+        press(toTheEnd)
+        assertTrue("$toTheEnd goes into the part shown", focusedIn(within("settingsPane")))
+        repeat(4) { stop ->
+            if (stop > 0) press(Key.DirectionDown)
+            alongTheLine(toTheEnd, "Settings, $stop down, to the end")
+        }
+        backToTheSections("a playlist's buttons", "settingsPlaylists")
+        // TMDb's buttons, in the catalogue's part.
+        repeat(TvSettingsSection.entries.size) { if (section() != "settingsCatalogue") press(Key.DirectionDown) }
+        assertEquals("settingsCatalogue", section())
+        press(toTheEnd)
+        repeat(16) { if (!focusedIn(hasTestTag("tmdbRemove"))) press(Key.DirectionDown) }
+        assertTrue("Down reaches TMDb's buttons", focusedIn(hasTestTag("tmdbRemove")))
+        alongTheLine(toTheEnd, "Settings, TMDb's buttons, to the end")
+        backToTheSections("TMDb's buttons", "settingsCatalogue")
     }
 
     private companion object {

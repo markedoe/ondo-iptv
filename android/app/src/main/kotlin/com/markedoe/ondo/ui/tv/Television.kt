@@ -59,7 +59,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -387,13 +392,64 @@ private fun Modifier.grownFrame(focused: Boolean, shape: Shape, grow: Float, fra
 /**
  * A line of items beside each other on a TV (a row of cards, a line of buttons or chips): Left and Right move along it
  * and stop at its ends. Without it, Compose takes them past an end to whatever reaches further that way anywhere on the
- * page, a line above or below or the top bar. [left] or [right] false: that way out leads somewhere (Settings' sections,
- * left of its rows). Elsewhere, nothing.
+ * page, a line above or below or the top bar. [start] or [end] false: that way out leads somewhere (Settings' sections,
+ * before its rows: on their left, on their right in Arabic). Elsewhere, nothing.
  */
-fun Modifier.keepsToItsLine(left: Boolean = true, right: Boolean = true): Modifier = composed {
+fun Modifier.keepsToItsLine(start: Boolean = true, end: Boolean = true): Modifier = composed {
     if (!isTelevision()) return@composed this
-    val kept = listOfNotNull(FocusDirection.Left.takeIf { left }, FocusDirection.Right.takeIf { right })
+    val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val kept = listOfNotNull(
+        FocusDirection.Left.takeIf { if (leftToRight) start else end },
+        FocusDirection.Right.takeIf { if (leftToRight) end else start },
+    )
     focusProperties { onExit = { if (requestedFocusDirection in kept) cancelFocusChange() } }.focusGroup()
+}
+
+/**
+ * Where the items of a wrapped group ([TvWrappedLines]) are, to know which end a line: the group is one container, whose
+ * edge a short line does not reach. Looked at when the remote moves, never while the page is laid out or drawn.
+ */
+@Stable
+internal class WrappedLines {
+    private val items = HashMap<Any, LayoutCoordinates>()
+
+    fun place(item: Any, at: LayoutCoordinates) {
+        items[item] = at
+    }
+
+    fun leave(item: Any) {
+        items.remove(item)
+    }
+
+    /** Nothing is beside [item] on its own line, on its left ([left]) or on its right. */
+    fun isAnEnd(item: Any, left: Boolean): Boolean {
+        val own = items[item]?.takeIf { it.isAttached } ?: return false
+        val root = own.findRootCoordinates()
+        fun place(at: LayoutCoordinates) = root.localBoundingBoxOf(at, clipBounds = false)
+        val here = place(own)
+        return items.none { (other, at) ->
+            if (other == item || !at.isAttached) return@none false
+            val there = place(at)
+            there.top < here.bottom && there.bottom > here.top && if (left) there.center.x < here.center.x else there.center.x > here.center.x
+        }
+    }
+}
+
+/** The wrapped group an item is in, on a TV; null elsewhere. */
+internal val LocalWrappedLines = staticCompositionLocalOf<WrappedLines?> { null }
+
+/**
+ * An item of [TvWrappedLines]: Left and Right stop at the two ends of its own line, rather than going from the end of a
+ * short one to a longer one. Outside such a group, nothing.
+ */
+fun Modifier.onAWrappedLine(): Modifier = composed {
+    val lines = LocalWrappedLines.current ?: return@composed this
+    val item = remember { Any() }
+    DisposableEffect(lines) { onDispose { lines.leave(item) } }
+    onPlaced { lines.place(item, it) }.focusProperties {
+        if (lines.isAnEnd(item, left = true)) left = FocusRequester.Cancel
+        if (lines.isAnEnd(item, left = false)) right = FocusRequester.Cancel
+    }
 }
 
 /** An item alone on its line on a TV (a channel of a list, with nothing to focus beside it): Left and Right do nothing. */
@@ -770,7 +826,7 @@ fun Modifier.focusMemory(key: String, initial: Boolean = false): Modifier = comp
             // The remote moving along the tabs stays on the bar while each page opens.
             bar?.browsing == true -> false
             // Still wanted when the effect runs: a key pressed since may have called the hand-over off.
-            restoring != null -> restoring == key && memory?.restore == key
+            restoring != null -> restoring == key && memory.restore == key
             else -> television && initial && (memory?.last == null || !memory.chosen)
         }
         if (wanted && runCatching { requester.requestFocus() }.getOrDefault(false)) memory?.restored()

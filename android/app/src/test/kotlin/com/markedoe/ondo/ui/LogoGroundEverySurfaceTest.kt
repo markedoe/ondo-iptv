@@ -24,6 +24,7 @@ import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
+import coil3.request.crossfade
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.LogoGrounds
@@ -72,12 +73,16 @@ class LogoGroundEverySurfaceTest {
         }
     }
 
-    @OptIn(DelicateCoilApi::class)
     @Before
-    fun setUp() {
+    fun setUp() = useLoader(fades = false)
+
+    /** [fades]: a logo fades in as it comes, as in the app. */
+    @OptIn(DelicateCoilApi::class)
+    private fun useLoader(fades: Boolean) {
         SingletonImageLoader.setUnsafe(
             ImageLoader.Builder(compose.activity)
                 .components { add(Logos(), Uri::class) }
+                .crossfade(fades)
                 .coroutineContext(Dispatchers.Unconfined)
                 .mainCoroutineContext(Dispatchers.Unconfined)
                 .build(),
@@ -139,6 +144,27 @@ class LogoGroundEverySurfaceTest {
         assertTrue("the dark logo on a light ground: $dark", dark > 0.6f)
         val white = frameBrightness("https://example.com/logo/white.png")
         assertTrue("the white logo on the grey one: $white", white < 0.2f)
+    }
+
+    /** The light ground comes as the logo does, little by little, rather than at once under a logo hardly seen yet. */
+    @Test
+    fun theLightGroundFadesInWithItsLogo() {
+        useLoader(fades = true)
+        compose.mainClock.autoAdvance = false
+        val url = "https://example.com/logo/dark.png"
+        compose.setContent {
+            OndoTheme {
+                Box(Modifier.size(72.dp, 48.dp).testTag(url).background(OndoColors.SurfaceHigh).padding(6.dp)) {
+                    ChannelLogo(url, "Example Channel", ground = 6.dp, corner = 8.dp)
+                }
+            }
+        }
+        val seen = (1..60).map {
+            compose.mainClock.advanceTimeByFrame()
+            frameBrightness(url)
+        }
+        assertTrue("the light ground has come: $seen", seen.last() > 0.6f)
+        assertTrue("it came little by little: $seen", seen.count { it in 0.2f..0.6f } >= 3)
     }
 
     /** Where channels' logos show, all through [ChannelLogo] with the size of their frame: a new place is added here. */

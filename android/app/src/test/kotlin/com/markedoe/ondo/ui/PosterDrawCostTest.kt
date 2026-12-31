@@ -5,7 +5,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -82,21 +86,51 @@ class PosterDrawCostTest {
     /** The covers one frame of [url]'s card draws, once its picture has come (or failed) and faded in. */
     private fun coversDrawn(url: String): Int {
         compose.setContent { OndoTheme { Artwork(url, "Example Film", Modifier.size(100.dp, 150.dp)) } }
-        repeat(50) {
-            compose.mainClock.advanceTimeBy(20)
-            compose.waitForIdle()
-        }
-        return compose.runOnIdle {
-            val screen = compose.activity.window.decorView
-            covers = 0
-            screen.draw(Canvas(Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)))
-            covers
-        }
+        aSecond()
+        // The picture fades in from its first drawing.
+        coversOfAFrame()
+        aSecond()
+        return coversOfAFrame()
+    }
+
+    private fun aSecond() = repeat(50) {
+        compose.mainClock.advanceTimeBy(20)
+        compose.waitForIdle()
+    }
+
+    private fun coversOfAFrame(): Int = compose.runOnIdle {
+        val screen = compose.activity.window.decorView
+        covers = 0
+        screen.draw(Canvas(Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)))
+        covers
     }
 
     @Test
     fun nothingIsDrawnUnderAPosterThatHasCome() {
         assertEquals("covers drawn under the poster", 0, coversDrawn("https://example.com/photo.jpg"))
+    }
+
+    /** A row prepares its next card off screen: its picture comes long before it is drawn, and fades in only then, over the cover. */
+    @Test
+    fun aPosterPreparedOffScreenFadesInOverItsCover() {
+        var shown by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            OndoTheme {
+                Layout(content = { Artwork("https://example.com/photo.jpg", "Example Film", Modifier.size(100.dp, 150.dp)) }) { cards, constraints ->
+                    val measured = cards.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+                    layout(constraints.maxWidth, constraints.maxHeight) { if (shown) measured.forEach { it.place(0, 0) } }
+                }
+            }
+        }
+        aSecond()
+        assertEquals("nothing drawn off screen", 0, coversOfAFrame())
+        compose.runOnUiThread { shown = true }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("the cover under the picture fading in", coversOfAFrame() > 0)
+        aSecond()
+        assertEquals("the picture alone once it has faded in", 0, coversOfAFrame())
     }
 
     @Test
