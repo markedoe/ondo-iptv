@@ -984,7 +984,6 @@ class PlayerActivity : ComponentActivity() {
 
     private fun subtitleDownloadedShows(): Boolean = player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true
 
-    /** The device's languages, the first first ("fr", "en"). */
     /** The online search for what plays now, and the subtitle downloaded for it earlier. */
     private fun startOnlineSubtitles() {
         val services = (application as OndoApplication).subtitleServices
@@ -1021,6 +1020,7 @@ class PlayerActivity : ComponentActivity() {
         controls.closePanel()
     }
 
+    /** The device's languages, the first first ("fr", "en"). */
     private fun deviceLanguages(): List<String> {
         val locales = resources.configuration.locales
         return (0 until locales.size()).map { locales[it].language }.filter { it.isNotEmpty() }.distinct()
