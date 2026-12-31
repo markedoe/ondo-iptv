@@ -1146,8 +1146,14 @@ class OndoRepository(
 
     // MARK: Nothing refreshed under the player (docs/PLAYBACK-RECOVERY.md)
 
-    /** The player is open: a film, an episode, a replay or a channel; paused, in picture in picture or behind the app included. */
+    /**
+     * The player is open: a film, an episode, a replay or a channel; paused, in picture in picture or behind the app included.
+     * False once its session failed, or has played nothing for [IDLE_PLAYER_MS] in a row ([letGo]), until it plays again.
+     */
     private var playerOpen = false
+
+    /** Counts [IDLE_PLAYER_MS] while the open player plays nothing. */
+    private var idleJob: Job? = null
 
     private val _quiet = MutableStateFlow(true)
 
@@ -1163,6 +1169,7 @@ class OndoRepository(
     private var heldLoad: HeldLoad? = null
         set(value) {
             field = value
+            noteHeld()
             // The viewer's own refresh says that it waits ([OndoState.refreshWaits]).
             val waits = value?.trigger == VIEWER
             if (_state.value.refreshWaits != waits) _state.update { it.copy(refreshWaits = waits) }
@@ -1170,9 +1177,33 @@ class OndoRepository(
 
     /** The guide's loading put off or stopped by the player: true when it is to be downloaded however recent the kept one. */
     private var heldGuide: Boolean? = null
+        set(value) {
+            field = value
+            noteHeld()
+        }
     private var heldTrending = false
+        set(value) {
+            field = value
+            noteHeld()
+        }
     private var heldAwards = false
+        set(value) {
+            field = value
+            noteHeld()
+        }
     private var heldJob: Job? = null
+
+    /** Since when something waits, stopped again included, until it ran to its end ([heldRan]); null: nothing does. */
+    private var heldSince: Long? = null
+
+    private fun noteHeld() {
+        if (heldSince == null && holdsRefresh) heldSince = now()
+    }
+
+    /** What was held ran to its end, and nothing else waits. */
+    private fun heldRan() {
+        if (!holdsRefresh) heldSince = null
+    }
 
     /** The refresh running ([load]), and whether its catalogue is on screen already (what is left is to save it). */
     private class RunningLoad(val held: HeldLoad, var shown: Boolean = false)
@@ -1194,6 +1225,7 @@ class OndoRepository(
         heldJob = null
         if (playerOpen) return
         playerOpen = true
+        countIdle()
         _quiet.value = false
         runningLoad?.let { running ->
             refreshJob?.cancel()
@@ -1217,11 +1249,55 @@ class OndoRepository(
         }
     }
 
-    /** What the player put off runs once it has been closed for [REFRESH_AFTER_PLAYBACK_MS]: the return to Home stays smooth. */
+    /** The open player plays, or no longer does (paused, waiting, at its end). Main thread. */
+    fun playerPlaying(playing: Boolean) {
+        if (playing) {
+            playerOpened()
+            idleJob?.cancel()
+            idleJob = null
+        } else if (playerOpen && idleJob == null) {
+            countIdle()
+        }
+    }
+
+    /** The open player gave up on its title (the error is on screen): nothing plays, what it put off runs. Main thread. */
+    fun playerFailed() = letGo()
+
+    private fun countIdle() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(IDLE_PLAYER_MS)
+            letGo()
+        }
+    }
+
+    /** Nothing plays any more, the player closed or not: what it put off runs in a while, unless it plays again. */
+    private fun letGo() {
+        idleJob?.cancel()
+        idleJob = null
+        if (!playerOpen) return
+        playerOpen = false
+        if (channelGuide) {
+            guideJob?.cancel()
+            channelGuide = false
+        }
+        if (contentFollowsSync) {
+            contentFollowsSync = false
+            followSyncedPlaylist(contentBeforeSync)
+            contentBeforeSync = null
+        }
+        scheduleHeld()
+    }
+
+    /**
+     * What the player put off runs once it has been closed for [REFRESH_AFTER_PLAYBACK_MS]: the return to Home stays smooth.
+     * At once when it has waited for more than [HELD_TOO_LONG_MS].
+     */
     private fun scheduleHeld() {
         if (playerOpen || heldJob?.isActive == true || (_quiet.value && !holdsRefresh)) return
         // Without a catalogue on screen (its download was stopped), nothing is smoother for waiting.
-        val wait = if (heldLoad != null && _state.value.content.isEmpty) 0 else REFRESH_AFTER_PLAYBACK_MS
+        val tooLong = heldSince?.let { now() - it > HELD_TOO_LONG_MS } == true
+        val wait = if (tooLong || (heldLoad != null && _state.value.content.isEmpty)) 0 else REFRESH_AFTER_PLAYBACK_MS
         heldJob = scope.launch {
             delay(wait)
             heldJob = null
@@ -1240,7 +1316,7 @@ class OndoRepository(
         heldTrending = false
         heldAwards = false
         if (awards) refreshAwards()
-        val playlist = _state.value.activePlaylist ?: return
+        val playlist = _state.value.activePlaylist ?: return heldRan()
         val due = when {
             load == null || load.playlistId != playlist.id -> null
             load.trigger == STALE -> staleRefresh()
@@ -1249,7 +1325,7 @@ class OndoRepository(
         when {
             // A catalogue downloaded again loads its guide and its trending titles itself.
             due != null -> load(due, "afterPlayback", newGuide = load?.newGuide == true || guide == true)
-            _state.value.content.isEmpty -> return
+            _state.value.content.isEmpty -> heldRan()
             else -> {
                 val content = loadedContent
                 // The catalogue is on screen: stopped again, what is left is the same.
@@ -1259,6 +1335,7 @@ class OndoRepository(
                     if (unsaved) saveCatalogue(playlist.id)
                     if (guide != null) loadGuide(playlist, content, download = guide)
                     if (trending) loadTrending()
+                    heldRan()
                 }.also { job -> job.invokeOnCompletion { if (runningLoad === running) runningLoad = null } }
             }
         }
@@ -1306,18 +1383,7 @@ class OndoRepository(
     /** The player closed for good: what it put off runs in a while, and a catalogue sync changed meanwhile follows. Main thread. */
     fun playerClosed() {
         playbackEnded()
-        if (!playerOpen) return
-        playerOpen = false
-        if (channelGuide) {
-            guideJob?.cancel()
-            channelGuide = false
-        }
-        if (contentFollowsSync) {
-            contentFollowsSync = false
-            followSyncedPlaylist(contentBeforeSync)
-            contentBeforeSync = null
-        }
-        scheduleHeld()
+        letGo()
     }
 
     private fun applyParked() {
@@ -1831,6 +1897,7 @@ class OndoRepository(
                 _state.update { if (it.activePlaylistId == playlist.id) it.copy(isLoading = false, error = LoadError.of(error)) else it.copy(isLoading = false) }
                 if (guide != null && _state.value.activePlaylistId == playlist.id) loadGuide(playlist, loadedContent, download = guide)
             }
+            heldRan()
         }.also { job ->
             job.invokeOnCompletion {
                 record?.end("canceled")
@@ -3427,6 +3494,12 @@ class OndoRepository(
 
         /** How long after playback ends a refresh it put off starts. */
         const val REFRESH_AFTER_PLAYBACK_MS = 30_000L
+
+        /** How long an open player that plays nothing, without a break, still holds the refreshes. */
+        internal const val IDLE_PLAYER_MS = 30 * 60_000L
+
+        /** Held for longer, a refresh runs as soon as nothing plays, not [REFRESH_AFTER_PLAYBACK_MS] later. */
+        internal const val HELD_TOO_LONG_MS = 24 * HOUR_MS
 
         /** What asked for a refresh: the catalogue is older than the viewer's choice; whether it still is, is asked again. */
         private const val STALE = "stale"

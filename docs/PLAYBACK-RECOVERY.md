@@ -109,12 +109,15 @@ While a player is open (film, episode, channel or replay; paused, in picture in 
 side by side included), no playlist, catalogue, guide or metadata refresh runs, whoever asks for it: it would share
 the provider's connection, the network, the processor and the memory with the stream. A refresh already running when
 playback starts is stopped, and the catalogue and guide on screen and on disk stay whole. What was held or stopped
-runs once, 30 seconds after playback ends; going to another title, episode or channel does not start it. There is no
-time limit: a channel left on all day keeps its catalogue until it is closed. Progress and history are still saved.
-What is missing and needed at once is still fetched: a series' episodes, the current programme of the channel being
-watched. A refresh asked for meanwhile says that it waits. Adding a playlist, or changing its address, is not a
-refresh: it is checked with the provider and loaded at once, and only its guide waits for playback to end. A refresh
-that brings the same playlist saves, rebuilds and redraws nothing: only the date of the last update moves.
+runs once, 30 seconds after playback ends; going to another title, episode or channel does not start it. Playback
+holds for as long as it lasts: a channel left on all day keeps its catalogue until it is closed. A session that failed
+(its error on screen), or one paused for more than 30 minutes without interruption, no longer counts as playback: what
+waited then runs, and stops again when playback resumes. Held or stopped for more than 24 hours, it runs as soon as
+playback ends instead of 30 seconds after. Progress and history are still saved. What is missing and needed at once is
+still fetched: a series' episodes, the current programme of the channel being watched. A refresh asked for meanwhile
+says that it waits. Adding a playlist, or changing its address, is not a refresh: it is checked with the provider and
+loaded at once, and only its guide waits for playback to end. A refresh that brings the same playlist saves, rebuilds
+and redraws nothing: only the date of the last update moves.
 
 On Android, the work over a whole catalogue (its versions grouped, the rows of Home and of the tabs worked out) and
 the guide's index wait the same way, and the current programme of a channel comes from the guide kept on the device,
