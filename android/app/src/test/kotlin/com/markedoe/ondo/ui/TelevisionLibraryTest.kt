@@ -335,6 +335,39 @@ class TelevisionLibraryTest {
         assertEquals("helpRow", focusedTag())
     }
 
+    /** The remote's Back key, as the TV sends it to the app; [times] in a row, before the app does anything else. */
+    private fun backKey(times: Int = 1) = compose.activityRule.scenario.onActivity { activity ->
+        repeat(times) {
+            activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_BACK))
+            activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_BACK))
+        }
+    }
+
+    /**
+     * Back pressed twice quickly on Row order closes Row order alone, Settings under it stays: the second press while the
+     * page fades out, or both waiting behind a busy main thread. Pressed again once it is still, Back closes Settings,
+     * and from another page as well: it is never left without an effect.
+     */
+    @Test
+    fun theBackKeyPressedTwiceQuicklyClosesOnePage() {
+        start(manualClock = true)
+        openSettingsRow("settingsCatalogue", "categoriesRow")
+        pressUntil(Key.DirectionDown) { focusedTag() == "rowOrderRow" }
+        val presses = mapOf("in a row" to { backKey(times = 2) }, "while it fades out" to { backKey(); settle(60); backKey() })
+        for ((name, twice) in presses) {
+            press(Key.DirectionCenter)
+            waitFor { exists("rowOrder") && !exists("settings") }
+            settle(600)
+            twice()
+            waitFor { !exists("rowOrder") }
+            settle(600)
+            assertTrue("$name: Settings is still there", exists("settings"))
+            assertEquals("$name: on the row it was opened from", "rowOrderRow", focusedTag())
+        }
+        backKey()
+        waitFor { exists("home") && !exists("settings") }
+    }
+
     private val m3u = """
         #EXTM3U
         #EXTINF:-1 tvg-id="news.test" group-title="News",Test News

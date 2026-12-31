@@ -119,6 +119,11 @@ data class HomeUiState(
      * first row (on a TV, the focus on its first card).
      */
     val carouselHidden: Boolean = false,
+    /**
+     * A row left on, empty or not, fills by itself after Home is drawn: Trending (TMDb is asked at each start) or a
+     * selection (its titles' details read or fetched). Its place empty is not Home hidden ([everythingHidden]).
+     */
+    val rowsToCome: Boolean = false,
 ) {
     /** Whether a TV keeps the carousel's place: no featured title yet, and Home still waits for them. */
     val awaitsCarousel: Boolean
@@ -126,11 +131,11 @@ data class HomeUiState(
 
     /**
      * The viewer hid the carousel and every row that has something (Settings → Row order) of a playlist with titles or
-     * channels: Home says so. A row left on with nothing in it (Trending without a TMDb token) changes nothing to that.
-     * Not while the catalogue is read or Home worked out: a selection's row, not known yet, may be the one left.
+     * channels: Home says so. A row left on that only the viewer can fill (My List) changes nothing to that; one that
+     * fills by itself does ([rowsToCome]), and nothing is said while the catalogue is read.
      */
     val everythingHidden: Boolean
-        get() = carouselHidden && !isRestoring && (hasVod || channels.isNotEmpty()) && (order?.isEmpty() == true || (pending == null && shownRows.isEmpty()))
+        get() = carouselHidden && !isRestoring && !rowsToCome && (hasVod || channels.isNotEmpty()) && shownRows.isEmpty()
 
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
     val shownRows: List<String>

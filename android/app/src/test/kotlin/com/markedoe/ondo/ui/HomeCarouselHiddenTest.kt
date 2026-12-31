@@ -44,9 +44,14 @@ import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.library.RowOrder
+import com.markedoe.ondo.core.library.Selections
 import com.markedoe.ondo.core.model.Movie
+import com.markedoe.ondo.core.sync.SyncKey
 import com.markedoe.ondo.core.sync.SyncRows
+import com.markedoe.ondo.core.sync.SyncSelection
 import com.markedoe.ondo.data.LibraryState
+import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ResumeItem
 import com.markedoe.ondo.ui.model.ShowcaseItem
@@ -144,6 +149,31 @@ class HomeCarouselHiddenTest {
         assertFalse("the carousel shown", home(rowKeys).everythingHidden)
         assertFalse("a row shown", home(all - RowOrder.HOME_NEW_MOVIES).everythingHidden)
         assertFalse("nothing hidden", home(emptyList()).everythingHidden)
+    }
+
+    /**
+     * A row left on that fills by itself after Home is drawn is not Home hidden: Trending, asked of TMDb at each start,
+     * and a selection, whose titles' details are read or fetched. Trending never fills without a token TMDb takes.
+     */
+    @Test
+    fun aRowThatStillFillsIsNotEverythingHidden() {
+        val selection = SyncSelection("4d3c2b1a-0000-4000-8000-000000000001", "Evening", tags = listOf(Selections.GENRE + "drama"), tabs = listOf(RowOrder.HOME), updatedAt = 1)
+        val token = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, serviceKeys = listOf(SyncKey(SyncKey.TMDB, "example-token", 1)))
+        val rowKeys = UiMappers.rowOrder(Fixtures.state()).home.map { it.key } + RowOrder.HOME_CAROUSEL
+        fun state(shown: String?, settings: AppSettings = token, selections: List<SyncSelection> = emptyList()) = Fixtures.state(
+            library = LibraryState(rowOrders = listOf(SyncRows(SyncRows.HOME, hidden = rowKeys.filter { it != shown }, updatedAt = 1)), selections = selections),
+            settings = settings,
+        )
+        fun hidden(state: OndoState): Boolean = UiMappers.home(state, labels, Fixtures.NOW).everythingHidden
+        assertFalse("Trending to come", hidden(state(RowOrder.TRENDING)))
+        assertTrue("Trending without a token", hidden(state(RowOrder.TRENDING, settings = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))))
+        assertTrue("Trending with a token refused", hidden(state(RowOrder.TRENDING).copy(tmdbRefused = true)))
+        assertTrue("Trending hidden too", hidden(state(shown = null)))
+        assertFalse("a selection to come", hidden(state(shown = null, selections = listOf(selection))))
+        // Home kept from the last start, its catalogue read and not worked out yet: likewise.
+        val waiting = state(RowOrder.TRENDING)
+        val kept = requireNotNull(HomeSnapshots.of(UiMappers.home(waiting, labels, Fixtures.NOW), waiting, labels))
+        assertFalse("kept from the last start", HomeSnapshots.home(kept, waiting, Fixtures.NOW).everythingHidden)
     }
 
     // Every Home.
@@ -391,4 +421,48 @@ class HomeCarouselHiddenTest {
         throughSettings(nothing)
         assertEquals("the button has the focus", "openRowOrder", focusedTag())
     }
+
+    /**
+     * The message coming or going while Home is on screen (a row filled by another device, or emptied) never takes the
+     * focus from a viewer on the top bar, nor from the card they are on.
+     */
+    @Test
+    fun theMessageComingOrGoingByItselfNeverMovesTheFocus() {
+        val myListOnly = nothing.copy(order = listOf(RowOrder.MY_LIST))
+        show(myListOnly)
+        assertEquals("the message, My List left on and empty", "openRowOrder", focusedTag())
+        press(Key.DirectionUp)
+        assertTrue("on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        homeState = myListOnly.copy(myList = movies)
+        advance(1_500)
+        assertEquals("My List is there", 0, count("everythingHidden"))
+        assertTrue("still on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        homeState = myListOnly
+        advance(1_500)
+        assertEquals("the message is back", 1, count("everythingHidden"))
+        assertTrue("still on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        // The rows arranged otherwise by sync, the viewer on the bar: likewise.
+        homeState = rows.copy(carouselHidden = true, order = listOf(RowOrder.HOME_NEW_MOVIES))
+        advance(1_500)
+        assertTrue("still on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+    }
+
+    /** Back on Home from a page that changed no row (a title added to My List from it), the focus is not moved either. */
+    @Test
+    fun aRowFilledFromAnotherPageDoesNotStartHomeAnew() {
+        val myListOnly = nothing.copy(order = listOf(RowOrder.HOME_NEW_MOVIES, RowOrder.MY_LIST), newMovies = movies)
+        show(myListOnly)
+        press(Key.DirectionRight)
+        val card = focusedDescription()
+        assertTrue("on a card", card.isNotEmpty())
+        press(Key.DirectionUp)
+        assertTrue("on the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        press(Key.DirectionDown)
+        assertEquals("the card the viewer was on", card, focusedDescription())
+        throughSettings(myListOnly.copy(myList = movies.take(2)))
+        assertEquals("the same card again", card, focusedDescription())
+    }
+
+    private fun focusedDescription(): String =
+        compose.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
 }

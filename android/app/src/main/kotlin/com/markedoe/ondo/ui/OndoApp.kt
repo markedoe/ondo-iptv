@@ -43,6 +43,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -361,8 +363,11 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
     val watched = rememberWatchedTitles(viewModel)
     // On every device: TMDb's score of the titles known, on their thumbnails (worked out off the main thread).
     val scores by viewModel.posterScores.collectAsStateWithLifecycle()
+    // The activity's lifecycle, not a page's: a page closing still answers Back ([PageBack]).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pageStack = remember(navController, lifecycleOwner) { PageStack(navController, lifecycleOwner) }
     frame {
-        CompositionLocalProvider(LocalPosterMyList provides myList, LocalTitleHeaders provides headers, LocalWatchedTitles provides watched, LocalPosterScores provides scores) {
+        CompositionLocalProvider(LocalPosterMyList provides myList, LocalTitleHeaders provides headers, LocalWatchedTitles provides watched, LocalPosterScores provides scores, LocalPageStack provides pageStack) {
             Box(Modifier.fillMaxSize()) {
                 // A short fade between pages (the default crossfade lasts 700 ms).
                 NavHost(
@@ -558,6 +563,8 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
     noinline content: @Composable (NavBackStackEntry) -> Unit,
 ) {
     composable<T> { backStackEntry ->
+        // Before the page's content: a Back of the page's own (a row being moved put back, a menu closed) comes first.
+        PageBack(backStackEntry)
         val modifier = if (margins == TvMargins.NONE || margins == TvMargins.HEADER) Modifier else Modifier.tvSafeArea(tab = margins == TvMargins.TAB)
         CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory()) {
             if (entry) FocusEntry(modifier) { content(backStackEntry) } else Box(modifier) { content(backStackEntry) }
@@ -606,6 +613,39 @@ private fun NavHostController.openSearch(viewModel: OndoViewModel) {
 private fun NavHostController.open(item: ShowcaseItem) = when (item) {
     is ShowcaseItem.MovieItem -> navigate(Routes.MovieDetail(item.movie.id))
     is ShowcaseItem.SeriesItem -> navigate(Routes.SeriesDetail(item.series.id))
+}
+
+/** The app's pages, and the lifecycle of the activity they are in. */
+private class PageStack(val navController: NavHostController, val lifecycleOwner: LifecycleOwner)
+
+private val LocalPageStack = staticCompositionLocalOf<PageStack?> { null }
+
+/**
+ * The system's Back on [page], which closes one page however quickly it is pressed again ([leavePage]). On a TV, every
+ * page that Back closes answers it from the start, so that two presses waiting behind a busy main thread close one page
+ * too; the tabs' own pages leave it to the top bar ([TvNavigationFrame]). On a phone, the navigation keeps it (it draws
+ * the page under it during the gesture), and only a page already closed, its fade still showing it, answers.
+ * Never the start page: Back leaves the app from it.
+ */
+@Composable
+private fun PageBack(page: NavBackStackEntry) {
+    val pages = LocalPageStack.current ?: return
+    val television = isTelevision()
+    val current by pages.navController.currentBackStackEntryAsState()
+    // A page seen under a Back gesture was not on screen yet: it is not a closed one.
+    val wasCurrent = remember(page) { mutableStateOf(false) }
+    val isCurrent = current?.id == page.id
+    LaunchedEffect(isCurrent) { if (isCurrent) wasCurrent.value = true }
+    val closed = current != null && !isCurrent && wasCurrent.value
+    val destination = page.destination
+    val enabled = when {
+        destination.hasRoute(Routes.Home::class) -> false
+        television -> TopLevel.entries.none { destination.hasRoute(it.route::class) }
+        else -> closed
+    }
+    CompositionLocalProvider(LocalLifecycleOwner provides pages.lifecycleOwner) {
+        BackHandler(enabled) { pages.navController.leavePage() }
+    }
 }
 
 /**

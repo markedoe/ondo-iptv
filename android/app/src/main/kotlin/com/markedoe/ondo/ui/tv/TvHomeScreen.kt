@@ -298,14 +298,22 @@ fun TvHomeScreen(
         heroKey = null
         toTop()
     }
-    // Everything hidden, or something shown again, in Settings likewise: what had the focus (a card, or the message's
-    // button) is gone. Known once the catalogue is read only: Home drawn at a start is no change of the viewer's.
-    var allWasHidden by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(state.everythingHidden, state.isRestoring) {
-        if (state.isRestoring || allWasHidden == state.everythingHidden) return@LaunchedEffect
-        val before = allWasHidden
+    // Everything hidden, or something shown again, in Settings likewise: back on Home, what had the focus (a card, or the
+    // message's button) is gone. On that return only: Home drawn anew over what it had saved, its rows arranged otherwise
+    // since, no key pressed on it yet. The message coming or going by itself (a row that fills) never moves the focus.
+    val arrangement = "${state.carouselHidden}|${state.order?.joinToString()}"
+    var arrangementSeen by rememberSaveable { mutableStateOf<String?>(null) }
+    var allWasHidden by rememberSaveable { mutableStateOf(false) }
+    val back = remember { ReturnToHome(arrangementSeen != null) }
+    LaunchedEffect(state.everythingHidden, arrangement, state.isRestoring) {
+        if (state.isRestoring) return@LaunchedEffect
+        val rearranged = arrangementSeen != null && arrangementSeen != arrangement
+        val changed = allWasHidden != state.everythingHidden
+        arrangementSeen = arrangement
         allWasHidden = state.everythingHidden
-        if (before == null) return@LaunchedEffect
+        if (!rearranged || !back.untouched) return@LaunchedEffect
+        back.untouched = false
+        if (!changed) return@LaunchedEffect
         carouselChanged = true
         viewerMoved = false
         toTop()
@@ -334,6 +342,7 @@ fun TvHomeScreen(
                 if (it.type == KeyEventType.KeyDown) {
                     viewerMoved = true
                     carouselChanged = false
+                    back.untouched = false
                     // A hand-over still to happen from Home's move to its top: the viewer has moved, it never does.
                     handedTo.key?.let { key -> memory?.cancelHandTo(key) }
                     handedTo.key = null
@@ -606,6 +615,9 @@ private class FirstItem(var key: String?)
 
 /** The item Home's move to its top handed the focus to ([FocusMemory.handTo]), not given yet. */
 private class HandedTo(var key: String? = null)
+
+/** Home came back from a page over it, and nothing was pressed on it nor its rows arranged otherwise since ([untouched]). */
+private class ReturnToHome(var untouched: Boolean)
 
 /** Play's place in Home's focus memory: where Home starts. */
 private const val HERO_PLAY = "hero-play"

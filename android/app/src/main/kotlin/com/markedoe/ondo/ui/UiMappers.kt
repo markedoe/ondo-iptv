@@ -728,7 +728,16 @@ object UiMappers {
             tagSuggestion = CategoryFilter.suggestion(state, labels.viewerCodes, labels.locale),
             profile = state.activeProfile.takeIf { state.profiles.isNotEmpty() },
             carouselHidden = noCarousel,
+            rowsToCome = homeRowsToCome(state, order),
         )
+    }
+
+    /**
+     * Whether one of Home's rows left on ([order]) fills by itself: Trending with a TMDb token that TMDb takes (asked at
+     * each start, and again when it could not be reached), or a selection.
+     */
+    fun homeRowsToCome(state: OndoState, order: List<String>): Boolean = order.any { key ->
+        if (key == RowOrder.TRENDING) state.settings.tmdbToken != null && !state.tmdbRefused else Selections.idOfRow(key) != null
     }
 
     /**

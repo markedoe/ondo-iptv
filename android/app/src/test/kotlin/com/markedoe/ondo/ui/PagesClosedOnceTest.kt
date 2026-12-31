@@ -1,6 +1,7 @@
 package com.markedoe.ondo.ui
 
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -135,6 +136,32 @@ class PagesClosedOnceTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntil(10_000) { shown("home") && !shown("settings") }
+    }
+
+    /** The system's Back key pressed twice quickly likewise; then once a page; on Home, it is the system's: it leaves Ondo. */
+    @Test
+    fun theBackKeyPressedTwiceQuicklyClosesOnePageAndLeavesOndoFromHome() {
+        openSettings()
+        compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("rowOrderRow"))
+        compose.onNodeWithTag("rowOrderRow").performClick()
+        compose.waitUntil(10_000) { shown("rowOrder") && !shown("settings") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        backKey()
+        advance(60)
+        backKey()
+        repeat(20) { advance(50) }
+        assertFalse("Row order is closed", shown("rowOrder"))
+        assertTrue("Settings, under it, is still there", shown("settings"))
+        backKey()
+        repeat(20) { advance(50) }
+        assertTrue("Home, with one more press", shown("home") && !shown("settings"))
+        compose.activityRule.scenario.onActivity { assertFalse("Home leaves Back to the system", it.onBackPressedDispatcher.hasEnabledCallbacks()) }
+    }
+
+    private fun backKey() = compose.activityRule.scenario.onActivity {
+        it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
     }
 
     /** Every page goes back through `leavePage`, which ignores a press while the page is closing. */
