@@ -4,7 +4,7 @@ import IPTVCore
 import Observation
 
 /// The player's side of Live diagnostics (docs/DIAGNOSTICS.md): made when a player opens a stream while a session runs
-/// (`LiveDiagnostics.diagnostics(for:)`), never otherwise. It watches the controller's state, says once a second how the
+/// (`LiveDiagnostics.diagnostics(for:)`), or when a session starts while one plays, never otherwise. It watches the controller's state, says once a second how the
 /// playback goes, and is told the rest where it happens (errors, recovery, sources). It only reads values here: naming,
 /// writing and sending them is the session's, off the main actor.
 @MainActor
@@ -33,6 +33,10 @@ final class PlayerDiagnostics {
         self.session = session
         self.controller = controller
         tickedAt = session.now
+        // Only what happens from now on.
+        lostPictures = controller.health.lostPictures
+        loggedItem = controller.player.currentItem
+        loggedErrors = loggedItem?.errorLog()?.events.count ?? 0
         session.record(.playerCreated)
         read()
         watch()
@@ -185,7 +189,7 @@ final class PlayerDiagnostics {
     // MARK: Told
 
     /// The controller opens `url`, one of the item's addresses.
-    func opened(_ item: PlaybackItem, url: URL, engine: DiagEvent.Engine, index: Int, of count: Int) {
+    func opened(_ item: PlaybackItem, url: URL, engine: DiagEvent.Engine, index: Int, of count: Int, at position: Double? = nil) {
         let content: DiagEvent.Content = if item.isCatchup {
             .replay
         } else if item.isLive {
@@ -194,7 +198,7 @@ final class PlayerDiagnostics {
             item.reference.episodeID != nil ? .episode : .vod
         }
         session.record(.streamOpen(content: content, item: session.names.item(item.reference.itemKey), stream: session.names.stream(url),
-                                   engine: engine, address: index + 1, addresses: max(count, 1), position: item.startPosition ?? 0))
+                                   engine: engine, address: index + 1, addresses: max(count, 1), position: position ?? item.startPosition ?? 0))
     }
 
     /// AVPlayer failed: the numbers of its errors, never their messages.
@@ -249,11 +253,18 @@ extension PlayerController {
     /// A stream opens: told to the session of Live diagnostics from now on, when one runs.
     func attachDiagnostics() { diagnostics = LiveDiagnostics.shared.diagnostics(for: self) }
 
+    /// A session of Live diagnostics starts while this player has a stream open: it is told of it as it is now.
+    func followDiagnostics() {
+        guard let item, candidates.indices.contains(candidateIndex) else { return }
+        attachDiagnostics()
+        let engine: DiagEvent.Engine = activeEngine == .vlc ? .vlc : remuxServer == nil ? .avPlayer : .remux
+        diagnostics?.opened(item, url: candidates[candidateIndex], engine: engine, index: candidateIndex, of: candidates.count, at: currentTime)
+    }
+
     /// The player closed.
     func detachDiagnostics() {
-        guard let diagnostics else { return }
-        LiveDiagnostics.shared.forget(diagnostics)
-        diagnostics.detach()
+        LiveDiagnostics.shared.closed(self)
+        diagnostics?.detach()
     }
 }
 #endif

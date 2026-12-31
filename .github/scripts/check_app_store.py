@@ -57,7 +57,8 @@ submitted, its listing and its review notes are checked here, before any upload:
 11. Live diagnostics (docs/DIAGNOSTICS.md) is in the TestFlight edition only: the App Store edition compiles none of its
    code, screens or texts, and nothing at all of App/Diagnostics; project.yml, whose Info.plist both editions share, does
    not name its relay's key; the Fastfile reads the relay's address for the TestFlight edition only and takes the key out
-   around every build; the workflows give the secret to that edition's builds only; the address is written nowhere.
+   around every build; its texts are in App/Resources/Diagnostics.xcstrings, which project.yml leaves out of Release
+   builds and the Fastfile takes back for the TestFlight edition only; the workflows give the secret to that edition's builds only; the address is written nowhere.
 
 The addresses of the listing are checked to answer in the release workflow, before the upload.
 
@@ -65,6 +66,7 @@ Usage: check_app_store.py [repository root]. Exit code 1 lists each problem.
 """
 import datetime
 import plistlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -560,6 +562,20 @@ def check_diagnostics_relay(problems: list) -> None:
                         "one included; only fastlane writes it, for the TestFlight edition")
     fastfile = (ROOT / "fastlane/Fastfile").read_text(encoding="utf-8")
     lines = [line for line in fastfile.splitlines() if not line.strip().startswith("#")]
+    if (ROOT / "App/Resources/Diagnostics.xcstrings").exists() and \
+            not re.search(r"^\s+Release:\n\s+EXCLUDED_SOURCE_FILE_NAMES: Diagnostics\.xcstrings$", project, re.M):
+        problems.append("project.yml: a Release build must leave out the texts of Live diagnostics "
+                        "(EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings)")
+    if "INCLUDED_SOURCE_FILE_NAMES" in project or \
+            any("INCLUDED_SOURCE_FILE_NAMES" in line and not line.rstrip().endswith("if testflight_edition?") for line in lines):
+        problems.append("INCLUDED_SOURCE_FILE_NAMES takes the texts of Live diagnostics into the build: fastlane/Fastfile only, "
+                        'when EDITION is "testflight"')
+    localizable = ROOT / "App/Resources/Localizable.xcstrings"
+    if localizable.exists():
+        for key in json.loads(localizable.read_text(encoding="utf-8"))["strings"]:
+            if DIAGNOSTICS_CODE.search(f'"{key}"'):
+                problems.append(f"App/Resources/Localizable.xcstrings: {key!r} is a text of Live diagnostics, which the App Store "
+                                "edition would hold (it goes in Diagnostics.xcstrings)")
     reads = [line for line in lines if re.search(r"ENV\b.*ONDO_DIAGNOSTICS_RELAY", line)]
     if any(not line.rstrip().endswith("if testflight_edition?") for line in reads):
         problems.append("fastlane/Fastfile: ONDO_DIAGNOSTICS_RELAY must be read only when EDITION is \"testflight\"")

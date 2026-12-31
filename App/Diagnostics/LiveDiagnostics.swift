@@ -28,6 +28,8 @@ final class LiveDiagnostics {
     @ObservationIgnored private let makeClient: (URL) -> RelayClient
     /// The players telling this session what they do.
     @ObservationIgnored private var players: [PlayerDiagnostics] = []
+    /// The players with a stream open, held weakly: a session that starts follows them at once.
+    @ObservationIgnored private let openPlayers = NSHashTable<PlayerController>.weakObjects()
     /// Counts the times it was turned off or Ondo left: a code answered after either starts nothing.
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var isOffScreen = false
@@ -79,6 +81,7 @@ final class LiveDiagnostics {
         session = started
         started.record(DeviceFacts.sessionStart())
         started.start()
+        for controller in openPlayers.allObjects { controller.followDiagnostics() }
         #if os(macOS)
         // On a Mac, off the screen is every window hidden, minimised, closed or covered.
         occlusion = NotificationCenter.default.addObserver(forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -155,8 +158,9 @@ final class LiveDiagnostics {
 
     // MARK: Players
 
-    /// What tells the running session what `controller` does; nil while Live diagnostics is off.
+    /// `controller` opens a stream: what tells the running session what it does; nil while Live diagnostics is off.
     func diagnostics(for controller: PlayerController) -> PlayerDiagnostics? {
+        openPlayers.add(controller)
         guard let session else { return nil }
         if let known = controller.diagnostics, known.session === session { return known }
         let player = PlayerDiagnostics(session: session, controller: controller)
@@ -164,6 +168,9 @@ final class LiveDiagnostics {
         return player
     }
 
-    func forget(_ player: PlayerDiagnostics) { players.removeAll { $0 === player } }
+    func closed(_ controller: PlayerController) {
+        openPlayers.remove(controller)
+        players.removeAll { $0 === controller.diagnostics }
+    }
 }
 #endif

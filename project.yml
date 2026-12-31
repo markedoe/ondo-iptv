@@ -106,6 +106,10 @@ targets:
       configs:
         Debug:
           "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Resources/Ondo-macOS-Debug.entitlements
+        # The texts of Live diagnostics are not in the App Store edition; the TestFlight edition's build takes them back
+        # with INCLUDED_SOURCE_FILE_NAMES (fastlane/Fastfile, build_settings_args).
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings
 
   OndoTests:
     type: bundle.unit-test

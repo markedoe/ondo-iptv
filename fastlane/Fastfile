@@ -108,6 +108,8 @@ def build_settings_args(build_number)
   args << "MARKETING_VERSION=#{marketing_version}" if marketing_version
   # The TestFlight edition has downloads (FeatureFlags.downloads); the App Store edition, the one submitted, has not.
   args << "'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TESTFLIGHT_DOWNLOADS'" if testflight_edition?
+  # The texts of Live diagnostics, which a Release build leaves out (project.yml).
+  args << "INCLUDED_SOURCE_FILE_NAMES=Diagnostics.xcstrings" if testflight_edition?
   args.join(" ")
 end
 

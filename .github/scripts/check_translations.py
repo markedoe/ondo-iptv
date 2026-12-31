@@ -5,11 +5,13 @@
    NS…UsageDescription of project.yml) has a translation marked "translated" in each language of LANGUAGES (plural
    variations included). Stale keys (no longer in the code) are ignored, but a key the code shows (rule 2) may not be
    stale or marked not to translate.
+   Diagnostics.xcstrings, the texts only the TestFlight edition has, is checked the same way.
 2. Every literal shown by a localizing SwiftUI API in App/ (Text("…"), Label("…", …), Button("…"),
    .navigationTitle("…"), String(localized: "…"), Shelf(title: "…"), …) exists in the catalogue:
    a string added in the code but not in the catalogue appears in English in the other languages.
    A literal with interpolation ("\\(n) channels") is found by its catalogue key, where each interpolation is a
-   format specifier (%lld, %@, %lf…: the type is not known here, so any one fits).
+   format specifier (%lld, %@, %lf…: the type is not known here, so any one fits). A literal with a table
+   (`tableName: "Diagnostics"`, `table: "Diagnostics"`) is looked for in that catalogue.
 3. Every translation keeps the placeholders of its key (%@, %lld, %1$@…: same positions and types, no stray %,
    positional and plain ones never mixed): a %lld read as %@ crashes in that language only. A plural form may
    leave the number out (Arabic "one category") but adds none, and each language has exactly its plural forms
@@ -24,6 +26,9 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 CATALOGUE = ROOT / "App/Resources/Localizable.xcstrings"
+# The other tables of texts: a literal names its own (`tableName:`, `table:`).
+TABLES = {"Diagnostics": ROOT / "App/Resources/Diagnostics.xcstrings"}
+TABLE = re.compile(r'"?\s*,\s*table(?:Name)?:\s*"([^"]*)"')
 # Texts of Info.plist (the system's permission prompts), translated like the app's.
 INFO_PLIST_CATALOGUE = ROOT / "App/Resources/InfoPlist.xcstrings"
 SOURCES = ROOT / "App"
@@ -189,10 +194,11 @@ def checked(entry: dict) -> bool:
 
 
 def main() -> int:
-    strings = json.loads(CATALOGUE.read_text(encoding="utf-8"))["strings"]
+    main_strings = json.loads(CATALOGUE.read_text(encoding="utf-8"))["strings"]
     problems = []
 
-    catalogues = [(CATALOGUE.name, strings)]
+    tables = {name: json.loads(path.read_text(encoding="utf-8"))["strings"] for name, path in TABLES.items() if path.exists()}
+    catalogues = [(CATALOGUE.name, main_strings), *((TABLES[name].name, entries) for name, entries in tables.items())]
     prompts = {}
     if INFO_PLIST_CATALOGUE.exists():
         prompts = json.loads(INFO_PLIST_CATALOGUE.read_text(encoding="utf-8"))["strings"]
@@ -220,6 +226,10 @@ def main() -> int:
                 literal = match.group(1)
                 if "\\(" in literal:
                     literal = swift_literal(text, match.start(1) - 1)
+                table = TABLE.match(text, match.start(1) + len(literal))
+                catalogue = f"{table.group(1)}.xcstrings" if table else CATALOGUE.name
+                strings = tables.get(table.group(1), {}) if table else main_strings
+                if "\\(" in literal:
                     key = interpolated_key(literal)
                     if key is None:
                         continue  # only numbers or names, nothing to translate
@@ -227,7 +237,7 @@ def main() -> int:
                     found = [existing for existing in strings if key.fullmatch(existing)]
                     line = text.count("\n", 0, match.start()) + 1
                     if not found:
-                        problems.append(f"{path.relative_to(ROOT)}:{line}: {literal!r} has no key in Localizable.xcstrings "
+                        problems.append(f"{path.relative_to(ROOT)}:{line}: {literal!r} has no key in {catalogue} "
                                         "(its interpolations as %@, %lld…)")
                     elif not any(checked(strings[existing]) for existing in found):
                         problems.append(f"{path.relative_to(ROOT)}:{line}: {literal!r} is shown, but its key {found[0]!r} is "
@@ -238,14 +248,14 @@ def main() -> int:
                     continue  # symbols and numbers, example addresses, names
                 line = text.count("\n", 0, match.start()) + 1
                 if key not in strings:
-                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is not in Localizable.xcstrings")
+                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is not in {catalogue}")
                 elif not checked(strings[key]):
-                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is shown, but Localizable.xcstrings marks it "
+                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key!r} is shown, but {catalogue} marks it "
                                     "stale or not to translate, so it is never checked")
 
     for problem in problems:
         print(f"::error::{problem}")
-    print(f"{len(strings)} catalogue keys checked, {len(interpolated)} interpolated literals found by their key, "
+    print(f"{len(main_strings) + sum(map(len, tables.values()))} catalogue keys checked, {len(interpolated)} interpolated literals found by their key, "
           f"{len(problems)} problem(s).")
     return 1 if problems else 0
 

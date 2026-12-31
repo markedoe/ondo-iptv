@@ -1,6 +1,8 @@
 #if TESTFLIGHT_DOWNLOADS || DEBUG
 import SwiftUI
 
+// The texts are in Diagnostics.xcstrings, a table of their own that the App Store edition is built without (project.yml).
+
 /// What the Diagnostics screen says of a code, or of why a session ended.
 enum DiagnosticsMessage: Equatable {
     case answer(ClaimAnswer)
@@ -9,14 +11,14 @@ enum DiagnosticsMessage: Equatable {
     /// Nil for a session the viewer ended: nothing to say.
     var text: String? {
         switch self {
-        case .answer(.accepted): String(localized: "Code accepted: live diagnostics is on.")
-        case .answer(.refused): String(localized: "This code is wrong, already used or expired. Ask for a new one.")
-        case .answer(.tooMany): String(localized: "Too many tries, try again later.")
-        case .answer(.unreachable): String(localized: "The diagnostics relay could not be reached. Check the connection and try again.")
-        case .answer(.invalidCode): String(localized: "A diagnostics code is 6 digits.")
-        case .stopped(.appLeft): String(localized: "Live diagnostics turned itself off when Ondo left the screen.")
-        case .stopped(.sessionRefused): String(localized: "Live diagnostics stopped: the relay ended this session.")
-        case .stopped(.relayFull): String(localized: "Live diagnostics stopped: the relay holds no more for this session.")
+        case .answer(.accepted): String(localized: "Code accepted: live diagnostics is on.", table: "Diagnostics")
+        case .answer(.refused): String(localized: "This code is wrong, already used or expired. Ask for a new one.", table: "Diagnostics")
+        case .answer(.tooMany): String(localized: "Too many tries, try again later.", table: "Diagnostics")
+        case .answer(.unreachable): String(localized: "The diagnostics relay could not be reached. Check the connection and try again.", table: "Diagnostics")
+        case .answer(.invalidCode): String(localized: "A diagnostics code is 6 digits.", table: "Diagnostics")
+        case .stopped(.appLeft): String(localized: "Live diagnostics turned itself off when Ondo left the screen.", table: "Diagnostics")
+        case .stopped(.sessionRefused): String(localized: "Live diagnostics stopped: the relay ended this session.", table: "Diagnostics")
+        case .stopped(.relayFull): String(localized: "Live diagnostics stopped: the relay holds no more for this session.", table: "Diagnostics")
         case .stopped(.turnedOff): nil
         }
     }
@@ -82,7 +84,11 @@ struct DiagnosticsSection: View {
                 NavigationLink {
                     LiveDiagnosticsView()
                 } label: {
-                    Label("Diagnostics", systemImage: "waveform.path.ecg")
+                    Label {
+                        Text("Diagnostics", tableName: "Diagnostics")
+                    } icon: {
+                        Image(systemName: "waveform.path.ecg")
+                    }
                 }
                 .accessibilityIdentifier("diagnosticsLink")
             }
@@ -101,11 +107,13 @@ struct LiveDiagnosticsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Live diagnostics", isOn: Binding(get: { form.isOn }, set: { form.turn(on: $0) }))
+                Toggle(isOn: Binding(get: { form.isOn }, set: { form.turn(on: $0) })) {
+                    Text("Live diagnostics", tableName: "Diagnostics")
+                }
                     .accessibilityIdentifier("liveDiagnosticsSwitch")
                 if form.showsCodeField {
                     codeField
-                    Button("Start", action: start)
+                    Button(action: start) { Text("Start", tableName: "Diagnostics") }
                         .disabled(!form.canStart)
                         .accessibilityIdentifier("liveDiagnosticsStart")
                     if form.isChecking {
@@ -123,10 +131,10 @@ struct LiveDiagnosticsView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
-                    if form.showsCodeField { Text("Ask for a diagnostics code; it works once, for 10 minutes.") }
+                    if form.showsCodeField { Text("Ask for a diagnostics code; it works once, for 10 minutes.", tableName: "Diagnostics") }
                     // swiftlint:disable:next line_length
-                    Text("Sends the player's events to Ondo's diagnostics relay while it is on, to find out why a stream stops or loops. Off until you turn it on with a diagnostics code; it turns itself off as soon as Ondo leaves the screen.")
-                    Text("Only playback events are sent: never addresses, logins or titles.")
+                    Text("Sends the player's events to Ondo's diagnostics relay while it is on, to find out why a stream stops or loops. Off until you turn it on with a diagnostics code; it turns itself off as soon as Ondo leaves the screen.", tableName: "Diagnostics")
+                    Text("Only playback events are sent: never addresses, logins or titles.", tableName: "Diagnostics")
                 }
             }
             if let session = form.diagnostics.session {
@@ -138,14 +146,14 @@ struct LiveDiagnosticsView: View {
                         .textSelection(.enabled)
                         .accessibilityIdentifier("liveDiagnosticsSession")
                 } header: {
-                    Text("Session code")
+                    Text("Session code", tableName: "Diagnostics")
                 } footer: {
-                    Text("Sending. It turns itself off when Ondo leaves the screen or when you turn it off here.")
+                    Text("Sending. It turns itself off when Ondo leaves the screen or when you turn it off here.", tableName: "Diagnostics")
                 }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Diagnostics")
+        .navigationTitle(Text("Diagnostics", tableName: "Diagnostics"))
         .onChange(of: form.showsCodeField) { _, shown in codeFocused = shown }
         .onChange(of: form.code) { _, code in
             if typed != code { typed = code }
@@ -153,7 +161,7 @@ struct LiveDiagnosticsView: View {
     }
 
     private var codeField: some View {
-        TextField("Diagnostics code", text: $typed)
+        TextField(text: $typed) { Text("Diagnostics code", tableName: "Diagnostics") }
             #if os(iOS)
             .keyboardType(.numberPad)
             #endif
@@ -181,7 +189,7 @@ private struct LiveDiagnosticsMark: ViewModifier {
             if LiveDiagnostics.shared.session != nil {
                 HStack(spacing: 8) {
                     Circle().fill(.red).frame(width: 10, height: 10)
-                    Text("Diagnostics on").font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text("Diagnostics on", tableName: "Diagnostics").font(.caption.weight(.semibold)).foregroundStyle(.white)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)

@@ -105,6 +105,7 @@ enum DiagEvent: Sendable {
     func json(at milliseconds: Int) -> [String: Any] {
         let (kind, fields) = described
         var result = fields.compactMapValues { $0 }
+        assert(result["t"] == nil && result["type"] == nil, "\(kind.rawValue): a field named as the event's own would be lost")
         result["t"] = milliseconds
         result["type"] = kind.rawValue
         return result
@@ -120,7 +121,7 @@ enum DiagEvent: Sendable {
             return (.memory, ["usedMb": Int(bytes / 1_048_576)])
         case .networkAvailable: return (.networkAvailable, [:])
         case .networkLost: return (.networkLost, [:])
-        case .networkCapabilities(let network): return (.networkCapabilities, ["type": network.rawValue])
+        case .networkCapabilities(let network): return (.networkCapabilities, ["network": network.rawValue])
         case .queueDropped(let count): return (.queueDropped, ["events": count])
         case .batchRejected(let count, let reason): return (.batchRejected, ["events": count, "reason": reason.rawValue])
         case .playerCreated: return (.playerCreated, [:])

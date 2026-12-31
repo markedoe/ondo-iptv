@@ -116,6 +116,17 @@ class TranslationsTests(CheckTestCase):
                         "%lld items": french("%lld éléments")})
         self.assertPasses("translations")
 
+    def test_a_text_with_a_table_is_looked_for_in_its_catalogue(self):
+        self.write("App/Home.swift", 'Text("Session code", tableName: "Diagnostics")\nlet end = String(localized: "\\(count) left", table: "Diagnostics")\n')
+        self.catalogue({"Session code": french("Code"), "%lld left": french("%lld")})
+        self.assertFails("translations", "'Session code' is not in Diagnostics.xcstrings")
+        strings = {"Session code": french("Code"), "%lld left": french("%lld restants")}
+        self.write("App/Resources/Diagnostics.xcstrings", json.dumps({"sourceLanguage": "en", "strings": strings, "version": "1.0"}))
+        self.assertPasses("translations")
+        del strings["Session code"]["localizations"]["ar"]
+        self.write("App/Resources/Diagnostics.xcstrings", json.dumps({"sourceLanguage": "en", "strings": strings, "version": "1.0"}))
+        self.assertFails("translations", "no Arabic translation in Diagnostics.xcstrings: 'Session code'")
+
     def test_an_interpolated_text_needs_its_key(self):
         self.write("App/Home.swift", 'Text("\\(count) new things")\nText("\\(name) has \\(rows.filter { $0.on }.count) rows, '
                                      '\\(on ? "on" : "off") at 50%")\nText("\\(count)")\n')
@@ -828,6 +839,22 @@ class AppStoreTests(CheckTestCase):
         self.write("AppTests/RelayTests.swift", 'let relay = "https://some-relay.someone.workers' + '.dev"\n')
         self.assertFails("app_store", "AppTests/RelayTests.swift holds a relay's address")
         self.assertNotIn("some-relay", run("app_store", self.root)[1])
+
+    def test_the_texts_of_live_diagnostics_stay_out_of_the_app_store_edition(self):
+        self.write("App/Resources/Diagnostics.xcstrings", '{"sourceLanguage": "en", "strings": {"Live diagnostics": {}}, "version": "1.0"}')
+        self.assertFails("app_store", "project.yml: a Release build must leave out the texts of Live diagnostics")
+        excluded = "      configs:\n        Release:\n          EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings\n"
+        self.project(excluded)
+        self.assertPasses("app_store")
+        self.project(excluded + "          INCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings\n")
+        self.assertFails("app_store", "INCLUDED_SOURCE_FILE_NAMES takes the texts of Live diagnostics into the build")
+        self.project(excluded)
+        self.write("fastlane/Fastfile", self.RELAY_FASTFILE + '  args << "INCLUDED_SOURCE_FILE_NAMES=Diagnostics.xcstrings"\n')
+        self.assertFails("app_store", "INCLUDED_SOURCE_FILE_NAMES takes the texts of Live diagnostics into the build")
+        self.write("fastlane/Fastfile", self.RELAY_FASTFILE + '  args << "INCLUDED_SOURCE_FILE_NAMES=Diagnostics.xcstrings" if testflight_edition?\n')
+        self.assertPasses("app_store")
+        self.write("App/Resources/Localizable.xcstrings", '{"sourceLanguage": "en", "strings": {"Diagnostics on": {}}, "version": "1.0"}')
+        self.assertFails("app_store", "Localizable.xcstrings: 'Diagnostics on' is a text of Live diagnostics")
 
     RELAY_FASTFILE = (
         "  args << \"'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TESTFLIGHT_DOWNLOADS'\" if testflight_edition?\n\n"

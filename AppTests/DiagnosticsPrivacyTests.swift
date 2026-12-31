@@ -64,6 +64,13 @@ final class DiagnosticsPrivacyTests: XCTestCase {
         }
     }
 
+    /// It was sent as `type`, which the event's name then replaced.
+    func testTheNetworksKindIsSent() {
+        let json = DiagEvent.networkCapabilities(.cellular).json(at: 1)
+        XCTAssertEqual(json["network"] as? String, "cellular")
+        XCTAssertEqual(json["type"] as? String, "network.capabilities")
+    }
+
     func testAnErrorIsItsDomainAndNumberOnly() {
         XCTAssertEqual(ErrorCode.chain(error).map(\.text), ["NSURL -1011", "Other 403"])
         XCTAssertEqual(ErrorCode.chain(nil), [])

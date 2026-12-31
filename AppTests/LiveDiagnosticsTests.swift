@@ -70,9 +70,9 @@ final class RelayStub: URLProtocol {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { return data }
-            data.append(contentsOf: buffer.prefix(count))
+            let length = stream.read(&buffer, maxLength: buffer.count)
+            guard length > 0 else { return data }
+            data.append(contentsOf: buffer.prefix(length))
         }
     }
 }
@@ -329,6 +329,20 @@ final class LiveDiagnosticsTests: XCTestCase {
         XCTAssertEqual(session?.isOn, false)
         XCTAssertNil(controller.diagnostics)
         XCTAssertEqual(diagnostics.lastStop, .turnedOff)
+    }
+
+    func testAStreamAlreadyOpenIsFollowedWhenTheSessionStarts() async throws {
+        accepting()
+        let diagnostics = makeDiagnostics()
+        let (following, closed) = (playing(), playing())
+        closed.stop()
+        XCTAssertNil(following.diagnostics)
+        _ = await diagnostics.turnOn("123456")
+        XCTAssertTrue(following.diagnostics?.session === diagnostics.session)
+        XCTAssertNil(closed.diagnostics)
+        await diagnostics.session?.flush()
+        let types = RelayStub.requests.filter { $0.url.hasSuffix("/events") }.flatMap { Sent.events($0.body) }.compactMap { $0["type"] as? String }
+        XCTAssertTrue(types.contains("stream.open"), "\(types)")
     }
 
     func testNothingStartsWithoutAnAcceptedCode() async {

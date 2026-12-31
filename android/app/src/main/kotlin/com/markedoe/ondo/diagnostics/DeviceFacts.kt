@@ -68,7 +68,8 @@ object DeviceFacts {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 sink.event(
                     DiagEvent.NETWORK_CAPABILITIES,
-                    "type" to Word(type(capabilities)),
+                    // Not "type": that is the event's own name.
+                    "network" to Word(type(capabilities)),
                     "validated" to capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
                     "downKbps" to capabilities.linkDownstreamBandwidthKbps,
                 )
