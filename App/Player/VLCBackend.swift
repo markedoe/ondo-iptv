@@ -106,7 +106,8 @@ final class VLCBackend: NSObject {
     }
 
     /// Opens `url`, buffering `caching` seconds before the picture shows (and after a seek).
-    func load(url: URL, headers: HTTPHeaders, startPosition: Double?, isLive: Bool, caching: Double, autoplay: Bool = true) {
+    func load(url: URL, headers: HTTPHeaders, startPosition: Double?, isLive: Bool, caching: Double, autoplay: Bool = true,
+              subtitleDelay: Double = 0) {
         let media = VLCMedia(url: url)
         if let userAgent = headers.userAgent, !userAgent.isEmpty {
             media.addOption(":http-user-agent=\(userAgent)")
@@ -119,6 +120,8 @@ final class VLCBackend: NSObject {
         if let startPosition, startPosition > 5, !isLive {
             media.addOption(":start-time=\(Int(min(startPosition, 1e12)))")
         }
+        // Tenths of a second. Told before the stream opens, subtitles shown earlier need no pause of the picture later.
+        if subtitleDelay != 0 { media.addOption(":sub-delay=\(Int((subtitleDelay * 10).rounded()))") }
         lastEvent = nil
         player.media = media
         if autoplay { player.play() }
@@ -193,6 +196,13 @@ final class VLCBackend: NSObject {
 
     func selectSubtitleTrack(_ track: MediaTrack?) {
         player.currentVideoSubTitleIndex = Int32(track?.id ?? -1)
+    }
+
+    /// Shows VLC's own subtitles `seconds` later (earlier when negative). Each stream starts at 0 again, and VLC takes it
+    /// only once the stream is open.
+    func setSubtitleDelay(_ seconds: Double) {
+        let delay = Int((seconds * 1_000_000).rounded())
+        if player.currentVideoSubTitleDelay != delay { player.currentVideoSubTitleDelay = delay }
     }
 
     private static func tracks(names: [Any], indexes: [Any]) -> [MediaTrack] {

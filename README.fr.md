@@ -82,7 +82,7 @@ chaque changement de l'interface.
   **pause du direct** (fenêtre DVR HLS, sinon reprise via l'archive).
 - **Lecteur** : deux moteurs — **AVPlayer** (PiP, AirPlay, HDR) et **VLC** (MKV, AVI, TS…) avec bascule
   automatique —, **films MKV remuxés pour AVPlayer** sur iPhone et iPad (VLC les lit sur Mac), sans transcodage (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, **recherche de
+  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, synchronisation des sous-titres, **recherche de
   sous-titres en ligne** (OpenSubtitles, SubDL et SubSource avec votre clé, vérifiée auprès du service à l'enregistrement, Addic7ed sans clé, désactivé par défaut), format d'image,
   vitesse, minuterie, verrouillage, gestes (iPhone), paysage forcé, reconnexion automatique, bascule vers
   une autre version d'une chaîne morte, erreurs expliquées, écran verrouillé / touches média, raccourcis

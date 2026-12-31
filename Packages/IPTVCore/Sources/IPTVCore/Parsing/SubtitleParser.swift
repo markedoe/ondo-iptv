@@ -89,6 +89,20 @@ public enum SubtitleParser {
         return result
     }
 
+    /// When the line on screen may change next after `time`: a cue starts, or one on screen ends. Nil past the last one.
+    public static func nextChange(after time: Double, in cues: [SubtitleCue]) -> Double? {
+        var low = 0
+        var high = cues.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cues[mid].start <= time { low = mid + 1 } else { high = mid }
+        }
+        let start = low < cues.count ? cues[low].start : nil
+        // As far back as `cue(at:in:)` looks.
+        let end = cues[max(low - 4, 0)..<low].map(\.end).filter { $0 > time }.min()
+        return [start, end].compactMap { $0 }.min()
+    }
+
     /// Cue displayed at `time` (binary search, cues sorted by start).
     public static func cue(at time: Double, in cues: [SubtitleCue]) -> SubtitleCue? {
         var low = 0

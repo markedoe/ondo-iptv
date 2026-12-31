@@ -282,6 +282,10 @@ extension AppModel {
         controller.onTracksChosen = { [weak self] item, audio, subtitles, off in
             self?.rememberTracks(for: item, audio: audio, subtitles: subtitles, subtitlesOff: off)
         }
+        controller.keptSubtitleOffset = { [weak self] item, sourceID, file in self?.subtitleOffset(for: item, sourceID: sourceID, file: file) ?? 0 }
+        controller.onSubtitleOffset = { [weak self] item, sourceID, file, seconds in
+            self?.rememberSubtitleOffset(seconds, for: item, sourceID: sourceID, file: file)
+        }
         controller.enginePreference = settings.playerEngine
         controller.liveBufferSetting = settings.liveBuffer
         controller.vodBufferSetting = settings.vodBuffer

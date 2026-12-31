@@ -184,6 +184,15 @@ final class ProfileScopeTests: XCTestCase {
                            model.rememberTracks(for: item, audio: TrackPick(language: "fr"))
                        },
                        read: { model in Self.found(model.library.titleTracks.first.map { [$0.key, $0.audio?.language ?? ""] }) }),
+            PerProfile(name: "subtitle sync of a title", syncs: false,
+                       set: { model in
+                           let playlist = try XCTUnwrap(model.activePlaylist)
+                           let movie = try XCTUnwrap(model.content.movies.first)
+                           let item = PlaybackItem(reference: MediaReference(playlistID: playlist.id, type: .movie, itemID: movie.id),
+                                                   title: movie.name, streamURL: URL(string: "http://127.0.0.1:9/movie.mp4")!, isLive: false)
+                           model.rememberSubtitleOffset(0.5, for: item, sourceID: nil, file: nil)
+                       },
+                       read: { model in Self.found(model.library.subtitleOffsets.first.map { [$0.key, "\($0.seconds)"] }) }),
             PerProfile(name: "selections",
                        set: { _ = $0.saveSelection(id: nil, name: "Nineties", tags: ["decade:1990"], all: false, tabs: [SyncRows.movies]) },
                        read: { model in Self.found(model.profileSelections.first { $0.name == "Nineties" }.map { [$0.id] + $0.tags }) }),

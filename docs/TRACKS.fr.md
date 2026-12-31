@@ -66,6 +66,27 @@ n'en hérite pas. Ils restent sur l'appareil : la synchronisation ne transporte 
   choix de la personne. Un choix est gardé dans la bibliothèque du profil où la lecture a commencé, même si un autre
   profil a été ouvert entre-temps.
 
+## Synchronisation des sous-titres
+
+Des sous-titres en avance ou en retard se décalent dans le lecteur (menu audio et sous-titres, **Synchronisation des
+sous-titres**), par pas de 0,1 s, jusqu'à 60 s dans les deux sens, pendant que le film continue. Le décalage est gardé
+pour cette version du film ou de l'épisode (une autre version peut être un autre montage) et pour les sous-titres
+réglés (un fichier par son nom, ou ceux du flux), et retrouvé la fois suivante ; tout autre film démarre synchronisé.
+Il est gardé dans le document de bibliothèque du profil (`subtitleOffsets`, les 500 derniers), sur l'appareil seulement.
+
+Ce qu'Apple décale :
+
+- **Un fichier de sous-titres**, ouvert ou téléchargé : l'application le dessine, avec les deux moteurs.
+- **Les sous-titres du flux quand VLC le lit** : le délai des sous-titres de VLC. Pour les montrer plus tôt, VLC
+  retient l'image une fois, d'autant : 10 s plus tôt au maximum.
+- **Pas les sous-titres que le lecteur du système dessine lui-même** (HLS, MP4) : il n'a pas de délai pour eux. Les
+  dessiner dans l'application les retirerait d'AirPlay et de l'image dans l'image, et perdrait le style de sous-titres
+  choisi par la personne. Le lecteur ne propose rien pour eux ; Plus, Moteur de lecture, VLC le permet quand VLC sait
+  lire le flux.
+
+Un décalage ne corrige pas des sous-titres qui dérivent peu à peu : ils ont été faits pour une autre cadence d'images
+ou un autre montage, et il faut un autre fichier.
+
 ## Migration
 
 Les applications apprenaient une langue de son et une langue de sous-titres pour tout l'appareil, à chaque choix dans
