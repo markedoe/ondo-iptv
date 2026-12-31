@@ -132,6 +132,10 @@ def release(ident, hours, conclusion="success", sha="new", title=DELIVERY, statu
             "run_attempt": attempt, "head_branch": branch, "event": event, "updated_at": ago(hours)}
 
 
+def push(sha, hours, conclusion="success"):
+    return {"head_sha": sha, "conclusion": conclusion, "updated_at": ago(hours)}
+
+
 # The jobs of run 52871743867: the delivery was cancelled without a runner, everything after it skipped.
 LOST = [job("Long tests passed on this commit", "success", "GitHub Actions 1", [{"name": "Set up job"}], 1),
         job(rerun.DELIVERY_JOB, "cancelled", job_id=3),
@@ -143,7 +147,7 @@ class TestFlightDeliveryTest(unittest.TestCase):
     """`testflight`: main's newest commit ("new"; "new docs" ships the same app) gets its TestFlight edition."""
 
     def decide(self, runs, jobs=LOST, pushes=None, head="new"):
-        pushes = [{"head_sha": "new", "updated_at": ago(9)}] if pushes is None else pushes
+        pushes = [push("new", 9)] if pushes is None else pushes
         return rerun.testflight(runs, pushes, head, lambda a, b: a.split()[0] == b.split()[0], lambda run: jobs,
                                 annotations_of, NOW)
 
@@ -189,8 +193,32 @@ class TestFlightDeliveryTest(unittest.TestCase):
     def test_a_push_held_back_by_a_waiting_run_is_delivered_after_it(self):
         self.assertEqual(self.decide([release(7, 1, sha="old")])[0], START)
         # Its CI passed just now: Deliver sends it. Not passed: nothing.
-        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=[{"head_sha": "new", "updated_at": ago(0.1)}])[0])
-        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=[{"head_sha": "old", "updated_at": ago(9)}])[0])
+        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=[push("new", 0.1)])[0])
+        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=[push("old", 9)])[0])
+        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=[push("new", 9, "failure")])[0])
+        # A later push that ships the same app does not start the wait again.
+        self.assertEqual(self.decide([release(7, 1, sha="old")], pushes=[push("new docs", 0.1), push("new", 9)])[0], START)
+
+    def test_a_revert_is_judged_by_its_own_push(self):
+        # main is back to an app whose CI passed long ago: only the revert's push counts, and Deliver sends it.
+        pushes = [push("new revert", 0.1), push("old", 5), push("new", 9)]
+        self.assertIsNone(self.decide([release(7, 1, sha="old")], pushes=pushes, head="new revert")[0])
+
+    def test_a_delivery_pushed_out_while_it_waited_does_not_count(self):
+        # Cancelled in the queue by a newer waiting run (an App Review release, a status): it delivered nothing.
+        pushed_out = [release(9, 1, title="Release: status, testflight edition"), release(8, 2, "cancelled"),
+                      release(7, 5, sha="old")]
+        for jobs in ([], [job("Long tests passed on this commit", "cancelled")]):
+            self.assertEqual(self.decide(pushed_out, jobs)[0], START)
+
+    def test_only_main_and_version_tags_count(self):
+        # A Release run by hand on a branch says nothing about main's newest commit.
+        self.assertEqual(self.decide([release(8, 1, branch="claude/x"), release(7, 5, sha="old")])[0], START)
+        self.assertEqual(self.decide([release(8, 1, title=REVIEW, branch="claude/x"), release(7, 5, "failure")])[0], ("rerun", 7))
+
+    def test_a_missing_commit_is_not_the_same_app(self):
+        with mock.patch.object(rerun.subprocess, "run", lambda *_, **__: SimpleNamespace(returncode=128)):
+            self.assertFalse(rerun.ships_the_same("gone", "new"))
 
     def test_the_testflight_edition_follows_a_release_for_app_review(self):
         # "TestFlight edition again" held back by a run that delivered nothing. The same code already went to App Review:
@@ -203,7 +231,12 @@ class TestFlightDeliveryTest(unittest.TestCase):
         self.assertIsNone(self.decide([release(9, 1), review])[0])
 
     def test_what_is_started(self):
+        moved, closed = "moved", "closed"
         for runs, busy_later, expected in (
+                ([release(7, 1, "failure")], moved, None),
+                ([release(7, 1, sha="old")], moved, None),
+                ([release(7, 1, "failure")], closed, None),
+                ([release(7, 1, sha="old")], closed, None),
                 ([release(7, 1, "failure")], False, "gh api --method POST repos/o/r/actions/runs/7/rerun-failed-jobs"),
                 ([release(7, 1, sha="old")], False, "gh workflow run release.yml --repo o/r --ref main -f target=builds "
                                                     "-f edition=testflight -f external=true"),
@@ -221,17 +254,21 @@ class TestFlightDeliveryTest(unittest.TestCase):
                     return SimpleNamespace(stdout="", returncode=0)
                 if "release.yml/runs" in text:
                     reads.append(text)
-                    late = [release(9, 0, None, title=REVIEW, status="queued")] if busy_later and len(reads) > 1 else []
+                    late = [release(9, 0, None, title=REVIEW, status="queued")] if busy_later is True and len(reads) > 1 else []
                     answer = {"workflow_runs": late + runs}
                 elif "ci.yml/runs" in text:
-                    answer = {"workflow_runs": [{"head_sha": "new", "updated_at": ago(9)}]}
+                    answer = {"workflow_runs": [push("new", 9)]}
+                elif "commits/main" in text:
+                    answer = {"sha": "newer" if busy_later == moved else "new"}
                 elif "/jobs" in text:
                     answer = {"jobs": LOST}
                 else:
                     answer = [{"message": GITHUB}]
                 return SimpleNamespace(stdout=rerun.json.dumps(answer), returncode=0)
 
-            with self.subTest(expected=expected), mock.patch.object(rerun.subprocess, "run", run), \
+            with self.subTest(expected=expected, change=busy_later), \
+                    mock.patch.object(rerun, "closed_train", lambda: "Bump the version" if busy_later == closed else None), \
+                    mock.patch.object(rerun.subprocess, "run", run), \
                     mock.patch.dict(rerun.os.environ, {"GITHUB_REPOSITORY": "o/r"}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(rerun.main(["x", "testflight"]), 0)

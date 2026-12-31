@@ -190,11 +190,14 @@ il y a course, jamais sauté, relancé ni mis en quarantaine. Seule l'infrastruc
 - **Une livraison TestFlight** (même workflow, job *TestFlight edition of main delivered*) : après chaque run de *CI*,
   *Android* ou *Release*, quand aucun run de *Release* n'attend ni ne tourne, `rerun_unacquired.py testflight` vérifie
   que le dernier commit de `main` a eu son édition TestFlight. Une livraison dont le job macOS n'a jamais eu de machine
-  est relancée une fois ; si la deuxième tentative n'en a pas non plus, une nouvelle livraison part après six heures.
+  est relancée une fois ; si la deuxième tentative n'en a pas non plus, une nouvelle livraison part au premier run qui se
+  termine après six heures.
   Une livraison retenue parce qu'un autre run attendait est lancée. Celle qui a exécuté une étape puis échoué est
   laissée à un humain. Seule la cible `builds` en édition TestFlight, sur `main`, est lancée ainsi : jamais un run qui
   soumet à App Review (un tag, les cibles `submit` et `release`). Le script lit la nature d'un run dans son titre
-  (`run-name` de `release.yml`).
+  (`run-name` de `release.yml`). Quand Apple a approuvé la version que porte `main` (ou une plus haute), elle refuse tout
+  nouveau build de cette version : *Deliver* et ce job ne lancent alors rien et disent de monter la version
+  (`ship.py train`, lecture seule).
 
 Tests instables trouvés et corrigés (décembre 2026) :
 

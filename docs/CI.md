@@ -181,10 +181,12 @@ never skipped, retried or quarantined. Only infrastructure outside the tests is 
 - **A TestFlight delivery** (same workflow, job *TestFlight edition of main delivered*): after each *CI*, *Android* or
   *Release* run, once no *Release* run waits or runs, `rerun_unacquired.py testflight` checks that the newest commit of
   `main` got its TestFlight edition. A delivery whose macOS job never got a runner is started again once; if its second
-  attempt gets none either, a new delivery starts after six hours. A delivery held back because another run was waiting
+  attempt gets none either, a new delivery starts at the first run that ends after six hours. A delivery held back because another run was waiting
   is started. One that ran a step and failed is left to a human. Only target `builds` in the TestFlight edition, on
   `main`, is ever started: a run that submits for App Review (a tag, targets `submit` and `release`) never is. The
-  script reads what a run is from its title (`run-name` of `release.yml`).
+  script reads what a run is from its title (`run-name` of `release.yml`). When Apple has approved the version `main`
+  carries (or a higher one), it refuses any new build of it: *Deliver* and this job then start nothing and say to bump
+  the version (`ship.py train`, read only).
 
 Flaky tests found and fixed (December 2026):
 

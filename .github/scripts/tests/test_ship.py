@@ -2,7 +2,9 @@
 
 Run: python3 -m unittest discover -s .github/scripts/tests
 """
+import contextlib
 import importlib.util
+import io
 import os
 import re
 import shutil
@@ -601,6 +603,30 @@ class WorkflowTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("git"), "git is needed")
+class ClosedTrainTests(unittest.TestCase):
+    """Apple refuses a build of a version it approved (Release run 52931731400, 90186): no delivery is started for it."""
+
+    def test_only_an_approved_version_at_or_above_closes_it(self):
+        for state, name, closed in (("READY_FOR_SALE", "2.3.1", True), ("PENDING_DEVELOPER_RELEASE", "2.3.1", True),
+                                    ("REPLACED_WITH_NEW_VERSION", "2.4.0", True), ("READY_FOR_SALE", "2.3.0", False),
+                                    ("WAITING_FOR_REVIEW", "2.3.1", False), ("REJECTED", "2.3.1", False),
+                                    ("PREPARE_FOR_SUBMISSION", "2.3.1", False)):
+            for platform in ("IOS", "MAC_OS"):
+                with self.subTest(state=state, name=name, platform=platform):
+                    found = ship.closed_trains([version(platform, name, state)], "2.3.1")
+                    self.assertEqual(found, [f"{platform} {name}"] if closed else [])
+        self.assertEqual(ship.closed_trains(None, "2.3.1"), [])  # unread: the delivery goes
+
+    def test_the_message_and_the_exit_code(self):
+        current = ship.APPLE_VERSION.search((ship.SCRIPTS.parents[1] / "project.yml").read_text(encoding="utf-8")).group(1)
+        for versions, code in (([version("IOS", current, "READY_FOR_SALE")], 3), ([], 0), (None, 0)):
+            output = io.StringIO()
+            with mock.patch.object(ship, "read_apple", lambda: (versions, [])), \
+                    mock.patch.object(ship.sys, "argv", ["ship.py", "train"]), contextlib.redirect_stdout(output):
+                self.assertEqual(ship.main(), code)
+            self.assertEqual("Bump the version" in output.getvalue(), code == 3)
+
+
 class EvaluateTests(unittest.TestCase):
     """The whole decision on a real repository: the night's commit, the last tag, what changed in between."""
 
@@ -843,6 +869,19 @@ class EvaluateTests(unittest.TestCase):
         decision = self.evaluate_catchup()
         self.assertFalse(decision["human"])
         self.assertTrue(any("App Store Connect could not be read" in line for line in decision["lines"]))
+
+    def test_a_rejection_is_heard_whatever_stops_ship(self):
+        # The last tag's version was rejected: heard even when an earlier gate stops the rest.
+        self.apple = lambda: (SETTLED + [version("IOS", "2.0.0", "REJECTED")], [])
+        runs, production = self.runs, self.production
+        failed = {"ci.yml": [dict(night(self.tested), conclusion="failure")], "android.yml": [night(self.tested)]}
+        for name, now, tests in (("night", failed, production), ("unread", {}, production),
+                                 ("long tests", runs, {"ci": 1, "android": 1})):
+            with self.subTest(name):
+                self.runs, self.production = now, tests
+                decision = self.evaluate()
+                self.assertEqual((decision["platforms"], decision["human"]), ([], True), decision["lines"])
+                self.assertTrue(any("Apple rejected IOS 2.0.0" in line for line in decision["lines"]), decision["lines"])
 
     def test_no_catchup_of_a_baseline_tag(self):
         # The only tag is the baseline: Ship never submits it.

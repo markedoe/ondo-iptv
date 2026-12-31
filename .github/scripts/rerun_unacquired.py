@@ -16,17 +16,20 @@ queue instead, after any CI, Android or Release run, and leaves main's newest co
     its delivery job never got a runner, its first attempt is started again, once; when the second one never got a
     runner either, a new delivery starts once START_AGAIN_AFTER has passed; any other failure is a human's;
   - otherwise (Deliver or release.yml's job "TestFlight edition again" held back because a run was waiting, or a release
-    for App Review came after it) a new delivery starts, once the push's CI passed.
+    for App Review came after it) a new delivery starts, once the push's CI passed;
+  - whatever it would start, nothing starts when Apple has closed the version main carries (ship.py, closed_trains).
 Only a run on main whose title (release.yml, run-name) says it is a TestFlight delivery is ever started again, and a new
 one is always target builds, edition testflight: neither can submit anything for App Review.
 
 Usage: rerun_unacquired.py RUN_ID | testflight   (GH_TOKEN, GITHUB_REPOSITORY)
 """
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 RELEASE = ".github/workflows/release.yml"
 # release.yml's run-name for a TestFlight delivery (target builds, edition testflight), and the end of the title of a
@@ -85,15 +88,33 @@ def delivery_unacquired(run: dict, jobs: list, annotations_of) -> bool:
         and unacquired(red[0], annotations_of(red[0]))
 
 
+def never_started(run: dict, jobs: list) -> bool:
+    """A run cancelled while it waited in the release queue (a newer one took its place): none of its jobs ran."""
+    return run.get("conclusion") == "cancelled" and not any(job.get("steps") for job in jobs)
+
+
+def passed_push(pushes: list, head: str, ships_the_same, now: datetime) -> bool:
+    """Whether the newest push that changed what the apps ship is [head]'s app, its CI (or that of a later push of the
+    same app) passed long enough ago for Deliver to have sent it. [pushes]: newest first, whatever their conclusion."""
+    for push in pushes:
+        if not ships_the_same(push["head_sha"], head):
+            return False
+        if push.get("conclusion") == "success" and now - when(push) >= DELIVER_FIRST:
+            return True
+    return False
+
+
 def testflight(runs: list, pushes: list, head: str, ships_the_same, jobs_of, annotations_of, now: datetime) -> tuple:
     """(what to do, why) for the TestFlight edition of main's newest commit [head]: None, ("rerun", run id) or ("start",
-    whether the external testers get their build too). [runs]: Release's runs; [pushes]: CI's green runs of pushes to
-    main; `ships_the_same(a, b)`: whether two commits ship the same Apple app."""
+    whether the external testers get their build too). [runs]: Release's runs; [pushes]: CI's runs of pushes to main,
+    newest first; `ships_the_same(a, b)`: whether two commits ship the same Apple app."""
     if any(run.get("status") != "completed" for run in runs):
         return None, "a Release run waits or runs: its end leads back here"
     # One release runs at a time: the order they ended in is the order of their builds.
-    ended = sorted(runs, key=when)
-    last = next((run for run in reversed(ended) if run.get("display_title") in DELIVERY_TITLES), None)
+    ended = sorted((run for run in runs if run.get("head_branch") == "main" or
+                    (run.get("head_branch") or "").startswith("v")), key=when)
+    last = next((run for run in reversed(ended) if run.get("display_title") in DELIVERY_TITLES and
+                 not (run.get("conclusion") == "cancelled" and never_started(run, jobs_of(run)))), None)
     review = next((run for run in reversed(ended) if run.get("conclusion") == "success" and
                    (run.get("display_title") or "").endswith(REVIEW_TITLE_END)), None)
     if last and ships_the_same(last["head_sha"], head) and not (review and when(review) > when(last)):
@@ -109,7 +130,7 @@ def testflight(runs: list, pushes: list, head: str, ships_the_same, jobs_of, ann
         why = f"{name} was never given a runner"
     else:
         why = "main's newest commit has no TestFlight edition build after the last release"
-    if not any(now - when(push) >= DELIVER_FIRST and ships_the_same(push["head_sha"], head) for push in pushes):
+    if not passed_push(pushes, head, ships_the_same, now):
         return None, f"{why}, but its CI has not passed, or only just (Deliver sends it)"
     # The code of a release for App Review: its App Store edition already went to App Review, not to external testers.
     return ("start", not (review and ships_the_same(review["head_sha"], head))), why
@@ -118,10 +139,16 @@ def testflight(runs: list, pushes: list, head: str, ships_the_same, jobs_of, ann
 def ships_the_same(one: str, other: str) -> bool:
     if one == other:
         return True
-    code = subprocess.run(["git", "diff", "--quiet", one, other, "--", *APPLE_PATHS.split()]).returncode
-    if code not in (0, 1):
-        raise RuntimeError(f"{one} and {other} could not be compared")
-    return code == 0
+    # A commit git does not have (a branch rewritten since) is not the same app.
+    return subprocess.run(["git", "diff", "--quiet", one, other, "--", *APPLE_PATHS.split()]).returncode == 0
+
+
+def closed_train():
+    """Why Apple would refuse every build of the version main carries, or None (ship.py, which loads this file)."""
+    spec = importlib.util.spec_from_file_location("ship", Path(__file__).resolve().parent / "ship.py")
+    ship = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ship)
+    return ship.main_train()
 
 
 def deliver_testflight(repository: str) -> int:
@@ -132,12 +159,18 @@ def deliver_testflight(repository: str) -> int:
 
     head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     action, why = testflight(
-        release_runs(), gh_api(f"{base}/workflows/ci.yml/runs?event=push&branch=main&status=success&per_page=20")["workflow_runs"],
+        release_runs(), gh_api(f"{base}/workflows/ci.yml/runs?event=push&branch=main&per_page=50")["workflow_runs"],
         head, ships_the_same, lambda run: gh_api(f"{base}/runs/{run['id']}/jobs?per_page=100")["jobs"],
         lambda job: gh_api(f"repos/{repository}/check-runs/{job['id']}/annotations") or [], datetime.now(timezone.utc))
-    # Read again just before acting: a release may have started meanwhile.
+    closed = closed_train() if action else None
+    if closed:
+        print(f"::warning::{closed}")
+        return 0
+    # Read again just before acting: a release may have started, or main moved, meanwhile.
     if action and any(run.get("status") != "completed" for run in release_runs()):
         action, why = None, "a Release run has just started: its end leads back here"
+    if action and gh_api(f"repos/{repository}/commits/main")["sha"] != head:
+        action, why = None, "main has just moved: the next run that ends decides for its new commit"
     if not action:
         print(f"TestFlight: nothing to start: {why}")
         return 0
