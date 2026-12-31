@@ -262,6 +262,11 @@ public protocol MetadataStoring: AnyObject, Sendable {
     func titles(_ keys: [String]) -> [String: TitleMetadata]
     /// Adds or replaces titles.
     func save(_ titles: [TitleMetadata])
+    /// The overviews of the titles kept under these keys, by key. Kept apart from the titles, once each (by TMDb id): what
+    /// is read of many titles never goes through them.
+    func overviews(_ keys: [String]) -> [String: KeptOverview]
+    /// Keeps a title's overview, in place of the one kept before (in another language).
+    func saveOverview(_ overview: TitleOverview, of type: ContentType, tmdbID: Int, at date: Date)
     /// A title's directors and actors, in order.
     func credits(of titleKey: String) -> [CreditRecord]
     /// Replaces the credits of each of `titleKeys` (the keys of one title) and indexes their people.
@@ -330,6 +335,7 @@ public final class InMemoryMetadataStore: MetadataStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var seasons: [String: SeasonEpisodes] = [:]
     private var titleRows: [String: TitleMetadata] = [:]
+    private var overviewRows: [String: TitleOverview] = [:]
     private var creditRows: [String: [CreditRecord]] = [:]
     private var personRows: [String: PersonRecord] = [:]
     private var links: [String: Set<String>] = [:]
@@ -345,6 +351,18 @@ public final class InMemoryMetadataStore: MetadataStoring, @unchecked Sendable {
         lock.withLock {
             for title in titles { titleRows[title.key] = title }
         }
+    }
+
+    public func overviews(_ keys: [String]) -> [String: KeptOverview] {
+        lock.withLock {
+            titleRows.filter { keys.contains($0.key) }.mapValues { title in
+                KeptOverview(tmdbID: title.tmdbID, overview: title.tmdbID.flatMap { overviewRows[title.kind + ":" + String($0)] })
+            }
+        }
+    }
+
+    public func saveOverview(_ overview: TitleOverview, of type: ContentType, tmdbID: Int, at date: Date) {
+        lock.withLock { overviewRows[MetadataKey.tmdb(type, id: tmdbID)] = overview }
     }
 
     public func credits(of titleKey: String) -> [CreditRecord] {
@@ -420,6 +438,7 @@ public final class InMemoryMetadataStore: MetadataStoring, @unchecked Sendable {
     public func removeAll() {
         lock.withLock {
             titleRows = [:]
+            overviewRows = [:]
             creditRows = [:]
             personRows = [:]
             links = [:]

@@ -119,7 +119,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   with soft shades only (dark at the start side, darker towards the bottom), its title (TMDb's logo of the title in
   the app's language, else English, else one without words, crossfading from the name; the name without the
   provider's tags such as "|FR|" or "VFF" until then or without one), year and genres (else its category), TMDb's rating with its badge
-  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis.
+  (else the provider's), the date added (last changed for a series) in the app's language and two lines of synopsis (TMDb's in the app's language first, below).
   A title's page on a TV has the same title slot (its logo, else its name without the provider's tags, nothing moving
   when the logo arrives). Everywhere else a title shows as text (posters' captions, Continue watching, Search, a phone's
   title page, the player, Up next), it reads without the provider's tags too; the stored name is unchanged.
@@ -186,6 +186,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the provider's is missing or does not load, its trailer, rating with votes and the photos of its cast and directors
   (`TmdbClient.titleInfo`, one call, by the provider's TMDb id or the title; a series' `aggregate_credits`, every
   season's cast, and its creators, `created_by`), TMDb's people in Search, and a person's titles from TMDb's credits.
+  What a title is about is TMDb's overview in the app's language (`TitleOverview`, `ui/TitlePlots.kt`) on its page, in the
+  TV header and in Home's carousel; else the provider's text; TMDb's English one only when the provider gives none. It
+  comes in the same call (`translations`), in TMDb's names of the languages (`TmdbLanguage`: pt-BR, zh-CN…), and is kept
+  with its language in a table of its own (`overview`), read for the titles on screen only, never at launch; another
+  language or another match asks again when the title shows. A text on screen changes once at most, within two seconds of
+  showing (`SteadyPlot`), never while it is read. The same rules hold on Apple.
   The season a series' page shows gets TMDb's stills and names for the episodes its provider leaves without them
   (`TmdbClient.seasonEpisodes`, `/tv/{id}/season/{n}`, one call per season, kept as `tv:<id>:<season>`); every screen
   naming an episode shows its own title, without the series' name, tags or code (`EpisodeTitles`, as on Apple). What TMDb answers is kept on the device (`SqliteMetadataStore`, `metadata.sqlite`, like

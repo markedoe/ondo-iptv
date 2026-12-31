@@ -618,7 +618,7 @@ final class AppModel {
         if !force, let loaded = trendingLoadedFor, loaded.playlist == playlist.id, Date().timeIntervalSince(loaded.date) < 6 * 3600 {
             return
         }
-        let language = Locale.preferredLanguages.first ?? "en-US"
+        let language = tmdbLanguage
         let items: [TMDbItem]
         do {
             items = try await TMDbClient(credential: credential, http: http, language: language).trending()

@@ -14,6 +14,11 @@ final class TMDbMetadata {
 
     /// Titles by key (`MetadataKey`): read from the store, or fetched this session.
     var titles: [String: TitleMetadata] = [:]
+    /// What TMDb says the titles on screen are about, by title (`ShowcaseItem.id`): read from the store as a page or the
+    /// carousel shows them, never for the cards of a list.
+    var overviews: [String: TitleOverview] = [:]
+    /// The keys each of them was read under, found or not (`AppModel.isOverviewRead`).
+    var overviewKeys: [String: [String]] = [:]
     /// TMDb's episodes of a series' seasons (their stills and names), by the series' id, then by season number: the
     /// episodes the provider leaves without a picture or a title get TMDb's (`AppModel.shown(_:of:)`).
     var seasons: [String: [Int: [TMDbEpisode]]] = [:]
@@ -126,15 +131,58 @@ extension AppModel {
 
     /// What the store has for a title, at once (a page that opens shows it before anything is fetched).
     func showStoredMetadata(for item: ShowcaseItem) async {
+        await readStoredOverviews(of: [item])
         await readStoredMetadata(metadataKeys(for: item))
+    }
+
+    // MARK: - What a title is about
+
+    /// What `item` is about: TMDb's overview in the app's language, else the provider's text, else TMDb's English one.
+    /// Every screen that says it asks here, through `TitlePlot`.
+    func plot(of item: ShowcaseItem, details: MediaDetails?) -> ShownPlot? {
+        let listed: String?
+        switch item {
+        case .movie(let movie): listed = movie.plot
+        case .series(let series): listed = series.plot
+        }
+        let provider = [details?.plot, listed].compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return ShownPlot(provider: provider, tmdb: tmdbOverview(for: item))
+    }
+
+    /// TMDb's overview as far as this session knows, in the app's language.
+    func tmdbOverview(for item: ShowcaseItem) -> TitleOverview? {
+        guard isOverviewRead(for: item), let overview = tmdbMetadata.overviews[item.id], overview.language == tmdbLanguage else { return nil }
+        return overview
+    }
+
+    /// Whether the store was read for this title's overview: until then, a page does not show another text first. By its
+    /// name's key: another playlist's title can have the same id.
+    func isOverviewRead(for item: ShowcaseItem) -> Bool {
+        guard let keys = tmdbMetadata.overviewKeys[item.id] else { return false }
+        return keys.last == metadataKeys(for: item).last
+    }
+
+    /// Reads the overviews the store has of these titles, again once their keys change (their details give a TMDb id).
+    func readStoredOverviews(of items: [ShowcaseItem]) async {
+        let missing = items.map { (id: $0.id, keys: metadataKeys(for: $0)) }.filter { tmdbMetadata.overviewKeys[$0.id] != $0.keys }
+        guard !missing.isEmpty else { return }
+        let store = metadataStore
+        let language = tmdbLanguage
+        let wanted = missing.flatMap { $0.keys }
+        let kept = await Task.detached(priority: .userInitiated) { store.overviews(wanted) }.value
+        for (id, keys) in missing where tmdbMetadata.overviewKeys[id] != keys {
+            tmdbMetadata.overviews[id] = KeptOverview.overview(keys, in: kept, language: language)
+            tmdbMetadata.overviewKeys[id] = keys
+        }
     }
 
     private func isFresh(_ keys: [String]) -> Bool {
         keys.lazy.compactMap { self.tmdbMetadata.titles[$0] }.first.map { MetadataFreshness.isFresh($0) } ?? false
     }
 
-    private var tmdbLanguage: String {
-        Locale.preferredLanguages.first ?? "en-US"
+    /// The app's language as TMDb names it.
+    var tmdbLanguage: String {
+        TMDbLanguage.of(Locale.preferredLanguages.first ?? "en-US")
     }
 
     // MARK: - A page the viewer opens
@@ -146,8 +194,12 @@ extension AppModel {
         let keys = metadataKeys(for: item)
         guard !keys.isEmpty else { return }
         await readStoredMetadata(keys)
+        await readStoredOverviews(of: [item])
         let state = tmdbMetadata
-        guard hasTMDbKey, !state.isPaused, !isFresh(metadataKeys(for: item)) else { return }
+        // What it is about is not known in the app's language (kept in another one, for another title of that name, or
+        // before overviews were): asked again as it shows, never ahead for that alone.
+        let lacksOverview = tmdbTitle(for: item)?.status == .found && tmdbOverview(for: item) == nil
+        guard hasTMDbKey, !state.isPaused, lacksOverview || !isFresh(metadataKeys(for: item)) else { return }
         if let running = state.opened[item.id] ?? state.prefetching[item.id] {
             await running.value
             return
@@ -280,14 +332,20 @@ extension AppModel {
         let rows = keys.map { TitleMetadata(key: $0, kind: MetadataKey.kind(item.contentType), info: info, fetchedAt: now) }
         for row in rows { tmdbMetadata.titles[row.key] = row }
         tmdbMetadata.read.formUnion(keys)
+        tmdbMetadata.overviews[item.id] = info?.overview
+        tmdbMetadata.overviewKeys[item.id] = metadataKeys(for: item)
         // The posters' scores (`AppModel.posterScores`).
         updatePosterScores()
         let credits = info.map(CreditRecord.credits(of:)) ?? []
         let store = metadataStore
         let savedKeys = keys
+        let type = item.contentType
         await Task.detached(priority: .utility) {
             store.save(rows)
-            if info != nil { store.saveCredits(credits, for: savedKeys) }
+            if let info {
+                store.saveCredits(credits, for: savedKeys)
+                if let overview = info.overview { store.saveOverview(overview, of: type, tmdbID: info.tmdbID, at: now) }
+            }
         }.value
     }
 

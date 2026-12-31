@@ -134,7 +134,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   le bas), son titre (le logo du titre sur TMDb dans la langue de l'app, sinon en anglais, sinon sans texte, en fondu
   depuis le nom ; le nom sans les étiquettes du fournisseur comme « |FR| » ou « VFF » d'ici là ou sans logo), année et genres
   (sinon sa catégorie), la note de TMDb avec son badge (sinon celle du fournisseur), la date d'ajout (de dernière
-  modification pour une série) dans la langue de l'app et deux lignes de résumé. La page d'un titre sur TV a le même
+  modification pour une série) dans la langue de l'app et deux lignes de résumé (d'abord celui de TMDb dans la langue de l'app, voir plus bas). La page d'un titre sur TV a le même
   emplacement de titre (son logo, sinon son nom sans les étiquettes du fournisseur, rien ne bouge quand le logo
   arrive). Partout ailleurs où un titre s'affiche en texte (légendes des affiches, Reprendre, Recherche, page d'un
   titre sur téléphone, lecteur, À suivre), il se lit aussi sans les étiquettes du fournisseur ; le nom enregistré ne
@@ -212,7 +212,15 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   sa bande-annonce, sa note avec le nombre de votes et les photos de son casting et de ses réalisateurs
   (`TmdbClient.titleInfo`, un seul appel, par l'identifiant TMDb du fournisseur ou le titre ; pour une série, ses
   `aggregate_credits`, le casting de toutes ses saisons, et ses créateurs, `created_by`), les personnes de TMDb
-  dans la recherche, et les titres d'une personne d'après ses crédits TMDb. La saison qu'affiche la fiche d'une série
+  dans la recherche, et les titres d'une personne d'après ses crédits TMDb.
+  Le résumé d'un titre est celui de TMDb dans la langue de l'app (`TitleOverview`, `ui/TitlePlots.kt`) sur sa fiche, dans
+  l'en-tête sur TV et dans le carrousel de l'accueil ; sinon celui du fournisseur ; celui de TMDb en anglais seulement
+  quand le fournisseur n'en donne aucun. Il vient dans le même appel (`translations`), avec les noms de langues de TMDb
+  (`TmdbLanguage` : pt-BR, zh-CN…), et est gardé avec sa langue dans une table à part (`overview`), lue seulement pour les
+  titres à l'écran, jamais au démarrage ; une autre langue ou une autre correspondance le redemande quand le titre
+  s'affiche. Un texte à l'écran change une fois au plus, dans les deux secondes de son affichage (`SteadyPlot`), jamais
+  pendant sa lecture. Les mêmes règles valent sur Apple.
+  La saison qu'affiche la fiche d'une série
   reçoit de TMDb les images et les noms des épisodes que le fournisseur donne sans (`TmdbClient.seasonEpisodes`,
   `/tv/{id}/season/{n}`, un appel par saison, gardé sous `tv:<id>:<saison>`) ; chaque écran qui nomme un épisode
   montre son propre titre, sans le nom de la série, les étiquettes ni le code (`EpisodeTitles`, comme sur Apple). Les réponses de TMDb sont gardées sur

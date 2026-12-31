@@ -129,7 +129,8 @@ interface changes.
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a Trending
   row on Home; the release dates and votes of Home's carousel; for the titles of Home and the pages you open, TMDb's background image when the
   provider's is missing or broken, TMDb's trailer (in the app's language first, then English) when the provider
-  gives none, and the number of votes next to the rating; the cast's photos in a row on a title's page (a series' cast
+  gives none, TMDb's description in the app's language in place of the provider's (its English one only when the
+  provider gives none), and the number of votes next to the rating; the cast's photos in a row on a title's page (a series' cast
   of every season, its creators); for the season of a series you show, TMDb's picture and name of the episodes the
   provider gives without them; the people TMDb knows in Search, with their photo, and all
   the titles of the playlist on an actor's or a director's page, under their photo. What TMDb answers is kept on the
@@ -238,7 +239,8 @@ interface changes.
   ([docs/SYNC.md](docs/SYNC.md)).
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a
   Trending row on Home, the release dates and votes of Home's carousel, TMDb's background image when the provider's is missing or broken, TMDb's
-  trailer (in the app's language first) when the provider gives none, the number of votes next to the rating and photos
+  trailer (in the app's language first) when the provider gives none, TMDb's description in the app's language in place of
+  the provider's (its English one only when the provider gives none), the number of votes next to the rating and photos
   of the cast on a title's page (a series' cast of every season, its creators), TMDb's picture and name of the
   episodes a provider gives without them, the people TMDb knows in Search, and all the titles of the playlist on an actor's
   or a director's page. What TMDb answers is kept on the device (30 days, 7 for a title TMDb does not know): pages

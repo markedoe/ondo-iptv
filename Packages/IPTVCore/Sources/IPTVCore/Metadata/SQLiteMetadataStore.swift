@@ -10,13 +10,14 @@ import SQLite3
 /// release_date),
 /// `credit` (title_key, person_key, display_name, role, position, photo_url), `person` (person_key, display_name,
 /// tmdb_id, photo_url, fetched_at), `person_title` (person_key, title_key: the local people index) and `dead_image`
-/// (url, failed_at), `season` (key, fetched_at, episodes: TMDb's episodes of a season, `SeasonEpisodes.encode`). Dates are
-/// seconds since 1970.
+/// (url, failed_at), `season` (key, fetched_at, episodes: TMDb's episodes of a season, `SeasonEpisodes.encode`), `overview` (key, language, text,
+/// english, fetched_at: a title's overview, by its TMDb id, `TitleOverview`). Dates are seconds since 1970.
 public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
     /// Bumped when the tables change, or when what was kept must be asked again: 2 keeps the seasons' episodes, and a
     /// series' cast of every season (its credits kept before were its latest season's only); 3, the titles' release
-    /// dates (a file of version 2 keeps what it holds, its titles asked again as they show: `MetadataFreshness`).
-    static let schemaVersion: Int32 = 3
+    /// dates (a file of version 2 keeps what it holds, its titles asked again as they show: `MetadataFreshness`); 4, their
+    /// overviews, in a table of their own (a file of version 2 or 3 keeps what it holds).
+    static let schemaVersion: Int32 = 4
 
     public let fileURL: URL
     /// One connection, used by one call at a time.
@@ -66,10 +67,11 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
         sqlite3_busy_timeout(handle, 2_000)
         var version: Int32 = 0
         try run("PRAGMA user_version") { version = sqlite3_column_int($0, 0) }
-        if version == 2 {
-            // The release dates join the titles kept: nothing else changed, nothing is dropped.
+        if version == 2 || version == 3 {
+            // The release dates join the titles kept, then the overviews: nothing else changed, nothing is dropped.
             do {
-                try run("ALTER TABLE title ADD COLUMN release_date TEXT")
+                if version == 2 { try run("ALTER TABLE title ADD COLUMN release_date TEXT") }
+                try createOverviews()
                 try run("PRAGMA user_version = \(Self.schemaVersion)")
                 version = Self.schemaVersion
             } catch {
@@ -106,10 +108,18 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
         try run("CREATE INDEX person_title_by_title ON person_title (title_key)")
         try run("CREATE TABLE dead_image (url TEXT PRIMARY KEY NOT NULL, failed_at REAL NOT NULL)")
         try run("CREATE TABLE season (key TEXT PRIMARY KEY NOT NULL, fetched_at REAL NOT NULL, episodes TEXT NOT NULL)")
+        try createOverviews()
         try run("PRAGMA user_version = \(Self.schemaVersion)")
     }
 
-    private static let tables = ["title", "credit", "person", "person_title", "dead_image", "season"]
+    private func createOverviews() throws {
+        try run("""
+            CREATE TABLE IF NOT EXISTS overview (key TEXT PRIMARY KEY NOT NULL, language TEXT NOT NULL, text TEXT NOT NULL,
+            english INTEGER NOT NULL, fetched_at REAL NOT NULL)
+            """)
+    }
+
+    private static let tables = ["title", "credit", "person", "person_title", "dead_image", "season", "overview"]
 
     public func season(_ key: String) -> SeasonEpisodes? {
         var found: SeasonEpisodes?
@@ -174,6 +184,30 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
                               .real(title.fetchedAt.timeIntervalSince1970), .text(title.status.rawValue), .text(title.releaseDate)])
                 }
             }
+        }
+    }
+
+    public func overviews(_ keys: [String]) -> [String: KeptOverview] {
+        var found: [String: KeptOverview] = [:]
+        locked {
+            for chunk in Self.chunks(Array(Set(keys))) {
+                let sql = "SELECT title.key, title.tmdb_id, overview.language, overview.text, overview.english FROM title "
+                    + "LEFT JOIN overview ON overview.key = title.kind || ':' || title.tmdb_id WHERE title.key IN (\(Self.placeholders(chunk.count)))"
+                try run(sql, chunk.map { Value.text($0) }) { row in
+                    guard let key = Self.text(row, 0) else { return }
+                    let overview = Self.text(row, 2).map { TitleOverview(language: $0, text: Self.text(row, 3) ?? "", isEnglish: Self.int(row, 4) == 1) }
+                    found[key] = KeptOverview(tmdbID: Self.int(row, 1), overview: overview)
+                }
+            }
+        }
+        return found
+    }
+
+    public func saveOverview(_ overview: TitleOverview, of type: ContentType, tmdbID: Int, at date: Date) {
+        locked {
+            try run("INSERT OR REPLACE INTO overview (key, language, text, english, fetched_at) VALUES (?, ?, ?, ?, ?)",
+                    [.text(MetadataKey.tmdb(type, id: tmdbID)), .text(overview.language), .text(overview.text),
+                     .integer(overview.isEnglish ? 1 : 0), .real(date.timeIntervalSince1970)])
         }
     }
 

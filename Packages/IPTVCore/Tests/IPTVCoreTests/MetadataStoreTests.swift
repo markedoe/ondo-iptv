@@ -141,6 +141,29 @@ final class MetadataStoreTests: XCTestCase {
         store.save([TitleMetadata(key: "movie:9", kind: "movie", fetchedAt: Date(), releaseDate: "2026-11-02")])
         XCTAssertEqual(try SQLiteMetadataStore(directory: folder).titles(["movie:9"])["movie:9"]?.releaseDate, "2026-11-02")
     }
+
+    /// A file of the third version has no overviews: its titles stay, fresh, and theirs can be kept.
+    func testAFileOfTheThirdVersionKeepsItsTitlesAndGetsOverviews() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MetadataStoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file: URL
+        do {
+            let store = try SQLiteMetadataStore(directory: folder)
+            store.save([TitleMetadata(key: "movie:9", kind: "movie", tmdbID: 9, fetchedAt: Date(), releaseDate: "2026-11-02")])
+            file = store.fileURL
+        }
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(file.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "DROP TABLE overview", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "PRAGMA user_version = 3", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let store = try SQLiteMetadataStore(directory: folder)
+        XCTAssertTrue(MetadataFreshness.isFresh(try XCTUnwrap(store.titles(["movie:9"])["movie:9"], "the title is kept")))
+        XCTAssertEqual(store.overviews(["movie:9"])["movie:9"], KeptOverview(tmdbID: 9, overview: nil))
+        let overview = TitleOverview(language: "fr-FR", text: "Un gardien.")
+        store.saveOverview(overview, of: .movie, tmdbID: 9, at: Date())
+        XCTAssertEqual(store.overviews(["movie:9"])["movie:9"]?.overview, overview)
+    }
     #endif
 
     /// What every store must do.

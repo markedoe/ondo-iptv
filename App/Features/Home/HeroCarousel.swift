@@ -123,6 +123,7 @@ private struct HeroPage: View {
             content(details: details)
         }
         .foregroundStyle(.white)
+        .task { await model.readStoredOverviews(of: [item]) }
         .task(id: isCurrent) {
             if isCurrent { await model.loadTMDbMetadata(for: item) }
         }
@@ -176,12 +177,14 @@ private struct HeroPage: View {
                 FactsLine(facts: facts(details: details), badges: badges, color: .white.opacity(0.75))
                     .font(.subheadline)
             }
-            if !compact, let plot = details?.plot ?? item.plot, !plot.isEmpty {
-                Text(plot)
-                    .font(.callout)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(3)
-                    .frame(maxWidth: 520, alignment: .leading)
+            if !compact {
+                TitlePlot(item: item, details: details, isRead: isCurrent) { plot in
+                    Text(plot)
+                        .font(.callout)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(3)
+                        .frame(maxWidth: 520, alignment: .leading)
+                }
             }
             HStack(spacing: compact ? 10 : 12) {
                 playButton
@@ -302,13 +305,6 @@ private extension ShowcaseItem {
         switch self {
         case .movie(let movie): return movie.id
         case .series(let series): return series.id
-        }
-    }
-
-    var plot: String? {
-        switch self {
-        case .movie(let movie): return movie.plot
-        case .series(let series): return series.plot
         }
     }
 

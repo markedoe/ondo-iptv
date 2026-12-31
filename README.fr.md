@@ -138,8 +138,9 @@ chaque changement de l'interface.
   synchronisation) : une rangée Tendances sur l'accueil ; les dates de sortie et les votes du carrousel de
   l'accueil ; pour les titres de l'accueil et les
   fiches que vous ouvrez, l'image de fond de TMDb quand celle du fournisseur manque ou ne se charge pas, la
-  bande-annonce de TMDb (d'abord dans la langue de l'app, puis en anglais) quand le fournisseur n'en donne pas, et le
-  nombre de votes à côté de la note ; les photos du casting en rangée sur la fiche d'un titre (pour une série, le
+  bande-annonce de TMDb (d'abord dans la langue de l'app, puis en anglais) quand le fournisseur n'en donne pas, le
+  résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais seulement quand le fournisseur
+  n'en donne aucun), et le nombre de votes à côté de la note ; les photos du casting en rangée sur la fiche d'un titre (pour une série, le
   casting de toutes ses saisons et ses créateurs) ; pour la saison d'une série que vous affichez, l'image et le nom
   donnés par TMDb aux épisodes que le fournisseur laisse sans image ni titre ; les personnes que TMDb connaît dans la recherche, avec leur photo, et tous les
   titres de la playlist sur la page d'un acteur ou d'un réalisateur, sous sa photo. Les réponses de TMDb sont gardées
@@ -267,7 +268,8 @@ chaque changement de l'interface.
   synchronisation) : une rangée Tendances sur l'accueil, les dates de sortie et les votes du carrousel de l'accueil,
   l'image de fond de TMDb quand celle du
   fournisseur manque ou ne se charge pas, la bande-annonce de TMDb (d'abord dans la langue de l'app) quand le
-  fournisseur n'en donne pas, le nombre de votes à côté de la note et les photos du casting sur la fiche d'un titre
+  fournisseur n'en donne pas, le résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais
+  seulement quand le fournisseur n'en donne aucun), le nombre de votes à côté de la note et les photos du casting sur la fiche d'un titre
   (pour une série, le casting de toutes ses saisons et ses créateurs), l'image et le nom donnés par TMDb aux
   épisodes que le fournisseur laisse sans image ni titre, les personnes que TMDb connaît dans la recherche, et tous les titres de la playlist sur la page d'un acteur ou d'un
   réalisateur. Les réponses de TMDb sont gardées sur l'appareil (30 jours, 7 pour un titre que TMDb ne connaît pas) :
