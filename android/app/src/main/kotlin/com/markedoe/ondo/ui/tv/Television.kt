@@ -137,9 +137,11 @@ fun TvRow(content: @Composable () -> Unit) {
 
 /**
  * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): each row has one place, its focused card
- * [lead] pixels below the list's top (room for its row's name above it), wherever the remote comes from. A row that shows
- * whole with the list at its very top (the first one, right below the header) keeps the list there: [scrolled], how far
- * down the list is in pixels, null when not known.
+ * [lead] pixels below the list's top (room for its row's name above it), wherever the remote comes from. The first one
+ * keeps the list at its very top when it shows whole there, right below the header: [scrolled], how far down the list is
+ * in pixels, null when not known, and [firstEnd], where the list's first item ends with the list at its top. Only the
+ * first: on a tall window a short second row shows whole there too, and [scrolled] is known on the way down to it but
+ * not on the way back up.
  *
  * The answer never depends on how much of the card shows now: a scroll asks again at every frame and stops at the first
  * 0, so "already whole in view: stay" left the row wherever it first showed whole, lower or higher with the frames'
@@ -148,12 +150,17 @@ fun TvRow(content: @Composable () -> Unit) {
  * never touches the screen's bottom.
  */
 @ExperimentalFoundationApi
-class TvPinnedScrolling(private val lead: Float, private val edge: Float = 0f, private val scrolled: () -> Float? = { null }) : BringIntoViewSpec {
+class TvPinnedScrolling(
+    private val lead: Float,
+    private val edge: Float = 0f,
+    private val firstEnd: () -> Float = { 0f },
+    private val scrolled: () -> Float? = { null },
+) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         // Where the card's own end may come at most: its frame drawn grown around its middle stays above the edge.
         val end = containerSize - edge - size * CARD_FOCUS_SPILL
         val down = scrolled()
-        if (down != null && offset + down + size <= end) return if (down == 0f) 0f else -down
+        if (down != null && offset + down < firstEnd() && offset + down + size <= end) return if (down == 0f) 0f else -down
         return offset - lead.coerceAtMost((end - size).coerceAtLeast(0f))
     }
 }
@@ -200,12 +207,19 @@ fun TvPageTopList(edge: Dp, scrolled: () -> Float?, content: @Composable () -> U
 
 /**
  * [content]'s list scrolls as [TvPinnedScrolling] says on a TV, the focused card [lead] below its top and clear of
- * [edge] at its bottom ([scrolled]: how far down the list is, when known), or with [byRows] as [TvRowPivotScrolling]
+ * [edge] at its bottom ([scrolled]: how far down the list is, when known; [firstEnd]: where its first item ends), or with [byRows] as [TvRowPivotScrolling]
  * says, the focused row's start at [lead]; elsewhere, as it is.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, scrolled: () -> Float? = { null }, content: @Composable () -> Unit) {
+fun TvPinnedHeaderList(
+    lead: Dp,
+    byRows: Boolean = false,
+    edge: Dp = 0.dp,
+    firstEnd: () -> Float = { 0f },
+    scrolled: () -> Float? = { null },
+    content: @Composable () -> Unit,
+) {
     if (LocalBringIntoViewSpec.current !== TvScrolling) {
         content()
         return
@@ -214,7 +228,8 @@ fun TvPinnedHeaderList(lead: Dp, byRows: Boolean = false, edge: Dp = 0.dp, scrol
     val pixels = with(density) { lead.toPx() }
     val edgePixels = with(density) { edge.toPx() }
     val down by rememberUpdatedState(scrolled)
-    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels) { down() } }
+    val end by rememberUpdatedState(firstEnd)
+    val spec = remember(pixels, edgePixels, byRows) { if (byRows) TvRowPivotScrolling(pixels) else TvPinnedScrolling(pixels, edgePixels, firstEnd = { end() }) { down() } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 

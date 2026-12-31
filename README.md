@@ -238,7 +238,7 @@ interface changes.
   ([docs/SYNC.md](docs/SYNC.md)).
 - **TMDb**, with the viewer's own token (Settings → TMDb, checked with TMDb when saved, carried by sync): a
   Trending row on Home, the release dates and votes of Home's carousel, TMDb's background image when the provider's is missing or broken, TMDb's
-  trailer (in the app's language first) when the provider gives none, the number of votes next to the rating, photos
+  trailer (in the app's language first) when the provider gives none, the number of votes next to the rating and photos
   of the cast on a title's page (a series' cast of every season, its creators), TMDb's picture and name of the
   episodes a provider gives without them, the people TMDb knows in Search, and all the titles of the playlist on an actor's
   or a director's page. What TMDb answers is kept on the device (30 days, 7 for a title TMDb does not know): pages

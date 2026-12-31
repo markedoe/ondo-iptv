@@ -469,10 +469,17 @@ fun TvHomeScreen(
                     }
                 }
             }
+            // Where the first item ends with the rows at their top: known while it shows, as [scrolled] is.
+            val firstEnd: () -> Float = {
+                Snapshot.withoutReadObservation {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { (info.beforeContentPadding + it.size).toFloat() } ?: 0f
+                }
+            }
             CompositionLocalProvider(LocalFocusedTitle provides focus) {
                 // Under the frame, the focused card lands at the same place at every press, never down to the screen's
                 // bottom: the rows run to it, the 5 % a TV may crop kept below the focused card.
-                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
+                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, firstEnd = firstEnd, scrolled = scrolled, content = rows)
                 // Without it, the first row (or the message's button) keeps Home at its very top, its header whole.
                 else TvPageTopList(edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
             }

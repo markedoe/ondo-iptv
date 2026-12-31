@@ -260,6 +260,33 @@ class TvHomeDownFromHeroTest {
         rests(shelves[1], "Down twice from Play")
     }
 
+    /** The same on a taller window, where the two first rows, short ones, both show whole with the rows at their top. */
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land-television-xhdpi")
+    fun aShortSecondRowRestsAtOnePlaceOnATallWindowToo() {
+        val home = state(RowOrder.HOME_CONTINUE_MOVIES)
+        val shelves = home.shownRows.map { kinds.getValue(it) }
+        assertEquals("two rows of short cards first", listOf("shelfResumeMovies", "shelfResumeSeries"), shelves.take(2))
+        show(home)
+        onPlay()
+        val places = mutableMapOf<String, Dp>()
+        fun rests(shelf: String, step: String) {
+            advance(1_500)
+            assertTrue("$step: the focus in $shelf", focusedIn(shelf))
+            val top = bounds(shelf).top
+            val place = places.getOrPut(shelf) { top }
+            assertTrue("$step: $shelf at $top, not at its place, $place", (top - place).value in -0.5f..0.5f)
+        }
+        for (shelf in shelves.take(3)) {
+            press(Key.DirectionDown)
+            rests(shelf, "Down")
+        }
+        for (shelf in listOf(shelves[1], shelves[0])) {
+            press(Key.DirectionUp)
+            rests(shelf, "Up")
+        }
+    }
+
     /** The featured titles, counting the frames that compose their frame again: each reads how many there are. */
     private class CountedPages(private val pages: List<HeroPage>) : AbstractList<HeroPage>() {
         var reads = 0

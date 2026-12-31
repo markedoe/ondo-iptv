@@ -99,8 +99,8 @@ class CarouselReleasesEverySurfaceTest {
             home.hero.map { it.item.title },
         )
         // The facts say when it came out, and why a series is there (its latest episode, not the year it started).
-        assertEquals("Movie · 7 Oct · ★ 8.1 · TMDb 8.0 (4,000)", home.hero.first().meta)
-        assertEquals("Series · New episode · 5 Oct · ★ 7.2 · TMDb 7.9 (800) · Mystery", home.hero.first { it.item.title == "Blue Horizon" }.meta)
+        assertEquals("Movie · 7 Oct · ★ 8.1 · TMDb 8.0", home.hero.first().meta)
+        assertEquals("Series · New episode · 5 Oct · ★ 7.2 · TMDb 7.9 · Mystery", home.hero.first { it.item.title == "Blue Horizon" }.meta)
         var shown by mutableIntStateOf(0)
         compose.setContent { CompositionLocalProvider(LocalCarouselAutoAdvance provides false) { surfaces[shown].second() } }
         for ((index, surface) in surfaces.withIndex()) {
