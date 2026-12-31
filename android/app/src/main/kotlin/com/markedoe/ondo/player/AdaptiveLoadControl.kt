@@ -15,7 +15,8 @@ import com.markedoe.ondo.core.playback.RebufferPolicy
 /**
  * The automatic buffer: Media3's own [DefaultLoadControl], with a longer wait after each rebuffering once the
  * provider has stopped twice ([RebufferPolicy]). Media3 keeps deciding: it is asked as if the longer wait were its
- * own, so its rule for a buffer already full still lets playback start. Called on the player's thread.
+ * own, so its rule for a buffer already full still lets playback start. Never more than [room] either way, and then
+ * playback starts with what there is. [policy] is null for a length chosen in Settings. Called on the player's thread.
  *
  * Every method the player calls is forwarded by hand: Kotlin's `by` delegation skips Java default methods, and
  * `LoadControl`'s defaults throw.
@@ -23,8 +24,9 @@ import com.markedoe.ondo.core.playback.RebufferPolicy
 @UnstableApi
 class AdaptiveLoadControl(
     private val base: DefaultLoadControl,
-    private val policy: RebufferPolicy,
-    private val onRaised: () -> Unit,
+    private val policy: RebufferPolicy?,
+    private val room: BufferRoom? = null,
+    private val onRaised: () -> Unit = {},
 ) : LoadControl {
     override fun onPrepared(playerId: PlayerId) = base.onPrepared(playerId)
 
@@ -41,18 +43,19 @@ class AdaptiveLoadControl(
 
     override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = base.retainBackBufferFromKeyframe(playerId)
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = base.shouldContinueLoading(parameters)
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = base.shouldContinueLoading(parameters) && !isFull
 
     override fun shouldContinuePreloading(playerId: PlayerId, timeline: Timeline, mediaPeriodId: MediaSource.MediaPeriodId, bufferedDurationUs: Long): Boolean =
         base.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
-        val wait = policy.waitUs(
+        val wait = policy?.waitUs(
             rebuffering = parameters.rebuffering,
             rebufferStartedAtMs = parameters.lastRebufferRealtimeMs.takeIf { it != C.TIME_UNSET },
             targetLiveOffsetUs = parameters.targetLiveOffsetUs.takeIf { it != C.TIME_UNSET },
             onRaised = onRaised,
         )
+        if (isFull) return true
         if (wait == null || wait <= MEDIA3_WAIT_US) return base.shouldStartPlayback(parameters)
         // Media3 plays again from 2 s buffered: the buffered length is scaled so that this happens at `wait`.
         val scaled = parameters.bufferedDurationUs * MEDIA3_WAIT_US / wait
@@ -71,6 +74,8 @@ class AdaptiveLoadControl(
             ),
         )
     }
+
+    private val isFull: Boolean get() = room != null && room.allocator.totalBytesAllocated >= room.limitBytes
 
     private companion object {
         const val MEDIA3_WAIT_US = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS * 1_000L

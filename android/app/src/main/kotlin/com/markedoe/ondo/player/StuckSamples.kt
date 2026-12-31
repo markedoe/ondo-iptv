@@ -10,7 +10,7 @@ import com.markedoe.ondo.diagnostics.DiagnosticsSink
 /** What [StuckPlayer] looks at, read from the player. */
 @OptIn(UnstableApi::class)
 internal object StuckSamples {
-    fun of(player: ExoPlayer, nowMs: Long, positionSeconds: Double, wantsToPlay: Boolean): StuckPlayer.Sample {
+    fun of(player: ExoPlayer, nowMs: Long, positionSeconds: Double, wantsToPlay: Boolean, live: Boolean): StuckPlayer.Sample {
         val video = player.videoDecoderCounters?.also(DecoderCounters::ensureUpdated)
         val audio = player.audioDecoderCounters?.also(DecoderCounters::ensureUpdated)
         return StuckPlayer.Sample(
@@ -20,6 +20,7 @@ internal object StuckSamples {
             aheadMs = player.totalBufferedDuration,
             loading = player.isLoading,
             wantsToPlay = wantsToPlay,
+            live = live,
             sound = sound(video, audio),
         )
     }
@@ -27,7 +28,6 @@ internal object StuckSamples {
     /** The sound of a picture that shows, from the decoders' own counts. */
     fun sound(video: DecoderCounters?, audio: DecoderCounters?): StuckPlayer.Sound = when {
         audio == null || video == null || video.renderedOutputBufferCount == 0 || audio.renderedOutputBufferCount > 0 -> StuckPlayer.Sound.PLAYS
-        audio.queuedInputBufferCount == 0 || audio.skippedOutputBufferCount > 0 -> StuckPlayer.Sound.ABSENT
         else -> StuckPlayer.Sound.SILENT
     }
 

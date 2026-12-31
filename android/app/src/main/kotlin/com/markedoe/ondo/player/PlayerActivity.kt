@@ -801,7 +801,7 @@ class PlayerActivity : ComponentActivity() {
                     // What recovery is doing, said without taking the remote or stopping anything.
                     // A phone's controls stay in reach under it, and under the question below.
                     val raised = !television && controls.shown
-                    (recovery?.notice ?: liveNotice ?: RecoveryNotice.WithoutSound.takeIf { withoutSound })?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
+                    (RecoveryNotice.WithoutSound.takeIf { withoutSound } ?: recovery?.notice ?: liveNotice)?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
                         RecoveryPill(it, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = if (raised) LineBelowTitle else 16.dp, end = 16.dp))
                     }
                     // The question shows as soon as it is due, over whatever is open ([offerAnotherSource] closed the controls).
@@ -1002,7 +1002,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** A subtitle downloaded from the panel: the video starts again where it is, with it, and it shows. */
-    private fun loadSubtitle(titleKey: String?, chosen: com.markedoe.ondo.data.ChosenSubtitle) {
+    @VisibleForTesting
+    internal fun loadSubtitle(titleKey: String?, chosen: com.markedoe.ondo.data.ChosenSubtitle) {
         // Downloaded for a title that no longer plays: kept for it, not shown over this one.
         if (!SideLoadedSubtitle.sameTitle(titleKey, request.progressKey)) return
         val exoPlayer = player ?: return
@@ -1382,23 +1383,26 @@ class PlayerActivity : ComponentActivity() {
      * keeps Media3's own durations, and waits longer before playing again once the provider has stopped twice.
      */
     private fun loadControl(): LoadControl {
-        val (targetBytes, usedBytes) = bufferBudget
-        reporter.note("buffer up to ${targetBytes / MEGABYTE} MB (app memory ${usedBytes / MEGABYTE} of ${Runtime.getRuntime().maxMemory() / MEGABYTE} MB used)")
+        val heap = bufferRoom.open()
+        reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB (app memory ${heap.usedBytes / MEGABYTE} of ${heap.maxBytes / MEGABYTE} MB used)")
         val main = Handler(Looper.getMainLooper())
-        return playerLoadControl(request.bufferSeconds, request.isLive, targetBytes) { raisedMs ->
+        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom) { raisedMs ->
             // From the player's thread: the reporter lives on the main one.
             main.post { reporter.note("second rebuffering: waits ${raisedMs / 1_000} s of video before playing again") }
         }
     }
 
-    /**
-     * The buffer's size in bytes and the app memory in use, measured once, before the first player: measured again at a
-     * channel change, the memory of the player just released (not collected yet) would shrink each new buffer.
-     */
-    private val bufferBudget: Pair<Int, Long> by lazy {
-        val runtime = Runtime.getRuntime()
-        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
-        PlaybackBuffer.targetBytes(runtime.maxMemory(), usedBytes) to usedBytes
+    /** The memory of the buffer, the same blocks for each player of this screen. */
+    private val bufferRoom = BufferRoom()
+
+    /** Twice a second: the buffer keeps to the room the app's memory has; a collection that stopped the app is said. */
+    private fun watchMemory(exoPlayer: ExoPlayer) {
+        val limit = bufferRoom.limitBytes
+        val collected = bufferRoom.sample()
+        if (bufferRoom.limitBytes != limit) reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB now")
+        if (collected == null) return
+        reporter.note("app memory collected: all stopped ${collected.stoppedMs} ms")
+        BufferDiagnostics.collected(diagnosticsSink, exoPlayer, collected, bufferRoom)
     }
 
     /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
@@ -1433,11 +1437,15 @@ class PlayerActivity : ComponentActivity() {
     internal fun rebuildPlayer() {
         // Paused a moment by the switch of the screen's frame rate, it is still meant to play.
         val paused = player?.let { !it.playWhenReady && frameRateSwitch !== it } == true
+        val speed = player?.playbackParameters
+        // The downloaded subtitle that shows is chosen again when the new player opens it ([play]).
+        if (sideLoaded != null && player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true) sideLoadFresh = true
         player?.release()
         session?.release()
         videoDecoderName = null
         audioDecoderName = null
         val exoPlayer = buildPlayer()
+        speed?.let { exoPlayer.playbackParameters = it }
         if (paused) exoPlayer.pause()
         player = exoPlayer
         raisedSubtitles?.follow(exoPlayer)
@@ -1992,7 +2000,7 @@ class PlayerActivity : ComponentActivity() {
     private fun watchStuck(exoPlayer: ExoPlayer, playing: Boolean) {
         // Being opened again, or the error is on screen: nothing to watch.
         val watched = playing && errorMessage == null && liveOpening == null && recovery?.isPlaying != false
-        val verdict = stuckPlayer.sample(StuckSamples.of(exoPlayer, SystemClock.elapsedRealtime(), mediaSeconds(exoPlayer), watched))
+        val verdict = stuckPlayer.sample(StuckSamples.of(exoPlayer, SystemClock.elapsedRealtime(), mediaSeconds(exoPlayer), watched, request.isLive))
         if (verdict == StuckPlayer.Verdict.FINE) return
         reporter.note("stuck with ${exoPlayer.totalBufferedDuration / 1_000} s ahead: $verdict")
         StuckSamples.tell(diagnosticsSink, exoPlayer, verdict)
@@ -2148,6 +2156,7 @@ class PlayerActivity : ComponentActivity() {
     /** Twice a second: what arrived, where the picture is, the pictures shown and lost. */
     private fun sampleHealth() {
         val exoPlayer = player ?: return
+        watchMemory(exoPlayer)
         val playing = exoPlayer.playWhenReady && exoPlayer.playerError == null &&
             exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
@@ -2323,7 +2332,6 @@ class PlayerActivity : ComponentActivity() {
         val state = exoPlayer.playbackState
         val meantToPlay = exoPlayer.playWhenReady || frameRateSwitch === exoPlayer
         if (!meantToPlay || (state != Player.STATE_BUFFERING && state != Player.STATE_READY)) return
-        val (targetBytes, _) = bufferBudget
         val lines = listOfNotNull(
             "Playing: " + (request.kind ?: if (request.isLive) "live channel" else "film"),
             exoPlayer.videoFormat?.let(PlaybackDetails::video),
@@ -2331,7 +2339,7 @@ class PlayerActivity : ComponentActivity() {
             exoPlayer.audioFormat?.let(PlaybackDetails::audio),
             PlaybackDetails.decoders(videoDecoderName, audioDecoderName),
             "Tunneling: ${if (tunneling(exoPlayer)) "on" else "off"}",
-            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${targetBytes / MEGABYTE} MB",
+            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${bufferRoom.limitBytes / MEGABYTE} MB",
         )
         val context = applicationContext
         PlayingNow.later {
@@ -2525,6 +2533,7 @@ class PlayerActivity : ComponentActivity() {
         raisedSubtitles = null
         session?.release()
         player?.release()
+        bufferRoom.close()
         session = null
         player = null
         clearPlayingNow()

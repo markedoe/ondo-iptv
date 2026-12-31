@@ -92,6 +92,7 @@ playback](#report-a-playback-problem-android) in memory, never on the disk, and 
 |---|---|---|
 | `session.start` | all | `app`, `versionCode`, `model` (manufacturer and model), `android`, `sdk`, `tv`, `network` (wifi, ethernet, cellular, vpn, other, none), `maxHeapMb` |
 | `memory` (every 10 s) | all | `javaUsedMb`, `javaMaxMb`, `nativeUsedMb`, `nativeHeapMb`; since the app started, `gcCount`, `gcMs`, `gcBlockingCount`, `gcBlockingMs` (garbage collections, and those the app waited for) |
+| `memory.blocked` (player open) | Android | a garbage collection the whole app waited for, what plays too: `stoppedMs`, `beforeMb`, `afterMb`, `playing`, `positionMs`, `aheadMs`, `bufferMb` (what the player's buffer holds) and `limitMb` (what it may) |
 | `memory.trim`, `thermal` | Android | Android asks for memory: `level`; the device's heat: `status` (0 none to 6 shutdown, Android 10 and later) |
 | `network.available`, `network.lost`, `network.capabilities` | all | `network` (as in `session.start`), `validated`, `downKbps` |
 | `player.created` | all | a new player (each title, each rebuild) |
