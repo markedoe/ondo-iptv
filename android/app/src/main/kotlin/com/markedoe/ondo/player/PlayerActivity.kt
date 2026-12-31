@@ -1360,23 +1360,26 @@ class PlayerActivity : ComponentActivity() {
      * keeps Media3's own durations, and waits longer before playing again once the provider has stopped twice.
      */
     private fun loadControl(): LoadControl {
-        val (targetBytes, usedBytes) = bufferBudget
-        reporter.note("buffer up to ${targetBytes / MEGABYTE} MB (app memory ${usedBytes / MEGABYTE} of ${Runtime.getRuntime().maxMemory() / MEGABYTE} MB used)")
+        val heap = bufferRoom.open()
+        reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB (app memory ${heap.usedBytes / MEGABYTE} of ${heap.maxBytes / MEGABYTE} MB used)")
         val main = Handler(Looper.getMainLooper())
-        return playerLoadControl(request.bufferSeconds, request.isLive, targetBytes) { raisedMs ->
+        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom) { raisedMs ->
             // From the player's thread: the reporter lives on the main one.
             main.post { reporter.note("second rebuffering: waits ${raisedMs / 1_000} s of video before playing again") }
         }
     }
 
-    /**
-     * The buffer's size in bytes and the app memory in use, measured once, before the first player: measured again at a
-     * channel change, the memory of the player just released (not collected yet) would shrink each new buffer.
-     */
-    private val bufferBudget: Pair<Int, Long> by lazy {
-        val runtime = Runtime.getRuntime()
-        val usedBytes = runtime.totalMemory() - runtime.freeMemory()
-        PlaybackBuffer.targetBytes(runtime.maxMemory(), usedBytes) to usedBytes
+    /** The memory of the buffer, the same blocks for each player of this screen. */
+    private val bufferRoom = BufferRoom()
+
+    /** Twice a second: the buffer keeps to the room the app's memory has; a collection that stopped the app is said. */
+    private fun watchMemory(exoPlayer: ExoPlayer) {
+        val limit = bufferRoom.limitBytes
+        val collected = bufferRoom.sample()
+        if (bufferRoom.limitBytes != limit) reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB now")
+        if (collected == null) return
+        reporter.note("app memory collected: all stopped ${collected.stoppedMs} ms")
+        BufferDiagnostics.collected(diagnosticsSink, exoPlayer, collected, bufferRoom)
     }
 
     /** The addresses of what plays: the title's own, or those of the source the viewer switched to. */
@@ -2125,6 +2128,7 @@ class PlayerActivity : ComponentActivity() {
     /** Twice a second: what arrived, where the picture is, the pictures shown and lost. */
     private fun sampleHealth() {
         val exoPlayer = player ?: return
+        watchMemory(exoPlayer)
         val playing = exoPlayer.playWhenReady && exoPlayer.playerError == null &&
             exoPlayer.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
@@ -2300,7 +2304,6 @@ class PlayerActivity : ComponentActivity() {
         val state = exoPlayer.playbackState
         val meantToPlay = exoPlayer.playWhenReady || frameRateSwitch === exoPlayer
         if (!meantToPlay || (state != Player.STATE_BUFFERING && state != Player.STATE_READY)) return
-        val (targetBytes, _) = bufferBudget
         val lines = listOfNotNull(
             "Playing: " + (request.kind ?: if (request.isLive) "live channel" else "film"),
             exoPlayer.videoFormat?.let(PlaybackDetails::video),
@@ -2308,7 +2311,7 @@ class PlayerActivity : ComponentActivity() {
             exoPlayer.audioFormat?.let(PlaybackDetails::audio),
             PlaybackDetails.decoders(videoDecoderName, audioDecoderName),
             "Tunneling: ${if (tunneling(exoPlayer)) "on" else "off"}",
-            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${targetBytes / MEGABYTE} MB",
+            "Buffer: ${if (request.bufferSeconds > 0) "${request.bufferSeconds} s" else "automatic"}, up to ${bufferRoom.limitBytes / MEGABYTE} MB",
         )
         val context = applicationContext
         val file = applicationContext.playingNowFile
@@ -2494,6 +2497,7 @@ class PlayerActivity : ComponentActivity() {
         raisedSubtitles = null
         session?.release()
         player?.release()
+        bufferRoom.close()
         session = null
         player = null
         clearPlayingNow()

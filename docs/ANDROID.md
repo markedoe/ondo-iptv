@@ -222,8 +222,9 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the TMDb token), the viewer's audio and subtitle languages
   learned from their choices and used first for the next streams, forced subtitles still shown with subtitles off
   (`player/TrackPreferences.kt`), separate buffers for live TV and for movies & series, never more than half of
-  the memory the app has left when the player starts, so that a 4K film plays on a TV box that gives the app
-  128 MB (`player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
+  the memory the app has left nor 3/16 of it all (72 MB of 384, 9 s of a 65 Mb/s film), a sixth staying free, chosen again after each
+  collection, its blocks kept from one opening to the next, so that a 4K film plays on a TV box without the whole app
+  stopping to clean its memory (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
   size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),
   Subtitles → Subtitle sync (by 0.1 s, kept per film version and episode: `player/SubtitleShift.kt`, docs/TRACKS.md), More → Sleep
