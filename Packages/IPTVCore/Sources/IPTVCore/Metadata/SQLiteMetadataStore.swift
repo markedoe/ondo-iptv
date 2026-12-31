@@ -24,7 +24,12 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var db: OpaquePointer?
 
-    public init(directory: URL) throws {
+    public convenience init(directory: URL) throws {
+        try self.init(directory: directory, onUpgradeStep: nil)
+    }
+
+    /// `onUpgradeStep` runs after each statement of an upgrade (tests read there what a kill would leave on the disk).
+    init(directory: URL, onUpgradeStep: (() -> Void)?) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var folder = directory
         var values = URLResourceValues()
@@ -32,12 +37,12 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
         try? folder.setResourceValues(values)
         fileURL = directory.appendingPathComponent("metadata.sqlite", isDirectory: false)
         do {
-            try openAndPrepare()
+            try openAndPrepare(onUpgradeStep)
         } catch {
             // Unreadable (damaged, not a database): made again.
             close()
             Self.removeFiles(fileURL)
-            try openAndPrepare()
+            try openAndPrepare(nil)
         }
     }
 
@@ -51,12 +56,12 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
     }
 
     private static func removeFiles(_ url: URL) {
-        for suffix in ["", "-wal", "-shm"] {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
             try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + suffix))
         }
     }
 
-    private func openAndPrepare() throws {
+    private func openAndPrepare(_ onUpgradeStep: (() -> Void)?) throws {
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(fileURL.path, &handle, flags, nil) == SQLITE_OK, let handle else {
@@ -68,11 +73,20 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
         var version: Int32 = 0
         try run("PRAGMA user_version") { version = sqlite3_column_int($0, 0) }
         if version == 2 || version == 3 {
-            // The release dates join the titles kept, then the overviews: nothing else changed, nothing is dropped.
+            // The release dates join the titles kept, then the overviews: nothing else changed, nothing is dropped. All
+            // of it with its version or nothing: half an upgrade, the app killed midway, could not be done again at the
+            // next launch, and the cache started over.
             do {
-                if version == 2 { try run("ALTER TABLE title ADD COLUMN release_date TEXT") }
-                try createOverviews()
-                try run("PRAGMA user_version = \(Self.schemaVersion)")
+                try transaction {
+                    if version == 2 {
+                        try run("ALTER TABLE title ADD COLUMN release_date TEXT")
+                        onUpgradeStep?()
+                    }
+                    try createOverviews()
+                    onUpgradeStep?()
+                    try run("PRAGMA user_version = \(Self.schemaVersion)")
+                    onUpgradeStep?()
+                }
                 version = Self.schemaVersion
             } catch {
                 version = 0
@@ -80,10 +94,12 @@ public final class SQLiteMetadataStore: MetadataStoring, @unchecked Sendable {
         }
         if version != Self.schemaVersion {
             // Another version's tables (or none yet): the cache starts again.
-            for table in Self.tables {
-                try run("DROP TABLE IF EXISTS \(table)")
+            try transaction {
+                for table in Self.tables {
+                    try run("DROP TABLE IF EXISTS \(table)")
+                }
+                try createTables()
             }
-            try createTables()
         }
         try run("PRAGMA journal_mode=WAL") { _ in }
     }
