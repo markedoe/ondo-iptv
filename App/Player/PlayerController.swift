@@ -194,8 +194,6 @@ final class PlayerController: NSObject {
     @ObservationIgnored private weak var heldItem: AVPlayerItem?
     /// AVPlayer showed the item moving: shown elsewhere, it is no longer handed to VLC (`keepsOffVLC`).
     @ObservationIgnored var itemPlayed = false
-    /// This class pauses the player for its own needs, not the viewer (`rateChanged`).
-    @ObservationIgnored private var pausesItself = false
     @ObservationIgnored private var rateObserver: NSObjectProtocol?
     /// VLC's last sample of a channel (`record`).
     @ObservationIgnored var lastLiveSample: PlaybackSample?
@@ -248,9 +246,11 @@ final class PlayerController: NSObject {
             let status = player.timeControlStatus
             Task { @MainActor in self?.timeControlStatusChanged(status) }
         }
-        rateObserver = NotificationCenter.default.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { [weak self] note in
-            let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String
-            MainActor.assumeIsolated { self?.rateChanged(asked: reason == AVPlayer.RateDidChangeReason.setRateCalled.rawValue) }
+        // No queue: with one, a thread of AVFoundation's posting this would wait for the main thread, which may be waiting
+        // for the player.
+        rateObserver = NotificationCenter.default.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: nil) { [weak self] note in
+            let asked = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? String == AVPlayer.RateDidChangeReason.setRateCalled.rawValue
+            Task { @MainActor in self?.rateChanged(asked: asked) }
         }
         externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
             let active = player.isExternalPlaybackActive
@@ -640,10 +640,11 @@ final class PlayerController: NSObject {
     /// AVKit (the picture in picture window, the TV's remote) and the system drive the AVPlayer without `play()` and
     /// `pause()`: what was asked there is kept for the next opening. A rate above zero always means play. A player that
     /// stopped was paused by the viewer only when nothing else explains it (`isPauseOfTheViewer`): in doubt, it plays.
-    /// `asked`: the rate was set, not changed by an interruption or the background.
+    /// `asked`: the rate was set, not changed by an interruption or the background. This class's own pauses hold or empty
+    /// the player at once, so they are over, and told apart, when their notification comes.
     private func rateChanged(asked: Bool) {
         // The rate now, not the one when the notification left: a late one says nothing.
-        guard activeEngine == .apple, !pausesItself, let playing = player.currentItem else { return }
+        guard activeEngine == .apple, let playing = player.currentItem else { return }
         guard player.rate > 0 else {
             if playsWhenReady, asked, isPauseOfTheViewer(playing) { playsWhenReady = false }
             return
@@ -651,11 +652,8 @@ final class PlayerController: NSObject {
         playsWhenReady = true
         guard playing === heldItem else { return }
         if isFailed {
-            // Play over the error, in the picture in picture window: Try Again, once AVKit's own call is over.
-            Task { [weak self] in
-                guard let self, self.isFailed else { return }
-                self.retry()
-            }
+            // Play over the error, in the picture in picture window: Try Again.
+            retry()
         } else {
             state = .loading
         }
@@ -671,16 +669,9 @@ final class PlayerController: NSObject {
         return !(total.isFinite && playing.currentTime().seconds >= total - 1)
     }
 
-    /// Pauses the player for this class's own needs: no pause of the viewer's.
-    private func pauseItself() {
-        pausesItself = true
-        player.pause()
-        pausesItself = false
-    }
-
     /// Ends what AVPlayer plays, its connection included.
     func emptyPlayer() {
-        pauseItself()
+        player.pause()
         player.replaceCurrentItem(with: nil)
     }
 
@@ -1198,7 +1189,7 @@ extension PlayerController {
     /// the item's connection and keep the item: only a remuxed film's is closed meanwhile (`stopRemux`).
     func holdItem() {
         heldItem = player.currentItem
-        pauseItself()
+        player.pause()
     }
 
     private func shouldUseVLC(for url: URL) -> Bool {

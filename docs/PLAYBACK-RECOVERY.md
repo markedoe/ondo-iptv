@@ -115,3 +115,4 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   then shows the error with Retry (`LiveReconnects`); the count is forgotten after a minute of pictures moving in a
   row, not when the stream opens. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
+- On Apple, a live channel that stands still for 12 s counts as one its provider closed.

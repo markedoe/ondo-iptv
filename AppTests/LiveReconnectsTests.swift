@@ -207,6 +207,37 @@ final class LiveReconnectsTests: XCTestCase {
     }
 
     #if canImport(VLCKitSPM)
+    /// Tells where the object it is attached to was released.
+    private final class ReleaseWitness {
+        private let released: @Sendable (Bool) -> Void
+        init(_ released: @escaping @Sendable (Bool) -> Void) { self.released = released }
+        deinit { released(Thread.isMainThread) }
+    }
+
+    /// VLC's player waits for its closing thread when it is released, for good if that thread had not started: a channel
+    /// closed as soon as it opened froze the app. It was released at once, on the main thread.
+    func testAChannelOfVLCClosedAtOnceIsReleasedLaterAwayFromTheMainThread() async throws {
+        let released = expectation(description: "released")
+        nonisolated(unsafe) var onMain: Bool?
+        var key: UInt8 = 0
+        weak var player: AnyObject?
+        autoreleasepool {
+            var backend: VLCBackend? = VLCBackend()
+            player = backend?.player
+            let witness = ReleaseWitness { main in
+                onMain = main
+                released.fulfill()
+            }
+            if let player { objc_setAssociatedObject(player, &key, witness, .OBJC_ASSOCIATION_RETAIN) }
+            backend?.load(url: URL(string: "http://127.0.0.1:9/news.ts")!, headers: HTTPHeaders(), startPosition: nil, isLive: true, caching: 1)
+            backend?.stop()
+            backend = nil
+        }
+        XCTAssertNotNil(player, "kept while its thread finishes")
+        await fulfillment(of: [released], timeout: 30)
+        XCTAssertEqual(onMain, false)
+    }
+
     /// The next channel, chosen in picture in picture, may be one only VLC plays: until it has played, VLC gets it. It
     /// retried, then showed the error.
     func testAChannelThatNeverPlayedGoesToVLCEvenInPictureInPicture() async throws {

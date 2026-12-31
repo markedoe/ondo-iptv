@@ -122,3 +122,4 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   16 s, avec la variation aléatoire), puis affiche l'erreur avec Réessayer (`LiveReconnects`) ; le compte est oublié
   après une minute d'images qui avancent sans interruption, pas quand le flux s'ouvre. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.
+- Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.

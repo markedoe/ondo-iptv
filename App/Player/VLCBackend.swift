@@ -81,6 +81,25 @@ final class VLCBackend: NSObject {
         player.delegate = bridge
     }
 
+    /// libVLC closes a stream on a thread of its own, and releasing a player waits for that thread. One released before the
+    /// thread runs (a stream closed as soon as it opened) waits for good: VLC wakes the thread once, before it listens
+    /// (VLCKit 3.6.0). On the main thread that froze the app. The player is stopped now, kept while its thread and its last
+    /// events finish, then released away from the main thread.
+    deinit {
+        player.delegate = nil
+        player.stop()
+        player.drawable = nil
+        Self.letGo(of: player, after: Self.releaseDelay)
+    }
+
+    /// Seconds a stopped player is kept before its release.
+    nonisolated static let releaseDelay: Double = 3
+
+    nonisolated private static func letGo(of player: VLCMediaPlayer, after delay: Double) {
+        nonisolated(unsafe) let player = player
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) { withExtendedLifetime(player) {} }
+    }
+
     func attach(_ view: AnyObject) {
         drawable = view
         player.drawable = view
