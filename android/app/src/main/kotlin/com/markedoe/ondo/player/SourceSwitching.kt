@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.markedoe.ondo.core.playback.AlternateSource
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.Word
 
 /**
  * A stream the film or the episode can play from: the one the viewer started ([kind] null), or another one they may be
@@ -64,6 +67,9 @@ class SourceSwitching(
         /** The viewer asked for the source playing to open again where the film is. */
         fun tryAgain() = Unit
     }
+
+    /** Live diagnostics (docs/DIAGNOSTICS.md): the questions and the changes told, by kind, never by name. */
+    var diagnostics: DiagnosticsSink = DiagnosticsSink.None
 
     /** What plays now; null before the title's sources are known (it plays its own). */
     var current by mutableStateOf<PlaySource?>(null)
@@ -135,16 +141,21 @@ class SourceSwitching(
         prompt = alternates.firstOrNull { it.id !in declined && it.kind != null }
         tooSlow = slow && prompt == null
         if (asks) notice = null
+        if (asks && diagnostics.isOn) {
+            diagnostics.event(DiagEvent.SOURCE_PROMPT, "kind" to prompt?.kind, "alternates" to alternates.size, "slow" to slow)
+        }
     }
 
     /** The viewer's yes to the question. */
     fun accept() {
         val target = prompt ?: return
+        if (diagnostics.isOn) diagnostics.event(DiagEvent.SOURCE_ACCEPT, "kind" to target.kind)
         switchTo(target, SourceSwitch.Reason.NOT_RESPONDING)
     }
 
     /** The viewer's no: the source playing keeps being tried, and this one is not asked about again. */
     fun keepTrying() {
+        if (asks && diagnostics.isOn) diagnostics.event(DiagEvent.SOURCE_KEEP_TRYING, "kind" to prompt?.kind)
         prompt?.let { declined += it.id }
         withdraw()
         host.keptTrying()
@@ -189,6 +200,9 @@ class SourceSwitching(
         history += change
         notice = change
         host.note("source: ${from.label} -> ${target.label} (${reason.name.lowercase()}) at ${position / 1_000} s")
+        if (diagnostics.isOn) {
+            diagnostics.event(DiagEvent.SOURCE_SWITCH, "from" to Word(from.kind?.name ?: "original"), "to" to Word(target.kind?.name ?: "original"), "reason" to reason, "positionMs" to position)
+        }
         host.play(target, position)
     }
 }

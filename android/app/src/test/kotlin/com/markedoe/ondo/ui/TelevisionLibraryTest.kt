@@ -368,6 +368,36 @@ class TelevisionLibraryTest {
         waitFor { exists("home") && !exists("settings") }
     }
 
+    /** A page just opened closes at the first Back, its fade-in still running; a second press at once closes no other. */
+    @Test
+    fun theBackKeyClosesAPageJustOpenedWhileItFadesIn() {
+        start(manualClock = true)
+        openSettingsRow("settingsCatalogue", "categoriesRow")
+        pressUntil(Key.DirectionDown) { focusedTag() == "rowOrderRow" }
+        for (times in 1..2) {
+            // OK, then frame by frame until the page is there: both pages are drawn while one fades into the other.
+            focusedInteraction().performKeyInput { pressKey(Key.DirectionCenter) }
+            waitForFrame { exists("rowOrder") }
+            assertTrue("the page still fades in", exists("settings"))
+            backKey(times)
+            waitFor { !exists("rowOrder") }
+            settle(600)
+            assertTrue("$times press(es): Settings again", exists("settings"))
+            assertEquals("rowOrderRow", focusedTag())
+        }
+    }
+
+    /** [condition] checked at each frame. */
+    private fun waitForFrame(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 8_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "timed out; the focus is on ${focused()}" }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
     private val m3u = """
         #EXTM3U
         #EXTINF:-1 tvg-id="news.test" group-title="News",Test News

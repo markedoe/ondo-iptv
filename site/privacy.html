@@ -9,8 +9,8 @@
 <header><img src="icon.png" alt=""><span>Ondo</span></header>
 <span class="lang"><a href="#fr">Français</a></span>
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: December 28, 2026</p>
-<p>Ondo does not collect, sell or share any personal data. There is no account, no advertising and no tracking, and the app itself sends no analytics.</p>
+<p class="muted">Last updated: December 31, 2026</p>
+<p>Ondo does not collect, sell or share any personal data. There is no account, no advertising and no tracking, and the app itself sends no analytics. Only builds made for troubleshooting, given to our internal testers, have Live diagnostics, which sends us playback events, never personal data, when the tester turns it on (below).</p>
 <h2>Data stored on your device</h2>
 <ul>
   <li>Your playlists, guide sources, My List, collections, watch history and settings are stored on your device.</li>
@@ -30,14 +30,16 @@
 <p>To cast to a Chromecast from iPhone and iPad, Ondo includes Google's Cast SDK. According to Google, this component may send Google diagnostic and usage data about casting (performance, device identifier, approximate location, use of the cast controls) to keep device discovery reliable. This data is not linked to your identity and is not used for tracking; Ondo turns the SDK's optional analytics logging off. See <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</p>
 <h2>Problem reports</h2>
 <p>In the player, “Report a Problem” prepares a report of the playback that you can read in full: the app and system versions, the player settings, the start and seek times, the freezes and the player’s statistics. On iPhone, iPad and Mac it also lists the app’s data (the version, the names, sizes and dates of its files, how many playlists were read at launch, the state of sync), never their content. It holds no stream address, login or title. It leaves your device only if you share it or open a GitHub issue with it; GitHub issues are public.</p>
+<h2>Live diagnostics (internal testers only)</h2>
+<p>Live diagnostics exists only in builds of Ondo made for troubleshooting and given to our internal testers. The version you get from the store does not have it and sends us nothing. In those builds, Settings → Diagnostics → Live diagnostics is off unless you turn it on with a diagnostics code, which works once, for 10 minutes. While it is on, and only while Ondo is on screen, it sends playback events to Ondo’s diagnostics relay, run on Cloudflare: the player’s states, buffering and loading times, playback positions, the bandwidth estimate, errors (their codes and HTTP statuses), recovery steps, the formats and statistics of the stream, memory use, the app version, the device model, the system version and the network type. It never sends stream or playlist addresses, hosts, logins, passwords or titles: a stream is named only by a hash salted for that session, its scheme and its extension. The events are kept 24 hours, then deleted, and are used only to find out why playback fails. It goes on in picture in picture, where a red dot shows it, and stops when you leave Ondo or turn it off; nothing of it is kept on your device.</p>
 <h2>Children</h2>
-<p>Ondo offers profiles for kids, and on iPhone, iPad and Mac a parental PIN. It does not knowingly collect any data from anyone.</p>
+<p>Ondo offers profiles for kids, and on iPhone, iPad and Mac a parental PIN. It does not knowingly collect any personal data from anyone.</p>
 <h2>Contact</h2>
 <p>Questions: open an issue on <a href="https://github.com/markedoe/ondo-iptv/issues">GitHub</a>.</p>
 
 <h1 id="fr">Politique de confidentialité</h1>
-<p class="muted">Dernière mise à jour : 28 décembre 2026</p>
-<p>Ondo ne collecte, ne vend et ne partage aucune donnée personnelle. Pas de compte, pas de publicité, pas de pistage, et l’app elle-même n’envoie aucune statistique.</p>
+<p class="muted">Dernière mise à jour : 31 décembre 2026</p>
+<p>Ondo ne collecte, ne vend et ne partage aucune donnée personnelle. Pas de compte, pas de publicité, pas de pistage, et l’app elle-même n’envoie aucune statistique. Seuls des builds faits pour le dépannage, donnés à nos testeurs internes, ont le diagnostic en direct, qui nous envoie des événements de lecture, jamais de données personnelles, quand le testeur l’active (plus bas).</p>
 <h2>Données stockées sur votre appareil</h2>
 <ul>
   <li>Vos playlists, sources de guide, Ma liste, vos collections, historique et réglages sont stockés sur votre appareil.</li>
@@ -57,8 +59,10 @@
 <p>Pour diffuser sur un Chromecast depuis l’iPhone et l’iPad, Ondo intègre le SDK Cast de Google. Selon Google, ce composant peut envoyer à Google des données de diagnostic et d’utilisation de la diffusion (performances, identifiant d’appareil, position approximative, usage des commandes de diffusion) pour fiabiliser la détection des appareils. Ces données ne sont pas liées à votre identité ni utilisées pour du pistage ; Ondo désactive la journalisation analytique facultative du SDK. Voir la <a href="https://policies.google.com/privacy?hl=fr">politique de confidentialité de Google</a>.</p>
 <h2>Rapports de problème</h2>
 <p>Dans le lecteur, « Signaler un problème » prépare un rapport de la lecture que vous pouvez lire en entier : les versions de l’app et du système, les réglages du lecteur, les temps de démarrage et de déplacement, les blocages et les statistiques du lecteur. Sur iPhone, iPad et Mac, il liste aussi les données de l’app (la version, les noms, tailles et dates de ses fichiers, le nombre de playlists lues au lancement, l’état de la synchronisation), jamais leur contenu. Il ne contient aucune adresse de flux, aucun identifiant ni aucun titre. Il ne quitte votre appareil que si vous le partagez ou ouvrez un ticket GitHub avec ; les tickets GitHub sont publics.</p>
+<h2>Diagnostic en direct (testeurs internes seulement)</h2>
+<p>Le diagnostic en direct n’existe que dans des builds d’Ondo faits pour le dépannage et donnés à nos testeurs internes. La version du store ne l’a pas et ne nous envoie rien. Dans ces builds, Réglages → Diagnostic → Diagnostic en direct est désactivé tant que vous ne l’activez pas avec un code de diagnostic, qui sert une fois, pendant 10 minutes. Quand il est activé, et seulement tant qu’Ondo est à l’écran, il envoie des événements de lecture au relais de diagnostic d’Ondo, hébergé chez Cloudflare : les états du lecteur, les temps de mise en mémoire tampon et de chargement, les positions de lecture, l’estimation du débit, les erreurs (leurs codes et statuts HTTP), les étapes de reprise, les formats et statistiques du flux, l’utilisation de la mémoire, la version de l’app, le modèle de l’appareil, la version du système et le type de réseau. Il n’envoie jamais d’adresses de flux ou de playlist, d’hôtes, d’identifiants, de mots de passe ni de titres : un flux n’est désigné que par un hachage salé pour cette session, son protocole et son extension. Les événements sont gardés 24 heures, puis effacés, et ne servent qu’à comprendre pourquoi la lecture échoue. Il continue en image dans l’image, où un point rouge le montre, et s’arrête quand vous quittez Ondo ou le désactivez ; rien n’en est gardé sur votre appareil.</p>
 <h2>Enfants</h2>
-<p>Ondo propose des profils enfant, et sur iPhone, iPad et Mac un code PIN parental. L’app ne collecte sciemment aucune donnée de quiconque.</p>
+<p>Ondo propose des profils enfant, et sur iPhone, iPad et Mac un code PIN parental. L’app ne collecte sciemment aucune donnée personnelle de quiconque.</p>
 <h2>Contact</h2>
 <p>Questions : ouvrez un ticket sur <a href="https://github.com/markedoe/ondo-iptv/issues">GitHub</a>.</p>
 <footer>© 2026–2027 markedoe</footer>

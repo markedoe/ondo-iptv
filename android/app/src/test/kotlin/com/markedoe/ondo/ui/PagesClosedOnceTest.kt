@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -138,6 +140,27 @@ class PagesClosedOnceTest {
         compose.waitUntil(10_000) { shown("home") && !shown("settings") }
     }
 
+    /** The on-screen Back of a page just opened closes it at the first press, its fade-in still running. */
+    @Test
+    fun backOnAPageJustOpenedClosesItWhileItFadesIn() {
+        openSettings()
+        compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("rowOrderRow"))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("rowOrderRow").performClick()
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!shown("rowOrder")) {
+            check(System.currentTimeMillis() < deadline) { "Row order never opened" }
+            advance(16)
+        }
+        assertTrue("the page still fades in", shown("settings"))
+        // The page's own button: Settings, still drawn, has one too.
+        val back = requireNotNull(compose.onNode(hasContentDescription("Back") and hasAnyAncestor(hasTestTag("rowOrder"))).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        compose.runOnUiThread { back() }
+        repeat(20) { advance(50) }
+        assertFalse("closed at the first press", shown("rowOrder"))
+        assertTrue("Settings, under it", shown("settings"))
+    }
+
     /** The system's Back key pressed twice quickly likewise; then once a page; on Home, it is the system's: it leaves Ondo. */
     @Test
     fun theBackKeyPressedTwiceQuicklyClosesOnePageAndLeavesOndoFromHome() {
@@ -164,7 +187,7 @@ class PagesClosedOnceTest {
         it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
     }
 
-    /** Every page goes back through `leavePage`, which ignores a press while the page is closing. */
+    /** Every page goes back through `leavePage`, which ignores a press while the page under the one closed comes back. */
     @Test
     fun everyPageGoesBackThroughTheSameHelper() {
         val source = File("src/main/kotlin/com/markedoe/ondo/ui/OndoApp.kt").readText()

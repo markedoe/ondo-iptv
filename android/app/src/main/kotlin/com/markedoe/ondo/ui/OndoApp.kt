@@ -401,7 +401,11 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                     page<Routes.SelectionEdit> { route -> ParentGated(viewModel, navController) { SelectionDestination(viewModel, navController, route.toRoute()) } }
                     page<Routes.Help> {
                         val open = rememberPageOpener(navController)
-                        HelpScreen(onBack = { navController.leavePage() }, onSupport = { open(SUPPORT_URL) })
+                        HelpScreen(
+                            onBack = { navController.leavePage() },
+                            onSupport = { open(SUPPORT_URL) },
+                            diagnostics = BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty(),
+                        )
                     }
                     page<Routes.Web> {
                         WebPageScreen(it.toRoute<Routes.Web>().url, allowed = setOf(PRIVACY_URL, SUPPORT_URL), onBack = { navController.leavePage() })
@@ -632,6 +636,8 @@ private fun PageBack(page: NavBackStackEntry) {
     val pages = LocalPageStack.current ?: return
     val television = isTelevision()
     val current by pages.navController.currentBackStackEntryAsState()
+    // Whole on screen once: from then on, not on screen means that it comes back, the page over it closed.
+    LaunchedEffect(page) { page.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { page.savedStateHandle[PAGE_SHOWN] = true } }
     // A page seen under a Back gesture was not on screen yet: it is not a closed one.
     val wasCurrent = remember(page) { mutableStateOf(false) }
     val isCurrent = current?.id == page.id
@@ -648,12 +654,21 @@ private fun PageBack(page: NavBackStackEntry) {
     }
 }
 
+/** In a page's saved state: it was on screen, whole, before; not yet for a page just opened ([leavePage]). */
+private const val PAGE_SHOWN = "pageShown"
+
 /**
- * Closes the page on screen, once: a second press while it is closing (Back pressed twice quickly) is ignored, the page
- * under it not being shown yet, rather than closing that one too. Whether it closed it. The only way a page goes back.
+ * Closes the page on screen, once: a second press right after (Back pressed twice quickly) is ignored while the page
+ * under it is coming back, rather than closing that one too. A page just opened closes at the first press, its fade-in
+ * still running: the viewer opened the wrong one. Never the start page. Whether it closed one. The only way a page goes
+ * back.
  */
-private fun NavHostController.leavePage(): Boolean =
-    currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && popBackStack()
+private fun NavHostController.leavePage(): Boolean {
+    val page = currentBackStackEntry ?: return false
+    if (previousBackStackEntry == null) return false
+    val comingBack = !page.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && page.savedStateHandle.get<Boolean>(PAGE_SHOWN) == true
+    return !comingBack && popBackStack()
+}
 
 @Composable
 private fun Loading() {
@@ -1197,6 +1212,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
             onRemoveTmdbToken = viewModel::removeTmdbToken,
             onOpenTmdbApiPage = { context.browse(TMDB_API_PAGE) },
             subtitleServices = (context.applicationContext as? com.markedoe.ondo.OndoApplication)?.subtitleServices,
+            liveDiagnostics = (context.applicationContext as? com.markedoe.ondo.OndoApplication)?.liveDiagnostics,
             onTip = { tip -> activity?.let { tipJar?.purchase(it, tip) } },
             onRate = { context.openStoreListing() },
         )

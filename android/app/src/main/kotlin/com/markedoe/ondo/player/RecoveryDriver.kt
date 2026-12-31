@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import com.markedoe.ondo.core.playback.PlaybackRecovery
 import com.markedoe.ondo.core.playback.RecoveryAction
 import com.markedoe.ondo.core.playback.RecoveryFault
+import com.markedoe.ondo.diagnostics.DiagEvent
+import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -38,6 +40,8 @@ class RecoveryDriver(
     private val clock: () -> Long,
     private val host: Host,
     private val recovery: PlaybackRecovery = PlaybackRecovery(),
+    /** Live diagnostics (docs/DIAGNOSTICS.md): each decision told, read-only; nothing while it is off. */
+    private val diagnostics: DiagnosticsSink = DiagnosticsSink.None,
 ) {
     interface Host {
         /** The stream's connection is closed (the player stops loading); where the film is stays. */
@@ -141,7 +145,12 @@ class RecoveryDriver(
         val held = sampledAt?.let { now - it > HELD_SECONDS } ?: false
         sampledAt = now
         val wasWell = recovery.playedWell
-        perform(recovery.progress(now, positionMs / 1_000.0, receivedBytes, wantsToPlay && !held))
+        val watched = recovery.progress(now, positionMs / 1_000.0, receivedBytes, wantsToPlay && !held)
+        // The watchdog fired: a stall seen by the samples, not an error of the player.
+        if (watched.kind != RecoveryAction.Kind.NONE && diagnostics.isOn) {
+            diagnostics.event(DiagEvent.WATCHDOG, "action" to watched.kind, "fault" to watched.fault, "positionMs" to positionMs, "receivedBytes" to receivedBytes)
+        }
+        perform(watched)
         if (!wasWell && recovery.playedWell) {
             host.note("recovery: played well again")
             host.playedWell()
@@ -169,6 +178,7 @@ class RecoveryDriver(
 
     fun error(fault: RecoveryFault, retryAfter: Double? = null) {
         host.note("recovery: $fault")
+        if (diagnostics.isOn) diagnostics.event(DiagEvent.RECOVERY_ERROR, "fault" to fault, "retryAfterS" to retryAfter, "phase" to recovery.phase)
         perform(recovery.error(now(), fault, retryAfter))
     }
 
@@ -265,6 +275,12 @@ class RecoveryDriver(
     private fun after(waitMs: Long, open: () -> Unit) = after({ delay(waitMs) }, open)
 
     private fun perform(action: RecoveryAction) {
+        if (action.kind != RecoveryAction.Kind.NONE && diagnostics.isOn) {
+            diagnostics.event(
+                DiagEvent.RECOVERY_DECISION, "action" to action.kind, "fault" to action.fault, "attempt" to action.attempt, "of" to action.of,
+                "afterS" to action.after, "phase" to recovery.phase, "resumeMs" to resumeMs,
+            )
+        }
         when (action.kind) {
             RecoveryAction.Kind.NONE -> Unit
             RecoveryAction.Kind.ASK -> {
@@ -307,6 +323,7 @@ class RecoveryDriver(
         if (!again) host.close()
         val waitMs = if (again) 0L else maxOf(GAP_MS, (action.after * 1_000).toLong())
         host.note("recovery: ${action.kind} ${action.attempt}/${action.of} in ${waitMs / 1_000.0} s at ${position / 1_000} s")
+        if (diagnostics.isOn) diagnostics.event(DiagEvent.RECOVERY_RETRY, "action" to action.kind, "attempt" to action.attempt, "of" to action.of, "delayMs" to waitMs, "positionMs" to position)
         notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
         val waiting: suspend () -> Unit = {
             if (action.fault == RecoveryFault.HTTP_BUSY && waitMs >= BUSY_SHOWN_MS) {
@@ -324,6 +341,7 @@ class RecoveryDriver(
             notice = RecoveryNotice.Reconnecting(action.attempt, action.of)
         }
         after(waiting) {
+            if (diagnostics.isOn) diagnostics.event(DiagEvent.RECOVERY_STEP, "action" to action.kind, "attempt" to action.attempt, "positionMs" to position)
             when (action.kind) {
                 RecoveryAction.Kind.REPREPARE -> host.prepareAgain()
                 RecoveryAction.Kind.REBUILD -> host.rebuild(position)

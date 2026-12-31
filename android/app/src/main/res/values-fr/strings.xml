@@ -224,6 +224,7 @@
     <string name="help_playback_body">Ondo indique si le problème vient du fournisseur, du réseau ou du format.\n\nSi le fournisseur refuse le flux, l’abonnement a peut-être expiré ou trop d’appareils regardent en même temps : la plupart des fournisseurs autorisent un ou deux flux à la fois.\n\nSi le serveur est injoignable, vérifiez votre connexion puis réessayez.\n\nSi l’image se fige par moments, Plus, Statistiques du flux montre ce qui arrive, ce dont la vidéo a besoin, et si les gels viennent du réseau ou du fournisseur, ou du lecteur.\n\nAvec une mémoire tampon plus longue (Réglages, Mémoire tampon du direct et Mémoire tampon des films et séries), les coupures plus longues du fournisseur ne se voient pas, mais l’image met plus de temps à apparaître.\n\nDans le lecteur, Plus, Signaler un problème… montre un rapport de la lecture (temps de démarrage et de saut, gels, statistiques ; ni adresse, ni identifiant, ni titre) à envoyer par mail ou message, ou dans un ticket GitHub.</string>
     <string name="help_privacy_title">Confidentialité</string>
     <string name="help_privacy_body">Ondo n’a ni compte, ni publicité, ni statistiques propres. Vos playlists, votre historique et vos réglages restent sur votre appareil et sont exclus des sauvegardes de l’appareil. Les affiches et les fiches des films et séries que vous avez ouvertes y sont gardées aussi, pour s’afficher tout de suite et s’ouvrir même quand le fournisseur ne répond pas. Quand vous activez Synchroniser sur ce réseau, vos playlists (avec leurs adresses et identifiants), vos profils (jamais leurs codes PIN), Ma liste, vos collections, votre progression, l’ordre des rangées, vos présélections, vos catégories masquées, votre jeton TMDb et vos clés des services de sous-titres (avec votre identifiant OpenSubtitles, si vous en avez saisi un) vont aussi vers vos autres appareils Ondo du même réseau, jamais par internet.\n\nOndo se connecte aux serveurs que vous ajoutez et, une fois par semaine, à GitHub pour les derniers prix et sélections des festivals (rien sur vous n’est envoyé ; désactivez Mettre à jour les prix automatiquement dans Réglages). Avec votre jeton TMDb, Ondo demande aussi à TMDb les tendances, des images de fond et des filmographies (seuls des titres, des années et des noms sont envoyés).</string>
+    <string name="help_privacy_diagnostics">Le diagnostic en direct (Réglages, Diagnostic) est désactivé tant que vous ne l\'activez pas avec un code de diagnostic. Quand il est activé, et seulement tant qu\'Ondo est à l\'écran, il envoie des événements de lecture (états du lecteur, mise en mémoire tampon, erreurs, étapes de reprise, positions, estimation du débit, formats et statistiques du flux), l\'utilisation de la mémoire, le type de réseau, la version de l\'app, le modèle de l\'appareil et la version d\'Android au relais de diagnostic d\'Ondo chez Cloudflare, jamais d\'adresses de flux, d\'identifiants ni de titres. Le tout est gardé 24 heures, puis effacé. Il continue en image dans l\'image, et s\'arrête quand vous quittez Ondo ou le désactivez.</string>
     <string name="error_load_denied">Le fournisseur a refusé l’accès (HTTP %1$d). Vérifiez le nom d’utilisateur, le mot de passe et votre abonnement.</string>
     <string name="error_load_provider">Le fournisseur n’a pas envoyé de playlist. Vérifiez l’adresse et votre abonnement.</string>
     <string name="error_load_format">Ce n’est pas une playlist qu’Ondo sait lire (M3U, Xtream Codes, XSPF ou JSON).</string>
@@ -690,4 +691,22 @@
     <string name="playing_version">Lecture : %1$s</string>
     <string name="switch_reason_not_responding">la source ne répondait pas</string>
     <string name="switch_reason_back">retour en arrière</string>
+    <string name="diagnostics_section">Diagnostic</string>
+    <string name="live_diagnostics">Diagnostic en direct</string>
+    <string name="live_diagnostics_hint">Envoie les événements du lecteur au relais de diagnostic d\'Ondo tant qu\'il est activé, pour comprendre pourquoi un flux s\'arrête ou tourne en boucle. Désactivé tant que vous ne l\'activez pas avec un code de diagnostic ; il se désactive dès qu\'Ondo quitte l\'écran.</string>
+    <string name="live_diagnostics_code">Code de diagnostic</string>
+    <string name="live_diagnostics_code_help">Demandez un code de diagnostic ; il sert une fois, pendant 10 minutes.</string>
+    <string name="live_diagnostics_start">Démarrer</string>
+    <string name="live_diagnostics_too_many">Trop d\'essais, réessayez plus tard.</string>
+    <string name="live_diagnostics_code_digits">Un code de diagnostic compte 6 chiffres.</string>
+    <string name="live_diagnostics_accepted">Code accepté : le diagnostic en direct est activé.</string>
+    <string name="live_diagnostics_refused">Ce code est faux, déjà utilisé ou expiré. Demandez-en un nouveau.</string>
+    <string name="live_diagnostics_unreachable">Le relais de diagnostic est injoignable. Vérifiez la connexion et réessayez.</string>
+    <string name="live_diagnostics_session">Code de session</string>
+    <string name="live_diagnostics_running">Envoi en cours. Il se désactive quand Ondo quitte l\'écran ou quand vous le désactivez ici.</string>
+    <string name="live_diagnostics_on">Diagnostic activé</string>
+    <string name="live_diagnostics_stopped_refused">Diagnostic en direct arrêté : le relais a mis fin à cette session.</string>
+    <string name="live_diagnostics_stopped_full">Le diagnostic en direct s\'est arrêté : le relais n\'accepte plus rien pour cette session.</string>
+    <string name="live_diagnostics_stopped_left">Le diagnostic en direct s\'est désactivé tout seul quand Ondo a quitté l\'écran.</string>
+    <string name="live_diagnostics_privacy">Seuls des événements de lecture sont envoyés : jamais d\'adresses, d\'identifiants ni de titres.</string>
 </resources>

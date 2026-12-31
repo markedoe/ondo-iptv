@@ -1,0 +1,254 @@
+package com.markedoe.ondo.diagnostics
+
+import com.markedoe.ondo.core.playback.ProblemReport
+import com.markedoe.ondo.core.playback.Redaction
+import java.security.MessageDigest
+import java.util.Locale
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Every kind of event Live diagnostics sends, and its name on the wire (docs/DIAGNOSTICS.md lists them). The only way
+ * to make an event: a new kind is added here, so the privacy test sees it.
+ */
+enum class DiagEvent(val wire: String) {
+    SESSION_START("session.start"),
+    MEMORY("memory"),
+    NETWORK_AVAILABLE("network.available"),
+    NETWORK_LOST("network.lost"),
+    NETWORK_CAPABILITIES("network.capabilities"),
+    QUEUE_DROPPED("queue.dropped"),
+    BATCH_REJECTED("batch.rejected"),
+    PLAYER_CREATED("player.created"),
+    STREAM_OPEN("stream.open"),
+    PLAYER_STATE("player.state"),
+    BUFFERING_START("buffering.start"),
+    BUFFERING_END("buffering.end"),
+    LOADING_START("loading.start"),
+    LOADING_END("loading.end"),
+    PLAY_WHEN_READY("player.playWhenReady"),
+    IS_PLAYING("player.isPlaying"),
+    SUPPRESSION("player.suppression"),
+    DISCONTINUITY("player.discontinuity"),
+    FIRST_FRAME("video.firstFrame"),
+    VIDEO_SIZE("video.size"),
+    DROPPED_FRAMES("video.droppedFrames"),
+    AUDIO_UNDERRUN("audio.underrun"),
+    FORMAT_VIDEO("format.video"),
+    FORMAT_AUDIO("format.audio"),
+    FORMAT_CHOSEN("format.chosen"),
+    TRACKS("tracks"),
+    DECODER_VIDEO("decoder.video"),
+    DECODER_AUDIO("decoder.audio"),
+    STATS("stats"),
+    PLAYER_ERROR("player.error"),
+    LOAD_ERROR("load.error"),
+    POLICY_RETRY("policy.retry"),
+    RECOVERY_ERROR("recovery.error"),
+    RECOVERY_DECISION("recovery.decision"),
+    RECOVERY_RETRY("recovery.retry"),
+    RECOVERY_STEP("recovery.step"),
+    WATCHDOG("watchdog"),
+    SOURCE_PROMPT("source.prompt"),
+    SOURCE_ACCEPT("source.accept"),
+    SOURCE_KEEP_TRYING("source.keepTrying"),
+    SOURCE_SWITCH("source.switch"),
+}
+
+/**
+ * One of the app's own words (a state, a track type, a kind of content, a class name): sent as it is, never masked as
+ * a title would be, still checked for what could be an address ([DiagnosticsJson.clean]).
+ */
+@JvmInline
+value class Word(val text: String)
+
+/** One thing that happened, [t] milliseconds after the session started. */
+class DiagnosticsEvent(val t: Long, val type: DiagEvent, val fields: Array<out Pair<String, Any?>>)
+
+/** What the stream's own strings may be, when they are sent at all: anything else is left out. */
+object StreamWords {
+    private val LANGUAGE = Regex("""[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}""")
+    private val CODECS = Regex("""[A-Za-z0-9][A-Za-z0-9.+\-]{0,40}(?:, ?[A-Za-z0-9][A-Za-z0-9.+\-]{0,40}){0,3}""")
+    private val MIME = Regex("""(?:video|audio|application|text|image)/[A-Za-z0-9.+\-]{1,40}""")
+    private val DECODER = Regex("""[A-Za-z0-9][A-Za-z0-9._\-]{0,80}""")
+
+    /** A BCP-47 language tag ("fr", "pt-BR", "zh-Hans-CN"). */
+    fun language(text: String?): String? = text?.takeIf(LANGUAGE::matches)
+
+    /** An RFC 6381 codecs string ("avc1.64001F", "mp4a.40.2, avc1.4d401f"). */
+    fun codecs(text: String?): String? = text?.takeIf(CODECS::matches)
+
+    fun mime(text: String?): String? = text?.takeIf(MIME::matches)
+
+    /** A decoder's name ("c2.android.avc.decoder", "OMX.amlogic.avc.decoder.awesome"). */
+    fun decoder(text: String?): String? = text?.takeIf(DECODER::matches)
+}
+
+/**
+ * How Live diagnostics names a stream and a title without saying them: a hash of the address salted with this
+ * installation's own random salt (the same stream keeps its name for the session, and no one without the salt can
+ * test an address against it), its scheme, and its extension when it is a known one. Never its host, path, query or
+ * login.
+ */
+class Anonymizer(private val salt: String) {
+    /** A stream: `{"id": "3f9a…", "scheme": "http", "ext": "ts"}`. */
+    fun stream(url: String?): Map<String, Any?>? {
+        if (url.isNullOrBlank()) return null
+        val scheme = url.substringBefore("://", "").lowercase(Locale.ROOT).takeIf { it in SCHEMES }
+        val extension = ProblemReport.container(url)?.takeIf { it in EXTENSIONS }
+        return mapOf("id" to Word(hash(url)), "scheme" to scheme?.let { Word(it) }, "ext" to extension?.let { Word(it) })
+    }
+
+    /** A title or a channel: its internal key, hashed. */
+    fun item(key: String?): Word? = key?.takeIf { it.isNotBlank() }?.let { Word(hash(it)) }
+
+    private fun hash(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest((salt + "\u0000" + value).toByteArray(Charsets.UTF_8))
+        return digest.take(6).joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        val SCHEMES = setOf("http", "https", "rtmp", "rtsp", "udp", "rtp", "file", "content")
+        val EXTENSIONS = setOf("m3u8", "m3u", "ts", "mp4", "m4v", "mkv", "avi", "mov", "webm", "mpd", "flv", "mpg", "mpeg", "aac", "mp3", "srt", "vtt", "m4s")
+    }
+}
+
+/**
+ * A batch as the relay takes it: `{"v": 1, "events": [{"t": …, "type": …, …}]}`. Each string is checked here, last,
+ * whatever part of the app sent it: the [secrets] of what plays (its hosts, logins, path parts) are masked, and a string
+ * that could still hold an address, a query or a login ([clean]) is replaced.
+ */
+object DiagnosticsJson {
+    const val VERSION = 1
+
+    /** What replaces a string that looked like more than the app's own words. */
+    const val REMOVED = "[removed]"
+
+    private const val MAX_STRING = 160
+
+    fun batch(events: List<DiagnosticsEvent>, secrets: Collection<String> = emptyList()): String {
+        val masked = secrets.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+        return JsonObject(mapOf("v" to JsonPrimitive(VERSION), "events" to JsonArray(events.map { event(it, masked) }))).toString()
+    }
+
+    fun event(event: DiagnosticsEvent, secrets: List<String> = emptyList()): JsonObject {
+        val fields = LinkedHashMap<String, JsonElement>()
+        fields["t"] = JsonPrimitive(event.t)
+        fields["type"] = JsonPrimitive(event.type.wire)
+        for ((name, value) in event.fields) {
+            if (name == "t" || name == "type") continue
+            // A field's name is the app's own: checked, never masked.
+            encode(value, secrets)?.let { fields[clean(name)] = it }
+        }
+        return JsonObject(fields)
+    }
+
+    private fun encode(value: Any?, secrets: List<String>, depth: Int = 0): JsonElement? = when {
+        value == null -> null
+        depth > 3 -> JsonNull
+        value is Boolean -> JsonPrimitive(value)
+        value is Int || value is Long || value is Short || value is Byte -> JsonPrimitive(value as Number)
+        value is Double -> if (value.isFinite()) JsonPrimitive(value) else null
+        value is Float -> if (value.isFinite()) JsonPrimitive(value) else null
+        // The app's own words: never masked (a title "Ready" leaves READY as it is).
+        value is Enum<*> -> JsonPrimitive(clean(value.name))
+        value is Word -> JsonPrimitive(clean(value.text))
+        value is Map<*, *> -> JsonObject(
+            value.entries.mapNotNull { (k, v) -> encode(v, secrets, depth + 1)?.let { clean(k.toString(), secrets) to it } }.toMap(),
+        )
+        value is Iterable<*> -> JsonArray(value.mapNotNull { encode(it, secrets, depth + 1) })
+        else -> JsonPrimitive(clean(value.toString(), secrets))
+    }
+
+    /**
+     * [text] with [secrets] masked, when what is left is plain words, a number, a code, a MIME type or a class name;
+     * [REMOVED] when it could be an address, a path, a query or a login (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, a
+     * colon in "host:8080" or "user:pass", "www.").
+     */
+    fun clean(text: String, secrets: List<String> = emptyList()): String {
+        if (text.isEmpty()) return text
+        var result = text
+        for (secret in secrets) {
+            if (result.contains(secret, ignoreCase = true)) result = result.replace(secret, MASK, ignoreCase = true)
+        }
+        if (!MIME.matches(result) && UNSAFE.containsMatchIn(result)) return REMOVED
+        return if (result.length > MAX_STRING) result.take(MAX_STRING) + "…" else result
+    }
+
+    /** What a masked secret becomes. */
+    const val MASK = "•••"
+
+    private val MIME = Regex("""(?:video|audio|application|text|image)/[A-Za-z0-9.+\-]{1,40}""")
+    private val UNSAFE = Regex("""[/\\@?=&%#]|:[^\s]|www\.""", RegexOption.IGNORE_CASE)
+}
+
+/**
+ * What the addresses playing are made of, to mask wherever it shows: what [Redaction.secretsOf] finds (hosts, user
+ * parts, query values), and the parts of each path but the app's own words and plain numbers (an Xtream address carries
+ * its username and password there: `/live/<username>/<password>/<id>.ts`).
+ */
+object DiagnosticsSecrets {
+    private val WORDS = setOf("live", "movie", "movies", "series", "timeshift", "hls", "play", "stream", "streams", "video", "index", "playlist", "get.php", "player_api.php", "xmltv.php")
+
+    fun of(urls: Collection<String>): List<String> {
+        val result = ArrayList(Redaction.secretsOf(urls))
+        for (url in urls) {
+            val path = url.substringAfter("://", url).substringAfter('/', "").substringBefore('?').substringBefore('#')
+            for (part in path.split('/')) {
+                val name = part.substringBeforeLast('.')
+                if (name.length >= 3 && name.lowercase(Locale.ROOT) !in WORDS && part.lowercase(Locale.ROOT) !in WORDS && !name.all(Char::isDigit)) result += name
+            }
+        }
+        return result.filter { it.length >= 3 }.distinct()
+    }
+}
+
+/**
+ * The events waiting to be sent: at most [capacity]; past it the oldest go (counted in [dropped]). Any thread.
+ */
+class DiagnosticsQueue(private val capacity: Int = CAPACITY) {
+    private val events = ArrayDeque<DiagnosticsEvent>()
+
+    @Volatile
+    var dropped: Long = 0
+        private set
+
+    val size: Int @Synchronized get() = events.size
+
+    @Synchronized
+    fun offer(event: DiagnosticsEvent) {
+        if (events.size >= capacity) {
+            events.removeFirst()
+            dropped++
+        }
+        events.addLast(event)
+    }
+
+    /** The oldest [max] events, taken out. */
+    @Synchronized
+    fun drain(max: Int): List<DiagnosticsEvent> {
+        val taken = ArrayList<DiagnosticsEvent>(minOf(max, events.size))
+        while (taken.size < max && events.isNotEmpty()) taken += events.removeFirst()
+        return taken
+    }
+
+    /** A batch that could not be sent goes back in front, as far as there is room behind the newer events. */
+    @Synchronized
+    fun putBack(batch: List<DiagnosticsEvent>) {
+        val room = capacity - events.size
+        val kept = if (batch.size > room) batch.takeLast(maxOf(room, 0)) else batch
+        dropped += batch.size - kept.size
+        for (event in kept.asReversed()) events.addFirst(event)
+    }
+
+    @Synchronized
+    fun clear() = events.clear()
+
+    companion object {
+        /** About 10 minutes of a playing TV's events. */
+        const val CAPACITY = 5_000
+    }
+}

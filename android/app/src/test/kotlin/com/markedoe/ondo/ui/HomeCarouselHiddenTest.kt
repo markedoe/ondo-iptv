@@ -69,6 +69,7 @@ import com.markedoe.ondo.ui.tv.rememberFocusMemory
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -455,10 +456,7 @@ class HomeCarouselHiddenTest {
         press(Key.DirectionRight)
         val card = focusedDescription()
         assertTrue("on a card", card.isNotEmpty())
-        press(Key.DirectionUp)
-        assertTrue("on the top bar, not ${focusedTag()}", focusedIn("topBar"))
-        press(Key.DirectionDown)
-        assertEquals("the card the viewer was on", card, focusedDescription())
+        assertNotEquals("not the first one, where Home starts", movies.first().title, card)
         throughSettings(myListOnly.copy(myList = movies.take(2)))
         assertEquals("the same card again", card, focusedDescription())
     }

@@ -160,10 +160,15 @@ class SettingsActions(
     val onOpenTmdbApiPage: () -> Unit = {},
     /** The subtitle services searched from the player (Settings → Subtitle services); null in tests that leave them out. */
     val subtitleServices: com.markedoe.ondo.data.SubtitleServices? = null,
+    /** Settings → Diagnostics → Live diagnostics (docs/DIAGNOSTICS.md); null in tests that leave it out. */
+    val liveDiagnostics: com.markedoe.ondo.diagnostics.LiveDiagnostics? = null,
     val onTip: (Tip) -> Unit = {},
     /** Settings → Rate Ondo: Google Play's page of Ondo. */
     val onRate: () -> Unit = {},
-)
+) {
+    /** Live diagnostics when this build has a relay: the Diagnostics part shows only then. */
+    val shownDiagnostics: com.markedoe.ondo.diagnostics.LiveDiagnostics? get() = liveDiagnostics?.takeIf { it.isAvailable }
+}
 
 /** Playlists, player and about (player-only disclaimer, privacy policy). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -346,6 +351,11 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                 item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
                 item { SectionTitle(stringResource(R.string.subtitle_services)) }
                 item(key = "subtitleServices") { com.markedoe.ondo.ui.components.SubtitleServicesSettings(services, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            }
+            actions.shownDiagnostics?.let { diagnostics ->
+                item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+                item { SectionTitle(stringResource(R.string.diagnostics_section)) }
+                item(key = "liveDiagnostics") { com.markedoe.ondo.ui.components.LiveDiagnosticsSettings(diagnostics, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             }
             item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             item { SectionTitle(stringResource(R.string.player)) }
