@@ -260,7 +260,7 @@ final class RefreshHoldTests: XCTestCase {
         try await settle { hold.guide == added.id }
         XCTAssertEqual(hold.guide, added.id, "its guide waits")
         XCTAssertTrue(model.epg.isEmpty, "not the other playlist's guide")
-        XCTAssertFalse(model.epgPhase.isLoading)
+        guard case .waiting = model.epgPhase else { return XCTFail("the guide page says that it waits: \(model.epgPhase)") }
         XCTAssertEqual(paths(), ["/new.m3u"])
 
         // Another address: checked first.
@@ -416,13 +416,15 @@ final class RefreshHoldTests: XCTestCase {
         let other = Playlist(name: "Other", source: .remote(base.appending(path: "other.m3u")), autoRefreshHours: 0)
         await model.addSyncedPlaylists([other])
         await model.activate(other)
-        try await settle { !model.epgPhase.isLoading }
+        try await settle { model.refreshHold.guide == other.id }
         guard case .waiting = model.phase else { return XCTFail("\(model.phase)") }
         XCTAssertFalse(model.isRefreshing)
-        XCTAssertFalse(model.epgPhase.isLoading)
+        guard case .waiting = model.epgPhase else { return XCTFail("the guide: \(model.epgPhase)") }
         model.endSession(session)
-        try await settle { model.phase == .loaded }
+        try await settle { model.phase == .loaded && model.epgPhase == .loaded }
         XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.epgPhase, .loaded)
+        XCTAssertFalse(model.epg.isEmpty)
         XCTAssertEqual(model.content.movies.count, 1)
     }
 

@@ -18077,6 +18077,46 @@
         }
       }
     },
+    "The TV guide loads once playback ends.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le guide TV se charge à la fin de la lecture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La guía de TV se carga cuando termine la reproducción."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O guia de TV é carregado quando a reprodução terminar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放结束后将载入节目指南。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُحمَّل دليل البرامج بعد انتهاء التشغيل."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "टीवी गाइड प्लेबैक खत्म होने पर लोड होता है।"
+          }
+        }
+      }
+    },
     "This source is too slow: the video keeps stopping.": {
       "localizations": {
         "fr": {

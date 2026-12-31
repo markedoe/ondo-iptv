@@ -62,6 +62,8 @@ struct GuideView: View {
             .overlay {
                 if list.isEmpty {
                     ContentUnavailableView("No channels", systemImage: "calendar")
+                } else if model.epg.isEmpty, case .waiting(let message) = model.epgPhase {
+                    ContentUnavailableView(message, systemImage: "hourglass")
                 } else if model.epg.isEmpty && !model.epgPhase.isLoading {
                     ContentUnavailableView {
                         Label("No TV guide", systemImage: "calendar.badge.exclamationmark")

@@ -914,7 +914,10 @@ final class AppModel {
 
     private func holdGuide(of playlistID: UUID, isForced: Bool) {
         refreshHold.addGuide(playlistID, isForced: isForced)
-        if activePlaylist?.id == playlistID, epgPhase != .loaded { epgPhase = .loaded }
+        guard activePlaylist?.id == playlistID else { return }
+        // Without a guide kept, the screens say that it waits, not that the provider has none.
+        let shown: LoadPhase = epg.isEmpty ? .waiting(String(localized: "The TV guide loads once playback ends.")) : .loaded
+        if epgPhase != shown { epgPhase = shown }
     }
 
     func refreshActivePlaylist() async {
