@@ -73,6 +73,7 @@ elle peut être réinitialisée depuis la Play Console (*Intégrité de l'applic
 | `ANDROID_KEY_ALIAS` | `upload` (l'alias choisi en C1) |
 | `ANDROID_KEY_PASSWORD` | mot de passe de la clé (souvent le même) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | tout le contenu du fichier JSON du compte de service |
+| `ONDO_DIAGNOSTICS_RELAY` (facultatif) | l'adresse `https://` du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)), en secret pour que les journaux la masquent ; seule une exécution manuelle de *Release Android* avec *diagnostics* la prend |
 
 Ne mettez jamais le `.jks` ni le JSON dans le dépôt : `*.jks`, `*.keystore` et `secrets/` sont ignorés
 par git et refusés par le garde anti-fuite (`.claude/hooks/leak_guard.py`).
@@ -150,6 +151,57 @@ service qu'il a configuré, interrogé à sa demande.
 - Le formulaire demande alors seulement de confirmer. (Pas de Google Cast sur Android, contrairement à
   l'iPhone : rien à déclarer à ce titre.)
 
+**Le diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) n'est que dans des builds faits exprès pour le test
+interne, et le formulaire reste comme ci-dessus tant qu'aucun d'eux ne quitte le test interne. **S'il le fallait un
+jour** (même pour le test fermé), le formulaire change d'abord, avec les réponses ci-dessous.
+
+Le diagnostic en direct envoie des événements de lecture au relais de diagnostic d'Ondo, un Cloudflare Worker que le
+développeur fait tourner (`tools/diagnostics-relay`) : la réponse serait donc **Oui**. Il est désactivé par défaut, activé par l'utilisateur avec un code à usage unique pour une session,
+affiché à l'écran tout du long (« Diagnostic activé »), et il s'arrête quand Ondo quitte l'écran ou quand on le
+désactive ; le relais efface les données d'une session 24 heures après son début. Cloudflare fait tourner le relais
+pour le développeur (un prestataire), donc rien n'est *partagé*. Ce qu'il envoie, et rien d'autre :
+
+- la version de l'app et son versionCode, le fabricant et le modèle de l'appareil, la version d'Android et le niveau
+  de SDK, s'il s'agit d'un téléviseur, le type de réseau (wifi, ethernet, cellulaire, VPN), sa validation et son débit
+  descendant ;
+- les états du lecteur, la mise en mémoire tampon et le chargement avec leurs durées, playWhenReady et isPlaying, les
+  positions (lecture, mémoire tampon, avance), l'estimation du débit, les formats choisis (type MIME, codecs, débit,
+  résolution, images par seconde, canaux, fréquence d'échantillonnage, étiquette de langue), les noms des décodeurs,
+  les images perdues et les sous-alimentations audio ;
+- les erreurs par leurs noms de code, noms de classe des causes et statuts HTTP ; les décisions de la politique
+  d'erreurs de chargement, de la reprise et du changement de source, par type ;
+- l'utilisation de la mémoire Java et native toutes les 10 secondes ;
+- un flux sous forme de hachage salé par session avec son protocole et son extension, l'élément sous forme d'un tel
+  hachage, s'il s'agit d'une chaîne, d'un replay, d'un épisode ou d'un film.
+
+Jamais d'adresse de flux ou de playlist, d'hôte, d'identifiant, de mot de passe, de paramètres ni de titre.
+L'identifiant de session est aléatoire à chaque session et le sel ne vit qu'en mémoire pour cette session : aucun des
+deux n'identifie l'appareil ni l'utilisateur d'une session à l'autre, donc *Identifiants de l'appareil ou autres* n'est
+pas déclaré. (Si Google Play demandait un jour le contraire, ajoutez *Identifiants de l'appareil ou autres* avec les
+mêmes réponses que Diagnostics.)
+
+Le formulaire, dans Play Console, Contenu de l'application → Sécurité des données, serait alors :
+
+1. *Votre application collecte-t-elle ou partage-t-elle des types de données utilisateur requis ?* **Oui.**
+2. *Toutes les données utilisateur collectées par votre application sont-elles chiffrées en transit ?* **Oui**
+   (HTTPS seulement).
+3. *Quelles méthodes de création de compte votre application prend-elle en charge ?* **Mon application ne permet pas
+   aux utilisateurs de créer un compte** (ou l'équivalent du formulaire).
+4. *Proposez-vous aux utilisateurs un moyen de demander la suppression de leurs données ?* **Non** : il n'y a pas de
+   compte ; les données sont effacées automatiquement 24 heures après le début de la session, comme le disent les
+   règles de confidentialité.
+5. Types de données : cochez seulement **Infos et performances de l'appli → Diagnostics**. Rien sous Infos
+   personnelles, Infos financières, Position, Navigation Web, Activité dans l'appli, Identifiants de l'appareil ou
+   autres ni les autres ; pas *Journaux de plantage* (aucun rapport de plantage).
+6. *Diagnostics* :
+   - *Ces données sont-elles collectées, partagées ou les deux ?* **Collectées** (non partagées).
+   - *Ces données sont-elles traitées de manière éphémère ?* **Non** (gardées 24 heures).
+   - *Ces données sont-elles obligatoires pour votre application, ou les utilisateurs peuvent-ils choisir si elles
+     sont collectées ?* **Les utilisateurs peuvent choisir si ces données sont collectées.**
+   - *Pourquoi ces données utilisateur sont-elles collectées ?* **Fonctionnalité de l'application** et **Analyse**
+     (comprendre pourquoi la lecture échoue).
+7. Prévisualisez et enregistrez.
+
 ### D7. Autres déclarations
 
 Application d'actualités : **non**. Applications gouvernementales, financières, de santé : **non**.
@@ -168,7 +220,7 @@ dédiée au support (publique sur la fiche). Site web : `https://markedoe.github
    envoie le bundle, les textes de la fiche et les captures, et crée une version brouillon sur la piste
    interne. Si Google la refuse parce que l'app n'a encore aucune version, téléchargez l'artefact
    **ondo-release-bundle** (fichier `app-release.aab`) de l'exécution et importez-le dans *Tests internes →
-   Créer une version*.
+   Créer une version* (une exécution avec *diagnostics* ne garde aucun artefact).
 2. *Play Console → Tester et publier → Tests → Tests internes* : dans *Testeurs*, créez une liste d'e-mails
    avec votre compte Google et enregistrez. Puis *Versions* → le brouillon → *Modifier* → *Suivant* →
    *Enregistrer et publier*. Ouvrez le lien *Rejoindre sur Android* sur le téléphone et installez Ondo depuis
@@ -235,7 +287,9 @@ Un tag de version publie tout seul sur ce canal (ci-dessus). À la main : *Run w
 `draft` le laisse à vérifier et déployer dans la Play Console. Un push sur `main` y envoie aussi chaque build
 interne (E1). Pour envoyer aux testeurs le bundle même déjà vérifié en test interne tout de suite, sans nouveau build, lancez
 *Promote Android* avec son version code et la piste : il y arrive avec les notes de version, statut `completed`
-(envoyé aussitôt en examen) par défaut, ou `draft` (*release_status*) à vérifier et déployer dans la Play Console.
+(envoyé aussitôt en examen) par défaut, ou `draft` (*release_status*) à vérifier et déployer dans la Play Console. Un
+build avec le diagnostic en direct est refusé ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md#ladresse-du-relais)) ; la Play
+Console, elle, ne le refuserait pas : n'y en promouvez jamais un.
 
 ### E3. Production
 
@@ -302,8 +356,8 @@ description nomme Android TV, comme Google le demande.
 | *Android* | push sur `main` et pull requests à travers son filtre de chemins (tout sauf les changements Apple seuls, de documentation, du site et de la fiche App Store : `android/`, `fixtures/`, scripts et workflows le lancent) ; chaque nuit sur `main` et manuel (le job long aussi), où un run à la main applique le même filtre aux changements de la branche depuis `main` et la nuit saute le job long quand `main` l'a déjà réussi ([CI.fr.md](CI.fr.md)) | court, à chaque push : tests du cœur Kotlin, lint, APK de debug et bundle de release, longueurs de la fiche (plus bas) ; long, la nuit et à la main : tests unitaires et Compose (Robolectric), captures Roborazzi comparées aux références versionnées (`verifyRoborazziDebug` ; les différences dans le résumé du job et l'artefact **android-screenshot-diffs-<partie>** ; enregistrées à la place tant qu'aucune n'est versionnée), publiées sur la branche `android-screenshots` après le run de la nuit ; lancé à la main sur une branche de travail avec *record_screenshots*, il enregistre les références et les versionne sur cette branche (jamais `main` ni un tag, voir [ANDROID.fr.md](ANDROID.fr.md#captures-décran-et-régressions)) ; court : lint (`lintRelease`), APK de debug et bundle de release (artefact **android-builds**), longueurs de la fiche Google Play (titre 30, description courte 80, description complète 4000, notes de version 500 caractères) |
 | *TV release check* (`tv-release-check.yml`) | manuel | l'APK de release (réduit par R8, signé avec la clé de debug) sur un émulateur Android TV, piloté avec les touches de la télécommande (`.github/scripts/tv_drive.py`) : premier lancement, une playlist Xtream ajoutée depuis un panel fictif (catalogue petit, grand ou énorme ; un mauvais mot de passe d'abord si demandé), chaque onglet, puis les parcours choisis, chacun depuis un nouveau démarrage, sur des flux faits avec ffmpeg (rows : la télécommande le long des rangées d'affiches de l'onglet Films, filmée ; settings, search, details, player, guide, mylist, playlists, restore, browse, sync, keyboard, bitrate : un film au débit d'un film 4K à côté du catalogue, crash). Un plantage, un ANR ou Android qui arrête l'app fait échouer l'exécution, tout comme un parcours que la télécommande ne peut finir et un Retour depuis une page des Réglages qui ne revient pas sur la ligne qui l'a ouverte. Il demande la limite de mémoire d'un boîtier TV (`heap-size`), appliquée seulement quand l'émulateur laisse adb passer en root, ce que l'image Android TV ne permet en général pas : la limite en vigueur est affichée (`.github/scripts/tv_heap_limit.sh`). Captures, logcat, raisons de sortie, mémoire utilisée et mappage de R8 sont gardés en artefact |
 | *TV audio switch check* (`tv-audio-switch.yml`) | manuel | l'APK de release sur un émulateur Android TV : des films à deux langues audio faits avec ffmpeg (`.github/scripts/audio_switch_films.sh` : AAC + AC-3 5.1, AAC + AAC, AAC + AAC 5.1, 48 + 44,1 kHz), la langue changée avec la touche audio de la télécommande (parcours `audioswitch` de `tv_drive.py`), après une exécution qui ouvre et ferme seulement le panneau. Avant puis deux fois après le changement : les images que l'app compte perdues, les images vidéo affichées par SurfaceFlinger et leurs trous, les saccades de l'interface (gfxinfo), le processeur de chaque fil de l'app et les images sautées du journal ; le retard de la fin du film dit la vitesse. Beaucoup plus de tout cela après le changement, ou une fin plus tardive, font échouer l'exécution. Le tableau est dans le résumé de l'exécution ; captures, rapports de problème de l'app, AudioFlinger et logcat sont gardés en artefact |
-| *Release Android* | tag `v*` (test fermé, fiche, envoyé en examen), *Deliver* après un push au vert (test interne, build seul, puis test fermé) ou manuel | refuse `production` hors d'un tag `v*` ou sans le job long d'*Android* réussi sur le commit, vérifie que le tag est la version des apps, vérifie que les cinq secrets sont définis et que la playlist de démonstration répond, tests, captures copiées dans la fiche, bundle signé avec la clé d'importation (la même app sur chaque canal : aucun badge bêta, dans aucune édition), artefact **ondo-release-bundle**, envoi sur Google Play avec le fichier de mappage de R8 (les plantages dans Android Vitals montrent les noms et lignes de l'app), la fiche et les notes de version (`listing: skip` : le build et ses notes de version seuls, la fiche en examen intacte) ; après un build interne accepté par Google Play, le même version code en test fermé, `completed` avec les notes de version (un examen en cours donne une notice et *Play catch-up* prend le relais, tout autre refus fait passer cette étape au rouge ; le build interne reste livré) |
-| *Promote Android* | manuel | publie un version code du test interne en test fermé (`alpha`) ou ouvert (`beta`) avec les notes de version, `completed` (envoyé en examen) ou `draft` (*release_status*), sans nouveau build ; un push sur `main` le fait tout seul pour le test fermé, et un tag `vX.Y.Z` y envoie un nouveau build |
+| *Release Android* | tag `v*` (test fermé, fiche, envoyé en examen), *Deliver* après un push au vert (test interne, build seul, puis test fermé) ou manuel | refuse `production` hors d'un tag `v*` ou sans le job long d'*Android* réussi sur le commit, vérifie que le tag est la version des apps, vérifie que les cinq secrets sont définis et que la playlist de démonstration répond, tests, captures copiées dans la fiche, bundle signé avec la clé d'importation (la même app sur chaque canal : aucun badge bêta, dans aucune édition), artefact **ondo-release-bundle** (sauf avec *diagnostics*), envoi sur Google Play avec le fichier de mappage de R8 (les plantages dans Android Vitals montrent les noms et lignes de l'app), la fiche et les notes de version (`listing: skip` : le build et ses notes de version seuls, la fiche en examen intacte) ; après un build interne accepté par Google Play, le même version code en test fermé, `completed` avec les notes de version (un examen en cours donne une notice et *Play catch-up* prend le relais, tout autre refus fait passer cette étape au rouge ; le build interne reste livré) |
+| *Promote Android* | manuel | publie un version code du test interne en test fermé (`alpha`) ou ouvert (`beta`) avec les notes de version, `completed` (envoyé en examen) ou `draft` (*release_status*), sans nouveau build (un build avec le diagnostic en direct est refusé) ; un push sur `main` le fait tout seul pour le test fermé, et un tag `vX.Y.Z` y envoie un nouveau build |
 | *Play catch-up* (`play-catchup.yml`) | toutes les heures, manuel (*dry_run* : dit ce qu'il ferait) | attend quand une exécution du groupe `release-android` est en attente (ne la remplace jamais), lit les canaux de test interne et fermé dans une modification qu'il supprime, et quand le test interne a un version code plus récent, vérifie la playlist d'examen et le publie en test fermé, `completed` avec les notes de version, validé avec `ERROR_IF_IN_REVIEW` : un examen en cours donne une notice et l'heure suivante réessaie ; tout autre refus fait échouer l'exécution |
 | *Google Play images* (`play-images.yml`) | manuel (*languages* : langues de la fiche ou `all`, par défaut les six autres que l'anglais et le français ; *upload* : `no` par défaut) | produit les captures de la fiche (`PlayStoreScreenshots`) dans chaque langue demandée, les met avec l'image de présentation, la bannière TV et l'icône de `fastlane/metadata-android/<langue>/images` (sans métadonnées dans les PNG), artefact **google-play-images** ; avec `upload: yes`, dans le groupe `release-android`, envoie ces images seules (`fastlane android listing_images` : sans build, sans canal, sans texte, sans notes de version ; une image déjà sur Google Play n'est pas renvoyée), validées avec `ERROR_IF_IN_REVIEW` : pendant un examen en cours, Google Play refuse, rien ne change et le run échoue en le disant ; sinon les images partent à l'examen de la fiche par Google |
 | *Google Play status* | manuel | lecture seule : canaux et versions, bundles détenus par Play, fiche (longueurs, nombre d'images de chaque type, captures TV et bannière comprises), groupes Google des testeurs, pays, produits intégrés (les pourboires `tip_small`, `tip_medium`, `tip_large` de `Tips.kt`, lus avec l'API des produits ponctuels et l'ancienne API des produits intégrés : état de chaque produit, options d'achat, prix, titre de la fiche par langue, et les pourboires absents de Play), avis de la dernière semaine (nombre et étoiles), APK générés depuis le dernier bundle, plantages et ANR (API Reporting, à activer dans le projet Google Cloud du compte de service). Ouvre une modification et la supprime, sans jamais la valider ; le journal ne contient ni adresse, ni e-mail, ni texte d'avis. L'examen des modifications et l'examen Android TV ne sont dans aucune API |

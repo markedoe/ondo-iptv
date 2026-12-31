@@ -319,11 +319,12 @@ def baseline_problems(tag: str, version, on_main: bool, exists: bool) -> list:
 
 def play_blockers(tracks) -> list:
     """Why Google Play should not get a new release now ([tracks]: the tracks, None when unread). No API shows a
-    review; closed testing behind internal testing is the sign one is going on (play_catchup.py waits for it)."""
+    review; closed testing behind internal testing is the sign one is going on (play_catchup.py waits for it), except
+    for a build with live diagnostics, which stays in internal testing on purpose."""
     if tracks is None:
         return ["Google Play could not be read"]
     waiting = play_catchup.decide(tracks)
-    if waiting is not None:
+    if waiting is not None and play_catchup.diagnostics_build.kind(waiting) != play_catchup.diagnostics_build.DIAGNOSTICS:
         return [f"closed testing is behind internal testing (version code {waiting} waits): a Google Play review is "
                 "most likely in progress, and Play catch-up follows it"]
     return []

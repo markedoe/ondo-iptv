@@ -115,6 +115,8 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
 import com.markedoe.ondo.R
 import com.markedoe.ondo.bootCount
 import com.markedoe.ondo.core.library.ChannelZapping
@@ -198,6 +200,17 @@ class PlayerActivity : ComponentActivity() {
      * their addresses in turn.
      */
     private var recovery by mutableStateOf<RecoveryDriver?>(null)
+
+    /**
+     * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only when a session runs as the player
+     * opens; null otherwise, and then nothing listens.
+     */
+    private var diagnostics: PlayerDiagnostics? = null
+    private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
+
+    /** Whether Live diagnostics listens to this player (tests). */
+    @VisibleForTesting
+    internal val diagnosticsAttached: Boolean get() = diagnostics != null
 
     /** The source the film or the episode plays from during this playback: changed only by the viewer, and reversible. */
     private val switching = SourceSwitching(
@@ -498,6 +511,19 @@ class PlayerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, declineUpNextOnBack)
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
         runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
+        val live = (application as OndoApplication).liveDiagnostics
+        live.session.value?.let { session ->
+            val bound = PlayerDiagnostics(session, SystemClock::elapsedRealtime)
+            diagnostics = bound
+            switching.diagnostics = bound
+            bound.start(lifecycleScope)
+            // The session ends while the player is open (turned off, Ondo left, the relay): nothing listens any more.
+            // A new one is taken by the next player opened.
+            lifecycleScope.launch {
+                live.session.first { it !== session }
+                unbindDiagnostics()
+            }
+        }
         startRecovery()
         nextEpisode = repository.nextEpisode(request)
         episodes = episodeList(request)
@@ -701,6 +727,16 @@ class PlayerActivity : ComponentActivity() {
                             // The other sources of the film or the episode: the viewer's to choose, never taken alone.
                             SourceChoices(switching.alternates, switching.previous, onChoose = switching::choose, onBack = switching::back)
                         }
+                    }
+                    // Live diagnostics is on: always said, never hidden.
+                    val diagnosing by (application as OndoApplication).liveDiagnostics.session.collectAsState()
+                    // In picture in picture too, as a dot alone: nothing is sent unseen.
+                    if (diagnosing != null) {
+                        LiveDiagnosticsIndicator(
+                            if (inPictureInPicture) Modifier.align(Alignment.BottomStart).padding(4.dp)
+                            else Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp),
+                            compact = inPictureInPicture,
+                        )
                     }
                     // What recovery is doing, said without taking the remote or stopping anything.
                     recovery?.notice?.takeIf { !inPictureInPicture && errorMessage == null }?.let {
@@ -1082,7 +1118,7 @@ class PlayerActivity : ComponentActivity() {
                 DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)).apply {
                     // A film or an episode: a refusal or "busy" is not asked again within the second; recovery decides
                     // when (docs/PLAYBACK-RECOVERY.md). A channel keeps Media3's own retries.
-                    if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
+                    if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy(diagnosticsSink))
                 },
             )
             .setLoadControl(loadControl())
@@ -1200,6 +1236,7 @@ class PlayerActivity : ComponentActivity() {
                     override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) =
                         reporter.bandwidth(bitrateEstimate)
                 })
+                diagnostics?.attach(exoPlayer)
                 playWhenReady = true
             }
     }
@@ -1249,7 +1286,7 @@ class PlayerActivity : ComponentActivity() {
         switchNoticeJob?.cancel()
         switchNoticeFocused = false
         switching.reset()
-        recovery = if (request.isLive || request.isReplay) null else RecoveryDriver(lifecycleScope, SystemClock::elapsedRealtime, recoveryHost)
+        recovery = if (request.isLive || request.isReplay) null else RecoveryDriver(lifecycleScope, SystemClock::elapsedRealtime, recoveryHost, diagnostics = diagnosticsSink)
     }
 
     /** A new player for the title playing (a decoder that no longer works): the controls follow it. */
@@ -1326,6 +1363,7 @@ class PlayerActivity : ComponentActivity() {
         // A stream that starts (another title, or another address after an error): an earlier error is over.
         (application as OndoApplication).ratePrompt.playbackStarted()
         reporter.attempt(index, url)
+        diagnostics?.opened(request, index, url, startMs)
         health.restart()
         val item = MediaItem.Builder()
             .setUri(url)
@@ -2062,8 +2100,16 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Live diagnostics no longer listens to this player; what holds its sink finds it off ([DiagnosticsSink.isOn]). */
+    private fun unbindDiagnostics() {
+        diagnostics?.detach()
+        diagnostics = null
+        switching.diagnostics = DiagnosticsSink.None
+    }
+
     override fun onDestroy() {
         recovery?.cancel()
+        diagnostics?.stop()
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         saveProgress()
         (application as OndoApplication).repository.playbackEnded()
