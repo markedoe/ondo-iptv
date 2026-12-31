@@ -211,6 +211,12 @@ class TestFlightDeliveryTest(unittest.TestCase):
         for jobs in ([], [job("Long tests passed on this commit", "cancelled")]):
             self.assertEqual(self.decide(pushed_out, jobs)[0], START)
 
+    def test_a_run_whose_first_job_never_got_a_runner_waits_six_hours(self):
+        # Nothing of it ran either, but runners are short: not started at once, over and over.
+        jobs = [job("Long tests passed on this commit", "cancelled", job_id=3), job(rerun.DELIVERY_JOB, "skipped", job_id=4)]
+        self.assertIsNone(self.decide([release(7, 1, "cancelled"), release(6, 9, sha="old")], jobs)[0])
+        self.assertEqual(self.decide([release(7, 7, "cancelled"), release(6, 9, sha="old")], jobs)[0], START)
+
     def test_only_main_and_version_tags_count(self):
         # A Release run by hand on a branch says nothing about main's newest commit.
         self.assertEqual(self.decide([release(8, 1, branch="claude/x"), release(7, 5, sha="old")])[0], START)

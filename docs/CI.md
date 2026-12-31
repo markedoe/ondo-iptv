@@ -186,7 +186,8 @@ never skipped, retried or quarantined. Only infrastructure outside the tests is 
   `main`, is ever started: a run that submits for App Review (a tag, targets `submit` and `release`) never is. The
   script reads what a run is from its title (`run-name` of `release.yml`). When Apple has approved the version `main`
   carries (or a higher one), it refuses any new build of it: *Deliver* and this job then start nothing and say to bump
-  the version (`ship.py train`, read only).
+  the version (`ship.py train`, read only). One approved platform, iOS or macOS, is enough to hold both back until the
+  version is raised. To stop a delivery by hand for good, cancel it once it has started: a queued one is started again.
 
 Flaky tests found and fixed (December 2026):
 

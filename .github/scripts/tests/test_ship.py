@@ -602,7 +602,6 @@ class WorkflowTests(unittest.TestCase):
                       "(github.event_name == 'workflow_dispatch' && !inputs.dry_run))) && 'false' || 'true' }}", text)
 
 
-@unittest.skipUnless(shutil.which("git"), "git is needed")
 class ClosedTrainTests(unittest.TestCase):
     """Apple refuses a build of a version it approved (Release run 52931731400, 90186): no delivery is started for it."""
 
@@ -627,6 +626,7 @@ class ClosedTrainTests(unittest.TestCase):
             self.assertEqual("Bump the version" in output.getvalue(), code == 3)
 
 
+@unittest.skipUnless(shutil.which("git"), "git is needed")
 class EvaluateTests(unittest.TestCase):
     """The whole decision on a real repository: the night's commit, the last tag, what changed in between."""
 

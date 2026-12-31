@@ -88,9 +88,14 @@ def delivery_unacquired(run: dict, jobs: list, annotations_of) -> bool:
         and unacquired(red[0], annotations_of(red[0]))
 
 
-def never_started(run: dict, jobs: list) -> bool:
-    """A run cancelled while it waited in the release queue (a newer one took its place): none of its jobs ran."""
+def nothing_ran(run: dict, jobs: list) -> bool:
     return run.get("conclusion") == "cancelled" and not any(job.get("steps") for job in jobs)
+
+
+def never_started(run: dict, jobs: list, annotations_of) -> bool:
+    """A run cancelled while it waited in the release queue (a newer one took its place): none of its jobs ran, and not
+    for want of a runner."""
+    return nothing_ran(run, jobs) and not any(unacquired(job, annotations_of(job)) for job in jobs)
 
 
 def passed_push(pushes: list, head: str, ships_the_same, now: datetime) -> bool:
@@ -114,19 +119,21 @@ def testflight(runs: list, pushes: list, head: str, ships_the_same, jobs_of, ann
     ended = sorted((run for run in runs if run.get("head_branch") == "main" or
                     (run.get("head_branch") or "").startswith("v")), key=when)
     last = next((run for run in reversed(ended) if run.get("display_title") in DELIVERY_TITLES and
-                 not (run.get("conclusion") == "cancelled" and never_started(run, jobs_of(run)))), None)
+                 not (run.get("conclusion") == "cancelled" and never_started(run, jobs_of(run), annotations_of))), None)
     review = next((run for run in reversed(ended) if run.get("conclusion") == "success" and
                    (run.get("display_title") or "").endswith(REVIEW_TITLE_END)), None)
     if last and ships_the_same(last["head_sha"], head) and not (review and when(review) > when(last)):
         name = f"Release run {last['id']}"
         if last.get("conclusion") == "success":
             return None, f"{name} delivered what main ships"
-        if not delivery_unacquired(last, jobs_of(last), annotations_of):
+        jobs = jobs_of(last)
+        lost = delivery_unacquired(last, jobs, annotations_of)
+        if not lost and not nothing_ran(last, jobs):
             return None, f"{name} ended {last.get('conclusion')}, not for want of a runner: a human looks"
-        if last.get("run_attempt") == 1 and last.get("head_branch") == "main" and last.get("event") == "workflow_dispatch":
+        if lost and last.get("run_attempt") == 1 and last.get("head_branch") == "main" and last.get("event") == "workflow_dispatch":
             return ("rerun", last["id"]), f"{name} was never given a runner"
         if last.get("head_branch") == "main" and now - when(last) < START_AGAIN_AFTER:
-            return None, f"{name} was never given a runner, twice: a new delivery starts later"
+            return None, f"{name} was never given a runner: a new delivery starts later"
         why = f"{name} was never given a runner"
     else:
         why = "main's newest commit has no TestFlight edition build after the last release"

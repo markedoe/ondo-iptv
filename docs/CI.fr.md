@@ -197,7 +197,9 @@ il y a course, jamais sauté, relancé ni mis en quarantaine. Seule l'infrastruc
   soumet à App Review (un tag, les cibles `submit` et `release`). Le script lit la nature d'un run dans son titre
   (`run-name` de `release.yml`). Quand Apple a approuvé la version que porte `main` (ou une plus haute), elle refuse tout
   nouveau build de cette version : *Deliver* et ce job ne lancent alors rien et disent de monter la version
-  (`ship.py train`, lecture seule).
+  (`ship.py train`, lecture seule). Une seule plateforme approuvée, iOS ou macOS, suffit à retenir les deux jusqu'à ce
+  que la version soit montée. Pour arrêter une livraison à la main pour de bon, annulez-la une fois commencée : celle
+  qui attend encore dans la file est relancée.
 
 Tests instables trouvés et corrigés (décembre 2026) :
 
