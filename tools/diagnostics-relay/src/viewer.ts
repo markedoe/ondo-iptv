@@ -71,7 +71,7 @@ $("sessions").addEventListener("click", async () => {
   clearTimeout(timer);
   try {
     const { sessions } = await get("/v1/sessions");
-    $("log").textContent = sessions.map((s) => s.session + "  " + new Date(s.lastAt).toLocaleString() + "  " + s.events + " events").join("\\n") || "No session in the last 24 hours.";
+    $("log").textContent = sessions.map((s) => s.session + "  " + new Date(s.lastAt).toLocaleString() + "  " + s.events + " events" + (s.report ? "  report" : "")).join("\\n") || "No session in the last 24 hours.";
     status("");
   } catch (e) { status(String(e)); }
 });

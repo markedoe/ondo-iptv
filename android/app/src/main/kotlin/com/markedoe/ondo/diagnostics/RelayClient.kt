@@ -62,10 +62,15 @@ class RelayClient(shared: OkHttpClient, appVersion: String) {
 
     private val userAgent = "Ondo/$appVersion diagnostics"
 
-    suspend fun claim(address: String, code: String): RelayClaim = withContext(Dispatchers.IO) {
-        val body = JsonObject(mapOf("code" to JsonPrimitive(code))).toString().toRequestBody(JSON)
+    suspend fun claim(address: String, code: String): RelayClaim = session(address, "claim", JsonObject(mapOf("code" to JsonPrimitive(code))))
+
+    /** A session without a code, for the player's "Report a playback problem": the relay opens so many an hour. */
+    suspend fun report(address: String): RelayClaim = session(address, "report", JsonObject(emptyMap()))
+
+    private suspend fun session(address: String, path: String, asked: JsonObject): RelayClaim = withContext(Dispatchers.IO) {
+        val body = asked.toString().toRequestBody(JSON)
         try {
-            val request = Request.Builder().url("$address/v1/claim").header("User-Agent", userAgent).post(body).build()
+            val request = Request.Builder().url("$address/v1/$path").header("User-Agent", userAgent).post(body).build()
             http.newCall(request).answered { response ->
                 val answer = claimAnswer(response.code)
                 if (answer != ClaimAnswer.ACCEPTED) return@answered RelayClaim(answer)

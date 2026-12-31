@@ -50,6 +50,8 @@ export interface SessionSummary {
   lastAt: number;
   events: number;
   bytes: number;
+  /** Opened by the player's report button, without a code. */
+  report?: true;
 }
 
 const META = "meta";
@@ -126,8 +128,8 @@ export class SessionIndex {
   }
 
   /** A new session, listed for 24 hours. */
-  async add(session: string, now: number): Promise<void> {
-    const summary: SessionSummary = { session, createdAt: now, lastAt: now, events: 0, bytes: 0 };
+  async add(session: string, now: number, report = false): Promise<void> {
+    const summary: SessionSummary = { session, createdAt: now, lastAt: now, events: 0, bytes: 0, ...(report ? { report: true } : {}) };
     await this.storage.put({ [`s:${session}`]: summary });
     if ((await this.storage.getAlarm()) == null) await this.storage.setAlarm(now + 60 * 60 * 1000);
   }
@@ -137,7 +139,7 @@ export class SessionIndex {
     const key = `s:${summary.session}`;
     const listed = await this.storage.get<SessionSummary>(key);
     if (!listed || now - listed.createdAt >= RETENTION_MS) return;
-    await this.storage.put({ [key]: { ...summary, createdAt: listed.createdAt } });
+    await this.storage.put({ [key]: { ...listed, ...summary, createdAt: listed.createdAt } });
   }
 
   async list(now: number): Promise<SessionSummary[]> {

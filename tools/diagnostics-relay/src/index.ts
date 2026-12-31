@@ -23,8 +23,8 @@ export class DiagnosticsSession extends DurableObject<Env> {
     return this.store.read(after, limit);
   }
 
-  async add(session: string, now: number) {
-    return this.index.add(session, now);
+  async add(session: string, now: number, report: boolean) {
+    return this.index.add(session, now, report);
   }
 
   async touch(summary: SessionSummary, now: number) {
@@ -41,6 +41,10 @@ export class DiagnosticsSession extends DurableObject<Env> {
 
   async claimCode(code: string, now: number) {
     return this.codes.claim(code, now);
+  }
+
+  async claimReport(now: number) {
+    return this.codes.report(now);
   }
 
   async alarm() {

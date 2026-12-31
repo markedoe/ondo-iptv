@@ -19,11 +19,12 @@ export interface SessionStub {
   open(token: string, now: number): Promise<boolean>;
   append(events: Record<string, unknown>[], size: number, now: number, token: string): Promise<AppendResult>;
   read(after: number, limit: number): Promise<{ events: StoredEvent[]; last: number; more: boolean }>;
-  add(session: string, now: number): Promise<void>;
+  add(session: string, now: number, report: boolean): Promise<void>;
   touch(summary: SessionSummary, now: number): Promise<void>;
   list(now: number): Promise<SessionSummary[]>;
   createCode(now: number): Promise<{ code: string; expiresAt: number }>;
   claimCode(code: string, now: number): Promise<ClaimVerdict>;
+  claimReport(now: number): Promise<boolean>;
 }
 
 export interface Namespace {
@@ -39,7 +40,7 @@ export interface Env {
 
 /**
  * Why a request was refused, in the `x-ondo-diag-reason` header, for the app: `bad-code` (wrong, used or expired),
- * `too-many` (the hour's code entries are spent), `too-large` (that request only: the app drops it and goes on),
+ * `too-many` (the hour's code entries, or its reports, are spent), `too-large` (that request only: the app drops it and goes on),
  * `session-full` and `token` (the session ends).
  */
 export const REASON_HEADER = "x-ondo-diag-reason";
@@ -92,6 +93,16 @@ const bearer = (request: Request) => {
 
 const stub = (env: Env, name: string) => env.DIAG.get(env.DIAG.idFromName(name));
 
+/** A new session, listed; its token is given once, here. */
+async function opened(env: Env, now: number, report: boolean): Promise<Response> {
+  const token = newToken();
+  const hashed = await sha256(token);
+  let session = newSession();
+  while (!(await stub(env, session).open(hashed, now))) session = newSession();
+  await stub(env, INDEX_NAME).add(session, now, report);
+  return json(200, { session, token });
+}
+
 export async function handle(request: Request, env: Env, now: number = Date.now()): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -133,12 +144,14 @@ export async function handle(request: Request, env: Env, now: number = Date.now(
     const verdict = await stub(env, CODES_NAME).claimCode(code, now);
     if (verdict === "too-many") return error(429, "too many code entries this hour: try again later", "too-many");
     if (verdict !== "ok") return error(401, "wrong, used or expired code", "bad-code");
-    const token = newToken();
-    const hashed = await sha256(token);
-    let session = newSession();
-    while (!(await stub(env, session).open(hashed, now))) session = newSession();
-    await stub(env, INDEX_NAME).add(session, now);
-    return json(200, { session, token });
+    return opened(env, now, false);
+  }
+
+  // The player's "Report a playback problem": a session without a code, so many an hour.
+  if (path === "/v1/report") {
+    if (method !== "POST") return error(405, "method not allowed");
+    if (!(await stub(env, CODES_NAME).claimReport(now))) return error(429, "too many reports this hour: try again later", "too-many");
+    return opened(env, now, true);
   }
 
   if (path === "/v1/sessions") {

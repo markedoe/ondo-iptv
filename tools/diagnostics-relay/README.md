@@ -18,7 +18,11 @@ storage, available on Workers' free plan); no account id, namespace id or key is
 4. The app sends its batches with the token in `X-Ondo-Diag-Token`; a token writes only its own session.
 5. The session ends when the viewer turns it off or Ondo leaves the screen; a new session needs a new code.
 
-A code only ties one viewer's device to a troubleshooting session, so there is one limit, on traffic: the relay takes
+The Android player's "Report a playback problem" opens one without a code (`POST /v1/report`): the same session, marked
+`report` in the list. The relay opens **20 of them an hour** at most (`MAX_REPORTS_PER_HOUR` in `src/guard.ts`), then answers
+429 `too-many`; the app asks again later.
+
+A code only ties one viewer's device to a troubleshooting session, so its one limit is on traffic: the relay takes
 **20 code entries an hour** from everyone, right or wrong (`MAX_CLAIMS_PER_HOUR` in `src/guard.ts`); past that it
 answers 429 `too-many` until the hour is over.
 
@@ -28,9 +32,10 @@ answers 429 `too-many` until the hour is over.
 |---|---|---|
 | `POST /v1/codes` | `Authorization: Bearer <READ_KEY>` | 201 `{"code": "123456", "expiresAt": "…"}` |
 | `POST /v1/claim` with `{"code": "123456"}` | none | 200 `{"session", "token"}`; 401 `bad-code` (wrong, used or expired); 429 `too-many` |
+| `POST /v1/report` (its body is not read) | none | 200 `{"session", "token"}`; 429 `too-many` |
 | `POST /v1/<session>/events` | `X-Ondo-Diag-Token: <token>` | `{"first": n, "last": m}`; 401 `token`; 413 `too-large` past 200 events, 64 KiB a request or 4 KiB an event; 429 `session-full` past 8 MiB a session |
 | `GET /v1/<session>/events?after=<seq>&limit=<n>` | `Authorization: Bearer <READ_KEY>` | `{"session", "events": [...], "last", "more"}`, 1,000 events at most |
-| `GET /v1/sessions` | `Authorization: Bearer <READ_KEY>` | the sessions of the last 24 hours |
+| `GET /v1/sessions` | `Authorization: Bearer <READ_KEY>` | the sessions of the last 24 hours; `"report": true` for one opened without a code |
 | `GET /` | none (the page asks for the read key) | a small page that tails a session |
 
 A refused request says why in its `X-Ondo-Diag-Reason` header (and a `reason` field). The app drops a `too-large`
@@ -94,4 +99,4 @@ They cover the codes, the tokens, the limits and the expiry, on an in-memory sto
 
 A TV sends a batch every 2 seconds: about 1,800 requests to the Worker and as many writes to the Durable Object an
 hour, well inside the free plan's daily limits for a few sessions. KV is not used: its free plan allows 1,000 writes a
-day.
+day. Reports cannot fill the storage: 20 an hour of 8 MiB, deleted after 24 hours, are 3.8 GB at worst, under the plan's 5 GB.

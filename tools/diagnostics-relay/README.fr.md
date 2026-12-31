@@ -21,7 +21,11 @@ dossier.
 5. La session s'arrête quand l'utilisateur la désactive ou qu'Ondo quitte l'écran ; une nouvelle session demande un
    nouveau code.
 
-Un code ne fait que lier l'appareil d'un utilisateur à une session de dépannage, d'où une seule limite, sur le
+« Signaler un problème de lecture », dans le lecteur Android, en ouvre une sans code (`POST /v1/report`) : la même session,
+marquée `report` dans la liste. Le relais en ouvre **20 par heure** au plus (`MAX_REPORTS_PER_HOUR` dans `src/guard.ts`), puis
+répond 429 `too-many` ; l'app redemande plus tard.
+
+Un code ne fait que lier l'appareil d'un utilisateur à une session de dépannage, d'où sa seule limite, sur le
 trafic : le relais prend **20 saisies de code par heure** au total, justes ou fausses (`MAX_CLAIMS_PER_HOUR` dans
 `src/guard.ts`) ; au-delà il répond 429 `too-many` jusqu'à la fin de l'heure.
 
@@ -31,9 +35,10 @@ trafic : le relais prend **20 saisies de code par heure** au total, justes ou fa
 |---|---|---|
 | `POST /v1/codes` | `Authorization: Bearer <READ_KEY>` | 201 `{"code": "123456", "expiresAt": "…"}` |
 | `POST /v1/claim` avec `{"code": "123456"}` | aucune | 200 `{"session", "token"}` ; 401 `bad-code` (faux, déjà utilisé ou expiré) ; 429 `too-many` |
+| `POST /v1/report` (son corps n'est pas lu) | aucune | 200 `{"session", "token"}` ; 429 `too-many` |
 | `POST /v1/<session>/events` | `X-Ondo-Diag-Token: <jeton>` | `{"first": n, "last": m}` ; 401 `token` ; 413 `too-large` au-delà de 200 événements, 64 Kio par requête ou 4 Kio par événement ; 429 `session-full` au-delà de 8 Mio par session |
 | `GET /v1/<session>/events?after=<seq>&limit=<n>` | `Authorization: Bearer <READ_KEY>` | `{"session", "events": [...], "last", "more"}`, 1 000 événements au plus |
-| `GET /v1/sessions` | `Authorization: Bearer <READ_KEY>` | les sessions des dernières 24 heures |
+| `GET /v1/sessions` | `Authorization: Bearer <READ_KEY>` | les sessions des dernières 24 heures ; `"report": true` pour celle ouverte sans code |
 | `GET /` | aucune (la page demande la clé de lecture) | une petite page qui suit une session |
 
 Une requête refusée dit pourquoi dans son en-tête `X-Ondo-Diag-Reason` (et un champ `reason`). L'app abandonne une
@@ -99,4 +104,5 @@ Ils couvrent les codes, les jetons, les limites et l'expiration, sur un stockage
 
 Un téléviseur envoie un lot toutes les 2 secondes : environ 1 800 requêtes au Worker et autant d'écritures dans le
 Durable Object par heure, bien en deçà des limites quotidiennes de l'offre gratuite pour quelques sessions. KV n'est
-pas utilisé : son offre gratuite permet 1 000 écritures par jour.
+pas utilisé : son offre gratuite permet 1 000 écritures par jour. Les signalements ne peuvent pas remplir le stockage : 20 par
+heure de 8 Mio, effacés après 24 heures, font 3,8 Go au pire, sous les 5 Go de l'offre.
