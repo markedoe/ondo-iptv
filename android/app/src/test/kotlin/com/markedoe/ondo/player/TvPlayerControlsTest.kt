@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The TV player's controls with a player that has tracks: the Subtitles and Audio panels name them by language in the
@@ -112,6 +113,7 @@ class TvPlayerControlsTest {
 
     /** The remote on each button in turn, first to last: none moves, each name is whole on the screen, the report is last. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // The names at their real width.
     fun noButtonMovesAsTheRemoteGoesAlongThem() {
         start(info = PlayerInfo("Harbor Lights", "S01E02 · Episode 2", live = false), episodes = harbor, report = {})
         val names = listOf(
