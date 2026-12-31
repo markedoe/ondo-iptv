@@ -298,6 +298,10 @@ class PlayerActivity : ComponentActivity() {
             readAhead.forget()
         }
 
+        override fun closePlayer() {
+            player?.stop()
+        }
+
         override fun open(positionMs: Long) {
             errorMessage = null
             play(0, positionMs)
@@ -306,7 +310,7 @@ class PlayerActivity : ComponentActivity() {
         override fun prepareAgain() {
             errorMessage = null
             health.restart()
-            readAhead.forget()
+            readAhead.openAgain()
             player?.prepare()
         }
 
@@ -315,7 +319,8 @@ class PlayerActivity : ComponentActivity() {
         override fun rebuild(positionMs: Long) {
             errorMessage = null
             rebuildPlayer()
-            play(0, positionMs)
+            // For a decoder's or a stuck player's sake: what was read is good ([close] lets go of one at fault).
+            play(0, positionMs, keepReserve = true)
         }
 
         override fun finished() = playbackFinished()
@@ -526,6 +531,12 @@ class PlayerActivity : ComponentActivity() {
 
     /** Bytes the player received from the network (counted on its loading threads). */
     private var receivedBytes = AtomicLong()
+
+    /**
+     * Those the player took, a film's from its reserve: whether a freeze came with data on time is judged by them. The
+     * reserve may be filling while a freeze is the device's, or be played while the provider is away.
+     */
+    private var playerBytes = AtomicLong()
 
     /** Pictures shown and lost, kept across the video decoders the player creates (one per address or track). */
     private var decoder: DecoderCounters? = null
@@ -1273,12 +1284,14 @@ class PlayerActivity : ComponentActivity() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(request.headers)
-            .setTransferListener(ByteCounter(AtomicLong().also { receivedBytes = it }))
+            .setTransferListener(ByteCounter(AtomicLong().also { receivedBytes = it }, AtomicLong().also { playerBytes = it }))
         val ownAgent = request.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
         ownAgent?.let(http::setUserAgent)
         filmIdentity = FilmIdentity(ownAgent ?: DEFAULT_IPTV_USER_AGENT, request.headers)
         val received = receivedBytes
         readAhead.received = { received.addAndGet(it.toLong()) }
+        val delivered = playerBytes
+        readAhead.delivered = { delivered.addAndGet(it.toLong()) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
         val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
@@ -1453,7 +1466,7 @@ class PlayerActivity : ComponentActivity() {
         if (state != null && exoPlayer.playWhenReady) readAheadWatch.sample(SystemClock.elapsedRealtime(), state, exoPlayer.totalBufferedDuration)
     }
 
-    /** Android asks for memory: the reserve is the first to give. */
+    /** Android asks for memory (while on screen, up to Android 13 only: the reserve looks by itself too): the reserve is the first to give. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         when {
@@ -1494,6 +1507,7 @@ class PlayerActivity : ComponentActivity() {
         // Nothing is opened while it rests: the network coming back is heard once it plays.
         recovery?.suspend()
         exoPlayer.stop()
+        readAhead.forget()
     }
 
     /** Play after a long pause ([restBuffer]): the video opens again where it was, a channel at what is on air. */
@@ -1636,7 +1650,7 @@ class PlayerActivity : ComponentActivity() {
         switching.dismissNotice()
     }
 
-    private fun play(index: Int, startMs: Long) {
+    private fun play(index: Int, startMs: Long, keepReserve: Boolean = false) {
         val url = playingUrls.getOrNull(index) ?: return
         restoreSubtitleOffset()
         restIsOver()
@@ -1666,7 +1680,7 @@ class PlayerActivity : ComponentActivity() {
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
         // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
         val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
-        readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive })
+        readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive }, keepReserve)
         player?.apply {
             if (request.isLive || startMs <= 0) setMediaItem(item) else setMediaItem(item, startMs)
             prepare()
@@ -2144,7 +2158,7 @@ class PlayerActivity : ComponentActivity() {
             LiveRecovery.Step.NewPlayer -> {
                 val position = if (request.isLive) 0 else exoPlayer.currentPosition
                 rebuildPlayer()
-                play(urlIndex, position)
+                play(urlIndex, position, keepReserve = true)
             }
             is LiveRecovery.Step.NextAddress -> playNextAddress(step.afterMs)
             else -> {
@@ -2303,7 +2317,7 @@ class PlayerActivity : ComponentActivity() {
             PlaybackSample(
                 clock = (SystemClock.elapsedRealtime() - healthStart) / 1_000.0,
                 mediaTime = if (playing) mediaSeconds(exoPlayer) else null,
-                receivedBytes = receivedBytes.get(),
+                receivedBytes = playerBytes.get(),
                 displayedPictures = shown,
                 lostPictures = lost,
                 isPlaying = playing,
@@ -2686,13 +2700,15 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Counts the bytes received from the network, on the player's loading threads. */
-    private class ByteCounter(private val bytes: AtomicLong) : TransferListener {
+    private class ByteCounter(private val received: AtomicLong, private val taken: AtomicLong) : TransferListener {
         override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
 
         override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
 
         override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
-            if (isNetwork) bytes.addAndGet(bytesTransferred.toLong())
+            if (!isNetwork) return
+            received.addAndGet(bytesTransferred.toLong())
+            taken.addAndGet(bytesTransferred.toLong())
         }
 
         override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit

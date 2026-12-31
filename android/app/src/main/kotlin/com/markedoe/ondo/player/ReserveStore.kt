@@ -2,14 +2,13 @@ package com.markedoe.ondo.player
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.SharedMemory
-import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import com.markedoe.ondo.core.playback.ReadAheadRules
-import java.io.File
+import com.markedoe.ondo.core.playback.ReadAheadRules.Pressure
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
@@ -26,42 +25,28 @@ internal abstract class ReservePiece {
     /** Gives its room back; a call still under way ends first, a later one fails. */
     abstract fun release()
 
-    open val onDisk: Boolean get() = false
-
     companion object {
         const val SIZE = 2 * 1024 * 1024
     }
 }
 
-/** Where the pieces of the reserve come from; asked by its own thread only. */
+/** Where the pieces of the reserve come from, and what the device says of itself; asked by the reserve's thread only. */
 internal interface ReserveStore {
     /** The memory for a film that opens now; 0: none. */
     fun memoryBytes(): Long
 
-    /** Whether the device still has memory for one more piece. */
-    fun mayGrow(): Boolean
+    /** Whether the device still has memory to spare, whoever took it: the reserve holds some of it. */
+    fun pressure(): Pressure
 
-    fun memoryPiece(): ReservePiece?
+    /** The network counts what it carries (a phone's plan): little is read ahead. */
+    fun isMetered(): Boolean
 
-    /** The room on disk now; 0: the disk is left alone. */
-    fun diskBytes(): Long
-
-    /** The disk's file opens, with nothing in it. */
-    @Throws(IOException::class)
-    fun openDisk(): Disk
-
-    interface Disk {
-        fun piece(slot: Int): ReservePiece
-
-        fun close()
-    }
+    /** One more piece; null when there is none to be had. */
+    fun piece(): ReservePiece?
 }
 
-/** The device's memory outside the app's own (`SharedMemory`, Android 8.1 and later), and a file of the cache folder. */
-internal class DeviceReserve(private val context: Context, private val folder: File = context.cacheDir.resolve(FOLDER)) : ReserveStore {
-    private var growsAt = 0L
-    private var grows = true
-
+/** The device's memory outside the app's own (`SharedMemory`, Android 8.1 and later). */
+internal class DeviceReserve(private val context: Context) : ReserveStore {
     private fun memory(): ActivityManager.MemoryInfo? =
         context.getSystemService(ActivityManager::class.java)?.let { manager -> ActivityManager.MemoryInfo().also(manager::getMemoryInfo) }
 
@@ -71,27 +56,16 @@ internal class DeviceReserve(private val context: Context, private val folder: F
         return ReadAheadRules.memoryBytes(now.availMem, now.threshold)
     }
 
-    override fun mayGrow(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (now >= growsAt) {
-            growsAt = now + ASKED_EVERY_MS
-            grows = memory()?.let { !it.lowMemory && ReadAheadRules.mayGrow(it.availMem, it.threshold) } ?: false
-        }
-        return grows
+    override fun pressure(): Pressure {
+        val now = memory() ?: return Pressure.SHORT
+        return ReadAheadRules.pressure(now.availMem, now.threshold, now.lowMemory)
     }
 
-    override fun memoryPiece(): ReservePiece? {
+    override fun isMetered(): Boolean = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+
+    override fun piece(): ReservePiece? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
         return runCatching { SharedPiece() }.getOrNull()
-    }
-
-    override fun diskBytes(): Long = ReadAheadRules.diskBytes(context.cacheDir.usableSpace)
-
-    override fun openDisk(): ReserveStore.Disk = ReserveFile(folder)
-
-    companion object {
-        const val FOLDER = "read-ahead"
-        private const val ASKED_EVERY_MS = 1_000L
     }
 }
 
@@ -136,52 +110,17 @@ private class SharedPiece : ReservePiece() {
     }
 }
 
-/**
- * The file of the reserve. Its name goes as soon as it is open: Android frees its room when it is closed, or when the app
- * ends in any way, and nothing of a film can be found or copied. A file left by an end in between goes at the next opening.
- */
-internal class ReserveFile(folder: File) : ReserveStore.Disk {
-    // One place in the file for each of the two threads. No FileChannel: a jump interrupts the player's thread, which
-    // would close it.
-    private val writing: RandomAccessFile
-    private val reading: RandomAccessFile
+/** Memory of the app itself: only for the few pieces a film needs to go through where there is no other. */
+internal class HeapPiece : ReservePiece() {
+    private val bytes = ByteArray(SIZE)
 
-    init {
-        folder.mkdirs()
-        folder.listFiles()?.forEach(File::delete)
-        val path = File(folder, "reserve")
-        try {
-            writing = RandomAccessFile(path, "rw")
-            reading = try {
-                RandomAccessFile(path, "r")
-            } catch (error: IOException) {
-                writing.close()
-                throw error
-            }
-        } finally {
-            path.delete()
-        }
+    override fun write(at: Int, bytes: ByteArray, count: Int) {
+        bytes.copyInto(this.bytes, at, 0, count)
     }
 
-    override fun piece(slot: Int): ReservePiece = object : ReservePiece() {
-        private val start = slot.toLong() * SIZE
-        override val onDisk: Boolean get() = true
-
-        override fun write(at: Int, bytes: ByteArray, count: Int) = synchronized(writing) {
-            writing.seek(start + at)
-            writing.write(bytes, 0, count)
-        }
-
-        override fun read(at: Int, into: ByteArray, offset: Int, count: Int) = synchronized(reading) {
-            reading.seek(start + at)
-            reading.readFully(into, offset, count)
-        }
-
-        override fun release() = Unit
+    override fun read(at: Int, into: ByteArray, offset: Int, count: Int) {
+        bytes.copyInto(into, offset, at, at + count)
     }
 
-    override fun close() {
-        writing.close()
-        reading.close()
-    }
+    override fun release() = Unit
 }

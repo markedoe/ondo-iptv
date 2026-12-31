@@ -11,8 +11,8 @@ Pour les films, les épisodes et les replays qui sont un seul fichier. Jamais po
 une liste HLS (ses segments sont demandés un par un).
 
 Les règles sont dans le cœur (`core/playback/ReadAheadRules.kt`), le travail dans l'application : `player/ReadAhead.kt` (la
-réserve et son fil d'exécution), `player/FilmConnection.kt` (la requête), `player/ReserveStore.kt` (la mémoire et le
-fichier), `player/ReadAheadWatch.kt` (ce qu'elle dit).
+réserve et son fil d'exécution), `player/FilmConnection.kt` (la requête), `player/ReserveStore.kt` (la
+mémoire), `player/ReadAheadWatch.kt` (ce qu'elle dit).
 
 ## Comment ça marche
 
@@ -25,15 +25,24 @@ fichier), `player/ReadAheadWatch.kt` (ce qu'elle dit).
 - **Une vraie panne est gardée, pas cachée.** Une fois la réserve jouée, le lecteur reçoit la réponse même du serveur ou la
   coupure, avec son propre tampon encore devant l'image, et la [reprise](PLAYBACK-RECOVERY.fr.md) se fait comme sans
   réserve : à partir de là, seul le lecteur demande. En attendant, « occupé » (429, 503) attend son `Retry-After`, un refus
-  est réessayé deux fois, un fichier absent (404, 410) n'est pas redemandé.
-- **Un serveur sans `Range`, ou une autre longueur** à la nouvelle demande : le film ne peut pas reprendre sans qu'on le
-  voie. Le lecteur l'apprend une fois la réserve jouée, et fait ce qu'il faisait avant.
+  (401, 403) est réessayé deux fois, puis toutes les 20 à 30 s, et une fois quand il reste peu ; un fichier absent (404, 410)
+  n'est pas redemandé, ni un serveur dont les 8 dernières connexions n'ont presque rien donné. Tout ce qui peut échouer dans
+  ce fil (un en-tête refusé par le système, plus de mémoire) est une panne de ce genre, jamais la fin de l'application.
+- **Une réponse est vérifiée** : si elle donne une partie du film, la suivante est demandée ; si elle commence plus tôt que
+  demandé, ce qui précède est passé ; si elle est compressée, elle est décompressée.
+- **Un serveur sans `Range`, ou une autre longueur** à la nouvelle demande, après une coupure ou une connexion fermée
+  exprès : le film ne peut pas reprendre sans qu'on le voie. Le lecteur l'apprend une fois la réserve jouée, et fait ce qu'il faisait avant.
 - **Un saut** dans la réserve ne demande rien, même pendant une coupure. En dehors, la requête en cours est arrêtée et la
   nouvelle part aussitôt. Ce que le film garde derrière l'image rend le retour de 10 s instantané, quand cela tient dans la
   moitié de la réserve (pas pour les films les plus lourds, où l'avance compte plus).
 - **Un film rouvert** par la reprise, par Réessayer ou par une autre source repart de rien : ce qui a été lu peut être ce qui
-  a échoué.
-- **Derrière l'application**, une coupure attend le retour du spectateur.
+  a échoué. Un nouveau lecteur pour un décodeur bloqué garde la réserve : les premiers octets du film et son index sont mis de
+  côté pour lui, il ouvre donc le film sans rien demander.
+- **Derrière l'application, et après 30 minutes de pause**, la connexion est fermée et toute la mémoire rendue. Derrière
+  l'application, rien n'est demandé, pour le lecteur non plus, jusqu'au retour du spectateur ; le film reprend où il en était.
+- **Sur un réseau au volume compté** (le forfait d'un téléphone), pas plus de 60 s d'avance.
+- **Les règles du lecteur voient ce qu'il faut** : un figement est jugé sur les octets pris par le lecteur, un fournisseur
+  muet sur ceux qui arrivent.
 
 ### Remplie par étapes
 
@@ -46,29 +55,22 @@ fois 60 s d'avance.
 
 ## Où elle est gardée
 
-| | Mémoire (`SharedMemory`) | Disque |
-|---|---|---|
-| Utilisée | dès le début | pendant 10 minutes après une coupure qu'une mémoire pleine a à peine couverte |
-| Taille | un quart de ce qu'Android a de disponible au-dessus du niveau où il ferme des applications, 384 Mo au plus, rien sous 32 Mo | un dixième de l'espace libre, 1 Go au plus, rien sous 2 Go libres |
-| Limite | ne grandit que si l'appareil garde une marge ; réduite de moitié quand Android demande de la mémoire, rendue derrière l'application | 4 Go écrits par film |
+En mémoire, hors de celle de l'application (`SharedMemory`), que le ramasse-miettes ne voit pas : un quart de ce qu'Android
+a de disponible au-dessus du niveau où il ferme des applications, 384 Mo au plus, rien sous 32 Mo. Cela fait 50 s d'un film à
+65 Mbit/s et plus de 3 minutes d'un film à 15 Mbit/s. Sans cette mémoire (Android 8.0, ou un appareil qui en manque), trois
+morceaux de 2 Mo de l'application portent le film comme il vient.
 
-Cette mémoire est hors de celle de l'application : le ramasse-miettes ne la voit pas. 384 Mo contiennent 50 s d'un film à
-65 Mbit/s et plus de 3 minutes d'un film à 15 Mbit/s. Android 8.0 n'a pas cette mémoire : seul le disque y sert.
+Android 14 à 17 ne disent plus à une application à l'écran que la mémoire manque : le fil d'exécution regarde donc chaque
+seconde, quel que soit celui qui l'a prise. Sous une fois et demie ce niveau, rien de plus n'est pris, et la moitié est
+rendue si cela dure 10 s ; à ce niveau, la moitié est rendue aussitôt. Le film suivant mesure l'appareil de nouveau.
 
-Le disque vient en second car la mémoire flash s'use à chaque octet écrit : un film de deux heures écrit en entier fait
-13,5 Go à 15 Mbit/s et 58 Go à 65. Un disque plein, en panne, ou qui met plus de 1,5 s à écrire est laissé de côté, et le film
-continue depuis la mémoire.
-
-Le fichier n'a plus de nom dès qu'il est ouvert : Android le libère quand le film se ferme ou que l'application s'arrête, quelle
-que soit la façon, rien d'autre ne peut l'ouvrir, et aucune sauvegarde ne prend le dossier de cache. C'est un passage, pas une
-copie du film.
-
-`CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du lecteur ; lire en avance
-(`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un téléchargement.
+Rien n'est écrit sur le disque. `CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du
+lecteur ; lire en avance (`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un
+téléchargement.
 
 ## Ce qu'elle dit
 
-[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs` et `reserveDisk` dans `stats`, `readAhead.cut` pour chaque coupure
+[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs` et `reserveMb` dans `stats`, `readAhead.cut` pour chaque coupure
 non vue, et `readAhead.low` quand il reste moins de 8 s, avec la raison : `SLOW` (quand il répond, le fournisseur envoie moins
 que ce que le film demande : aucune réserve ne tient) ou `CUTS` (il envoie assez, mais s'absente trop longtemps). Le rapport du
 lecteur dit la même chose.

@@ -30,7 +30,7 @@ internal class ReadAheadWatch(private val diagnostics: DiagnosticsSink, private 
             if (diagnostics.isOn) {
                 diagnostics.event(
                     DiagEvent.READ_AHEAD_CUT, "waitMs" to state.lastWaitMs, "reserveMs" to state.aheadMs, "bufferedMs" to bufferedMs,
-                    "hidden" to state.hiddenCuts, "shown" to state.shownCuts, "requests" to state.requests, "diskWritten" to state.writtenBytes,
+                    "hidden" to state.hiddenCuts, "shown" to state.shownCuts, "requests" to state.requests,
                 )
             }
         }

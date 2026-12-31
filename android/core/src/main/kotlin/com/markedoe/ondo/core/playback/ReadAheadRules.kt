@@ -6,25 +6,19 @@ package com.markedoe.ondo.core.playback
  */
 object ReadAheadRules {
     private const val MB = 1024L * 1024L
-    private const val GB = 1024L * MB
 
     const val MAX_MEMORY_BYTES = 384 * MB
     const val MIN_MEMORY_BYTES = 32 * MB
 
-    const val MAX_DISK_BYTES = GB
-
-    /** Less free space than this on the device: nothing goes to disk. */
-    const val DISK_FLOOR_BYTES = 2 * GB
-
-    /** The most one film writes: the flash of a TV box wears with each byte written. */
-    const val MAX_WRITTEN_BYTES = 4 * GB
-
-    /** How long the disk is used after a cut the memory alone hardly covered. */
-    const val DISK_LEASE_MS = 10 * 60_000L
-
     /** Up to this far ahead, as fast as it comes; beyond, at most [FASTER] times the film's own speed. */
     const val FREE_SPEED_SECONDS = 60
     const val FASTER = 2
+
+    /** On a network that counts what it carries, no further ahead than this. */
+    const val METERED_SECONDS = 60
+
+    /** Connections in a row that brought next to nothing: the film is not to be had that way. */
+    const val MAX_FRUITLESS = 8
 
     /** A step back of the remote (10 s) and a little more, behind the picture. */
     private const val BEHIND_SECONDS = 15
@@ -39,11 +33,23 @@ object ReadAheadRules {
     fun memoryBytes(availableBytes: Long, lowLevelBytes: Long): Long =
         ((availableBytes - lowLevelBytes) / 4).coerceAtMost(MAX_MEMORY_BYTES).takeIf { it >= MIN_MEMORY_BYTES } ?: 0
 
-    /** Whether the reserve may take more memory now: the rest of the device may have taken it since the film opened. */
-    fun mayGrow(availableBytes: Long, lowLevelBytes: Long): Boolean = availableBytes > lowLevelBytes + lowLevelBytes / 2
+    /** The device's memory while the reserve holds a part of it. */
+    enum class Pressure {
+        NONE,
 
-    /** The room on disk, with [freeBytes] free there. */
-    fun diskBytes(freeBytes: Long): Long = if (freeBytes < DISK_FLOOR_BYTES) 0 else (freeBytes / 10).coerceAtMost(MAX_DISK_BYTES)
+        /** Nothing more is taken, and half goes back if it lasts. */
+        SHORT,
+
+        /** Android is closing apps: half goes back at once. */
+        SEVERE,
+    }
+
+    /** What the device has left, which others may have taken since the film opened. */
+    fun pressure(availableBytes: Long, lowLevelBytes: Long, isLow: Boolean): Pressure = when {
+        isLow || availableBytes <= lowLevelBytes -> Pressure.SEVERE
+        availableBytes <= lowLevelBytes + lowLevelBytes / 2 -> Pressure.SHORT
+        else -> Pressure.NONE
+    }
 
     /**
      * What is kept behind the player's reading, which is [bufferBytes] ahead of the picture: enough for a step back when
@@ -57,23 +63,25 @@ object ReadAheadRules {
 
     /**
      * The wait before the film is asked for again without the player knowing, after [attempt] tries in a row that failed
-     * (0 after a cut); [status] is the server's answer, null for a cut or a connection that failed. [NEVER]: the answer
-     * is the player's to know.
+     * (0 after a cut); [status] is the server's answer, null for a cut or a connection that failed; [random] (0 to 1) keeps
+     * players from coming back together. [NEVER]: the answer is the player's to know.
      */
-    fun retryDelayMs(attempt: Int, status: Int?, retryAfterSeconds: Double?): Long = when (status) {
-        null -> backoff(attempt)
-        404, 410, 416 -> NEVER
-        429, 503 -> retryAfterSeconds?.let { (it * 1_000).toLong().coerceIn(1_000, 120_000) } ?: backoff(attempt + 3)
-        in 500..599 -> backoff(attempt + 2)
-        // Refused: the connection just cut may still count for a moment on the account. Twice, no more.
-        else -> if (attempt <= 2) 3_000 else NEVER
+    fun retryDelayMs(attempt: Int, status: Int?, retryAfterSeconds: Double?, random: Double = 0.5): Long = when {
+        status == null -> backoff(attempt)
+        status == 429 || status == 503 -> retryAfterSeconds?.let { (it * 1_000).toLong().coerceIn(1_000, 120_000) } ?: backoff(attempt + 3)
+        status in 500..599 -> backoff(attempt + 2)
+        // The connection just cut may still count for a moment on the account; then, rarely enough not to weigh on it.
+        isRefusal(status) -> if (attempt <= 2) 3_000 else 20_000 + (random * 10_000).toLong()
+        else -> NEVER
     }
 
-    private fun backoff(attempt: Int): Long = (500L shl attempt.coerceIn(0, 5)).coerceAtMost(15_000)
+    /** The server says no to this account now, not that the film is not there. */
+    fun isRefusal(status: Int): Boolean = status in 400..499 && status !in setOf(404, 410, 416, 429)
 
-    /** Whether a cut took so much of the reserve that memory alone may not cover the next: it was full, and little is left. */
-    fun memoryTooSmall(memoryBytes: Long, aheadAtCut: Long, aheadNow: Long): Boolean =
-        memoryBytes == 0L || (aheadAtCut >= memoryBytes * 3 / 8 && aheadNow < aheadAtCut / 4)
+    /** What a connection must bring not to count as a failed try: a few seconds of the film. */
+    fun worthBytes(filmBytesPerSecond: Long?): Long = filmBytesPerSecond?.let { (it * 5).coerceIn(256 * 1024L, 8 * MB) } ?: MB
+
+    private fun backoff(attempt: Int): Long = (500L shl attempt.coerceIn(0, 5)).coerceAtMost(15_000)
 
     enum class Shortage {
         /** While it answers, the provider sends less than the film needs: no reserve lasts. */

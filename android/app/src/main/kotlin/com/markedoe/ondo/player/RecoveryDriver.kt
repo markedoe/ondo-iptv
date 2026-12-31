@@ -56,6 +56,9 @@ class RecoveryDriver(
         /** The same player prepares again where it is. */
         fun prepareAgain()
 
+        /** Before [rebuild]: the player is at fault, not the source. */
+        fun closePlayer() = close()
+
         /** The same player, stuck without an error, starts its decoders again: a small seek in what it holds. */
         fun nudge() = prepareAgain()
 
@@ -346,7 +349,10 @@ class RecoveryDriver(
         val position = resumeMs
         val again = action.kind == RecoveryAction.Kind.REPREPARE
         // The old connection closes before anything is opened again.
-        if (!again) host.close()
+        when {
+            action.kind == RecoveryAction.Kind.REBUILD -> host.closePlayer()
+            !again -> host.close()
+        }
         val waitMs = if (again) 0L else maxOf(GAP_MS, (action.after * 1_000).toLong())
         host.note("recovery: ${action.kind} ${action.attempt}/${action.of} in ${waitMs / 1_000.0} s at ${position / 1_000} s")
         if (diagnostics.isOn) diagnostics.event(DiagEvent.RECOVERY_RETRY, "action" to action.kind, "attempt" to action.attempt, "of" to action.of, "delayMs" to waitMs, "positionMs" to position)
