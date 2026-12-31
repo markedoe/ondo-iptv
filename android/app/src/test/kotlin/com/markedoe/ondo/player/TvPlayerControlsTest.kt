@@ -615,6 +615,30 @@ class TvPlayerControlsTest {
     }
 
     /**
+     * The subtitles rise above the progress bar as drawn, with the buttons and with the progress alone (a skip), and
+     * come back down with Subtitle sync and once nothing shows.
+     */
+    @Test
+    fun theSubtitlesAreToldWhereTheProgressBarIs() {
+        start(syncs = true)
+        fun bar() = compose.onNodeWithTag("tvSeekBar").fetchSemanticsNode().boundsInRoot.top / compose.onRoot().fetchSemanticsNode().size.height
+        val withButtons = requireNotNull(controls.coveredFrom)
+        assertTrue("$withButtons, the bar at ${bar()}", withButtons <= bar() && withButtons > 0.5f)
+        compose.runOnIdle { controls.open(PlayerPanel.SUBTITLE_SYNC) }
+        compose.waitForIdle()
+        assertEquals(null, controls.coveredFrom)
+        compose.runOnIdle { controls.hide() }
+        compose.waitForIdle()
+        assertEquals(null, controls.coveredFrom)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { controls.skip(movie, 10_000) }
+        compose.mainClock.advanceTimeBy(300)
+        val alone = requireNotNull(controls.coveredFrom)
+        assertTrue("$alone, the bar at ${bar()}", alone <= bar() && alone > withButtons)
+        compose.mainClock.autoAdvance = true
+    }
+
+    /**
      * Subtitles, Subtitle sync with the remote alone: its row under the tracks once one shows, Left and Right on the line
      * over the film (no button, no veil), Down to Reset, Back to the row and then to the button.
      */

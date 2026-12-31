@@ -67,6 +67,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -331,6 +332,10 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var reporter: PlaybackReporter
     private var inPictureInPicture by mutableStateOf(false)
     private var playerView: PlayerView? = null
+
+    /** The subtitles of [playerView], above the controls while they show. */
+    private var raisedSubtitles: RaisedSubtitles? = null
+
     /**
      * No Picture-in-Picture on a TV: Google's TV app quality wants it entered only by an explicit action (TV-IE), and
      * the remote's Home is not one.
@@ -350,8 +355,6 @@ class PlayerActivity : ComponentActivity() {
         PlayerControls(lifecycleScope) { shown ->
             // On a TV, Back hides the controls before it leaves; on a phone it leaves.
             hideControlsOnBack.isEnabled = shown && television
-            // The subtitles rise above the controls while they show.
-            playerView?.subtitleView?.setBottomPaddingFraction(if (shown) RAISED_SUBTITLES else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
         }.apply { playing = { player?.playWhenReady == true } }
     }
 
@@ -600,7 +603,6 @@ class PlayerActivity : ComponentActivity() {
                         factory = { context ->
                             PlayerView(context).apply {
                                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                                player = exoPlayer
                                 // The spinner while the stream starts, after a seek and when it waits for data.
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 // The screen stays on while the video plays only: paused, it may dim and a TV may
@@ -611,15 +613,23 @@ class PlayerActivity : ComponentActivity() {
                                 useController = false
                                 // The video's place on screen, for the animation into Picture-in-Picture.
                                 videoSurfaceView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePictureInPictureParams() }
-                            }.also { playerView = it }
+                            }.also {
+                                playerView = it
+                                raisedSubtitles = RaisedSubtitles(it).apply { player?.let(::follow) }
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                         update = { view ->
                             view.resizeMode = scale.resizeMode
                             subtitleFraction = sizeOfSubtitles.fraction(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION, captionScale)
                             view.subtitleView?.setFractionalTextSize(subtitleFraction)
+                            raisedSubtitles?.textFraction = subtitleFraction
                         },
                     )
+                    // The subtitles rise above the controls, and above the progress shown after a skip.
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { controls.coveredFrom.takeIf { !inPictureInPicture && errorMessage == null } }.collect { raisedSubtitles?.raise(it) }
+                    }
                     // On a TV, the controls drawn for the remote; none over an error, where Try Again has the focus.
                     val shownPlayer = player
                     // The programme on now, looked up again each minute.
@@ -1405,7 +1415,7 @@ class PlayerActivity : ComponentActivity() {
         val exoPlayer = buildPlayer()
         if (paused) exoPlayer.pause()
         player = exoPlayer
-        playerView?.player = exoPlayer
+        raisedSubtitles?.follow(exoPlayer)
         openSession(exoPlayer)
     }
 
@@ -1554,7 +1564,7 @@ class PlayerActivity : ComponentActivity() {
         resetHealth()
         val exoPlayer = buildPlayer()
         player = exoPlayer
-        playerView?.player = exoPlayer
+        raisedSubtitles?.follow(exoPlayer)
         play(0, request.startPositionMs)
         recovery?.opened(request.startPositionMs)
         openSession(exoPlayer)
@@ -2394,6 +2404,7 @@ class PlayerActivity : ComponentActivity() {
         (application as OndoApplication).repository.playbackEnded()
         playerView?.player = null
         playerView = null
+        raisedSubtitles = null
         session?.release()
         player?.release()
         session = null
@@ -2459,9 +2470,6 @@ class PlayerActivity : ComponentActivity() {
 
         /** How often the record of what plays is rewritten while it plays. */
         private const val PLAYING_NOW_PERIOD_MS = 30_000L
-
-        /** Where the subtitles sit while the TV's controls show: above them (a fraction of the video's height). */
-        private const val RAISED_SUBTITLES = 0.3f
 
         /** The viewer stopped moving the subtitles: the offset is kept. */
         private const val SUBTITLE_OFFSET_SETTLES_MS = 1_000L

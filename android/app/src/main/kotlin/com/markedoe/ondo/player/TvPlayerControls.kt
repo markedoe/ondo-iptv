@@ -195,7 +195,8 @@ fun TvPlayerOverlay(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.85f)))
-                        .padding(start = TvTokens.EdgeEnd, end = TvTokens.EdgeEnd, top = 72.dp, bottom = TvTokens.EdgeTop),
+                        .padding(start = TvTokens.EdgeEnd, end = TvTokens.EdgeEnd, top = 72.dp, bottom = TvTokens.EdgeTop)
+                        .subtitlesAbove(controls),
                 ) {
                     // The video's time runs left to right in every language.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

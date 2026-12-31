@@ -63,6 +63,13 @@ class PlayerControls(
     var panel by mutableStateOf<PlayerPanel?>(null)
         private set
 
+    /** Where the progress bar starts, as a share of the screen's height (0 at the top), as last drawn. */
+    internal var bottomTop by mutableStateOf<Float?>(null)
+
+    /** Where the bottom of the screen is covered from, by the controls or the progress shown for a moment; null: clear. */
+    val coveredFrom: Float?
+        get() = bottomTop.takeIf { (shown || peeking) && !locked && panel != PlayerPanel.SUBTITLE_SYNC }
+
     /** More, Back to the previous version: there once the viewer switched to another source of the film or the episode. */
     var previousVersion by mutableStateOf<PreviousVersion?>(null)
 

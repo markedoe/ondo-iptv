@@ -15,6 +15,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.C
@@ -117,6 +118,19 @@ class PhonePlayerOverlayTest {
         compose.onNodeWithTag("phonePlayer").performTouchInput { click(Offset(width * 0.5f, height * 0.3f)) }
         settle()
         assertFalse(exists("phonePlayerControls"))
+    }
+
+    /** The subtitles rise above the progress bar as drawn; not on a locked screen, where it does not show. */
+    @Test
+    fun theSubtitlesAreToldWhereTheProgressBarIs() {
+        start()
+        compose.runOnIdle { controls.show() }
+        settle()
+        val bar = compose.onNodeWithTag("phoneSeekBar").fetchSemanticsNode().boundsInRoot.top / compose.onRoot().fetchSemanticsNode().size.height
+        val covered = requireNotNull(controls.coveredFrom)
+        assertTrue("$covered, the bar at $bar", covered <= bar && covered > 0.4f)
+        compose.runOnIdle { controls.locked = true }
+        assertEquals(null, controls.coveredFrom)
     }
 
     /** Subtitle sync: Earlier, Later, Reset and Done over the film, without the buttons; a tap on the box is not the film's. */
