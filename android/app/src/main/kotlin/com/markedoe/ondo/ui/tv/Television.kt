@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
@@ -139,6 +141,48 @@ fun TvRow(content: @Composable () -> Unit) {
         content()
     }
 }
+
+/**
+ * On a TV, the card with the focus in [row] stays whole on screen when the cards change places under it: back from a film
+ * that moved to the front of "Continue watching", say. The row keeps its first card in place then, and the focused one
+ * goes wherever its new place is, off screen too. It is scrolled as if the remote had just reached the card. The card a
+ * page gives the focus back to ([FocusMemory.restore]) is brought on screen likewise, for it to take it. A row at its
+ * start stays there: a card that comes first shows. [cards]: the cards' keys in the page's focus memory, in their order,
+ * the first ones of the row.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun KeepsFocusedCardWhole(row: LazyListState, cards: () -> List<String>) {
+    if (!isTelevision()) return
+    val order = cards()
+    val memory = LocalFocusMemory.current
+    val seen = remember { SeenOrder(order) }
+    if (seen.order != order) {
+        seen.order = order
+        Snapshot.withoutReadObservation {
+            if (row.firstVisibleItemIndex == 0 && row.firstVisibleItemScrollOffset == 0) row.requestScrollToItem(0)
+        }
+    }
+    val restoring = memory?.restore
+    LaunchedEffect(order, restoring) {
+        val index = order.indexOf(restoring ?: memory?.last ?: return@LaunchedEffect)
+        if (index < 0) return@LaunchedEffect
+        // Laid out in their new order.
+        withFrameNanos { }
+        val shown = row.layoutInfo
+        val width = shown.viewportSize.width
+        val card = shown.visibleItemsInfo.firstOrNull { it.index == index }
+        if (card == null) {
+            row.scrollToItem(index, -(width / 8 + shown.viewportStartOffset))
+        } else {
+            val distance = TvRowScrolling.calculateScrollDistance((card.offset - shown.viewportStartOffset).toFloat(), card.size.toFloat(), width.toFloat())
+            if (distance != 0f) row.scrollBy(distance)
+        }
+    }
+}
+
+/** The order of a row's cards the last time it was composed ([KeepsFocusedCardWhole]). */
+private class SeenOrder(var order: List<String>)
 
 /**
  * How a page's rows scroll under a header pinned above them ([TvFocusHeader]): each row has one place, its focused card

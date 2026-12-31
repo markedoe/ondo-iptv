@@ -406,37 +406,37 @@ fun TvHomeScreen(
                     }
                     // The rows in the viewer's order (Settings → Row order), those hidden left out.
                     for (key in state.shownRows) when (key) {
-                        RowOrder.HOME_CONTINUE_MOVIES -> tvShelf(titles.movies, "shelfResumeMovies") {
+                        RowOrder.HOME_CONTINUE_MOVIES -> tvShelf(titles.movies, "shelfResumeMovies", order = { resumeMovies.map { "resume:${it.key}" } }) {
                             items(resumeMovies, key = { it.key }) { item ->
                                 TvResumeCard(item, onClick = { actions.onResume(item) }, modifier = Modifier.focusMemory("resume:${item.key}"), preparing = item.key == preparingKey, onRemove = if (item.upNext) null else ({ removeResume(resumeMovies, item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                             }
                         }
-                        RowOrder.HOME_CONTINUE_SERIES -> tvShelf(titles.series, "shelfResumeSeries") {
+                        RowOrder.HOME_CONTINUE_SERIES -> tvShelf(titles.series, "shelfResumeSeries", order = { resumeSeries.map { "resume:${it.key}" } }) {
                             items(resumeSeries, key = { it.key }) { item ->
                                 TvResumeCard(item, onClick = { actions.onResume(item) }, modifier = Modifier.focusMemory("resume:${item.key}"), preparing = item.key == preparingKey, onRemove = if (item.upNext) null else ({ removeResume(resumeSeries, item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                             }
                         }
-                        RowOrder.MY_LIST -> tvShelf(titles.myList, "shelfMyList") {
+                        RowOrder.MY_LIST -> tvShelf(titles.myList, "shelfMyList", order = { state.myList.map { "myList:${it.key}" } }) {
                             items(state.myList, key = { it.key }) { item ->
                                 CompositionLocalProvider(LocalShowsMyList provides true) { TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("myList:${item.key}")) }
                             }
                             item(key = "seeAll") { TvSeeAllCard(onClick = actions.onSeeAllMyList, tall = true, modifier = Modifier.focusMemory("myList:seeAll")) }
                         }
                         RowOrder.HOME_CHANNELS -> channelShelf(state, titles.channels, actions)
-                        RowOrder.HOME_NEW_MOVIES -> tvShelf(titles.newMovies, "shelfNewMovies") {
+                        RowOrder.HOME_NEW_MOVIES -> tvShelf(titles.newMovies, "shelfNewMovies", order = { state.newMovies.map { "newMovies:${it.key}" } }) {
                             items(state.newMovies, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("newMovies:${item.key}")) }
                             item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllRow(GridSource.NEW, false) }, tall = true, modifier = Modifier.focusMemory("newMovies:seeAll")) }
                         }
-                        RowOrder.HOME_NEW_SERIES -> tvShelf(titles.newSeries, "shelfNewSeries") {
+                        RowOrder.HOME_NEW_SERIES -> tvShelf(titles.newSeries, "shelfNewSeries", order = { state.newSeries.map { "newSeries:${it.key}" } }) {
                             items(state.newSeries, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("newSeries:${item.key}")) }
                             item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllRow(GridSource.NEW, true) }, tall = true, modifier = Modifier.focusMemory("newSeries:seeAll")) }
                         }
-                        RowOrder.TRENDING -> tvShelf(titles.trending, "shelfTrending") {
+                        RowOrder.TRENDING -> tvShelf(titles.trending, "shelfTrending", order = { state.trending.map { "trending:${it.key}" } }) {
                             items(state.trending, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("trending:${item.key}")) }
                         }
                         // A selection's row: the titles of its tags, a new pick every day.
                         else -> state.selections[key]?.let { row ->
-                            tvShelf(selectionTitles[key].orEmpty(), "shelfSelection-${row.id}") {
+                            tvShelf(selectionTitles[key].orEmpty(), "shelfSelection-${row.id}", order = { row.items.map { "sel:${row.id}:${it.key}" } }) {
                                 items(row.items, key = { it.key }) { item -> TvPosterCard(item, onClick = { actions.onOpen(item) }, modifier = Modifier.focusMemory("sel:${row.id}:${item.key}")) }
                                 item(key = "seeAll") { TvSeeAllCard(onClick = { actions.onSeeAllSelection(row.id) }, tall = true, modifier = Modifier.focusMemory("sel:${row.id}:seeAll")) }
                             }
@@ -491,7 +491,7 @@ private data class HomeTitles(val movies: String, val series: String, val myList
 
 private fun androidx.compose.foundation.lazy.LazyListScope.channelShelf(state: HomeUiState, title: String, actions: HomeActions) {
     if (state.channels.isEmpty()) return
-    tvShelf(title, "shelfChannels") {
+    tvShelf(title, "shelfChannels", order = { state.channels.map { "channel:${it.channel.id}" } }) {
         items(state.channels, key = { it.channel.id }) { row ->
             TvChannelCard(row, onClick = { actions.onPlayChannel(row) }, modifier = Modifier.focusMemory("channel:${row.channel.id}"))
         }

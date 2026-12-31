@@ -37,6 +37,7 @@ import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.ui.components.HeroPage
 import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.model.PersonRow
+import com.markedoe.ondo.ui.model.ResumeItem
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.model.TitleHeader
 import com.markedoe.ondo.ui.screens.BrowseKind
@@ -335,13 +336,15 @@ class TvLeftAndRightEverySurfaceTest {
         val state = HomeUiState(
             playlistName = "Example Playlist",
             hero = listOf(HeroPage(movies[0], meta = "Movie · 2024", inMyList = false, resumable = false)),
+            continueWatching = movies.take(6).map { ResumeItem("resume:${it.key}", it.title, subtitle = "2024", imageUrl = null, progress = 0.4f, minutesLeft = 7) },
             newMovies = movies.take(2),
             trending = movies.take(7),
             channels = channels.take(3),
             hasVod = true,
         )
         show { TvHomeScreen(state, HomeActions(), autoAdvance = false) }
-        walk("Home", downs = 3)
+        // The carousel, then Continue watching, New movies, Trending and the channels: Left on a row's first card stays there.
+        walk("Home", downs = 4)
     }
 
     @Test
