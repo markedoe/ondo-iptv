@@ -146,11 +146,15 @@ private fun RegisterTabPage(toTop: suspend () -> Unit, key: Any) {
     }
 }
 
-/** A tab page's list, which Back brings to its top. */
+/** A tab page's list, which Back brings to its top; [onTop], once it is there. */
 @Composable
-fun rememberTabListState(): LazyListState {
+fun rememberTabListState(onTop: (LazyListState) -> Unit = {}): LazyListState {
     val state = rememberLazyListState()
-    RegisterTabPage({ state.scrollToItem(0) }, state)
+    val atTop by rememberUpdatedState(onTop)
+    RegisterTabPage({
+        state.scrollToItem(0)
+        atTop(state)
+    }, state)
     return state
 }
 

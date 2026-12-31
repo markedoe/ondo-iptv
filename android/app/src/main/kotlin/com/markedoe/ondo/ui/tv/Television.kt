@@ -622,6 +622,8 @@ class FocusMemory(key: String? = null) {
         if (leaving) return
         last = key
         chosen = true
+        // It has it back, whoever gave it: nothing is left to give later, as its row comes back on screen.
+        if (restore == key) restore = null
     }
 
     /**
@@ -644,6 +646,16 @@ class FocusMemory(key: String? = null) {
      */
     fun given() {
         chosen = false
+    }
+
+    /**
+     * The focus enters a page that came back with the remote still on the top bar: to the item the viewer left, which the
+     * page has kept on screen, when it still waits for it. It is waited for no longer, on screen or not.
+     */
+    fun comeBack(): Boolean {
+        val key = restore ?: return false
+        restore = null
+        return focusNow(key)
     }
 
     /** How many times the item with the focus left the page with it ([dropped]). */

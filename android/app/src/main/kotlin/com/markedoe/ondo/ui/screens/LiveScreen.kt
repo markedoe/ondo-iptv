@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
@@ -64,6 +65,7 @@ import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.ProgressBar
 import com.markedoe.ondo.ui.model.ChannelRow
+import com.markedoe.ondo.ui.tv.LocalFocusMemory
 import com.markedoe.ondo.ui.tv.LocalHeldOk
 import com.markedoe.ondo.ui.tv.TvChip
 import com.markedoe.ondo.ui.tv.TvRow
@@ -104,8 +106,10 @@ class LiveActions(
 fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     val heldOk = LocalHeldOk.current
     val television = isTelevision()
-    // On a TV, the channel the remote is on is shown large beside the list: what is on, how far, what comes next.
-    var focusedId by remember { mutableStateOf<String?>(null) }
+    // On a TV, the channel the remote is on is shown large beside the list: what is on, how far, what comes next. Kept with
+    // the list's place: the tab opened again shows the channel left, which Down from the bar goes to.
+    var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val memory = LocalFocusMemory.current
     // The choice shown at the top, where Up from the channels goes.
     val selectedChoice = remember { FocusRequester() }
     // While the remote is on the choices, the channels that a new choice brings leave it there.
@@ -114,8 +118,13 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
     // On a TV the list takes the left of the screen, the channel the remote is on the right; the chips above both.
     val listWidth = if (television) 0.56f else 1f
     LazyColumn(
-        state = rememberTabListState(),
-        modifier = Modifier.fillMaxSize().testTag("live"),
+        // Back brings the list to its top: the channel shown is then the first one, unless the other still shows there.
+        state = rememberTabListState { list -> if (list.layoutInfo.visibleItemsInfo.none { it.key == focusedId }) focusedId = null },
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("live")
+            .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down) memory?.comeBack() } }
+            .focusGroup(),
         // A TV page's rows keep a 24 dp gutter (tvSafeArea): the channels' frame starts 8 dp further, its text at 24.
         contentPadding = PaddingValues(start = if (television) 8.dp else 0.dp, top = tvTopBarSpace(), bottom = 24.dp),
     ) {
