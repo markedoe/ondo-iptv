@@ -121,6 +121,12 @@ class AppStore(
     fun saveChecked(playlistId: String, checked: CheckedContent) =
         write("checked-$playlistId.json", CheckedContent.serializer(), checked, keepPrevious = false)
 
+    /** Since when a refresh put off by the player waits (epoch ms): kept between two starts. Null: nothing waits. */
+    fun loadHeldSince(): Long? = read("held-since.json", Long.serializer(), disposable = true)
+    fun saveHeldSince(since: Long?) {
+        if (since == null) File(directory, "held-since.json").delete() else write("held-since.json", Long.serializer(), since, keepPrevious = false)
+    }
+
     /** A playlist's guide as it was last downloaded ([StoredGuide]); it can be downloaded again: no previous version is kept. */
     fun loadGuide(playlistId: String, checkActive: () -> Unit = {}): StoredGuide? =
         read("guide-$playlistId.json", StoredGuide.serializer(), disposable = true, checkActive)
