@@ -64,10 +64,13 @@ val helpTopics = listOf(
     HelpTopic("privacy", R.string.help_privacy_title, R.string.help_privacy_body),
 )
 
-/** Help: one section per feature (tap to open), then the support website. */
+/**
+ * Help: one section per feature (tap to open), then the support website. [diagnostics]: this build has Live diagnostics
+ * (one made for it, for internal testing), and the privacy page says what it sends.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HelpScreen(onBack: () -> Unit, onSupport: () -> Unit) {
+fun HelpScreen(onBack: () -> Unit, onSupport: () -> Unit, diagnostics: Boolean) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("help")) {
         TopAppBar(
@@ -92,8 +95,9 @@ fun HelpScreen(onBack: () -> Unit, onSupport: () -> Unit) {
                             .testTag("help-" + topic.id),
                     )
                     if (expanded) {
+                        val body = stringResource(topic.body)
                         Text(
-                            stringResource(topic.body),
+                            if (diagnostics && topic.id == "privacy") body + "\n\n" + stringResource(R.string.help_privacy_diagnostics) else body,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

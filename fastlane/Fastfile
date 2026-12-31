@@ -938,6 +938,11 @@ platform :android do
 
   desc "Release a version of internal testing on a test track (VERSION_CODE, TRACK, RELEASE_STATUS) with its release notes: no new build"
   lane :promote do
+    # A build with live diagnostics never leaves internal testing, whoever asks.
+    script = File.expand_path("../.github/scripts/diagnostics_build.py", __dir__)
+    unless system("python3", "-I", script, ENV.fetch("VERSION_CODE"))
+      UI.user_error!("Version code #{ENV.fetch('VERSION_CODE')} is not promoted: not known to be an ordinary build")
+    end
     if ENV["KEEP_PLAY_REVIEW"] == "true"
       require "supply"
       Supply::Client.prepend(KeepPlayReview)

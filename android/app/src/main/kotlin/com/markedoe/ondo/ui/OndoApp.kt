@@ -391,7 +391,11 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                     page<Routes.SelectionEdit> { route -> ParentGated(viewModel, navController) { SelectionDestination(viewModel, navController, route.toRoute()) } }
                     page<Routes.Help> {
                         val open = rememberPageOpener(navController)
-                        HelpScreen(onBack = { navController.popBackStack() }, onSupport = { open(SUPPORT_URL) })
+                        HelpScreen(
+                            onBack = { navController.popBackStack() },
+                            onSupport = { open(SUPPORT_URL) },
+                            diagnostics = BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty(),
+                        )
                     }
                     page<Routes.Web> {
                         WebPageScreen(it.toRoute<Routes.Web>().url, allowed = setOf(PRIVACY_URL, SUPPORT_URL), onBack = { navController.popBackStack() })

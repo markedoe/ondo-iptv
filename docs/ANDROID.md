@@ -29,7 +29,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
   six-digit code (once, 10 minutes); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   go to Ondo's diagnostics relay on Cloudflare (`tools/diagnostics-relay`), kept 24 hours, never an address, a login
-  or a title. Android only.
+  or a title. Only in a build made on purpose for internal testing, never in a push's or a tag's.
 - **Rating** ([RATING.md](RATING.md)): Google Play's own card, rarely, on phones and tablets; Rate Ondo in Settings.
 - **Search** finds a word anywhere in a title ("dust" finds "Stardust"): the exact title first, then titles starting
   with it, then a word starting with it, then the others. Titles and channels whose own name carries a hidden
@@ -430,6 +430,6 @@ launch from the home screen (recommended channels).
 - "Unauthorized content / intellectual property" policy: as on the App Store, no channels
   provided and no demo, clear disclaimer; reviewers test with a playlist hosted on the project's site that holds
   only content we have the rights to (site/review).
-- Declarations: *Data safety* declares Live diagnostics alone (diagnostics, optional, not shared:
+- Declarations: no data collection (*Data safety* form; builds with Live diagnostics stay in internal testing:
   [RELEASE-ANDROID.md](RELEASE-ANDROID.md), D6), minimal permissions
   (network, notifications, foreground for playback).

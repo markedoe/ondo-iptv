@@ -72,7 +72,7 @@ the Play Console (*App integrity*), without republishing the app.
 | `ANDROID_KEY_ALIAS` | `upload` (the alias chosen in C1) |
 | `ANDROID_KEY_PASSWORD` | key password (often the same) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | the whole content of the service account's JSON file |
-| `ONDO_DIAGNOSTICS_RELAY` (optional) | the diagnostics relay's `https://` address ([DIAGNOSTICS.md](DIAGNOSTICS.md)), a secret so that the logs mask it; without it, the build has no Live diagnostics in Settings |
+| `ONDO_DIAGNOSTICS_RELAY` (optional) | the diagnostics relay's `https://` address ([DIAGNOSTICS.md](DIAGNOSTICS.md)), a secret so that the logs mask it; only a run of *Release Android* by hand with *diagnostics* takes it |
 
 Never put the `.jks` or the JSON in the repository: `*.jks`, `*.keystore` and `secrets/` are ignored by git
 and rejected by the leak guard (`.claude/hooks/leak_guard.py`).
@@ -134,15 +134,22 @@ requirements.
 
 ### D6. Data safety
 
-Ondo has no account, no analytics, no ads and no crash reporting: all data stays on the device, except Live
-diagnostics (below), the one thing Ondo collects.
+Ondo has no server, no account, no analytics, no ads and no crash reporting: all data stays on the device.
 Network requests go to the servers the user has entered, and once a week, unless turned off in Settings (*Update awards automatically*), to
 GitHub for the public awards file; nothing about the user is sent (see the privacy policy). With a TMDb token the
 user entered (or that came by sync), the app also asks TMDb, with that token, for trending titles, backdrops,
 people and their credits: like the user's own servers, a service the user set up, asked at the user's request.
 
-**Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)) sends playback events to Ondo's own diagnostics relay, a
-Cloudflare Worker the developer runs (`tools/diagnostics-relay`), so the answer is **Yes**. It is off by default,
+- *Does your app collect or share any of the required user data types?* **No.**
+- The form then only asks you to confirm. (No Google Cast on Android, unlike the iPhone: nothing to
+  declare on that front.)
+
+**Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)) is only in builds made on purpose for internal testing, and the
+form stays as above while no such build leaves internal testing. **If one ever has to** (closed testing included), the
+form changes first, with the answers below.
+
+Live diagnostics sends playback events to Ondo's own diagnostics relay, a Cloudflare Worker the developer runs
+(`tools/diagnostics-relay`), so the answer would be **Yes**. It is off by default,
 turned on by the user with a one-time code for one session, shown on screen the whole time ("Diagnostics on"), and it
 ends when Ondo leaves the screen or when turned off; the relay deletes a session's data 24 hours after it started.
 Cloudflare runs the relay for the developer (a service provider), so nothing is *shared*. What it sends, and nothing
@@ -164,7 +171,7 @@ for each session and the salt lives in memory for that session only: neither ide
 sessions, so *Device or other IDs* is not declared. (If Google Play ever asks otherwise, add *Device or other IDs*
 with the same answers as Diagnostics.)
 
-In Play Console, App content → Data safety:
+The form, in Play Console, App content → Data safety, would then be:
 
 1. *Does your app collect or share any of the required user data types?* **Yes.**
 2. *Is all of the user data collected by your app encrypted in transit?* **Yes** (HTTPS only).
@@ -180,7 +187,7 @@ In Play Console, App content → Data safety:
    - *Is this data required for your app, or can users choose whether it's collected?* **Users can choose whether
      this data is collected.**
    - *Why is this user data collected?* **App functionality** and **Analytics** (finding why playback fails).
-7. Preview and save. (No Google Cast on Android, unlike the iPhone: nothing to declare on that front.)
+7. Preview and save.
 
 ### D7. Other declarations
 
@@ -199,7 +206,8 @@ support (public on the store listing). Website: `https://markedoe.github.io/ondo
 1. *GitHub → Actions → Release Android → Run workflow* (track `internal`, status `draft`): the workflow sends
    the bundle, the listing texts and the screenshots, and creates a draft release on the internal track.
    If Google refuses it because the app has no release yet, download the **ondo-release-bundle** artifact
-   (file `app-release.aab`) from the run and upload it in *Internal testing → Create new release*.
+   (file `app-release.aab`) from the run and upload it in *Internal testing → Create new release* (a run with
+   *diagnostics* keeps no artifact).
 2. *Play Console → Test and release → Testing → Internal testing*: in *Testers*, create an email list with
    your Google account and save. Then *Releases* → the draft → *Edit* → *Next* → *Save and publish*. Open
    the *Join on Android* link on the phone and install Ondo from Google Play. *Test and release → App
@@ -260,7 +268,9 @@ A version tag publishes to this track by itself (above). By hand: *Run workflow*
 leaves it to review and roll out in the Play Console. A push to `main` sends each internal build there too (E1). To
 send testers the very bundle already checked in internal testing at once, without a new build, run *Promote Android* with
 its version code and the track: it lands there with the release notes, status `completed` (sent for review at once)
-by default, or `draft` (*release_status*) to review and roll out in the Play Console.
+by default, or `draft` (*release_status*) to review and roll out in the Play Console. A build with Live diagnostics is
+refused ([DIAGNOSTICS.md](DIAGNOSTICS.md#the-relays-address)); the Play Console would not refuse it, so never promote one
+there.
 
 ### E3. Production
 
@@ -321,8 +331,8 @@ and the description names Android TV, as Google asks.
 | *Android* | pushes to `main` and pull requests through its path filter (anything but Apple-only, documentation, website and App Store listing changes: `android/`, `fixtures/`, scripts and workflows run it); every night on `main` and manual (the long job too), where a run by hand applies the same filter to the branch's changes since `main` and the night skips the long job when `main` already passed it ([CI.md](CI.md)) | short, on every push: Kotlin core tests, lint, debug APK and release bundle, listing lengths (below); long, at night and by hand: unit and Compose tests (Robolectric), Roborazzi screenshots compared with the committed references (`verifyRoborazziDebug`; the differences in the job summary and the **android-screenshot-diffs-<part>** artifacts; recorded instead while none is committed), published to the `android-screenshots` branch after the night's run; run by hand on a working branch with *record_screenshots*, it records the references and commits them to that branch (never `main` or a tag, see [ANDROID.md](ANDROID.md#screenshots-and-regressions)); short: lint (`lintRelease`), debug APK and release bundle (**android-builds** artifact), Google Play listing lengths (title 30, short description 80, full description 4000, release notes 500 characters) |
 | *TV release check* (`tv-release-check.yml`) | manual | the release APK (shrunk by R8, signed with the debug key) on an Android TV emulator, driven with the remote's keys (`.github/scripts/tv_drive.py`): first launch, an Xtream playlist added from a made-up panel (small, large or huge catalogue; a wrong password first if asked), every tab, then the paths chosen, each from a fresh start, on streams made with ffmpeg (rows: the remote along the Movies tab's rows of posters, filmed; settings, search, details, player, guide, mylist, playlists, restore, browse, sync, keyboard, bitrate: a movie at a 4K film's bitrate beside the catalogue, crash). A crash, an ANR or Android ending the app fails the run, and so do a path the remote cannot finish and Back from a page of Settings that does not land on the row that opened it. It asks for a TV box's memory limit (`heap-size`), applied only when the emulator lets adb run as root, which the Android TV image usually does not: the limit in force is printed (`.github/scripts/tv_heap_limit.sh`). Screenshots, logcat, exit reasons, memory use and R8's mapping are kept as an artifact |
 | *TV audio switch check* (`tv-audio-switch.yml`) | manual | the release APK on an Android TV emulator: films with two audio languages made with ffmpeg (`.github/scripts/audio_switch_films.sh`: AAC + AC-3 5.1, AAC + AAC, AAC + AAC 5.1, 48 + 44.1 kHz), the language changed with the remote's audio key (path `audioswitch` of `tv_drive.py`), after a run that only opens and closes the panel. Before and twice after the switch: the pictures the app counts lost, the video frames SurfaceFlinger presented and their gaps, UI jank (gfxinfo), the CPU of each of the app's threads and the log's skipped frames; how late the film ends tells the speed. Many more of them after the switch, or a later end, fail the run. The table is in the run's summary; screenshots, the app's problem reports, AudioFlinger and logcat are kept as an artifact |
-| *Release Android* | `v*` tag (closed testing, listing, sent for review), *Deliver* after a green push (internal testing, build alone, then closed testing) or manual | refuses `production` outside a `v*` tag or without the *Android* long job passed on the commit, checks that the tag equals the apps' version, checks that the five secrets are set and that the demo playlist answers, tests, screenshots copied into the store listing, bundle signed with the upload key (the same app on every track: no beta badge in any edition), **ondo-release-bundle** artifact, upload to Google Play with R8's mapping file (crashes in Android vitals show the app's own names and lines), the store listing and release notes (`listing: skip`: the build and its release notes alone, the listing under review untouched); after an internal build Google Play took, the same version code on closed testing, `completed` with the release notes (a review in progress gives a notice and *Play catch-up* follows up, any other refusal turns that step red; the internal build stays delivered) |
-| *Promote Android* | manual | releases a version code of internal testing on closed (`alpha`) or open (`beta`) testing with the release notes, `completed` (sent for review) or `draft` (*release_status*), without a new build; a push to `main` does this for closed testing by itself, and a `vX.Y.Z` tag sends a new build there |
+| *Release Android* | `v*` tag (closed testing, listing, sent for review), *Deliver* after a green push (internal testing, build alone, then closed testing) or manual | refuses `production` outside a `v*` tag or without the *Android* long job passed on the commit, checks that the tag equals the apps' version, checks that the five secrets are set and that the demo playlist answers, tests, screenshots copied into the store listing, bundle signed with the upload key (the same app on every track: no beta badge in any edition), **ondo-release-bundle** artifact (not with *diagnostics*), upload to Google Play with R8's mapping file (crashes in Android vitals show the app's own names and lines), the store listing and release notes (`listing: skip`: the build and its release notes alone, the listing under review untouched); after an internal build Google Play took, the same version code on closed testing, `completed` with the release notes (a review in progress gives a notice and *Play catch-up* follows up, any other refusal turns that step red; the internal build stays delivered) |
+| *Promote Android* | manual | releases a version code of internal testing on closed (`alpha`) or open (`beta`) testing with the release notes, `completed` (sent for review) or `draft` (*release_status*), without a new build (a build with Live diagnostics is refused); a push to `main` does this for closed testing by itself, and a `vX.Y.Z` tag sends a new build there |
 | *Play catch-up* (`play-catchup.yml`) | every hour, manual (*dry_run*: says what it would do) | waits when a run of the `release-android` group is waiting (never pushes it out), reads the internal and closed testing tracks inside an edit it deletes, and when internal testing holds a newer version code, checks the review playlist and releases it on closed testing, `completed` with the release notes, committed with `ERROR_IF_IN_REVIEW`: a review in progress gives a notice and the next hour tries again; any other refusal fails the run |
 | *Google Play images* (`play-images.yml`) | manual (*languages*: listing languages or `all`, default the six beyond English and French; *upload*: `no` by default) | renders the listing screenshots (`PlayStoreScreenshots`) in each language asked for, puts them with the feature graphic, TV banner and icon of `fastlane/metadata-android/<language>/images` (no metadata in the PNGs), **google-play-images** artifact; with `upload: yes`, in the `release-android` group, sends those images alone (`fastlane android listing_images`: no build, no track, no text, no release notes; an image already on Google Play is not sent again), committed with `ERROR_IF_IN_REVIEW`: during a review in progress, Google Play refuses it, nothing changes and the run fails saying so; otherwise the images go to Google's review of the listing |
 | *Google Play status* | manual | read only: tracks and releases, bundles Play holds, store listing (lengths, number of images of each kind, TV screenshots and banner included), testers' Google Groups, countries, in-app products (the tips `tip_small`, `tip_medium`, `tip_large` of `Tips.kt`, read from the one-time products API and the legacy in-app products API: each product's state, purchase options, prices, listing title per language, and the tips Play lacks), the last week's reviews (count and stars), APKs generated from the latest bundle, crashes and ANRs (Reporting API, to be enabled in the service account's Google Cloud project). Opens an edit and deletes it, never commits it; the log holds no address, e-mail or review text. The review of changes and the Android TV review are in no API |

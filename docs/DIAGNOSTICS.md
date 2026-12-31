@@ -4,8 +4,9 @@
 
 When playback fails on one TV and nowhere else (the player buffers or reconnects in a loop), the problem report is
 not enough: it shows the end, not the loop. Live diagnostics sends what the player does, as it does it, to Ondo's
-diagnostics relay, where a developer watches it live. **Android only**: the Apple apps have no such setting, and their build is
-unchanged.
+diagnostics relay, where a developer watches it live. **Only two kinds of build have it**: an Android build made
+on purpose for internal testing, and Apple's internal TestFlight edition. Every other build is made without it: no
+setting, no code screen, no address. The rest of this page describes the Android app.
 
 ## For the viewer
 
@@ -122,7 +123,16 @@ started, and the list of recent sessions forgets it then too; a session holds 8 
 The address is not in this repository. Gradle reads it from the `ONDO_DIAGNOSTICS_RELAY` environment variable at build
 time (`https://` and a host, nothing else) into `BuildConfig.DIAGNOSTICS_RELAY`. **Without the variable, the build has
 no Live diagnostics in Settings**: that is the case of a local build, of CI and of the tests, which use
-`https://relay.example.com`. *Release Android* takes it from the GitHub secret of the same name, so its logs mask it.
+`https://relay.example.com`.
+
+To get a build with it on the internal testers' devices: *GitHub → Actions → Release Android → Run workflow*, on a
+branch, track `internal`, *diagnostics* ticked. Only that run takes the address, from the GitHub secret of the same name
+(so its logs mask it); *diagnostics* with a tag or another track stops the run, and a push's or a tag's build never has
+it. The build goes without the listing, its bundle is not kept as a public artifact, and it stays in internal testing:
+the run is titled "Release Android with diagnostics", and closed testing's step, *Play catch-up* and *Promote Android*
+find the run from the version code (its number is the code minus 1000) and refuse such a build, or one whose run they
+cannot read (`.github/scripts/diagnostics_build.py`). The next ordinary build replaces it in internal testing and goes to
+closed testing as usual. The Play Console has no such check: never promote this build by hand there.
 
 ```sh
 ONDO_DIAGNOSTICS_RELAY=https://<relay> ./gradlew :app:assembleDebug

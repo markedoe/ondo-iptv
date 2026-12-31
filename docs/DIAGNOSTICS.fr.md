@@ -4,8 +4,10 @@
 
 Quand la lecture échoue sur un seul téléviseur (le lecteur met en mémoire tampon ou se reconnecte en boucle), le
 rapport de problème ne suffit pas : il montre la fin, pas la boucle. Le diagnostic en direct envoie ce que fait le
-lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct. **Android seulement** : les
-apps Apple n'ont pas ce réglage, et leur build ne change pas.
+lecteur, au moment où il le fait, au relais de diagnostic d'Ondo, où un développeur le suit en direct. **Seules deux
+sortes de build l'ont** : un build Android fait exprès pour le test interne, et l'édition TestFlight interne d'Apple.
+Tous les autres builds sont faits sans lui : ni réglage, ni écran de code, ni adresse. Le reste de cette page décrit
+l'app Android.
 
 ## Pour l'utilisateur
 
@@ -126,8 +128,17 @@ plus, une requête 64 Kio et 200 événements.
 L'adresse n'est pas dans ce dépôt. Gradle la lit dans la variable d'environnement `ONDO_DIAGNOSTICS_RELAY` au moment du
 build (`https://` et un hôte, rien d'autre) vers `BuildConfig.DIAGNOSTICS_RELAY`. **Sans la variable, le build n'a pas
 de diagnostic en direct dans les Réglages** : c'est le cas d'un build local, de la CI et des tests, qui utilisent
-`https://relay.example.com`. *Release Android* la prend dans le secret GitHub du même nom, pour que ses journaux la
-masquent.
+`https://relay.example.com`.
+
+Pour envoyer un build qui l'a aux testeurs internes : *GitHub → Actions → Release Android → Run workflow*, sur une
+branche, piste `internal`, *diagnostics* coché. Seule cette exécution prend l'adresse, dans le secret GitHub du même nom
+(ses journaux la masquent donc) ; *diagnostics* avec un tag ou une autre piste arrête l'exécution, et le build d'un push
+ou d'un tag ne l'a jamais. Le build part sans la fiche, son bundle n'est pas gardé en artefact public, et il reste en
+test interne : l'exécution a pour titre « Release Android with diagnostics », et l'étape du test fermé, *Play catch-up*
+et *Promote Android* retrouvent l'exécution d'après le version code (son numéro est le code moins 1000) et refusent un
+tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scripts/diagnostics_build.py`). Le build
+ordinaire suivant le remplace en test interne et va en test fermé comme d'habitude. La Play Console n'a pas ce
+contrôle : n'y promouvez jamais ce build à la main.
 
 ```sh
 ONDO_DIAGNOSTICS_RELAY=https://<relais> ./gradlew :app:assembleDebug
