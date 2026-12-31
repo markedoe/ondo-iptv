@@ -31,6 +31,10 @@ import com.markedoe.ondo.ui.screens.SettingsUiState
 import com.markedoe.ondo.ui.theme.OndoTheme
 import com.markedoe.ondo.ui.tv.TelevisionFrame
 import com.markedoe.ondo.ui.tv.TvSettingsScreen
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
+import com.markedoe.ondo.ui.tv.TvSettingsSection
+import com.markedoe.ondo.ui.tv.TvTokens
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -152,6 +156,21 @@ class LiveDiagnosticsTvFocusTest {
         assertEquals("settingsDiagnostics", focusedTag())
         press(Key.DirectionDown)
         assertEquals("settingsAbout", focusedTag())
+    }
+
+    /** With Diagnostics, the most parts there are: About, the last one, is whole on screen, clear of the 5 % a TV may crop. */
+    @Test
+    fun everyPartIsWholeOnScreen() {
+        show { TvSettingsScreen(SettingsUiState(), SettingsActions(liveDiagnostics = live(ClaimAnswer.ACCEPTED))) }
+        var above = 0.dp
+        for (part in TvSettingsSection.entries) {
+            compose.onNodeWithTag(part.tag).requestFocus()
+            settle(100)
+            val whole = compose.onNodeWithTag(part.tag).getUnclippedBoundsInRoot()
+            assertTrue("${part.tag} from ${whole.top}, under the one above ending at $above", whole.top >= above)
+            assertTrue("${part.tag} ends at ${whole.bottom}", whole.bottom <= 540.dp - TvTokens.EdgeTop)
+            above = whole.bottom
+        }
     }
 
     @Test
