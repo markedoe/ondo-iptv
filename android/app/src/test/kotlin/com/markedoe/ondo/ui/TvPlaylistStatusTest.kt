@@ -263,10 +263,10 @@ class TvPlaylistStatusTest {
         assertFalse("nothing runs: nothing said", exists("backgroundActivity"))
         assertTrue("nothing runs: the check", exists("playlistUpdated"))
         val steps = listOf(
-            BackgroundActivity(BackgroundWork.READING_PLAYLIST) to string(R.string.activity_reading_playlist),
-            BackgroundActivity(BackgroundWork.DOWNLOADING_PLAYLIST) to string(R.string.activity_downloading_playlist),
-            BackgroundActivity(BackgroundWork.UPDATING_PLAYLIST) to string(R.string.refreshing_playlist),
-            BackgroundActivity(BackgroundWork.SORTING_TITLES) to string(R.string.activity_sorting_titles),
+            BackgroundActivity(BackgroundWork.READING_PLAYLIST) to string(R.string.bar_reading_playlist),
+            BackgroundActivity(BackgroundWork.DOWNLOADING_PLAYLIST) to string(R.string.bar_downloading_playlist),
+            BackgroundActivity(BackgroundWork.UPDATING_PLAYLIST) to string(R.string.bar_updating_playlist),
+            BackgroundActivity(BackgroundWork.SORTING_TITLES) to string(R.string.bar_sorting_titles),
             BackgroundActivity(BackgroundWork.LOADING_GUIDE) to string(R.string.activity_loading_guide),
             BackgroundActivity(BackgroundWork.FETCHING_DETAILS) to string(R.string.activity_fetching_details),
             BackgroundActivity(BackgroundWork.FETCHING_DETAILS, done = 12, total = 300) to

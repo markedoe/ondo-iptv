@@ -598,7 +598,7 @@ private fun TvHero(
                         color = Color.White.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 8.dp).testTag("heroMeta"),
                     )
                     page.plot?.takeIf { it.isNotBlank() }?.let { HeroPlot(it, Modifier.weight(1f, fill = false)) }
                 }

@@ -583,9 +583,9 @@ private fun TvBackgroundStatus(activity: () -> BackgroundActivity?, playlist: Tv
 }
 
 /**
- * What Ondo does in the background, in a few words before the playlist's status ("Reading the playlist…", "Loading the
- * TV guide…", "Fetching details and pictures… 12/300"): the viewer knows why the spinner turns, and that the screen is
- * theirs meanwhile. One line, cut short when the room is narrow; not focusable, and no room of its own: nothing moves
+ * What Ondo does in the background, in a few words before the playlist's status ("Reading playlist…", "Loading TV
+ * guide…", "Details 12/300"): the viewer knows why the spinner turns, and that the screen is theirs meanwhile. One
+ * line, whole on a TV in every language of the app (`TvTextsFitTest`), cut short with larger system text; not focusable, and no room of its own: nothing moves
  * when it comes, changes or goes.
  */
 @Composable
@@ -601,13 +601,13 @@ fun TvBackgroundActivityLine(activity: BackgroundActivity, modifier: Modifier = 
     )
 }
 
-/** [activity] in the app's language, with its count when it has one. */
+/** [activity] in the app's language, short enough for the room the tabs leave on a TV, with its count when it has one. */
 @Composable
 fun backgroundActivityText(activity: BackgroundActivity): String = when (activity.work) {
-    BackgroundWork.DOWNLOADING_PLAYLIST -> stringResource(R.string.activity_downloading_playlist)
-    BackgroundWork.UPDATING_PLAYLIST -> stringResource(R.string.refreshing_playlist)
-    BackgroundWork.READING_PLAYLIST -> stringResource(R.string.activity_reading_playlist)
-    BackgroundWork.SORTING_TITLES -> stringResource(R.string.activity_sorting_titles)
+    BackgroundWork.DOWNLOADING_PLAYLIST -> stringResource(R.string.bar_downloading_playlist)
+    BackgroundWork.UPDATING_PLAYLIST -> stringResource(R.string.bar_updating_playlist)
+    BackgroundWork.READING_PLAYLIST -> stringResource(R.string.bar_reading_playlist)
+    BackgroundWork.SORTING_TITLES -> stringResource(R.string.bar_sorting_titles)
     BackgroundWork.LOADING_GUIDE -> stringResource(R.string.activity_loading_guide)
     BackgroundWork.FETCHING_DETAILS ->
         if (activity.total > 0) stringResource(R.string.activity_fetching_details_count, activity.done, activity.total)

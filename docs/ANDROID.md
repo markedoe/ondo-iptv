@@ -144,11 +144,12 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   the check's place while it is fetched again and a warning sign when that failed, in one slot that the remote passes
   over and that keeps its width (TalkBack reads the playlist's name and the whole sentence; `TvPlaylistStatusTest`).
   While Ondo works in the background, the spinner turns and a few words before it say what it does
-  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading the playlist…" (the saved catalogue, Home kept on
-  screen meanwhile), "Downloading the playlist…", "Updating the playlist…", "Sorting movies and series…" (the
-  catalogue grouped and Home worked out for it), "Loading the TV guide…", "Fetching details and pictures… 12/300"
+  (`ui/BackgroundActivity.kt`, `OndoViewModel.activity`): "Reading playlist…" (the saved catalogue, Home kept on
+  screen meanwhile), "Downloading playlist…", "Updating playlist…", "Sorting titles…" (the
+  catalogue grouped and Home worked out for it), "Loading TV guide…", "Details 12/300"
   (titles TMDb is really asked about, ahead of their pages). One activity at a time, the one waited for most; the
-  words take only the room the tabs leave (cut short when narrow), so nothing in the bar moves when they come, change
+  words take only the room the tabs leave (whole in the seven languages, `TvTextsFitTest`), so nothing in the
+  bar moves when they come, change
   or go, and the remote never stops on them. Work over within 300 ms is not said (no words flashing by), and the
   words are read only where they are drawn: the bar and the pages are not drawn again as the count goes up.
   Home opens at its top with Play focused, also when its featured titles come after its rows, and Ondo opened again

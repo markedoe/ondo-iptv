@@ -653,14 +653,15 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
-            genre,
             ratingFact(details?.rating ?: item.rating, tmdbRating(state, item), labels.locale),
+            // Last: a line too short for it all cuts the genre, never the rating.
+            genre,
         ).joinToString(" · ")
     }
 
     /**
      * The facts of a title in the carousel ([meta]), with the day it came out in place of its year, since the carousel
-     * goes by it: "Movie · 3 Nov · Drama · ★ 7.8"; a series says why it is there, "Series · New episode · 3 Nov · …"
+     * goes by it: "Movie · 3 Nov · ★ 7.8 · Drama"; a series says why it is there, "Series · New episode · 3 Nov · …"
      * (its latest episode or season, not the year it started). Without a known day, [meta].
      */
     fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?): String {

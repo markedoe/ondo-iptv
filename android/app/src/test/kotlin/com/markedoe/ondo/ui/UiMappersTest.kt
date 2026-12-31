@@ -203,8 +203,8 @@ class UiMappersTest {
         assertEquals(6, home.hero.size)
         // The day a title came out in place of its year; a series says why it is there.
         assertEquals("Movie · 6 Oct · ★ 7.8", home.hero.first { it.item.title == "Northern Lights" }.meta)
-        assertEquals("Series · New episode · 8 Oct · Drama · ★ 8.2", home.hero.first { it.item.title == "Harbor Lights" }.meta)
-        assertEquals("Series · New episode · 5 Oct · Mystery · ★ 7.2", home.hero.first { it.item.title == "Blue Horizon" }.meta)
+        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · Drama", home.hero.first { it.item.title == "Harbor Lights" }.meta)
+        assertEquals("Series · New episode · 5 Oct · ★ 7.2 · Mystery", home.hero.first { it.item.title == "Blue Horizon" }.meta)
         assertTrue(home.hasVod)
         assertEquals(
             "new movies by release year",
@@ -230,7 +230,7 @@ class UiMappersTest {
         val key = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.item.key
         val state = Fixtures.state().copy(tmdbRatings = mapOf(key to TmdbRating(7.346, 12345)))
         assertEquals("Movie · 6 Oct · ★ 7.8 · TMDb 7.3 (12,345)", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta)
-        assertEquals("Series · New episode · 8 Oct · Drama · ★ 8.2", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
+        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · Drama", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
         val french = UiMappers.home(state, Labels("Film", "Série", Locale.FRANCE), Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta
         assertTrue(french, french.matches(Regex("Film · 6 oct\\. · ★ 7,8 · TMDb 7,3 \\(12[\\s\\u00A0\\u202F]345\\)")))
         assertNull(UiMappers.ratingFact(null, null, Locale.US))

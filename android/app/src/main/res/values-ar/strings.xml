@@ -58,9 +58,13 @@
     <string name="activity_downloading_playlist">جارٍ تنزيل قائمة التشغيل…</string>
     <string name="activity_reading_playlist">جارٍ قراءة قائمة التشغيل…</string>
     <string name="activity_sorting_titles">جارٍ ترتيب الأفلام والمسلسلات…</string>
-    <string name="activity_loading_guide">جارٍ تحميل دليل البرامج…</string>
-    <string name="activity_fetching_details">جارٍ جلب التفاصيل والصور…</string>
-    <string name="activity_fetching_details_count">جارٍ جلب التفاصيل والصور… %1$d/%2$d</string>
+    <string name="bar_downloading_playlist">تنزيل القائمة…</string>
+    <string name="bar_updating_playlist">تحديث القائمة…</string>
+    <string name="bar_reading_playlist">قراءة القائمة…</string>
+    <string name="bar_sorting_titles">ترتيب العناوين…</string>
+    <string name="activity_loading_guide">تحميل الدليل…</string>
+    <string name="activity_fetching_details">جلب التفاصيل…</string>
+    <string name="activity_fetching_details_count">التفاصيل %1$d/%2$d</string>
     <string name="home_preparing">جارٍ تجهيز الرئيسية</string>
     <string name="home_step_finishing">جارٍ اختيار العناوين المميزة…</string>
     <string name="home_step_count">الخطوة %1$d من %2$d</string>
