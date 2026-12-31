@@ -117,6 +117,7 @@
     <string name="error_network">Le serveur du fournisseur est injoignable. Vérifiez votre connexion.</string>
     <string name="error_format">Ce format de flux ne peut pas être lu sur cet appareil.</string>
     <string name="error_generic">Ce flux ne peut pas être lu pour le moment.</string>
+    <string name="error_channel_keeps_stopping">Cette chaîne s’arrête sans cesse : le fournisseur l’a peut-être fermée, ou la limite de connexions est atteinte.</string>
     <string name="error_playlist">La playlist n\'a pas pu être chargée : %1$s</string>
     <plurals name="minutes_left">
         <item quantity="one">%d min restante</item>
@@ -677,6 +678,7 @@
     <string name="waiting_for_network">En attente du réseau…</string>
     <string name="provider_busy_retry">Le fournisseur est occupé. Nouvel essai dans %1$d s</string>
     <string name="switch_source_prompt">Cette source ne répond pas. Passer à %1$s ?</string>
+    <string name="slow_source_switch_prompt">Cette source est trop lente. Passer à %1$s ?</string>
     <string name="switch_source">Changer</string>
     <string name="keep_trying">Continuer d\'essayer</string>
     <string name="slow_source_prompt">Cette source est trop lente : la vidéo s’arrête sans cesse.</string>

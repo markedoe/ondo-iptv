@@ -99,6 +99,8 @@ public struct PlaybackRecovery {
         /// than `stallBound`: the data comes too slowly, the film plays a moment, then waits again.
         public var starvedBound: Double = 40
         public var starvedWindow: Double = 90
+        /// On a source known to be slow, a stop this long is said (`waitsOnSlowSource`).
+        public var slowNotice: Double = 2
         public var reconnects = 3
         public var baseDelay: Double = 1
         public var maxDelay: Double = 30
@@ -168,7 +170,7 @@ public struct PlaybackRecovery {
     private var drips = 0
     /// The viewer answered Keep trying about this source: however slow, it is left alone, even once it plays well again.
     private var kept = false
-    /// The picture stands still at the last sample, meant to play.
+    /// The picture stood still for `slowNotice` at the last sample, meant to play.
     private var waiting = false
     /// The wait for the network ran out (`goOnWithoutNetwork`): tries are spent until the network is said back.
     private var withoutNetwork = false
@@ -189,7 +191,8 @@ public struct PlaybackRecovery {
     /// The source is too slow and the viewer has not answered yet: they are to be asked.
     public var asksSlow: Bool { drips >= Self.dripsAsked && !kept }
 
-    /// The picture waits, on a source known to be slow: the app says so, whatever was answered, never a bare spinner.
+    /// The picture has waited `slowNotice`, on a source known to be slow: the app says so, whatever was answered, never
+    /// a bare spinner for longer.
     public var waitsOnSlowSource: Bool { drips >= Self.dripsAsked && waiting && phase == .playing }
 
     /// The tries of the ladder for a fault that reconnects: the reconnections, then the new player.
@@ -263,16 +266,15 @@ public struct PlaybackRecovery {
                 playedWell = true
                 // Watched for drips again, unless the viewer chose to keep the source as it is.
                 if !kept { drips = 0 }
-                // The question, too, lasts only as long as the faults behind it.
-                if attempts > 0 || offersAlternate {
-                    attempts = 0
-                    offersAlternate = troubled(now)
-                }
+                // The question goes too: the next fault asks again when it is one too many within `troubleWindow`.
+                attempts = 0
+                offersAlternate = false
             }
             return .none
         }
         if previous == nil { return .none }
-        waiting = true
+        // A short stop is an ordinary wait: a slow source is named only once it lasts.
+        waiting = now - lastMovedAt >= rules.slowNotice
         goodSince = nil
         if !started {
             let bound = resuming ? rules.resumeStartBound : rules.startBound

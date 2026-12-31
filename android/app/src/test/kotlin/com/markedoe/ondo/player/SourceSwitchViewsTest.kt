@@ -1,9 +1,16 @@
 package com.markedoe.ondo.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,9 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,15 +37,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.ui.theme.OndoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * On a TV, the question about another source and the notice of a change are for the remote: Switch has the focus, the
@@ -85,6 +98,86 @@ class SourceSwitchViewsTest {
         press(Key.DirectionCenter)
         assertEquals(1, switched)
     }
+
+    /** Before the fix Switch was solid white with the focus on Keep trying: it looked like the one OK would press. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyTheFocusedButtonIsWhite() {
+        show { SwitchPromptCard(hd, television = true, onSwitch = {}, onKeepTrying = {}) }
+        compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        assertTrue("Keep trying is white", brightness("switchKeepTrying") > 0.9f)
+        assertTrue("Switch is not", brightness("switchAccept") < 0.6f)
+        press(Key.DirectionLeft)
+        compose.onNodeWithTag("switchAccept").assertIsFocused()
+        assertTrue("Switch is white", brightness("switchAccept") > 0.9f)
+        assertTrue("Keep trying is not", brightness("switchKeepTrying") < 0.6f)
+    }
+
+    /** How bright the button [tag] is beside its text, 0 to 1, drawn as the screen is. */
+    private fun brightness(tag: String): Float {
+        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        return compose.runOnIdle {
+            val screen = compose.activity.window.decorView
+            val picture = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+            screen.draw(Canvas(picture))
+            val density = compose.activity.resources.displayMetrics.density
+            Color.luminance(picture.getPixel((bounds.left + 10 * density).toInt(), bounds.center.y.toInt()))
+        }
+    }
+
+    /** A slow source answers: the question does not say it is not responding. */
+    @Test
+    fun aSlowSourceIsSaidToBeSlow() {
+        show { SwitchPromptCard(hd, television = true, onSwitch = {}, onKeepTrying = {}, slow = true) }
+        compose.onNodeWithTag("switchPromptText").assertTextContains("This source is too slow. Switch to HD · French?")
+    }
+
+    private fun answersAt(fontScale: Float): Triple<Rect, Rect, Rect> {
+        show {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                Box(Modifier.fillMaxSize().padding(24.dp)) { SwitchPromptCard(hd, television = false, onSwitch = {}, onKeepTrying = {}) }
+            }
+        }
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        return Triple(bounds("switchPrompt"), bounds("switchAccept"), bounds("switchKeepTrying"))
+    }
+
+    /** The answers one under the other, both whole in the card: side by side, the second one's text was cut in slices. */
+    private fun assertStacked(answers: Triple<Rect, Rect, Rect>) {
+        val (card, first, second) = answers
+        assertTrue("stacked: $answers", second.top >= first.bottom)
+        for (button in listOf(first, second)) assertTrue("within the card: $answers", button.left >= card.left && button.right <= card.right)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onAPhoneTheAnswersAreSideBySideWhereTheyFit() {
+        val (_, first, second) = answersAt(1f)
+        assertEquals(first.top, second.top, 1f)
+        assertTrue(second.left > first.right)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onAPhoneALargeTextStacksTheAnswers() = assertStacked(answersAt(2f))
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w320dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onASmallPhoneFrenchStacksTheAnswers() = assertStacked(answersAt(1.3f))
+
+    @Test
+    @Config(qualifiers = "es-rES-w320dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onASmallPhoneSpanishStacksTheAnswers() = assertStacked(answersAt(1.3f))
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w320dp-h640dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onASmallPhonePortugueseStacksTheAnswers() = assertStacked(answersAt(1.3f))
 
     @Test
     fun anotherLanguageIsSaidInTheQuestion() {

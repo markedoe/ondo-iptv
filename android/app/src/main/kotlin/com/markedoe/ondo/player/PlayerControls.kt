@@ -54,6 +54,9 @@ class PlayerControls(
     var shown by mutableStateOf(false)
         private set
 
+    /** On a phone, the screen is locked: it ignores every touch but the unlock button's, whatever is over the video. */
+    var locked by mutableStateOf(false)
+
     var panel by mutableStateOf<PlayerPanel?>(null)
         private set
 

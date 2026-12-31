@@ -185,7 +185,10 @@ fun PhonePlayerOverlay(
     }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    var locked by remember { mutableStateOf(false) }
+    // Shared: what else shows over the video (the question about another source) is not there to touch while locked.
+    val locked = controls.locked
+    // These controls gone (an error, Picture-in-Picture), the screen is no longer locked.
+    DisposableEffect(controls) { onDispose { controls.locked = false } }
     var unlockShown by remember { mutableStateOf(false) }
     var unlockJob by remember { mutableStateOf<Job?>(null) }
     fun showUnlock() {
@@ -313,7 +316,7 @@ fun PhonePlayerOverlay(
     ) {
         AnimatedVisibility(visible = controls.shown && !locked, enter = fadeIn(), exit = fadeOut()) {
             Controls(player, controls, info, sleep, channels, onClose, onPictureInPicture, onRestart, onWatchLive, onLock = {
-                locked = true
+                controls.locked = true
                 controls.hide()
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 showUnlock()
@@ -328,7 +331,7 @@ fun PhonePlayerOverlay(
         ) {
             Surface(
                 onClick = {
-                    locked = false
+                    controls.locked = false
                     unlockShown = false
                     controls.show()
                 },

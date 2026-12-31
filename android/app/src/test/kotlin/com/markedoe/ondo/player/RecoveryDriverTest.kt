@@ -89,6 +89,15 @@ class RecoveryDriverTest {
             playedWell++
         }
 
+        var offline = false
+        var failed = 0
+
+        override fun isOffline() = offline
+
+        override fun sourceFailed() {
+            failed++
+        }
+
         override fun note(text: String) = Unit
     }
 
@@ -474,6 +483,8 @@ class RecoveryDriverTest {
         assertFalse(driver.asksSlow)
         assertEquals("left alone", asked, player.suspected)
         play(driver, position, 1_000, moving = false, receiving = true)
+        assertNull("a short stop is not said: the line would flash at each one", driver.notice)
+        play(driver, position, 1_000, moving = false, receiving = true)
         assertEquals("its waits are said", RecoveryNotice.SlowSource, driver.notice)
         play(driver, position, 2_000)
         assertNull("until the picture moves", driver.notice)
@@ -602,6 +613,12 @@ class RecoveryDriverTest {
             assertEquals(cycle + 1, player.opens.size)
         }
         assertTrue("asked at the third fault", player.suspected > 0)
+        assertTrue(driver.inQuestion)
+        assertEquals(0, player.expired)
+        // It plays well again: the question goes, though the three faults are not ten minutes old.
+        play(driver, position, 65_000)
+        assertEquals("the question goes after a good minute", 1, player.expired)
+        assertFalse(driver.inQuestion)
         assertEquals("never given up: it plays between the faults", 0, player.gaveUp.size)
     }
 
@@ -654,5 +671,30 @@ class RecoveryDriverTest {
         runCurrent()
         assertEquals(opened + 1, other.opens.size)
         assertEquals(8_000L, other.opens.last())
+    }
+
+    /** A source that gave up is remembered as failing, unless the network was the cause: before the fix it always was. */
+    @Test
+    fun nothingIsHeldAgainstTheSourceWhileOffline() = runTest {
+        fun gaveUp(player: Player, before: (RecoveryDriver) -> Unit): Int {
+            val driver = driver(player)
+            driver.opened(0)
+            before(driver)
+            repeat(6) {
+                driver.error(RecoveryFault.CONNECTION)
+                advanceTimeBy(RecoveryDriver.NETWORK_CEILING_MS + 20_000)
+                runCurrent()
+            }
+            assertEquals(listOf(RecoveryFault.CONNECTION), player.gaveUp)
+            return player.failed
+        }
+        assertEquals("the source's own failure", 1, gaveUp(Player()) {})
+        assertEquals("the network said lost", 0, gaveUp(Player()) { it.network(false) })
+        assertEquals("no network at all, and nothing said it", 0, gaveUp(Player().apply { offline = true }) {})
+        assertEquals("said lost, in fact there", 1, gaveUp(Player().apply { validated = true }) { it.network(false) })
+        assertEquals("said back", 1, gaveUp(Player()) {
+            it.network(false)
+            it.network(true)
+        })
     }
 }

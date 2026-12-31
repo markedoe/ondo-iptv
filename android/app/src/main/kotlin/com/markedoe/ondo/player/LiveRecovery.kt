@@ -1,31 +1,62 @@
 package com.markedoe.ondo.player
 
 /**
- * What the player does when a live stream stops ([ended]: its server closed it; [behindWindow]: the player fell
- * behind the stream's window): try again on the same address a few times in a row ([LiveReopening]), then the
- * channel's next address, then show the error.
+ * What the player does when a live stream stops:
+ * - [ended], its server closed it: the same address again after the wait of [LiveReconnects], then the channel's next
+ *   address, then the error;
+ * - [failed], an error: the channel's next address; from the last one, a channel that played reconnects from its first
+ *   address on the same waits and the same count; one that never played shows the error at once;
+ * - [behindWindow], the player fell behind the stream's window: back to the live edge at once, a few times in a row
+ *   ([LiveReopening]), then the next address, then the error.
+ *
+ * The reconnections are counted for the channel, not for each address: only a minute of pictures in a row, another
+ * channel or Try Again forgets them, so a channel that keeps stopping always ends on the error.
  */
-class LiveRecovery(max: Int = 3, freshAfterMs: Long = 60_000) {
-    enum class Step { OPEN_AGAIN, BACK_TO_LIVE_EDGE, NEXT_ADDRESS, ERROR }
+class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
+    sealed interface Step {
+        /** Opened again after [afterMs], its connection closed meanwhile. */
+        data class Reconnect(val afterMs: Long) : Step
+        data object BackToLiveEdge : Step
+        data object NextAddress : Step
+        data object Error : Step
+    }
 
-    private val reopening = LiveReopening(max, freshAfterMs)
-    private val catchingUp = LiveReopening(max, freshAfterMs)
+    private val catchingUp = LiveReopening()
 
-    /** A new address, or Try Again: the tries start again. */
+    /** The channel's pictures moved since it was chosen, or since Try Again. */
+    private var played = false
+
+    /** The reconnections in a row, for the line that says them. */
+    val count: Int get() = reconnects.count
+
+    /** Another channel, or Try Again: everything starts again. */
     fun reset() {
-        reopening.reset()
+        reconnects.reset()
         catchingUp.reset()
+        played = false
     }
 
-    fun ended(now: Long, nextAddress: Boolean): Step = when {
-        reopening.reopens(now) -> Step.OPEN_AGAIN
-        nextAddress -> Step.NEXT_ADDRESS
-        else -> Step.ERROR
+    /** Another address of the channel: its place in the window is another one, the reconnections stay counted. */
+    fun addressChanged() = catchingUp.reset()
+
+    /** The pictures moved at [nowMs]. */
+    fun moved(nowMs: Long) {
+        played = true
+        reconnects.moved(nowMs / 1_000.0)
     }
 
-    fun behindWindow(now: Long, nextAddress: Boolean): Step = when {
-        catchingUp.reopens(now) -> Step.BACK_TO_LIVE_EDGE
-        nextAddress -> Step.NEXT_ADDRESS
-        else -> Step.ERROR
+    fun ended(nextAddress: Boolean): Step = reconnect() ?: otherwise(nextAddress)
+
+    fun failed(nextAddress: Boolean): Step = when {
+        nextAddress -> Step.NextAddress
+        played -> reconnect() ?: Step.Error
+        else -> Step.Error
     }
+
+    fun behindWindow(nowMs: Long, nextAddress: Boolean): Step =
+        if (catchingUp.reopens(nowMs)) Step.BackToLiveEdge else otherwise(nextAddress)
+
+    private fun reconnect(): Step? = reconnects.next()?.let { Step.Reconnect((it * 1_000).toLong()) }
+
+    private fun otherwise(nextAddress: Boolean): Step = if (nextAddress) Step.NextAddress else Step.Error
 }

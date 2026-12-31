@@ -10,7 +10,7 @@ class LiveReopeningTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
 
     @Test
-    fun aLiveStreamIsOpenedAgainThreeTimesInARowThenGivesUp() {
+    fun aLiveStreamGoesBackToItsEdgeThreeTimesInARowThenGivesUp() {
         val reopening = LiveReopening()
         repeat(3) { assertTrue(reopening.reopens(now = 1_000L + it)) }
         assertFalse(reopening.reopens(now = 1_010))

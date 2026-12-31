@@ -118,6 +118,7 @@
     <string name="error_network">The provider\'s server cannot be reached. Check your connection.</string>
     <string name="error_format">This stream format cannot be played on this device.</string>
     <string name="error_generic">This stream cannot be played right now.</string>
+    <string name="error_channel_keeps_stopping">This channel keeps stopping: the provider may have closed it, or the connection limit is reached.</string>
     <string name="error_playlist">The playlist could not be loaded: %1$s</string>
     <plurals name="minutes_left">
         <item quantity="one">%d min left</item>
@@ -675,6 +676,7 @@
     <string name="waiting_for_network">Waiting for the network…</string>
     <string name="provider_busy_retry">The provider is busy. Trying again in %1$d s</string>
     <string name="switch_source_prompt">This source isn\'t responding. Switch to %1$s?</string>
+    <string name="slow_source_switch_prompt">This source is too slow. Switch to %1$s?</string>
     <string name="switch_source">Switch</string>
     <string name="keep_trying">Keep trying</string>
     <string name="slow_source_prompt">This source is too slow: the video keeps stopping.</string>

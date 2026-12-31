@@ -117,6 +117,7 @@
     <string name="error_network">No se puede acceder al servidor del proveedor. Comprueba tu conexión.</string>
     <string name="error_format">Este formato de transmisión no se puede reproducir en este dispositivo.</string>
     <string name="error_generic">Esta transmisión no se puede reproducir ahora mismo.</string>
+    <string name="error_channel_keeps_stopping">Este canal se detiene una y otra vez: puede que el proveedor lo haya cerrado o que se haya alcanzado el límite de conexiones.</string>
     <string name="error_playlist">No se pudo cargar la playlist: %1$s</string>
     <plurals name="minutes_left">
         <item quantity="one">Queda %d min</item>
@@ -677,6 +678,7 @@
     <string name="waiting_for_network">Esperando la red…</string>
     <string name="provider_busy_retry">El proveedor está ocupado. Nuevo intento en %1$d s</string>
     <string name="switch_source_prompt">Esta fuente no responde. ¿Cambiar a %1$s?</string>
+    <string name="slow_source_switch_prompt">Esta fuente es demasiado lenta. ¿Cambiar a %1$s?</string>
     <string name="switch_source">Cambiar</string>
     <string name="keep_trying">Seguir intentando</string>
     <string name="slow_source_prompt">Esta fuente es demasiado lenta: el vídeo se detiene continuamente.</string>

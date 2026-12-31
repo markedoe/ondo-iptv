@@ -116,6 +116,7 @@
     <string name="error_network">प्रदाता के सर्वर तक नहीं पहुँचा जा सकता। अपना कनेक्शन जाँचें।</string>
     <string name="error_format">यह स्ट्रीम फ़ॉर्मैट इस डिवाइस पर नहीं चल सकता।</string>
     <string name="error_generic">यह स्ट्रीम अभी नहीं चल सकती।</string>
+    <string name="error_channel_keeps_stopping">यह चैनल बार-बार रुक रहा है: हो सकता है प्रदाता ने इसे बंद कर दिया हो, या कनेक्शन की सीमा पूरी हो गई हो।</string>
     <string name="error_playlist">प्लेलिस्ट लोड नहीं हो सकी: %1$s</string>
     <plurals name="minutes_left">
         <item quantity="one">%d मिनट बाकी</item>
@@ -663,6 +664,7 @@
     <string name="waiting_for_network">नेटवर्क का इंतज़ार है…</string>
     <string name="provider_busy_retry">प्रदाता व्यस्त है। %1$d सेकंड में फिर कोशिश होगी</string>
     <string name="switch_source_prompt">यह स्रोत जवाब नहीं दे रहा। %1$s पर स्विच करें?</string>
+    <string name="slow_source_switch_prompt">यह स्रोत बहुत धीमा है। %1$s पर स्विच करें?</string>
     <string name="switch_source">स्विच करें</string>
     <string name="keep_trying">कोशिश जारी रखें</string>
     <string name="slow_source_prompt">यह स्रोत बहुत धीमा है: वीडियो बार-बार रुक रहा है।</string>

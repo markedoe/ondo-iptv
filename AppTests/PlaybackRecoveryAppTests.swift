@@ -482,7 +482,10 @@ final class PlaybackRecoveryAppTests: XCTestCase {
         controller.sources.keepTrying()
         XCTAssertFalse(controller.sources.asks)
         XCTAssertFalse(drip(controller) { controller.sources.asks }, "left alone")
+        for _ in 0..<2 { half(controller, moving: true) }
         half(controller, moving: false)
+        XCTAssertNil(controller.recoveryNotice, "a short stop is not said")
+        for _ in 0..<3 { half(controller, moving: false) }
         XCTAssertEqual(controller.recoveryNotice, .slowSource, "its waits are said")
         for _ in 0..<3 { half(controller, moving: true) }
         XCTAssertNil(controller.recoveryNotice)

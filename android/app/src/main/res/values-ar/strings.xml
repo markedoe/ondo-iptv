@@ -120,6 +120,7 @@
     <string name="error_network">تعذّر الوصول إلى خادم المزوّد. تحقق من اتصالك.</string>
     <string name="error_format">لا يمكن تشغيل تنسيق البث هذا على هذا الجهاز.</string>
     <string name="error_generic">لا يمكن تشغيل هذا البث حاليًا.</string>
+    <string name="error_channel_keeps_stopping">تتوقف هذه القناة باستمرار: ربما أغلقها المزوّد، أو بلغ عدد الاتصالات الحدّ الأقصى.</string>
     <string name="error_playlist">تعذّر تحميل قائمة التشغيل: %1$s</string>
     <plurals name="minutes_left">
         <item quantity="zero">متبقٍ %d دقيقة</item>
@@ -719,6 +720,7 @@
     <string name="waiting_for_network">في انتظار الشبكة…</string>
     <string name="provider_busy_retry">المزوّد مشغول. إعادة المحاولة بعد %1$d ث</string>
     <string name="switch_source_prompt">هذا المصدر لا يستجيب. هل تريد التبديل إلى %1$s؟</string>
+    <string name="slow_source_switch_prompt">هذا المصدر بطيء جدًا. هل تريد التبديل إلى %1$s؟</string>
     <string name="switch_source">تبديل</string>
     <string name="keep_trying">متابعة المحاولة</string>
     <string name="slow_source_prompt">هذا المصدر بطيء جدًا: الفيديو يتوقف باستمرار.</string>

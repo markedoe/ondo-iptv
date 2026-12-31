@@ -4,10 +4,13 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +26,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,7 +37,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.markedoe.ondo.R
 import com.markedoe.ondo.core.playback.AlternateSource
+import com.markedoe.ondo.ui.tv.OndoTvTheme
+import com.markedoe.ondo.ui.tv.TvActionButton
 import java.util.Date
+
+/** How far from the bottom the question shows on a phone while the controls do: above the time bar and its buttons. */
+internal val QuestionAboveControls = 130.dp
+
+/** How far from the top recovery's line shows on a phone while the controls do: below the title. */
+internal val LineBelowTitle = 70.dp
 
 /** More, Back to the previous version: what it returns to, and the way back. */
 class PreviousVersion(val label: String, val onBack: () -> Unit)
@@ -74,12 +86,19 @@ fun RecoveryPill(notice: RecoveryNotice, modifier: Modifier = Modifier) {
 /**
  * The question about another source, over the video, which goes on: Switch, or Keep trying. On a TV, Keep trying has
  * the focus (OK pressed on a picture that froze must not change the source), the arrows move between the two and Back
- * keeps trying (the activity's keys).
+ * keeps trying (the activity's keys). [slow]: the source answers, too slowly.
  */
 @Composable
-fun SwitchPromptCard(source: PlaySource, television: Boolean, onSwitch: () -> Unit, onKeepTrying: () -> Unit, modifier: Modifier = Modifier) =
+fun SwitchPromptCard(
+    source: PlaySource,
+    television: Boolean,
+    onSwitch: () -> Unit,
+    onKeepTrying: () -> Unit,
+    modifier: Modifier = Modifier,
+    slow: Boolean = false,
+) =
     QuestionCard(
-        stringResource(R.string.switch_source_prompt, source.offeredLabel()),
+        stringResource(if (slow) R.string.slow_source_switch_prompt else R.string.switch_source_prompt, source.offeredLabel()),
         action = stringResource(R.string.switch_source),
         actionTag = "switchAccept",
         television = television,
@@ -101,6 +120,12 @@ fun SlowSourceCard(television: Boolean, onTryAgain: () -> Unit, onKeepTrying: ()
         modifier = modifier,
     )
 
+/**
+ * A question and its two answers, side by side, or one under the other where they do not fit (a long language, a large
+ * text). On a TV they are the pages' own buttons: only the one with the focus is white. On a phone the card scrolls when
+ * the screen is too low for it, and is wider with a larger text.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionCard(
     text: String,
@@ -113,10 +138,12 @@ private fun QuestionCard(
 ) {
     val keepFocus = remember { FocusRequester() }
     if (television) LaunchedEffect(text) { takeFocus(keepFocus) }
+    val width = if (television) 480.dp else 480.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     Column(
         modifier
-            .widthIn(max = 480.dp)
+            .widthIn(max = width)
             .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+            .then(if (television) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(16.dp)
             .testTag("switchPrompt"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -127,14 +154,25 @@ private fun QuestionCard(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("switchPromptText"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = onAction,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                modifier = Modifier.testTag(actionTag),
-            ) { Text(action) }
-            OutlinedButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
-                Text(stringResource(R.string.keep_trying), color = Color.White)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (television) {
+                OndoTvTheme {
+                    TvActionButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) {
+                        androidx.tv.material3.Text(action)
+                    }
+                    TvActionButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
+                        androidx.tv.material3.Text(stringResource(R.string.keep_trying))
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onAction,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                    modifier = Modifier.testTag(actionTag),
+                ) { Text(action) }
+                OutlinedButton(onClick = onKeepTrying, modifier = Modifier.testTag("switchKeepTrying")) {
+                    Text(stringResource(R.string.keep_trying), color = Color.White)
+                }
             }
         }
     }

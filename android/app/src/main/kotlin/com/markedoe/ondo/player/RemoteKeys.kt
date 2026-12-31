@@ -39,6 +39,15 @@ sealed interface RemoteAction {
  * panel. Null: the key does what it does by default.
  */
 object RemoteKeys {
+    /**
+     * On a TV, a key that does nothing it usually does while a question is on screen: the question covers what it would
+     * show (the controls, the time bar). Play and Play/Pause then only resume a film paused before the question.
+     */
+    fun heldByQuestion(action: RemoteAction): Boolean = when (action) {
+        RemoteAction.TogglePlay, RemoteAction.Play, RemoteAction.Pause, RemoteAction.SeekBack, RemoteAction.SeekForward -> true
+        else -> false
+    }
+
     fun action(keyCode: Int, controlsShown: Boolean, zapping: Boolean, seekable: Boolean, episodes: Boolean = false): RemoteAction? {
         digit(keyCode)?.let { return if (zapping) RemoteAction.Digit(it) else null }
         when (keyCode) {
