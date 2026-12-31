@@ -134,4 +134,8 @@ Le catalogue Xtream est demandé deux listes à la fois au lieu des six ensemble
   chaîne arrêtée, une minute sans image qui avance mène à l'erreur dans tous les cas. Changer de
   chaîne et Réessayer n'attendent jamais. Sur AirPlay ou en image dans
   l'image, le lecteur reste ouvert, en pause, pendant l'attente, pour que ni l'un ni l'autre ne s'arrête.
+- Sur Android, une chaîne dont l'adresse redirige est rechargée là où elle a été menée, comme le fait Media3 ; quand cet
+  endroit refuse (HTTP 4xx), la même requête redemande l'adresse de la chaîne et continue de là (`RedirectedPlaylists`) :
+  pas de coupure, et aucune reconnexion comptée. Sur Apple, AVFoundation recharge la liste lui-même et ne dit pas depuis
+  quelle adresse : un refus finit dans les reconnexions ci-dessus.
 - Sur Apple, une chaîne en direct immobile pendant 12 s compte comme une chaîne fermée par son fournisseur.

@@ -81,6 +81,7 @@ disk, and a session begins with them, their `t` below zero.
 | `stats` (each second while playing or buffering, not paused) | all | `state`, `playWhenReady`, `positionMs`, `bufferedMs`, `aheadMs`, `receivedBps` (the bytes really received since the last line), `bandwidthBps` (Media3's estimate, only once it rests on data: it is made when a transfer ends, and a film or a channel is one transfer), `loading`, `loadingMs` and `loads` (the time spent loading since the last line, and how many times it started) |
 | `player.error` | all | `code` (`PlaybackException` code name), `causes` (class names of the cause chain), `http`, `positionMs` |
 | `load.error` | all | `stream`, `dataType`, `track`, `loadMs`, `bytes`, `canceled`, `code`, `causes`, `http` |
+| `playlist.askedAgain` | Android | a reload of a redirected live playlist was refused (`http`) and the channel's own address asked instead; no `load.error` when it answers |
 | `policy.retry` | Android | `StreamLoadErrorPolicy`'s answer: `refused`, `retry`, `delayMs`, `errorCount`, `dataType`, `http`, `cause` |
 | `recovery.error` | all | `RecoveryDriver` hears an error: `fault`, `retryAfterS`, `phase` |
 | `recovery.decision` | all | every decision: `action` (REPREPARE, RECONNECT, REBUILD, WAIT_FOR_NETWORK, GIVE_UP, FINISHED), `fault`, `attempt`, `of`, `afterS`, `phase`, `resumeMs` |

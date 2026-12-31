@@ -1223,7 +1223,7 @@ class PlayerActivity : ComponentActivity() {
         val renderers = ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
         return ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http)).apply {
+                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSources((application as OndoApplication).subtitleServices.folder, http, diagnosticsSink)).apply {
                     // A film or an episode: a refusal or "busy" is not asked again within the second; recovery decides
                     // when (docs/PLAYBACK-RECOVERY.md). A channel keeps Media3's own retries.
                     if (recovery != null) setLoadErrorHandlingPolicy(StreamLoadErrorPolicy(diagnosticsSink))
@@ -2456,10 +2456,14 @@ class PlayerActivity : ComponentActivity() {
         /**
          * Where the player reads from: the stream over HTTP with [http] (the player's identity, the provider's
          * headers, the byte count), a subtitle downloaded from a service from its file in [subtitles], nothing else
-         * of the device ([PlayerDataSource]).
+         * of the device ([PlayerDataSource]). A redirected live playlist refused later is asked at its own address
+         * again ([RedirectedPlaylists]).
          */
-        fun dataSources(subtitles: java.io.File, http: androidx.media3.datasource.DataSource.Factory): androidx.media3.datasource.DataSource.Factory =
-            PlayerDataSource.Factory(subtitles, http)
+        fun dataSources(
+            subtitles: java.io.File,
+            http: androidx.media3.datasource.DataSource.Factory,
+            diagnostics: DiagnosticsSink = DiagnosticsSink.None,
+        ): androidx.media3.datasource.DataSource.Factory = PlayerDataSource.Factory(subtitles, RedirectedPlaylists(http, diagnostics))
 
         private const val EXTRA_REQUEST = "request"
 

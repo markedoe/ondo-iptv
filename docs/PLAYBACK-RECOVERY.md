@@ -125,4 +125,8 @@ The Xtream catalogue is asked for two lists at a time instead of all six togethe
   most), a change of address included, and there are 10 at most in all, changes counted. Once a channel has stopped, a minute
   without a moving picture ends it all on the error. Zapping and Retry never wait. Over AirPlay or in picture in picture the player stays open, paused, during the
   wait, so that neither ends.
+- On Android, a channel whose address redirects is reloaded where it was led to, as Media3 does; when that place refuses
+  (HTTP 4xx), the same request asks the channel's own address again and goes on from there (`RedirectedPlaylists`): no
+  cut, and no reconnection counted. On Apple, AVFoundation reloads the playlist itself and does not say from which address: a
+  refusal ends in the reconnections above.
 - On Apple, a live channel that stands still for 12 s counts as one its provider closed.

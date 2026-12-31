@@ -230,6 +230,23 @@ class DiagnosticsPrivacyTest {
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), ioError(), 1))
         StreamLoadErrorPolicy(session).getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), IOException("reset by $host"), 1))
 
+        // A redirected live playlist, refused where it was led to.
+        val refusing = object : androidx.media3.datasource.DataSource {
+            var opened = 0
+            override fun open(dataSpec: DataSpec): Long {
+                if (++opened == 2) throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(406, "no $host", null, emptyMap(), dataSpec, ByteArray(0))
+                return 0
+            }
+            override fun getUri(): Uri = Uri.parse("http://$host/edge/$opened/1.m3u8?token=secret")
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = C.RESULT_END_OF_INPUT
+            override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) = Unit
+            override fun close() = Unit
+        }
+        com.markedoe.ondo.player.RedirectedPlaylists({ refusing }, session).createDataSource().run {
+            open(spec)
+            open(DataSpec(requireNotNull(uri)))
+        }
+
         // Recovery's decisions, steps, retries and watchdog, on its own scope.
         val recoveryScope = TestScope(dispatcher)
         val driver = RecoveryDriver(recoveryScope, { testScheduler.currentTime }, NoHost, diagnostics = session)
