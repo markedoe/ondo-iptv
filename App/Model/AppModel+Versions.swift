@@ -219,6 +219,7 @@ extension AppModel {
     /// "Standard"); nil for a film of one version, a series or a channel. Continue Watching stays per stream.
     func versionLabel(for entry: HistoryEntry) -> String? {
         guard entry.reference.type == .movie, let movie = index.moviesByID[entry.reference.itemID] else { return nil }
+        _ = detailsRevision  // redraw the card when details arrive, as the page
         let versions = visibleVersions(of: movie)
         guard versions.count > 1 else { return nil }
         let choices = versionChoices(versions)

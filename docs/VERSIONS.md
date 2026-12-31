@@ -203,7 +203,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
    picture is left to the provider or the name). The sound is the stream's default track, else the one of the most
    channels, never the viewer's choice of the moment; a stream once read is read again only when its picture grew.
    Kept on the device for the 2,000 films played last, by the playlist the film plays from and its stream
-   (`MeasuredSpecs`, `measured-specs.json`), read the first time a film's page or the player needs it, never at launch.
+   (`MeasuredSpecs`, `measured-specs.json`), read off the main thread: on Apple behind the opening of a
+   playlist, so that a Continue Watching card says the same picture as the film's page; on Android the first time a film's
+   page or the player needs it.
    A measured SDR picture is no HDR picture, whatever its name says; a measurement never takes the provider's Atmos
    away (AVFoundation names none, Media3 none on TrueHD nor in an MKV's E-AC-3). Media3's E-AC-3 JOC, or an HLS
    playlist's `ec+3`, is Atmos; its DTS Express is DTS-HD and its DTS UHD (profile 2) DTS:X, as ffprobe's "DTS:X"

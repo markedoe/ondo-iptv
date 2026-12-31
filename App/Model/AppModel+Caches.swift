@@ -89,6 +89,11 @@ extension AppModel {
             }
             indexProviderPeople(named)
         }
+        // Then what the player measured: a Continue Watching card names its version as the film's page does.
+        Task {
+            await storedDetailsLoaded()
+            await loadMeasuredSpecs()
+        }
     }
 
     /// Waits until the open playlist's document has been read.

@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 import IPTVCore
 @testable import Ondo
@@ -113,6 +114,39 @@ final class StreamSpecsAppTests: XCTestCase {
         let second = try await model(adding: false)
         await second.loadMeasuredSpecs()
         XCTAssertEqual(second.streamSpecs(for: plain.id)?.audioLabel, "2.0 AAC")
+    }
+
+    /// A Continue Watching card and the film's page say the same picture at the same moment: its card, its chip and its facts
+    /// line, for a stream measured, one the provider describes and one nothing is known of beside a known one. Before the
+    /// fix the card read the names' tags until a page had been opened, and did not follow the details that arrived.
+    func testACardAndItsPageSayTheSamePicture() async throws {
+        let first = try await model()
+        let hdr10 = StreamSpecs(width: 3840, height: 2160, range: .hdr10, videoCodec: "HEVC", source: .measured)
+        let (_, _, dv) = try movies(first)
+        let playlist = try XCTUnwrap(first.activePlaylist).id
+        let entry = HistoryEntry(reference: MediaReference(playlistID: playlist, type: .movie, itemID: dv.id), title: "Sand Harbor", position: 1_800, duration: 6_000)
+        XCTAssertEqual(first.versionLabel(for: entry), "4K Dolby Vision")
+        first.recordMeasuredSpecs(hdr10, movieID: dv.id, playlistID: playlist)
+        await eventually { first.specSource(for: dv.id) == .measured }
+        await first.measuredSpecsWrite?.value
+
+        // The app starts again: Home shows its card, no page has been opened.
+        let second = try await model(adding: false)
+        await eventually { second.specSource(for: dv.id) == .measured }
+        let versions = second.visibleVersions(of: dv)
+        XCTAssertEqual(second.versionLabel(for: entry), "4K HDR10")
+        XCTAssertEqual(second.versionChoices(versions).first { $0.contains(dv.id) }?.label, "4K HDR10")
+        XCTAssertEqual(second.specBadges(for: dv, among: versions).badges, ["4K", "HDR10", "HEVC"])
+
+        // The provider's details arrive: the card is drawn again, as the page is.
+        let redrawn = expectation(description: "the card is drawn again")
+        withObservationTracking { _ = second.versionLabel(for: entry) } onChange: { redrawn.fulfill() }
+        second.detailsRevision += 1
+        await fulfillment(of: [redrawn], timeout: 2)
+        // Two streams that play the same thing are one chip: both say what is known of either.
+        let (plain, again, _) = try movies(second)
+        second.movieDetailsCache[plain.id] = MediaDetails(title: "Sand Harbor", streamSpecs: provider1080)
+        XCTAssertEqual(second.specBadges(for: again, among: versions).badges, second.specBadges(for: plain, among: versions).badges)
     }
 
     /// The chips are known by their first stream: a chip that splits as specs arrive changes no other chip's identity, so
