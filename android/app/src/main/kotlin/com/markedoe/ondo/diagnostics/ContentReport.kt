@@ -11,11 +11,14 @@ import com.markedoe.ondo.core.library.VersionTag
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.Movie
+import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.parsing.TitleParser
 import com.markedoe.ondo.core.playback.Redaction
+import com.markedoe.ondo.core.sync.SyncKey
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.ui.UiMappers
+import java.lang.ref.WeakReference
 import java.util.EnumMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -339,6 +342,7 @@ class ContentReport(
                     delay(START_AFTER_MS)
                     try {
                         while (!ready(states.value)) delay(1_000)
+                        report.pause()
                         val now = states.value
                         report.send(now, UiMappers.filmsIfReady(now), UiMappers.showsIfReady(now), kept())
                     } catch (canceled: CancellationException) {
@@ -364,6 +368,26 @@ class ContentReport(
 /** What must never leave the device, of all the viewer's playlists and services: masked in every title sent. */
 fun secretsOf(state: OndoState): List<String> {
     val addresses = state.playlists.flatMap { listOfNotNull(it.url, it.epgUrl) } + state.content.providerEpgUrls
-    val logins = state.playlists.flatMap { listOf(it.username, it.password) } + (state.settings.serviceKeys + state.storedKeys).map { it.value }
+    val logins = state.playlists.flatMap { listOf(it.username, it.password) } +
+        // Addic7ed's record is "on" or "off", no key.
+        (state.settings.serviceKeys + state.storedKeys).filter { it.service != SyncKey.ADDIC7ED }.map { it.value }
     return (Redaction.secretsOf(addresses, logins) + DiagnosticsSecrets.of(addresses)).distinct()
+}
+
+/**
+ * The domains of the streams of each catalogue seen, read once for each: an earlier one's stay, for what still waits to be
+ * sent. Off the main thread: it reads every address.
+ */
+class CatalogueHosts {
+    private var seen = WeakReference<PlaylistContent>(null)
+    private var known: Set<String> = emptySet()
+
+    @Synchronized
+    fun of(content: PlaylistContent): Set<String> {
+        if (seen.get() !== content) {
+            known = known + DiagnosticsSecrets.domains(content.channels.asSequence().map { it.streamUrl } + content.movies.asSequence().map { it.streamUrl })
+            seen = WeakReference(content)
+        }
+        return known
+    }
 }

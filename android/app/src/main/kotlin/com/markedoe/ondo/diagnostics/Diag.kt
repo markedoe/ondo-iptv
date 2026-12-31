@@ -38,6 +38,9 @@ object Diag {
     /** What is masked in everything sent: the playlists' logins and addresses ([secretsOf]); read for each batch. */
     @Volatile var secrets: () -> List<String> = { emptyList() }
 
+    /** The domains of the catalogue's streams, masked too ([CatalogueHosts]); read for each batch, off the main thread. */
+    @Volatile var hosts: () -> Set<String> = { emptySet() }
+
     /** How many sessions began: what is said once is said once in each. */
     @Volatile var sessions: Int = 0
         private set
@@ -60,6 +63,7 @@ object Diag {
         lastKeyNanos = 0
         playAskedNanos = 0
         secrets = { emptyList() }
+        hosts = { emptySet() }
     }
 
     /** [started] runs from now on, and first gets what was kept before it. */

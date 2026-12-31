@@ -116,7 +116,7 @@ across sessions; nobody without the salt can test an address against it), `schem
 The addresses of streams and playlists, the host, the login, the password, the query string, any path, e-mail addresses,
 API keys. Titles, categories, playlists' names, searches and what is watched **are** sent, and the screen says so. It is
 checked last, before a batch leaves (`DiagnosticsJson`): the hosts, logins, query values and path parts of what played,
-of every playlist and of the keys saved in the app are masked wherever they would show. In a title (`Title`), what looks
+of every playlist and of the keys saved in the app, the domains above each host and the catalogue's stream hosts are masked wherever they would show. In a title (`Title`), what looks
 like an address, a login, an e-mail or a key is masked too, and its own signs stay ("Copper Valley: Night / Day?"). Any
 other string that could still hold an address (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, `host:port`, `www.`) is replaced by
 `[removed]`. The stream's own strings are sent only when they look like what they are (`StreamWords`): a BCP-47 language

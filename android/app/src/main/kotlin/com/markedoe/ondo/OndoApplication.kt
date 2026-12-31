@@ -80,6 +80,8 @@ class OndoApplication : Application(), SingletonImageLoader.Factory {
         if (BuildConfig.DIAGNOSTICS_RELAY.isNotEmpty()) {
             com.markedoe.ondo.diagnostics.Diag.keepEarly(SystemClock::elapsedRealtime)
             com.markedoe.ondo.diagnostics.Diag.secrets = { com.markedoe.ondo.diagnostics.secretsOf(repository.state.value) }
+            val hosts = com.markedoe.ondo.diagnostics.CatalogueHosts()
+            com.markedoe.ondo.diagnostics.Diag.hosts = { hosts.of(repository.state.value.content) }
             LaunchMarks.kept = com.markedoe.ondo.diagnostics.Diag::launchMark
         }
         LaunchMarks.begin(agoMs = SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis())

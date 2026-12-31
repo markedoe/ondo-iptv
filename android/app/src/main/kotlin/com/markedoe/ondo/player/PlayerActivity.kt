@@ -119,6 +119,7 @@ import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import com.markedoe.ondo.diagnostics.UiRecorder
+import com.markedoe.ondo.diagnostics.Word
 import com.markedoe.ondo.ui.components.LiveDiagnosticsIndicator
 import com.markedoe.ondo.R
 import com.markedoe.ondo.bootCount
@@ -1689,9 +1690,18 @@ class PlayerActivity : ComponentActivity() {
         matchJob?.cancel()
         matchJob = lifecycleScope.launch {
             delay(MATCH_AFTER_MS)
+            // A stream slow to open: its tracks are waited for.
+            while (player?.currentTracks?.isEmpty() != false) {
+                if (diagnostics !== bound) return@launch
+                delay(1_000)
+            }
             val tracks = player?.currentTracks ?: return@launch
             val why = if (viewerChoseTracks) "viewer" else tracksWhy
-            withContext(Dispatchers.Default) { bound.event(DiagEvent.PLAYBACK_MATCH, *PlaybackMatch.of(before, opened, tracks, why, switched)) }
+            withContext(Dispatchers.Default) {
+                val said = runCatching { PlaybackMatch.of(before, opened, tracks, why, switched) }
+                    .getOrElse { arrayOf<Pair<String, Any?>>("failed" to Word(it.javaClass.name)) }
+                bound.event(DiagEvent.PLAYBACK_MATCH, *said)
+            }
         }
     }
 

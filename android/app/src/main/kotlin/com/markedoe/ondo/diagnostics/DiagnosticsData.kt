@@ -168,28 +168,29 @@ object DiagnosticsJson {
     /** The relay takes 4 KiB an event. */
     private const val MAX_EVENT = 4_000
 
-    fun batch(events: List<DiagnosticsEvent>, secrets: Collection<String> = emptyList()): String {
+    /** [hosts]: the catalogue's domains ([DiagnosticsSecrets.domains]), of which there can be thousands: looked up, not searched for. */
+    fun batch(events: List<DiagnosticsEvent>, secrets: Collection<String> = emptyList(), hosts: Set<String> = emptySet()): String {
         val masked = secrets.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
         return events.joinToString(",", "{\"v\":$VERSION,\"events\":[", "]}") { event ->
             // The relay refuses a whole batch for one event past its limit: such an event only says that it was.
-            event(event, masked).toString().takeIf { it.length <= MAX_EVENT }
+            event(event, masked, hosts).toString().takeIf { it.length <= MAX_EVENT }
                 ?: event(DiagnosticsEvent(event.t, event.type, arrayOf("tooLong" to true))).toString()
         }
     }
 
-    fun event(event: DiagnosticsEvent, secrets: List<String> = emptyList()): JsonObject {
+    fun event(event: DiagnosticsEvent, secrets: List<String> = emptyList(), hosts: Set<String> = emptySet()): JsonObject {
         val fields = LinkedHashMap<String, JsonElement>()
         fields["t"] = JsonPrimitive(event.t)
         fields["type"] = JsonPrimitive(event.type.wire)
         for ((name, value) in event.fields) {
             if (name == "t" || name == "type") continue
             // A field's name is the app's own: checked, never masked.
-            encode(value, secrets)?.let { fields[clean(name)] = it }
+            encode(value, secrets, hosts)?.let { fields[clean(name)] = it }
         }
         return JsonObject(fields)
     }
 
-    private fun encode(value: Any?, secrets: List<String>, depth: Int = 0): JsonElement? = when {
+    private fun encode(value: Any?, secrets: List<String>, hosts: Set<String>, depth: Int = 0): JsonElement? = when {
         value == null -> null
         depth > 3 -> JsonNull
         value is Boolean -> JsonPrimitive(value)
@@ -199,12 +200,12 @@ object DiagnosticsJson {
         // The app's own words: never masked (a title "Ready" leaves READY as it is).
         value is Enum<*> -> JsonPrimitive(clean(value.name))
         value is Word -> JsonPrimitive(clean(value.text))
-        value is Title -> JsonPrimitive(title(value.text, secrets, value.max))
+        value is Title -> JsonPrimitive(title(value.text, secrets, value.max, hosts))
         value is Map<*, *> -> JsonObject(
-            value.entries.mapNotNull { (k, v) -> encode(v, secrets, depth + 1)?.let { clean(k.toString(), secrets) to it } }.toMap(),
+            value.entries.mapNotNull { (k, v) -> encode(v, secrets, hosts, depth + 1)?.let { clean(k.toString(), secrets, hosts) to it } }.toMap(),
         )
-        value is Iterable<*> -> JsonArray(value.mapNotNull { encode(it, secrets, depth + 1) })
-        else -> JsonPrimitive(clean(value.toString(), secrets))
+        value is Iterable<*> -> JsonArray(value.mapNotNull { encode(it, secrets, hosts, depth + 1) })
+        else -> JsonPrimitive(clean(value.toString(), secrets, hosts))
     }
 
     /**
@@ -212,12 +213,13 @@ object DiagnosticsJson {
      * [REMOVED] when it could be an address, a path, a query or a login (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`, a
      * colon in "host:8080" or "user:pass", "www.").
      */
-    fun clean(text: String, secrets: List<String> = emptyList()): String {
+    fun clean(text: String, secrets: List<String> = emptyList(), hosts: Set<String> = emptySet()): String {
         if (text.isEmpty()) return text
         var result = text
         for (secret in secrets) {
             if (result.contains(secret, ignoreCase = true)) result = result.replace(secret, MASK, ignoreCase = true)
         }
+        result = withoutHosts(result, hosts)
         if (!MIME.matches(result) && UNSAFE.containsMatchIn(result)) return REMOVED
         return if (result.length > MAX_STRING) result.take(MAX_STRING) + "…" else result
     }
@@ -226,23 +228,39 @@ object DiagnosticsJson {
      * A title with its own signs ("Copper Valley: Night / Day?"), the [secrets] and whatever could be an address, a login
      * or an e-mail in it masked.
      */
-    fun title(text: String, secrets: List<String> = emptyList(), max: Int = MAX_STRING): String {
-        var result = Redaction.clean(text, secrets)
+    fun title(text: String, secrets: List<String> = emptyList(), max: Int = MAX_STRING, hosts: Set<String> = emptySet()): String {
+        var result = withoutHosts(Redaction.clean(text, secrets), hosts)
         for (pattern in PRIVATE) result = pattern.replace(result, MASK)
         return if (result.length > max) result.take(max) + "…" else result
     }
+
+    /** [text] with each name in dots that is, or holds, one of [hosts] masked. */
+    private fun withoutHosts(text: String, hosts: Set<String>): String {
+        if (hosts.isEmpty() || '.' !in text) return text
+        return DOTTED.replace(text) { name ->
+            val labels = name.value.lowercase(Locale.ROOT).split('.')
+            val known = labels.indices.any { from -> (from + 2..labels.size).any { to -> labels.subList(from, to).joinToString(".") in hosts } }
+            if (known) MASK else name.value
+        }
+    }
+
+    private val DOTTED = Regex("""[\p{L}\p{N}_\-]+(?:\.[\p{L}\p{N}_\-]+)+""")
 
     /** What a masked secret becomes. */
     const val MASK = "•••"
 
     private val MIME = Regex("""(?:video|audio|application|text|image)/[A-Za-z0-9.+\-]{1,40}""")
 
+    private const val LOGIN_WORDS = "user(?:name)?|login|identifiant|usuario|usuário"
+    private const val PASSWORD_WORDS = "pass(?:word)?|pwd|mdp|mot\\s+de\\s+passe|contraseña|senha"
+
     /** An e-mail address; a site's name with "www." or a path; a login or a key given by name. */
     private val PRIVATE = listOf(
         Regex("""[^\s@]+@[^\s@]+\.[^\s@]+"""),
         Regex("""www\.\S+""", RegexOption.IGNORE_CASE),
         Regex("""[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/\S*"""),
-        Regex("""\b(?:user(?:name)?|pass(?:word)?|login|token|api[ _]?key|pwd|mdp)\s*[:=]\s*\S+""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:$LOGIN_WORDS)\s*[:=：]?\s+\S+\s+(?:\S\s+)?(?:$PASSWORD_WORDS)\s*[:=：]?\s+\S+""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:$LOGIN_WORDS|$PASSWORD_WORDS|token|code|api[ _]?key)\s*[:=：]\s*\S+""", RegexOption.IGNORE_CASE),
     )
     private val UNSAFE = Regex("""[/\\@?=&%#]|:[^\s]|www\.""", RegexOption.IGNORE_CASE)
 }
@@ -250,10 +268,44 @@ object DiagnosticsJson {
 /**
  * What the addresses playing are made of, to mask wherever it shows: what [Redaction.secretsOf] finds (hosts, user
  * parts, query values), and the parts of each path but the app's own words and plain numbers (an Xtream address carries
- * its username and password there: `/live/<username>/<password>/<id>.ts`).
+ * its username and password there: `/live/<username>/<password>/<id>.ts`), and the domains each host belongs to.
  */
 object DiagnosticsSecrets {
     private val WORDS = setOf("live", "movie", "movies", "series", "timeshift", "hls", "play", "stream", "streams", "video", "index", "playlist", "get.php", "player_api.php", "xmltv.php")
+
+    /** Words of a path that name what a list holds, no login: masked, they would only spoil the titles. */
+    private val ORDINARY = setOf(
+        "film", "films", "vod", "tv", "iptv", "sport", "sports", "kids", "news", "music", "radio", "list", "lists", "liste", "channel", "channels", "guide", "epg", "xmltv",
+        "all", "full", "main", "country", "countries", "language", "languages", "category", "categories", "france", "french", "belgium", "belgique", "switzerland", "suisse",
+        "canada", "quebec", "spain", "espana", "mexico", "portugal", "brazil", "brasil", "italy", "italia", "germany", "deutschland", "english", "arabic", "india", "china",
+    )
+
+    private fun isOrdinary(name: String): Boolean = name.lowercase(Locale.ROOT).split('-', '_', '.', ' ').all { it in ORDINARY || it in WORDS }
+
+    /** The second-level names under which a country registers domains: "co.uk" is no one's. */
+    private val SHARED = setOf("co", "com", "org", "net", "gov", "edu", "ac", "ne", "or", "gob", "gouv", "gen", "web", "info")
+
+    /** The host of [url], lowercase; null when it is an IP address or a bare name. */
+    private fun host(url: String): String? {
+        val host = url.trim().substringAfter("://").takeWhile { it != '/' && it != '?' && it != '#' && it != '|' }
+            .substringAfterLast('@').substringBefore(':').trim('.').lowercase(Locale.ROOT)
+        return host.takeIf { '.' in it && !it.all { letter -> letter.isDigit() || letter == '.' } }
+    }
+
+    /** The hosts of [urls] and the domains above each ("line.panel.example.com": and "panel.example.com", "example.com"). */
+    fun domains(urls: Sequence<String>): Set<String> {
+        val result = HashSet<String>()
+        for (host in urls.mapNotNullTo(HashSet(), ::host)) {
+            result += host
+            val labels = host.split('.')
+            for (from in 1..labels.size - 2) {
+                val left = labels.size - from
+                if (left == 2 && labels.last().length == 2 && labels[from] in SHARED) continue
+                result += labels.subList(from, labels.size).joinToString(".")
+            }
+        }
+        return result
+    }
 
     fun of(urls: Collection<String>): List<String> {
         val result = ArrayList(Redaction.secretsOf(urls))
@@ -261,9 +313,10 @@ object DiagnosticsSecrets {
             val path = url.substringAfter("://", url).substringAfter('/', "").substringBefore('?').substringBefore('#')
             for (part in path.split('/')) {
                 val name = part.substringBeforeLast('.')
-                if (name.length >= 3 && name.lowercase(Locale.ROOT) !in WORDS && part.lowercase(Locale.ROOT) !in WORDS && !name.all(Char::isDigit)) result += name
+                if (name.length >= 3 && name.lowercase(Locale.ROOT) !in WORDS && part.lowercase(Locale.ROOT) !in WORDS && !isOrdinary(name) && !name.all(Char::isDigit)) result += name
             }
         }
+        result += domains(urls.asSequence())
         return result.filter { it.length >= 3 }.distinct()
     }
 }

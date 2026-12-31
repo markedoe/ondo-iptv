@@ -138,8 +138,9 @@ class DiagnosticsSession(
     private fun fitting(batch: List<DiagnosticsEvent>): Pair<String, Int> {
         var count = batch.size
         val masked = secrets + Diag.secrets()
+        val hosts = Diag.hosts()
         while (true) {
-            val json = DiagnosticsJson.batch(batch.subList(0, count), masked)
+            val json = DiagnosticsJson.batch(batch.subList(0, count), masked, hosts)
             // In bytes, as the relay counts: a letter outside English's takes two or three.
             if (json.toByteArray().size <= MAX_BATCH_BYTES || count == 1) return json to count
             count = maxOf(1, count / 2)

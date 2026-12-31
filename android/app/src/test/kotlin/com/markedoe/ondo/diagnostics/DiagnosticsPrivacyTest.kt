@@ -31,7 +31,9 @@ import com.markedoe.ondo.core.model.PlaylistContent
 import com.markedoe.ondo.core.net.HttpClient
 import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.core.playback.RecoveryFault
+import com.markedoe.ondo.core.sync.SyncKey
 import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.data.SavedPlaylist
 import com.markedoe.ondo.player.LiveRecovery
@@ -323,12 +325,37 @@ class DiagnosticsPrivacyTest {
         for (kept in listOf("Copper Valley: Night / Day?", "Quiet Harbor (2019) 4K", "FR| Films & Séries", "Night @ Sea 100%", "S.W.A.T", "[FR] #1")) {
             assertEquals(kept, DiagnosticsJson.title(kept))
         }
-        for (private in listOf("http://tv.example.com/a", "www.example.com", "viewer@example.com", "tv.example.com/live/a", "user: diaguser", "password=pw-example-31", "203.0.113.5:8080")) {
+        for (private in listOf("http://tv.example.com/a", "www.example.com", "viewer@example.com", "tv.example.com/live/a", "user: diaguser", "password=pw-example-31", "code: example7", "mot de passe : example7", "login diaguser pass example7", "203.0.113.5:8080")) {
             val sent = DiagnosticsJson.title("Harbor $private")
             assertTrue(sent, sent.startsWith("Harbor ") && DiagnosticsJson.MASK in sent && "example" !in sent && username !in sent && "203.0" !in sent)
         }
         // A login where the title is cut: masked first, no part of it left.
         assertEquals("Harbor ••…", DiagnosticsJson.title("Harbor $username", listOf(username), max = 9))
+    }
+
+    /** A panel's domain does not leave either, however much of its host a name says; nor does the streams' own host. */
+    @Test
+    fun aPanelsDomainNeverLeaves() {
+        val state = OndoState(
+            playlists = listOf(
+                // Added without a name: the app calls it by its host, without "www.".
+                SavedPlaylist("p", OndoRepository.hostName("http://www.panel-one.tv/"), "http://www.panel-one.tv/list/films/get.php"),
+                SavedPlaylist("q", "Second", "http://line.panel-two.co.uk:8080", username, password),
+            ),
+            content = PlaylistContent(movies = listOf(Movie(id = "1", name = "Harbor", categoryId = "1", streamUrl = "http://cdn7.panel-three.net:80/a/1.mkv"))),
+            storedKeys = listOf(SyncKey(SyncKey.ADDIC7ED, SyncKey.OFF, 0), SyncKey(SyncKey.TMDB, "key-example-55", 0)),
+        )
+        val hosts = CatalogueHosts()
+        val names = state.playlists.map { it.name } +
+            listOf("## PANEL-ONE.TV ##", "VIP|Panel-Two.co.uk|", "PANEL-THREE.NET 4K", "x cdn9.panel-three.net", "panel-three.net.fr", "key-example-55")
+        val fields = names.mapIndexed { index, name -> "n$index" to Title("Harbor $name") } + ("text" to "Harbor panel-three.net")
+        val batch = DiagnosticsJson.batch(listOf(DiagnosticsEvent(0, DiagEvent.ROWS, fields.toTypedArray())), secretsOf(state), hosts.of(state.content))
+        for (secret in listOf("panel-one", "panel-two", "panel-three", "key-example")) assertFalse("$secret in $batch", batch.contains(secret, ignoreCase = true))
+        // Another catalogue: what waits from the one before is still masked.
+        assertTrue("panel-three.net" in hosts.of(PlaylistContent.EMPTY))
+        assertFalse("co.uk is no one's", "co.uk" in secretsOf(state))
+        // What is no secret stays as it is.
+        for (kept in listOf("Official Films", "Mr.Harbor S.W.A.T")) assertEquals(kept, DiagnosticsJson.title(kept, secretsOf(state), hosts = hosts.of(state.content)))
     }
 
     /** A title made of the app's own words masks them only in free text: states and kinds are sent as they are. */
