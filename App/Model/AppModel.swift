@@ -613,6 +613,13 @@ final class AppModel {
         }
     }
 
+    /// What Home's request for the trending titles follows: the catalogue, the playlist's last refresh even without a
+    /// change, and TMDb's token and pauses.
+    var trendingKey: String {
+        let refreshed = activePlaylist.flatMap { lastRefresh(of: $0) }?.timeIntervalSince1970 ?? 0
+        return "\(content.fetchedAt.timeIntervalSince1970)-\(refreshed)-\(hasTMDbKey)-\(tmdbMetadata.resumeRevision)"
+    }
+
     func loadTrending(force: Bool = false) async {
         guard let playlist = activePlaylist, let credential = secrets.get(Keychain.tmdbKey),
               !content.movies.isEmpty || !content.series.isEmpty else {
@@ -639,12 +646,14 @@ final class AppModel {
         let series = content.series
         let matches = await Task.detached { CatalogueMatcher.match(items, movies: movies, series: series) }.value
         let excluded = exclusions
-        trending = matches.filter { match in
+        let shown = matches.filter { match in
             switch match {
             case .movie(let movie, _): return !excluded.contains(movie)
             case .series(let series, _): return !excluded.contains(series)
             }
         }
+        // Home draws again only for other titles.
+        if shown != trending { trending = shown }
         trendingLoadedFor = (playlist.id, Date())
     }
 

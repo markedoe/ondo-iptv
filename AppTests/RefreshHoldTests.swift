@@ -526,6 +526,7 @@ final class RefreshHoldTests: XCTestCase {
             let catalogue = try document(model.cacheStore, "content-\(playlist.id.uuidString)")
             let documents = try document(model.userStore, "playlists")
             let shown = try XCTUnwrap(model.lastRefresh(of: playlist))
+            let trending = model.trendingKey
             let redrawn = Flag()
             withObservationTracking {
                 _ = (model.content, model.index, model.playlists, model.activePlaylist, model.phase, model.movieAwards, model.posterScores)
@@ -542,6 +543,7 @@ final class RefreshHoldTests: XCTestCase {
             XCTAssertEqual(model.movies(in: category, sort: .name).count, 1)
             XCTAssertEqual(model.listSorts, sorts, "\(name): not sorted again")
             XCTAssertGreaterThan(try XCTUnwrap(model.lastRefresh(of: playlist)), shown, "\(name): the date moves")
+            XCTAssertNotEqual(model.trendingKey, trending, "\(name): the trending titles are asked for again")
         }
 
         // The date outlives the app; a changed playlist is still seen, saved and shown.
