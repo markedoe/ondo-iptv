@@ -741,6 +741,9 @@ private fun SettingRow(title: String, icon: ImageVector, modifier: Modifier = Mo
 private fun SwitchRow(title: String, subtitle: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) =
     TvSwitchRow(title, subtitle, checked, onChange, modifier, icon)
 
+/** The width of a switch with its state in words (Shown, Hidden) at the end of a row. */
+internal val TvSwitchWidth = 220.dp
+
 /**
  * An on / off row, the whole row in the remote's reach: OK on it turns it over, and the focused row turns white. A row
  * that cannot be turned over ([enabled] false, its reason in [subtitle]) still takes the focus, to be read.
@@ -754,6 +757,8 @@ fun TvSwitchRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    /** The switch's state in words, beside it, where the switches of the rows around it have theirs ([TvSwitchWidth]). */
+    value: String? = null,
 ) {
     // The focused (or pressed) row turns white: its switch then draws dark, not white on white.
     val interaction = remember { MutableInteractionSource() }
@@ -765,7 +770,18 @@ fun TvSwitchRow(
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(24.dp)) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = tvSwitchColors(onWhite = focused || pressed)) },
+        trailingContent = {
+            val switch = @Composable { Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = tvSwitchColors(onWhite = focused || pressed)) }
+            if (value == null) {
+                switch()
+            } else {
+                // As a row [TvSwitchWidth] wide, its own margins (16 dp each side) taken off.
+                Row(Modifier.width(TvSwitchWidth - 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    switch()
+                }
+            }
+        },
         modifier = modifier.semantics { this.selected = checked },
         colors = tvRowColors(),
         shape = ListItemDefaults.shape(RoundedCornerShape(14.dp)),

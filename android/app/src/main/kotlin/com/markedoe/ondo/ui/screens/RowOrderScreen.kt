@@ -6,11 +6,13 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -73,6 +75,8 @@ data class RowOrderUiState(
     val series: List<RowOrderEntry> = emptyList(),
     val home: List<RowOrderEntry> = emptyList(),
     val carouselHidden: Boolean = false,
+    /** The profile whose rows they are. */
+    val profileId: String? = null,
 ) {
     /** The rows of a [tab] as sync names it ([RowOrder.HOME], [RowOrder.MOVIES], [RowOrder.SERIES]). */
     fun rows(tab: String): List<RowOrderEntry> = when (tab) {
@@ -231,6 +235,8 @@ private fun LazyListScope.tab(
             val name = stringResource(R.string.carousel)
             ListItem(
                 headlineContent = { Text(name, maxLines = 1) },
+                // The room of the other rows' handle: its name starts where theirs do.
+                leadingContent = { Spacer(Modifier.size(24.dp)) },
                 trailingContent = {
                     Switch(
                         checked = !carouselHidden,

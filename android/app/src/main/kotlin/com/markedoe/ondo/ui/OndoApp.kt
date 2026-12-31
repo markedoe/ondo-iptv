@@ -250,8 +250,12 @@ fun OndoApp(viewModel: OndoViewModel, launch: Long = 0L) {
             )
             // A page of the profile left (its tabs' saved pages, the page on screen) is never reached from another
             // profile: the viewer's switch starts the pages anew on its Home. Only the viewer's: a profile renamed or
-            // added by sync leaves the screen as it is.
-            else -> key(state.profileSwitches) { MainTabs(viewModel, launch) }
+            // added by sync leaves the screen as it is. The count starts again at each launch, so the profile opened is part
+            // of the key: pages saved before the process was killed come back to the profile they were left in only.
+            else -> {
+                val opened = remember(state.profileSwitches) { state.activeProfile.id }
+                key(state.profileSwitches, opened) { MainTabs(viewModel, launch) }
+            }
         }
     }
 }
@@ -267,7 +271,8 @@ private fun Onboarding(viewModel: OndoViewModel) {
         val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
         AddPlaylistLeft(viewModel)
         AddPlaylistScreen(
-            onSave = { form -> viewModel.addPlaylist(form) { adding = false } },
+            // Added, the tabs take this page's place ([OndoApp]).
+            onSave = { form -> viewModel.addPlaylist(form) },
             onBack = { adding = false; viewModel.clearError() },
             isLoading = isAdding,
             error = state.error?.let { loadErrorText(it) },
@@ -391,10 +396,10 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                     page<Routes.SelectionEdit> { route -> ParentGated(viewModel, navController) { SelectionDestination(viewModel, navController, route.toRoute()) } }
                     page<Routes.Help> {
                         val open = rememberPageOpener(navController)
-                        HelpScreen(onBack = { navController.popBackStack() }, onSupport = { open(SUPPORT_URL) })
+                        HelpScreen(onBack = { navController.leavePage() }, onSupport = { open(SUPPORT_URL) })
                     }
                     page<Routes.Web> {
-                        WebPageScreen(it.toRoute<Routes.Web>().url, allowed = setOf(PRIVACY_URL, SUPPORT_URL), onBack = { navController.popBackStack() })
+                        WebPageScreen(it.toRoute<Routes.Web>().url, allowed = setOf(PRIVACY_URL, SUPPORT_URL), onBack = { navController.leavePage() })
                     }
                     page<Routes.AddPlaylist> { ParentGated(viewModel, navController) {
                         val state by viewModel.state.collectAsStateWithLifecycle()
@@ -402,20 +407,22 @@ private fun MainTabs(viewModel: OndoViewModel, launch: Long) {
                         // A refresh error still on screen when the form opens is not the form's.
                         var opened by rememberSaveable { mutableStateOf(false) }
                         LaunchedEffect(Unit) {
-                            if (!opened) viewModel.clearError()
+                            if (!opened) {
+                                viewModel.clearError()
+                                viewModel.addFormOpened()
+                            }
                             opened = true
                         }
                         val isAdding by viewModel.isAdding.collectAsStateWithLifecycle()
+                        // Read by the form on screen: the one made again by a rotation closes, not the one Add was pressed
+                        // on. Only the form itself goes: never a page opened over it or under it meanwhile.
+                        val added by viewModel.playlistAdded.collectAsStateWithLifecycle()
+                        BackWhenGone(added, navController)
                         AddPlaylistLeft(viewModel)
                         AddPlaylistScreen(
-                            // Only the form itself goes: never a page opened over it or under it meanwhile.
-                            onSave = { form ->
-                                viewModel.addPlaylist(form) {
-                                    if (navController.currentDestination?.hasRoute(Routes.AddPlaylist::class) == true) navController.popBackStack()
-                                }
-                            },
-                            onBack = { viewModel.clearError(); navController.popBackStack() },
-                            isLoading = isAdding,
+                            onSave = { form -> viewModel.addPlaylist(form) },
+                            onBack = { viewModel.clearError(); navController.leavePage() },
+                            isLoading = isAdding || added,
                             error = state.error?.let { loadErrorText(it) },
                             onPickFile = rememberPlaylistFilePicker { picked = it },
                             pickedFile = picked,
@@ -601,6 +608,13 @@ private fun NavHostController.open(item: ShowcaseItem) = when (item) {
     is ShowcaseItem.SeriesItem -> navigate(Routes.SeriesDetail(item.series.id))
 }
 
+/**
+ * Closes the page on screen, once: a second press while it is closing (Back pressed twice quickly) is ignored, the page
+ * under it not being shown yet, rather than closing that one too. Whether it closed it. The only way a page goes back.
+ */
+private fun NavHostController.leavePage(): Boolean =
+    currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true && popBackStack()
+
 @Composable
 private fun Loading() {
     val label = stringResource(R.string.loading)
@@ -608,6 +622,12 @@ private fun Loading() {
         CircularProgressIndicator(Modifier.semantics { contentDescription = label })
     }
 }
+
+/**
+ * Whether what a tab shows is [profileId]'s, the profile in use's (null: made without one). A tab keeps its last state
+ * while no one watches it, and until the new one is worked out: after a profile switch, the profile left's.
+ */
+private fun OndoViewModel.isActive(profileId: String?): Boolean = profileId == null || profileId == state.value.activeProfile.id
 
 @Composable
 private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostController, launch: Long) {
@@ -624,7 +644,8 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
             viewModel.cancelHeldPlay()
         }
     }
-    val state = home ?: return Loading()
+    // Never the Home of the profile left, kept while the new one's is worked out.
+    val state = home?.takeIf { viewModel.isActive(it.profile?.id) } ?: return Loading()
     // The series of the carousel and of Continue watching are fetched ahead while Home is shown: Play starts at once.
     LaunchedEffect(state.hero.map { it.item.key }, state.continueWatching.map { it.key }) { viewModel.prefetchSeries(state) }
     val actions = HomeActions(
@@ -649,6 +670,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
                 navController.navigate(Routes.Categories())
             },
             onDismissSuggestion = viewModel::dismissTagSuggestion,
+            onRowOrder = { navController.navigate(Routes.RowOrder) },
             onShowBackdrop = viewModel::wantBackdrop,
             onBackdropFailed = viewModel::backdropFailed,
         )
@@ -659,7 +681,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
 private fun VodDestination(viewModel: OndoViewModel, navController: NavHostController, series: Boolean) {
     val flow = if (series) viewModel.series else viewModel.movies
     val vod by flow.collectAsStateWithLifecycle()
-    val state = vod ?: return Loading()
+    val state = vod?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     val title = stringResource(if (series) R.string.series else R.string.movies)
     VodScreen(
         state = state.copy(title = title),
@@ -684,7 +706,7 @@ private fun VodDestination(viewModel: OndoViewModel, navController: NavHostContr
 private fun LiveDestination(viewModel: OndoViewModel, navController: NavHostController) {
     val live by viewModel.live.collectAsStateWithLifecycle()
     val filter by viewModel.liveFilter.collectAsStateWithLifecycle()
-    val state = live ?: return Loading()
+    val state = live?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     LiveScreen(
         state = state,
         actions = LiveActions(
@@ -757,7 +779,7 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     val movie = ui.item.movie
     val version = ui.version ?: movie
     val actions = DetailActions(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             onPlay = { viewModel.playMovie(version.id) },
             onPlayFromStart = { viewModel.playMovie(version.id, fromStart = true) },
             onVersion = { chosen ->
@@ -817,7 +839,7 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val shownSeason = ui.selectedSeason?.takeIf { number -> ui.seasons.any { it.number == number } } ?: ui.seasons.firstOrNull()?.number
     LaunchedEffect(shown, shownSeason) { shownSeason?.let { viewModel.wantSeason(shown, it) } }
     val actions = DetailActions(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             onPlay = { ui.next?.let { viewModel.playEpisode(shown, it) } },
             onToggleMyList = { viewModel.toggleMyList(ui.item) },
             onOpen = navController::open,
@@ -848,17 +870,17 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
 private fun BackWhenGone(gone: Boolean, navController: NavHostController) {
     if (!gone) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { navController.popBackStack() } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { navController.leavePage() } }
 }
 
 @Composable
 private fun GuideDestination(viewModel: OndoViewModel, navController: NavHostController) {
     val guide by viewModel.guide.collectAsStateWithLifecycle()
-    val state = guide ?: return Loading()
+    val state = guide?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     GuideScreen(
         state = state,
         actions = GuideActions(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             onCategory = { viewModel.setLiveFilter(LiveFilter(categoryId = it)) },
             onFavorites = { viewModel.setLiveFilter(LiveFilter(favoritesOnly = true)) },
             onPlay = { channel -> state.rows.firstOrNull { it.channel.id == channel.id }?.let { viewModel.playChannel(UiMappers.channelRow(it.channel, viewModel.state.value, state.now)) } },
@@ -873,7 +895,7 @@ private fun GuideDestination(viewModel: OndoViewModel, navController: NavHostCon
 private fun RemindersDestination(viewModel: OndoViewModel, navController: NavHostController) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val reminders = remember(state.library.reminders, state.activePlaylistId) { viewModel.upcomingReminders() }
-    RemindersScreen(reminders, onRemove = viewModel::removeReminder, onBack = { navController.popBackStack() })
+    RemindersScreen(reminders, onRemove = viewModel::removeReminder, onBack = { navController.leavePage() })
 }
 
 @Composable
@@ -882,7 +904,7 @@ private fun CollectionDestination(viewModel: OndoViewModel, navController: NavHo
     // Its own or shared with every profile (moved from one to the other, it stays open).
     val exists = state.collections.any { it.id == id }
     // Deleted (here or by a restore): back to My List.
-    LaunchedEffect(exists) { if (!exists) navController.popBackStack() }
+    BackWhenGone(!exists, navController)
     if (!exists) return
     // Off the main thread: it looks through the whole catalogue.
     val collection by produceKept<CollectionUiState?>("collection", null, state, id) {
@@ -891,7 +913,7 @@ private fun CollectionDestination(viewModel: OndoViewModel, navController: NavHo
     CollectionScreen(
         state = collection ?: return Loading(),
         actions = CollectionActions(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             onOpen = navController::open,
             onPlayChannel = viewModel::playChannel,
             onPerson = { navController.navigate(Routes.Person(it)) },
@@ -929,7 +951,7 @@ private fun BrowseDestination(viewModel: OndoViewModel, navController: NavHostCo
         browse,
         onOpen = navController::open,
         onFestival = { navController.navigate(Routes.Browse(BrowseKind.FESTIVAL.name, it)) },
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         sort = sort,
         onSort = viewModel::setPosterSort,
     )
@@ -968,7 +990,7 @@ private fun PersonDestination(viewModel: OndoViewModel, navController: NavHostCo
     PersonScreen(
         shown,
         onOpen = navController::open,
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         actions = PersonActions(
             onToggleMyList = { viewModel.togglePerson(name, shown.photoUrl) },
             onToggleCollection = { viewModel.togglePersonInCollection(it, name, shown.photoUrl) },
@@ -1035,7 +1057,7 @@ private fun GridDestination(viewModel: OndoViewModel, navController: NavHostCont
             filter = filter,
             onFilter = { filter = it },
             onOpen = navController::open,
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             sort = sort,
             onSort = onSort,
             hideWatched = state.settings.hideWatchedMovies.takeIf { !route.series && !route.myList },
@@ -1108,7 +1130,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
     val canRate = remember(context, television) { !television || context.canOpenStoreListing() }
     val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }.copy(tips = tips, canRate = canRate)
     val actions = SettingsActions(
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
             onAddPlaylist = { navController.navigate(Routes.AddPlaylist) },
             onActivate = viewModel::activate,
             onRefresh = viewModel::refresh,
@@ -1159,7 +1181,7 @@ private fun CategoriesDestination(viewModel: OndoViewModel, navController: NavHo
     }
     val ui = categories ?: return Loading()
     val actions = CategoriesActions(
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         onType = { type = it },
         onFilter = { filter = it },
         onTag = { tag, hidden -> viewModel.setTagsHidden(listOf(tag), hidden) },
@@ -1173,9 +1195,9 @@ private fun CategoriesDestination(viewModel: OndoViewModel, navController: NavHo
 @Composable
 private fun RowOrderDestination(viewModel: OndoViewModel, navController: NavHostController) {
     val rows by viewModel.rowOrder.collectAsStateWithLifecycle()
-    val state = rows ?: return Loading()
+    val state = rows?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     val actions = RowOrderActions(
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         onSave = viewModel::setRowOrder,
         onReset = viewModel::resetRowOrder,
         onCarousel = viewModel::setHomeCarouselShown,
@@ -1193,7 +1215,7 @@ private fun SelectionsDestination(viewModel: OndoViewModel, navController: NavHo
     val choices by produceKept("selections-names", null as SelectionChoices?, state.content, state.awards) { viewModel.selectionChoices() }
     val ui = SelectionsUiState(state.library.selections, choices?.genreNames.orEmpty())
     val actions = SelectionsActions(
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         onNew = { navController.navigate(Routes.SelectionEdit(id = null, tab = RowOrder.HOME)) },
         onEdit = { id, tab -> navController.navigate(Routes.SelectionEdit(id = id, tab = tab)) },
         onDelete = viewModel::deleteSelection,
@@ -1218,14 +1240,13 @@ private fun SelectionDestination(viewModel: OndoViewModel, navController: NavHos
         choices = ready,
     )
     val actions = SelectionActions(
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
         onSave = { name, tags, all, tabs ->
-            viewModel.saveSelection(selection?.id, name, tags, all, tabs)
-            navController.popBackStack()
+            // Once: Save pressed twice makes one selection.
+            if (navController.leavePage()) viewModel.saveSelection(selection?.id, name, tags, all, tabs)
         },
         onDelete = {
-            selection?.let { viewModel.deleteSelection(it.id) }
-            navController.popBackStack()
+            if (navController.leavePage()) selection?.let { viewModel.deleteSelection(it.id) }
         },
     )
     if (isTelevision()) TvSelectionScreen(ui, actions) else SelectionScreen(ui, actions)
@@ -1288,7 +1309,7 @@ fun loadErrorText(error: LoadError): String = when {
 @Composable
 private fun MyListDestination(viewModel: OndoViewModel, navController: NavHostController) {
     val myList by viewModel.myList.collectAsStateWithLifecycle()
-    val state = myList ?: return Loading()
+    val state = myList?.takeIf { viewModel.isActive(it.profileId) } ?: return Loading()
     // Opens on a kind that has something, movies first.
     var kind by rememberSaveable {
         mutableStateOf(
@@ -1323,7 +1344,7 @@ private fun MyListDestination(viewModel: OndoViewModel, navController: NavHostCo
 @Composable
 private fun ParentGated(viewModel: OndoViewModel, navController: NavHostController, content: @Composable () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ParentGate(state.needsParentForSettings, viewModel::unlockKidsSettings, onBack = { navController.popBackStack() }, content = content)
+    ParentGate(state.needsParentForSettings, viewModel::unlockKidsSettings, onBack = { navController.leavePage() }, content = content)
 }
 
 @Composable
@@ -1344,7 +1365,7 @@ private fun ProfilesDestination(viewModel: OndoViewModel, navController: NavHost
             onAdd = { navController.navigate(Routes.ProfileEdit()) },
             onEdit = { navController.navigate(Routes.ProfileEdit(it.id)) },
             onAlwaysOpen = { on -> viewModel.setLaunchProfile(if (on) state.activeProfile.id else null) },
-            onBack = { navController.popBackStack() },
+            onBack = { navController.leavePage() },
         ),
     )
 }
@@ -1357,13 +1378,14 @@ private fun ProfileEditDestination(viewModel: OndoViewModel, navController: NavH
         profile = profile,
         canDelete = profile != null && !profile.isMain && state.profiles.size > 1,
         onSave = { name, colorIndex, symbol, isKids, pin, removePin ->
-            if (profile == null) viewModel.addProfile(name, colorIndex, symbol, isKids, pin) else viewModel.updateProfile(profile.id, name, colorIndex, symbol, isKids, pin, removePin)
-            navController.popBackStack()
+            // Once: Save pressed twice adds one profile.
+            if (navController.leavePage()) {
+                if (profile == null) viewModel.addProfile(name, colorIndex, symbol, isKids, pin) else viewModel.updateProfile(profile.id, name, colorIndex, symbol, isKids, pin, removePin)
+            }
         },
         onDelete = {
-            profile?.let { viewModel.deleteProfile(it.id) }
-            navController.popBackStack()
+            if (navController.leavePage()) profile?.let { viewModel.deleteProfile(it.id) }
         },
-        onBack = { navController.popBackStack() },
+        onBack = { navController.leavePage() },
     )
 }

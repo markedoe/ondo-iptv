@@ -124,6 +124,14 @@ data class HomeUiState(
     val awaitsCarousel: Boolean
         get() = hero.isEmpty() && !keptWithoutCarousel && !carouselHidden && (pending != null || isRestoring || (isLoading && updatedAt == null))
 
+    /**
+     * The viewer hid the carousel and every row that has something (Settings → Row order) of a playlist with titles or
+     * channels: Home says so. A row left on with nothing in it (Trending without a TMDb token) changes nothing to that.
+     * Not while the catalogue is read or Home worked out: a selection's row, not known yet, may be the one left.
+     */
+    val everythingHidden: Boolean
+        get() = carouselHidden && !isRestoring && (hasVod || channels.isNotEmpty()) && (order?.isEmpty() == true || (pending == null && shownRows.isEmpty()))
+
     /** Home's rows shown, by key, in their order: those with something in them (a phone's and a TV's Home alike). */
     val shownRows: List<String>
         get() = (order ?: RowOrder.homeBuiltIns(hasVod, collections = false)).distinct().filter { key ->
@@ -163,6 +171,8 @@ class HomeActions(
     val onAcceptSuggestion: (TagSuggestion) -> Unit = {},
     val onChooseCategories: () -> Unit = {},
     val onDismissSuggestion: () -> Unit = {},
+    /** Settings → Row order, from the message of a Home with everything hidden. */
+    val onRowOrder: () -> Unit = {},
     /** The carousel shows this title's wide picture (a TV): TMDb's is looked for when it has none that loads. */
     val onShowBackdrop: (ShowcaseItem) -> Unit = {},
     /** The backdrop at this address of the title did not load. */
@@ -220,6 +230,18 @@ fun HomeScreen(
                     else -> state.selections[key]?.let { row ->
                         PosterShelf(selectionTitle(row), row.items, metrics, actions, "shelfSelection-${row.id}") { actions.onSeeAllSelection(row.id) }
                     }
+                }
+            }
+        }
+        if (state.everythingHidden) {
+            item(key = "everythingHidden") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = metrics.gutter).testTag("everythingHidden"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.home_everything_hidden),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = actions.onRowOrder, modifier = Modifier.testTag("openRowOrder")) { Text(stringResource(R.string.row_order)) }
                 }
             }
         }

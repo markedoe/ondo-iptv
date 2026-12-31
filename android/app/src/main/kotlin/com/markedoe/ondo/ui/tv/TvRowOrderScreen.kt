@@ -140,6 +140,7 @@ fun TvRowOrderScreen(state: RowOrderUiState, actions: RowOrderActions) {
                             checked = !state.carouselHidden,
                             onChange = actions.onCarousel,
                             icon = Icons.Rounded.ViewCarousel,
+                            value = stringResource(if (state.carouselHidden) R.string.row_hidden else R.string.row_shown),
                             enabled = moving == null,
                             modifier = Modifier.fillMaxWidth().testTag("rowSwitch-$tab-${RowOrder.HOME_CAROUSEL}"),
                         )
@@ -272,7 +273,7 @@ private fun TvOrderRow(
             checked = !entry.hidden,
             onChange = { onToggle() },
             enabled = !picked,
-            modifier = Modifier.padding(start = 12.dp).width(220.dp).testTag("rowSwitch-$tag"),
+            modifier = Modifier.padding(start = 12.dp).width(TvSwitchWidth).testTag("rowSwitch-$tag"),
         )
     }
 }

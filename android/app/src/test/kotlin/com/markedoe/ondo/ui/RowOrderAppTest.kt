@@ -1,5 +1,9 @@
 package com.markedoe.ondo.ui
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -304,5 +308,39 @@ class RowOrderAppTest {
             assertEquals("tv $onTv: shown again", listOf(false, true), shown)
             assertFalse(state.carouselHidden)
         }
+    }
+
+    /** On a phone, "Carousel" starts where the names of the rows under it do, whichever way the language is read. */
+    @Test
+    fun onAPhoneCarouselStartsWhereTheOtherNamesDo() {
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                OndoTheme { RowOrderScreen(UiMappers.rowOrder(Fixtures.state()), RowOrderActions()) }
+            }
+        }
+        for (read in LayoutDirection.entries) {
+            compose.runOnIdle { direction = read }
+            compose.waitForIdle()
+            fun start(name: String) = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.let { if (read == LayoutDirection.Ltr) it.left else it.right }
+            assertEquals("$read", start("Movies in Progress"), start("Carousel"), 1f)
+        }
+    }
+
+    /** In pixels (12 dp): a focused row is a little larger. */
+    private val inLine = 24f
+
+    /** On a TV, the carousel's switch says Shown or Hidden, where the switches of the rows under it do. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun onATvTheCarouselsSwitchSaysShownOrHiddenAsItsNeighbours() {
+        var state by mutableStateOf(UiMappers.rowOrder(Fixtures.state()))
+        compose.setContent { OndoTheme { TelevisionFrame { TvRowOrderScreen(state, RowOrderActions()) } } }
+        compose.waitForIdle()
+        fun word(row: String, text: String) = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("rowSwitch-home-$row")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("Shown, in line with the row under it", word("continue-movies", "Shown").left, word(RowOrder.HOME_CAROUSEL, "Shown").left, inLine)
+        compose.runOnIdle { state = state.copy(carouselHidden = true) }
+        compose.waitForIdle()
+        assertEquals("Hidden, at the same place", word("continue-movies", "Shown").left, word(RowOrder.HOME_CAROUSEL, "Hidden").left, inLine)
     }
 }

@@ -77,6 +77,8 @@ data class LiveUiState(
     val favoriteIds: Set<String> = emptySet(),
     /** My List has channels that show (hidden categories and languages left out): Live TV opens on them. */
     val hasFavorites: Boolean = false,
+    /** The profile it was worked out for. */
+    val profileId: String? = null,
 )
 
 class LiveActions(

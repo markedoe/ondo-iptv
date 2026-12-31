@@ -81,7 +81,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   its first row, the focus on its first card, Up from there reaching the bar; hidden or shown again from Settings, the
   focus lands where Home starts (the first card, or Play), never on an item gone; no title is picked for
   the carousel and its release dates are not asked (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`); Home kept
-  for the next start is kept without it, and the switch changes its fingerprint. `ColdStartTimingTest`
+  for the next start is kept without it, and the switch changes its fingerprint. With every row hidden too, Home says so
+  and has a button that opens Row order, focused on a TV (`HomeUiState.everythingHidden`). `ColdStartTimingTest`
   (`./gradlew :app:coldStartTest`, a 100,000-movie catalogue, in a test JVM of its own with a 2 GB heap, after the other
   tests and never beside them) times the cold
   start: it always checks that Home kept is shown, on the first start of another day too, before the catalogue is read,

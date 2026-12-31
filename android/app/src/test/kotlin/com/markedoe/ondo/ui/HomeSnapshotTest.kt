@@ -261,6 +261,33 @@ class HomeSnapshotTest {
         assertEquals("as Home worked out anew", UiMappers.home(changed, labels, Fixtures.NOW, Fixtures.kept()).hero.map { it.item.title }, drawn)
     }
 
+    /**
+     * A series the playlist has in two versions, one watched to its end and the other in progress since: as on the rest of
+     * the app, the version watched last says whether it is watched, so the kept carousel still shows it; not once the
+     * version watched to its end is the last one again.
+     */
+    @Test
+    fun theKeptCarouselKeepsASeriesInProgressInItsOtherVersion() {
+        val first = Fixtures.harborLights
+        val second = "${first.id}-4k"
+        val snapshot = snapshotOf(state).let { kept ->
+            kept.copy(hero = kept.hero.map { page -> if (page.title.series?.id == first.id) page.copy(title = page.title.copy(ids = listOf(first.id, second))) else page })
+        }
+        assertTrue("the series is in the carousel, in two versions", snapshot.hero.any { it.title.ids == listOf(first.id, second) })
+        fun watchedToItsEnd(library: LibraryState, from: Long) = first.episodes.foldIndexed(library) { index, kept, episode ->
+            kept.markingWatched(WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, first.id, episode.id, title = first.name, lastWatchedAt = 0), now = from + index)
+        }
+        fun carousel(library: LibraryState): List<String> {
+            val restoring = state.copy(library = library, isRestoring = true, content = com.markedoe.ondo.core.model.PlaylistContent(), seriesDetails = emptyMap())
+            return HomeSnapshots.home(snapshot, restoring, Fixtures.NOW).hero.map { it.item.title }
+        }
+        val inProgress = WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.SERIES, second, "$second-1", title = first.name, position = 600.0, duration = 2_700.0, lastWatchedAt = Fixtures.NOW + 1_000)
+        val finishedThenOther = watchedToItsEnd(mine, Fixtures.NOW).let { it.copy(history = it.history + inProgress) }
+        assertTrue("in progress in its other version, it stays", first.name in carousel(finishedThenOther))
+        val otherThenFinished = watchedToItsEnd(mine.copy(history = mine.history + inProgress), Fixtures.NOW + 2_000)
+        assertFalse("watched to its end last, it leaves", first.name in carousel(otherThenFinished))
+    }
+
     // The view model, on a store as the app keeps it.
 
     private fun store(launchProfile: String): AppStore {

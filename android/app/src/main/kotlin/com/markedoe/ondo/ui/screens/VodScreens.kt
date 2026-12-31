@@ -132,6 +132,8 @@ data class VodUiState(
     val header: TitleHeader? = null,
     /** The catalogue is being read (or fetched): the tab is not known to be empty, so it never says so. */
     val reading: Boolean = false,
+    /** The profile it was worked out for. */
+    val profileId: String? = null,
 ) {
     /** The rows shown, in their order: those with titles. */
     val shownRows: List<String>

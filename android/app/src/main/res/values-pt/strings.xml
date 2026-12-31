@@ -79,6 +79,7 @@
     <string name="next_program">A seguir: %1$s</string>
     <string name="nothing_here">Nada aqui ainda.</string>
     <string name="home_empty">Sua playlist está carregando ou vazia. Atualize-a em Configurações se ela não aparecer.</string>
+    <string name="home_everything_hidden">Tudo está oculto no Início. Escolha o que mostrar em Configurações, Ordem das fileiras.</string>
     <string name="no_results">Nenhum resultado para “%1$s”.</string>
     <string name="searching">Pesquisando “%1$s”…</string>
     <string name="welcome_title">Boas-vindas ao Ondo</string>

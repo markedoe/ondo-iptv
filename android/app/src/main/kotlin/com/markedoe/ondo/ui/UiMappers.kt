@@ -822,6 +822,7 @@ object UiMappers {
             selections = selections,
             series = series,
             reading = state.isRestoring || state.isLoading,
+            profileId = state.activeProfile.id,
         )
     }
 
@@ -890,7 +891,10 @@ object UiMappers {
             return RowOrder.arrange(tabRowKeys(categories, series, tabSelections.keys.toList()), saved?.order.orEmpty(), saved?.hidden.orEmpty())
                 .map { entry(it, names[it.key], tabSelections) }
         }
-        return RowOrderUiState(movies = tab(series = false), series = tab(series = true), home = home, carouselHidden = RowOrder.carouselHidden(savedHome?.hidden))
+        return RowOrderUiState(
+            movies = tab(series = false), series = tab(series = true), home = home,
+            carouselHidden = RowOrder.carouselHidden(savedHome?.hidden), profileId = state.activeProfile.id,
+        )
     }
 
     /**
@@ -1024,6 +1028,7 @@ object UiMappers {
             channels = selection.channels.map { channelRow(it, state, now) },
             favoriteIds = selection.favoriteIds,
             hasFavorites = selection.hasFavorites,
+            profileId = state.activeProfile.id,
         )
     }
 
@@ -1097,6 +1102,7 @@ object UiMappers {
             selectedCategoryId = selection.categoryId,
             showingFavorites = selection.favoritesOnly,
             reminders = state.library.upcomingReminders(playlistId, now).mapTo(HashSet()) { "${it.channelId}|${it.start}" },
+            profileId = state.activeProfile.id,
         )
     }
 
@@ -1111,6 +1117,7 @@ object UiMappers {
             channels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }.map { channelRow(it, state, now) },
             collections = collectionRows(state, hidden),
             people = people(state.library.favorites),
+            profileId = state.activeProfile.id,
         )
     }
 
@@ -1221,14 +1228,14 @@ object UiMappers {
             Triple(id, all.filter(::visible), all).takeIf { it.second.size > 1 }
         }
         // A version watched to its end that is not the one watched last: not watched as the series.
-        for ((id, shown) in groups) if (versionWatchedLast(shown, latest) != id) keys.remove("s-$id")
+        for ((id, shown) in groups) if (versionWatchedLast(shown.map { it.id }, latest) != id) keys.remove("s-$id")
         // The one watched last, watched: the series is, every version's card.
-        for ((id, shown, all) in groups) if (versionWatchedLast(shown, latest) == id) all.forEach { keys.add("s-${it.id}") }
+        for ((id, shown, all) in groups) if (versionWatchedLast(shown.map { it.id }, latest) == id) all.forEach { keys.add("s-${it.id}") }
         return keys
     }
 
     /** The last time each series of the current playlist was watched (its latest history entry), by series id. */
-    private fun latestSeriesWatch(state: OndoState): Map<String, Long> {
+    internal fun latestSeriesWatch(state: OndoState): Map<String, Long> {
         val playlistId = state.activePlaylistId.orEmpty()
         val latest = HashMap<String, Long>()
         for (entry in state.library.history) {
@@ -1239,17 +1246,17 @@ object UiMappers {
     }
 
     /**
-     * The version of a series watched last ([versions], its versions; [latest], [latestSeriesWatch]): the one its card
+     * The version of a series watched last ([versions], its versions' ids; [latest], [latestSeriesWatch]): the one its card
      * opens and its page shows ([defaultSeriesVersion]'s first rule), so the one whose state the series has. Null when
      * none was watched; the first in catalogue order of a tie.
      */
-    private fun versionWatchedLast(versions: List<Series>, latest: Map<String, Long>): String? {
+    internal fun versionWatchedLast(versions: List<String>, latest: Map<String, Long>): String? {
         var best: String? = null
         var at = Long.MIN_VALUE
         for (version in versions) {
-            val time = latest[version.id] ?: continue
+            val time = latest[version] ?: continue
             if (best == null || time > at) {
-                best = version.id
+                best = version
                 at = time
             }
         }

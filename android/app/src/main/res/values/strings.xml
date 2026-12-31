@@ -80,6 +80,7 @@
     <string name="next_program">Next: %1$s</string>
     <string name="nothing_here">Nothing here yet.</string>
     <string name="home_empty">Your playlist is loading or empty. Pull a refresh from Settings if it does not appear.</string>
+    <string name="home_everything_hidden">Everything on Home is hidden. Choose what to show in Settings, Row order.</string>
     <string name="no_results">No results for “%1$s”.</string>
     <string name="searching">Searching for “%1$s”…</string>
     <string name="welcome_title">Welcome to Ondo</string>

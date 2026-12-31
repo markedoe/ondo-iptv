@@ -78,6 +78,7 @@
     <string name="next_program">अगला: %1$s</string>
     <string name="nothing_here">अभी यहाँ कुछ नहीं है।</string>
     <string name="home_empty">आपकी प्लेलिस्ट लोड हो रही है या खाली है। अगर वह न दिखे, तो सेटिंग्स से उसे रीफ़्रेश करें।</string>
+    <string name="home_everything_hidden">होम पर सब कुछ छिपा है। क्या दिखाना है, यह सेटिंग्स में पंक्तियों का क्रम में चुनें।</string>
     <string name="no_results">“%1$s” के लिए कोई नतीजा नहीं।</string>
     <string name="searching">“%1$s” खोजा जा रहा है…</string>
     <string name="welcome_title">Ondo में आपका स्वागत है</string>

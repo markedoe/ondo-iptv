@@ -108,6 +108,8 @@ data class GuideUiState(
     val showingFavorites: Boolean = false,
     /** Keys of the programmes with a reminder (`channelId|start`). */
     val reminders: Set<String> = emptySet(),
+    /** The profile it was worked out for. */
+    val profileId: String? = null,
 )
 
 class GuideActions(

@@ -92,7 +92,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   focus sur sa première carte, Haut depuis là menant à la barre ; masqué ou réaffiché depuis les Réglages, le focus va
   là où l'Accueil commence (la première carte, ou Lecture), jamais sur un élément disparu ; aucun titre n'est choisi pour le carrousel et ses dates de
   sortie ne sont pas demandées (`HomeUiState.carouselHidden`, `HomeCarouselHiddenTest`) ; l'Accueil gardé pour le
-  démarrage suivant l'est sans lui, et l'interrupteur change son empreinte.
+  démarrage suivant l'est sans lui, et l'interrupteur change son empreinte. Toutes les rangées masquées aussi, l'Accueil
+  le dit et propose un bouton qui ouvre Ordre des rangées, avec le focus sur une TV (`HomeUiState.everythingHidden`).
   `ColdStartTimingTest` (`./gradlew :app:coldStartTest`, un catalogue de 100 000 films, dans
   une JVM de test à part avec un tas de 2 Go, après les autres tests et jamais à côté d'eux) mesure le démarrage à froid : il vérifie toujours que l'Accueil gardé
   s'affiche, au premier démarrage d'un autre jour aussi, avant la lecture du catalogue, sans rien demander au réseau ni

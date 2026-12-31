@@ -90,6 +90,7 @@ object HomeSnapshots {
         // The carousel and Continue watching never show a title watched since it was kept (`UiMappers.watchedKeys`'s rule,
         // from the history alone: the catalogue is not grouped for it).
         val watched = library.watchedTitles(playlistId)
+        val latest = UiMappers.latestSeriesWatch(state)
         fun inMyList(title: HomeSnapshot.Title): Boolean = when {
             title.movie != null -> (title.ids + title.movie.id).any { library.isFavorite(playlistId, ItemKind.MOVIE, it) }
             title.series != null -> (title.ids + title.series.id).any { library.isFavorite(playlistId, ItemKind.SERIES, it) }
@@ -98,7 +99,7 @@ object HomeSnapshots {
         // The carousel hidden since (the fingerprint then differs, but a Home kept while it was hidden has none either):
         // no title of it, no place kept for it.
         val noCarousel = UiMappers.carouselHidden(state)
-        val hero = if (noCarousel) emptyList() else snapshot.hero.filterNot { isWatched(it.title, watched, state) }
+        val hero = if (noCarousel) emptyList() else snapshot.hero.filterNot { isWatched(it.title, watched, latest, state) }
             .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot) } }
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,
@@ -111,7 +112,7 @@ object HomeSnapshots {
                 if (entry.key != card.entryKey || entry.isResumable != card.entryResumable) return@mapNotNull null
                 // Never a title watched since it was kept (another version of its film, every episode of its series), as
                 // Continue watching once the catalogue is read ([com.markedoe.ondo.data.Showcase.continueWatching]).
-                if (card.showcase?.let { isWatched(it, watched, state) } == true) return@mapNotNull null
+                if (card.showcase?.let { isWatched(it, watched, latest, state) } == true) return@mapNotNull null
                 val same = entry.key == card.key && !card.upNext
                 ResumeItem(
                     card.key, card.title, card.subtitle, card.imageUrl,
@@ -141,15 +142,18 @@ object HomeSnapshots {
 
     /**
      * Whether a kept title is watched: a movie once one of its versions kept with it is, a series once every episode
-     * known (its seasons fetched, else the playlist's own list) is; as its poster's check mark ([UiMappers.watchedKeys]).
+     * known (its seasons fetched, else the playlist's own list) of its version watched last ([latest]) is; as its poster's
+     * check mark ([UiMappers.watchedKeys]). That version's episodes not known yet: not watched.
      */
-    private fun isWatched(title: HomeSnapshot.Title, watched: WatchedTitles, state: OndoState): Boolean = when {
+    private fun isWatched(title: HomeSnapshot.Title, watched: WatchedTitles, latest: Map<String, Long>, state: OndoState): Boolean = when {
         title.movie != null -> (title.ids + title.movie.id).any { it in watched.movies }
-        title.series != null -> !watched.episodes[title.series.id].isNullOrEmpty() && run {
-            val id = title.series.id
+        title.series != null -> run {
+            val id = UiMappers.versionWatchedLast((title.ids + title.series.id).distinct(), latest) ?: return@run false
+            if (watched.episodes[id].isNullOrEmpty()) return@run false
             val known = state.seriesDetails[id]?.seasons?.flatMap { season -> season.episodes.map { it.id } }
                 ?: state.content.series.firstOrNull { it.id == id && it.episodes.isNotEmpty() }?.episodes?.map { it.id }
-                ?: title.series.episodes.map { it.id }
+                ?: title.series.takeIf { it.id == id }?.episodes?.map { it.id }
+                ?: return@run false
             watched.isSeriesWatched(id, known)
         }
         else -> false

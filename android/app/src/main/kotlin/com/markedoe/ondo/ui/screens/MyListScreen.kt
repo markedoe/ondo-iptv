@@ -70,6 +70,8 @@ data class MyListUiState(
     val collections: List<CollectionRow> = emptyList(),
     /** The actors and directors kept, whatever the playlist. */
     val people: List<PersonRow> = emptyList(),
+    /** The profile it was worked out for. */
+    val profileId: String? = null,
 )
 
 class MyListActions(

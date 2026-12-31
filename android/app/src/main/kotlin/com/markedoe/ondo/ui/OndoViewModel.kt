@@ -1146,10 +1146,30 @@ class OndoViewModel(
     /** The form's Add runs: its button waits (not the background refreshes' [OndoState.isLoading]). */
     val isAdding: StateFlow<Boolean> = _isAdding.asStateFlow()
 
-    /** Adds the playlist of [form], once: a second Add while one runs adds nothing. [onAdded] once it is added. */
-    fun addPlaylist(form: PlaylistForm, onAdded: () -> Unit) {
+    /** The form was left once the playlist of [adding] was in: its end closes no form opened since. */
+    private var addFormLeft = false
+    private val _playlistAdded = MutableStateFlow(false)
+
+    /**
+     * The form's playlist is added: the form on screen closes, whichever one Add was pressed on (a rotation makes
+     * another). False again once the form is left ([cancelAddPlaylist]).
+     */
+    val playlistAdded: StateFlow<Boolean> = _playlistAdded.asStateFlow()
+
+    /** A form opens: nothing is added from it yet, whatever became of the one before (closed as the screen rotated). */
+    fun addFormOpened() {
+        _playlistAdded.value = false
+    }
+
+    /**
+     * Adds the playlist of [form], once: a second Add while one runs adds nothing. Once it is added, [playlistAdded]
+     * says so to the form, and [onAdded] runs (nothing of a screen in it: a rotation makes the screen again).
+     */
+    fun addPlaylist(form: PlaylistForm, onAdded: () -> Unit = {}) {
         if (adding?.isActive == true) return
         addCommitted = false
+        addFormLeft = false
+        _playlistAdded.value = false
         val committed = { addCommitted = true }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -1157,7 +1177,10 @@ class OndoViewModel(
                     is PlaylistForm.Xtream -> repository.addPlaylist(form.name, form.server, form.username, form.password, committed = committed)
                     is PlaylistForm.M3u -> repository.addPlaylist(form.name, form.url, epgUrl = form.epgUrl, committed = committed)
                 }
-                if (result.isSuccess) onAdded()
+                if (result.isSuccess) {
+                    _playlistAdded.value = !addFormLeft
+                    onAdded()
+                }
             } finally {
                 if (adding === coroutineContext[Job]) {
                     adding = null
@@ -1176,6 +1199,8 @@ class OndoViewModel(
      * on to its end: its catalogue saved, onAdded run.
      */
     fun cancelAddPlaylist() {
+        addFormLeft = true
+        _playlistAdded.value = false
         val job = adding ?: return
         if (addCommitted) return
         adding = null

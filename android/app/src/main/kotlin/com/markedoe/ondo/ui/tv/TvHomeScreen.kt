@@ -114,6 +114,9 @@ private val HOME_ROW_LEAD = 50.dp
 private val HeroShape = RoundedCornerShape(16.dp)
 private const val HERO_ADVANCE_MS = 8_000L
 
+/** The focus key of the button of a Home with everything hidden, which opens Row order. */
+private const val OPEN_ROW_ORDER = "row-order"
+
 
 /**
  * Home on a TV: the featured titles in a rounded frame under the top bar, their words and buttons inside it, then
@@ -150,7 +153,7 @@ fun TvHomeScreen(
     )
     val (resumeSeries, resumeMovies) = state.continueWatching.partition { it.isSeries }
     // Nothing to focus: no carousel, no card, no row shown (the viewer may have hidden them all).
-    val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty()
+    val empty = state.hero.isEmpty() && state.tagSuggestion == null && state.shownRows.isEmpty() && !state.everythingHidden
     val memory = LocalFocusMemory.current
     LaunchedEffect(empty) { if (empty) memory?.given() }
     // A playlist without featured titles has its name and when it was updated above the channels.
@@ -216,7 +219,7 @@ fun TvHomeScreen(
         heroPending -> HERO_PENDING
         state.tagSuggestion != null -> "suggestion-keep"
         else -> when (firstRow) {
-            null -> null
+            null -> if (state.everythingHidden) OPEN_ROW_ORDER else null
             RowOrder.HOME_CONTINUE_MOVIES -> resumeMovies.firstOrNull()?.let { "resume:${it.key}" }
             RowOrder.HOME_CONTINUE_SERIES -> resumeSeries.firstOrNull()?.let { "resume:${it.key}" }
             RowOrder.MY_LIST -> state.myList.firstOrNull()?.let { "myList:${it.key}" }
@@ -293,6 +296,18 @@ fun TvHomeScreen(
         carouselChanged = true
         viewerMoved = false
         heroKey = null
+        toTop()
+    }
+    // Everything hidden, or something shown again, in Settings likewise: what had the focus (a card, or the message's
+    // button) is gone. Known once the catalogue is read only: Home drawn at a start is no change of the viewer's.
+    var allWasHidden by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(state.everythingHidden, state.isRestoring) {
+        if (state.isRestoring || allWasHidden == state.everythingHidden) return@LaunchedEffect
+        val before = allWasHidden
+        allWasHidden = state.everythingHidden
+        if (before == null) return@LaunchedEffect
+        carouselChanged = true
+        viewerMoved = false
         toTop()
     }
     val restoring = memory?.restore
@@ -403,6 +418,7 @@ fun TvHomeScreen(
                             }
                         }
                     }
+                    if (state.everythingHidden) item(key = "everythingHidden") { TvEverythingHidden(actions) }
                     if (!state.hasVod && state.channels.isEmpty() && !state.isLoading && !state.isRestoring) {
                         item(key = "empty") {
                             Text(
@@ -746,6 +762,18 @@ private fun TvHomeHeader(state: HomeUiState) {
         updatedAgo(state)?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("lastUpdate"))
         }
+    }
+}
+
+/** Home with its carousel and every row hidden: where to show them again, a press away. */
+@Composable
+private fun TvEverythingHidden(actions: HomeActions) {
+    Column(
+        Modifier.padding(start = TvTokens.ContentStart, end = TvTokens.EdgeEnd).testTag("everythingHidden"),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.home_everything_hidden), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TvActionButton(onClick = actions.onRowOrder, modifier = Modifier.focusMemory(OPEN_ROW_ORDER).testTag("openRowOrder")) { Text(stringResource(R.string.row_order)) }
     }
 }
 

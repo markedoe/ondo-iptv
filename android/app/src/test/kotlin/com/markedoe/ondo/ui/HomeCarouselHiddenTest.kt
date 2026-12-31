@@ -1,5 +1,8 @@
 package com.markedoe.ondo.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import com.markedoe.ondo.ui.tv.FocusMemory
@@ -20,6 +23,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -125,15 +129,36 @@ class HomeCarouselHiddenTest {
         assertTrue("with the carousel, its titles too", showcase.aheadTitles(Fixtures.NOW, 50).map { it.key }.containsAll(showcase.heroItems(Fixtures.NOW).map { it.key }))
     }
 
+    /** The carousel and every row hidden: Home says so, once its catalogue is read; one thing shown is enough for it not to. */
+    @Test
+    fun homeKnowsWhenEverythingIsHidden() {
+        val rowKeys = UiMappers.rowOrder(Fixtures.state()).home.map { it.key }
+        fun home(hidden: List<String>, restoring: Boolean = false) = UiMappers.home(
+            Fixtures.state(library = LibraryState(rowOrders = listOf(SyncRows(SyncRows.HOME, hidden = hidden, updatedAt = 1)))).copy(isRestoring = restoring),
+            labels, Fixtures.NOW, Fixtures.kept(),
+        )
+        val all = rowKeys + RowOrder.HOME_CAROUSEL
+        assertTrue("everything", home(all).everythingHidden)
+        assertTrue("a row left on with nothing in it changes nothing", home(all - RowOrder.MY_LIST).everythingHidden)
+        assertFalse("not while the catalogue is read", home(all, restoring = true).everythingHidden)
+        assertFalse("the carousel shown", home(rowKeys).everythingHidden)
+        assertFalse("a row shown", home(all - RowOrder.HOME_NEW_MOVIES).everythingHidden)
+        assertFalse("nothing hidden", home(emptyList()).everythingHidden)
+    }
+
     // Every Home.
+
+    /** How many times Row order was opened from Home. */
+    private var rowOrderOpened = 0
+    private val actions = HomeActions(onRowOrder = { rowOrderOpened++ })
 
     /** A Home and the tag of its first row. */
     private class Surface(val name: String, val content: @Composable (HomeUiState) -> Unit)
 
     /** Every Home of the Android app: a phone's or a tablet's, and a TV's. A new Home goes here. */
     private val surfaces = listOf(
-        Surface("phone") { state -> OndoTheme { HomeScreen(state, HomeActions(), autoAdvance = false) } },
-        Surface("tv") { state -> OndoTvTheme { TvHomeScreen(state, HomeActions(), autoAdvance = false) } },
+        Surface("phone") { state -> OndoTheme { HomeScreen(state, actions, autoAdvance = false) } },
+        Surface("tv") { state -> OndoTvTheme { TvHomeScreen(state, actions, autoAdvance = false) } },
     )
 
     private fun movie(id: String, name: String) = ShowcaseItem.MovieItem(
@@ -184,6 +209,33 @@ class HomeCarouselHiddenTest {
         }
     }
 
+    /** The carousel and every row hidden, on every Home ([surfaces]): where to show them again, and the way there. */
+    private val nothing = rows.copy(carouselHidden = true, order = emptyList())
+
+    @Test
+    fun everyHomeWithEverythingHiddenSaysWhereToShowItAgain() {
+        var surface by mutableIntStateOf(0)
+        var state by mutableStateOf(nothing)
+        compose.setContent { surfaces[surface].content(state) }
+        surfaces.forEachIndexed { index, each ->
+            compose.runOnIdle {
+                surface = index
+                state = nothing
+                rowOrderOpened = 0
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("Everything on Home is hidden. Choose what to show in Settings, Row order.").assertIsDisplayed()
+            // As OK on a remote or a tap: a TV's button takes no touch.
+            compose.onNodeWithTag("openRowOrder").performSemanticsAction(SemanticsActions.OnClick)
+            compose.runOnIdle { assertEquals("${each.name}: its button opens Row order", 1, rowOrderOpened) }
+            for ((name, shown) in mapOf("a row shown" to rows.copy(carouselHidden = true), "the carousel shown" to nothing.copy(carouselHidden = false, hero = hero))) {
+                compose.runOnIdle { state = shown }
+                compose.waitForIdle()
+                assertEquals("${each.name}, $name: no message", 0, count("everythingHidden"))
+            }
+        }
+    }
+
     // A TV's focus.
 
     private var homeState by mutableStateOf(rows)
@@ -203,7 +255,7 @@ class HomeCarouselHiddenTest {
                         CompositionLocalProvider(LocalFocusMemory provides rememberFocusMemory().also { memory = it }) {
                             val pages = rememberSaveableStateHolder()
                             FocusEntry {
-                                if (onHome) pages.SaveableStateProvider("home") { TvHomeScreen(homeState, HomeActions(), autoAdvance = false) }
+                                if (onHome) pages.SaveableStateProvider("home") { TvHomeScreen(homeState, actions, autoAdvance = false) }
                                 else Box(Modifier.fillMaxSize().testTag("settingsPage"))
                             }
                         }
@@ -317,5 +369,26 @@ class HomeCarouselHiddenTest {
         throughSettings(rows.copy(hero = hero))
         assertEquals("the carousel back", 1, count("heroPlay"))
         assertTrue("Play has the focus, not ${focusedTag()}", playFocused())
+    }
+
+    /**
+     * Everything hidden: the remote is on the message's button, OK opens Row order, Up reaches the bar and Down comes
+     * back. A row shown again in Settings: back on Home, its first card has the focus; all hidden again, the button.
+     */
+    @Test
+    fun withEverythingHiddenTheRemoteIsOnTheButtonThatOpensRowOrder() {
+        show(nothing)
+        assertEquals("the button has the focus", "openRowOrder", focusedTag())
+        press(Key.DirectionCenter)
+        assertEquals("OK opens Row order", 1, rowOrderOpened)
+        press(Key.DirectionUp)
+        assertTrue("Up: the top bar, not ${focusedTag()}", focusedIn("topBar"))
+        press(Key.DirectionDown)
+        assertEquals("Down: back on the button", "openRowOrder", focusedTag())
+        throughSettings(rows.copy(carouselHidden = true))
+        assertEquals("the message gone", 0, count("everythingHidden"))
+        assertTrue("the focus on the first row, not ${focusedTag()}", focusedIn("shelfResumeMovies"))
+        throughSettings(nothing)
+        assertEquals("the button has the focus", "openRowOrder", focusedTag())
     }
 }

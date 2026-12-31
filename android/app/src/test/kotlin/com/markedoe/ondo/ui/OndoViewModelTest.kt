@@ -628,6 +628,43 @@ class OndoViewModelTest {
         assertFalse(viewModel.isAdding.value)
     }
 
+    /**
+     * The form learns that its playlist is added from the view model, not from what Add was pressed with: the form made
+     * again by a rotation meanwhile closes too. Left (closed), or opened anew, nothing is added from it yet.
+     */
+    @Test
+    fun theFormOnScreenLearnsThatItsPlaylistIsAdded() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = OndoRepository(AppStore(folder.root), SlowList(gate), backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, ""))
+        settle()
+        assertFalse("still loading", viewModel.playlistAdded.value)
+        gate.complete(Unit)
+        settleUntil { !viewModel.isAdding.value }
+        assertTrue("added", viewModel.playlistAdded.value)
+        viewModel.cancelAddPlaylist()
+        assertFalse("its form closed", viewModel.playlistAdded.value)
+        // Refused by the provider: the form stays, with its message.
+        viewModel.addPlaylist(PlaylistForm.M3u("Other", "http://example.com/none.m3u", ""))
+        settleUntil { !viewModel.isAdding.value }
+        assertFalse("not added", viewModel.playlistAdded.value)
+        assertEquals(1, repository.state.value.playlists.size)
+    }
+
+    /** The form left once its playlist is in, the add still saving it: its end closes no form opened since. */
+    @Test
+    fun anAddEndingAfterItsFormWasLeftClosesNoOtherForm() = runTest {
+        val repository = OndoRepository(AppStore(folder.root), FakeHttp(mapOf(list to catalogue)), backgroundScope, io = StandardTestDispatcher(testScheduler), matching = Dispatchers.Unconfined)
+        val viewModel = track(readyViewModel(repository))
+        var added = 0
+        viewModel.addPlaylist(PlaylistForm.M3u("Home", list, "")) { added++ }
+        settleUntil { repository.state.value.playlists.isNotEmpty() }
+        viewModel.cancelAddPlaylist()
+        settleUntil { added > 0 && !viewModel.isAdding.value }
+        assertFalse(viewModel.playlistAdded.value)
+    }
+
     /** A second Add while the first one loads (a second tap, a refresh ending meanwhile) adds the playlist once. */
     @Test
     fun aSecondAddWhileOneRunsAddsNothing() = runTest {
