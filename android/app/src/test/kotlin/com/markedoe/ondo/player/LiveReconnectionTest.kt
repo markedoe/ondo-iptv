@@ -147,30 +147,34 @@ class LiveReconnectionTest {
         assertEquals(address("2.ts"), opened())
     }
 
-    /** A channel that played and fails: its other address, then its first one again, at once, then after a wait. */
+    /** A channel that played and fails: its other address at once, then its first one again after a wait, and so on. */
     @Test
     fun aChannelThatFailsAfterItPlayedReconnectsFromItsFirstAddress() {
         playTwoAddresses()
         fail()
         assertEquals("the other address, at once", address("3.ts"), opened())
         fail()
-        assertEquals("then the first one, at once", address("3.m3u8"), opened())
-        fail()
-        assertEquals(address("3.ts"), opened())
-        fail()
         settle()
         assertEquals("then after a wait, the connection closed", Player.STATE_IDLE, player().playbackState)
+        compose.onNodeWithTag("recoveryPill").assertTextContains("2/10", substring = true)
         assertFalse(shown("tryAgain"))
         settle(1_300)
         assertEquals(Player.STATE_BUFFERING, player().playbackState)
-        assertEquals(address("3.m3u8"), opened())
+        assertEquals("the first one", address("3.m3u8"), opened())
+        // Before the fix a change of address never waited.
+        fail()
+        settle(1_300)
+        assertEquals("a longer wait before the other one", Player.STATE_IDLE, player().playbackState)
+        settle(1_200)
+        assertEquals(Player.STATE_BUFFERING, player().playbackState)
+        assertEquals(address("3.ts"), opened())
     }
 
     /** Nothing opens behind the app; back on screen, the address that was waiting does. */
     @Test
     fun aWaitCutByLeavingGoesOnOnTheWayBack() {
         playTwoAddresses()
-        repeat(4) { fail() }
+        repeat(2) { fail() }
         settle()
         scenario.moveToState(Lifecycle.State.CREATED)
         settle(30_000)
@@ -203,7 +207,7 @@ class LiveReconnectionTest {
     @Test
     fun playDuringTheWaitOpensTheAddressPlanned() {
         playTwoAddresses()
-        repeat(4) { fail() }
+        repeat(2) { fail() }
         settle()
         assertEquals("the address that failed last", address("3.ts"), opened())
         scenario.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)) }

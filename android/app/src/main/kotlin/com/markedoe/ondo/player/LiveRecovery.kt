@@ -8,12 +8,15 @@ import kotlin.math.min
 /**
  * What the player does when a live stream stops:
  * - [ended], its server closed it: the same address again after the wait of [LiveReconnects] (none the first time). Closed
- *   [CLOSES] times, an address gives way to the channel's next one, which has its own reconnections; the last one uses
- *   them all, then the error shows;
+ *   twice ([LiveReconnects.CLOSES]), an address gives way to the channel's next one, which has its own reconnections; the
+ *   last one uses them all, then the error shows;
  * - [failed], an error: the channel's next address; from the last one, a channel that played reconnects from its first
- *   address on the same waits; one that never played shows the error at once;
+ *   address; one that never played shows the error at once;
  * - [behindWindow], the player fell behind the stream's window: back to the live edge at once, a few times in a row
  *   ([LiveReopening]), then the next address, then the error.
+ *
+ * Only the first opening after a stop is at once: each later one, a change of address included, waits longer. A channel
+ * chosen that has shown nothing yet tries its addresses one after the other without a wait.
  *
  * It always ends on the error: the reconnections are bounded for the channel, whatever its addresses, and forgotten only
  * after a minute of pictures in a row, for another channel or by Try Again; and once the channel stopped, [tooLong] ends
@@ -24,7 +27,9 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
         /** Opened again after [afterMs] (0: at once), its connection closed meanwhile. */
         data class Reconnect(val afterMs: Long) : Step
         data object BackToLiveEdge : Step
-        data object NextAddress : Step
+
+        /** The channel's next address after [afterMs] (0: at once), the connection closed meanwhile. */
+        data class NextAddress(val afterMs: Long) : Step
         data object Error : Step
     }
 
@@ -40,14 +45,19 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
     private var stillMs: Long? = null
     private var sampledAt: Long? = null
 
-    /** The reconnections in a row, for the line that says them. */
-    val count: Int get() = reconnects.count
+    /** The channel has several addresses: what is said counts them together. */
+    private var several = false
+
+    /** The openings in a row, and how many there can be, for the line that says them. */
+    val count: Int get() = if (several) reconnects.total else reconnects.count
+    val of: Int get() = if (several) LiveReconnects.TOTAL else LiveReconnects.LIMIT
 
     /** Another channel, or Try Again: everything starts again. */
     fun reset() {
         reconnects.reset()
         catchingUp.reset()
         played = false
+        several = false
         stillMs = null
     }
 
@@ -82,50 +92,55 @@ class LiveRecovery(private val reconnects: LiveReconnects = LiveReconnects()) {
     fun behindWindow(nowMs: Long, nextAddress: Boolean): Step = decided("behindWindow", afterFallingBehind(nowMs, nextAddress))
 
     private fun decided(cause: String, step: Step): Step {
+        val afterMs = when (step) {
+            is Step.Reconnect -> step.afterMs
+            is Step.NextAddress -> step.afterMs
+            else -> null
+        }
         diagnostics.event(
-            DiagEvent.LIVE_DECISION, "cause" to Word(cause), "step" to Word(step.javaClass.name.substringAfterLast('$')), "afterMs" to (step as? Step.Reconnect)?.afterMs,
-            "count" to count, "of" to LiveReconnects.LIMIT, "played" to played,
+            DiagEvent.LIVE_DECISION, "cause" to Word(cause), "step" to Word(step.javaClass.name.substringAfterLast('$')), "afterMs" to afterMs,
+            "count" to count, "of" to of, "played" to played,
         )
         return step
     }
 
     private fun afterEnd(nextAddress: Boolean): Step {
-        stopped()
-        if (nextAddress && reconnects.count >= CLOSES - 1) {
-            reconnects.nextAddress()
-            return Step.NextAddress
-        }
-        return reconnect() ?: otherwise(nextAddress)
+        stopped(nextAddress)
+        reconnects.closed()
+        if (nextAddress && reconnects.leavesAddress) return changeAddress()
+        return reconnects.next()?.let { Step.Reconnect(millis(it)) } ?: otherwise(nextAddress)
     }
 
     private fun afterFailure(nextAddress: Boolean): Step {
-        if (played) stopped()
+        // The channel was just chosen: its addresses are tried one after the other, at once.
+        if (!played && reconnects.total == 0) return if (nextAddress) Step.NextAddress(0) else Step.Error
+        if (played) stopped(nextAddress)
         return when {
-            nextAddress -> Step.NextAddress
-            played -> reconnect() ?: Step.Error
+            nextAddress -> changeAddress()
+            played -> reconnects.firstAddress()?.let { Step.Reconnect(millis(it)) } ?: Step.Error
             else -> Step.Error
         }
     }
 
     private fun afterFallingBehind(nowMs: Long, nextAddress: Boolean): Step {
-        stopped()
+        stopped(nextAddress)
         return if (catchingUp.reopens(nowMs)) Step.BackToLiveEdge else otherwise(nextAddress)
     }
 
-    private fun stopped() {
+    private fun stopped(nextAddress: Boolean) {
+        if (nextAddress) several = true
         if (stillMs != null) return
         stillMs = 0
         sampledAt = null
     }
 
-    private fun reconnect(): Step? = reconnects.next()?.let { Step.Reconnect((it * 1_000).toLong()) }
+    private fun changeAddress(): Step = reconnects.nextAddress()?.let { Step.NextAddress(millis(it)) } ?: Step.Error
 
-    private fun otherwise(nextAddress: Boolean): Step = if (nextAddress) Step.NextAddress else Step.Error
+    private fun otherwise(nextAddress: Boolean): Step = if (nextAddress) changeAddress() else Step.Error
+
+    private fun millis(seconds: Double): Long = (seconds * 1_000).toLong()
 
     companion object {
-        /** An address its server closed this many times in a row gives way to the next one. */
-        const val CLOSES = 2
-
         /** A channel that stopped shows the error after this long without a moving picture. */
         const val STILL_MS = 60_000L
 
