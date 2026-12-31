@@ -262,6 +262,19 @@ class StuckPlayerTest {
         assertTrue("its subtitle still chosen", chosen())
     }
 
+    /** The player is stuck, not its film: the new one reads it from the reserve, with no connection more. */
+    @Test
+    fun aNewPlayerForAFilmAsksTheProviderNothingMore() {
+        val renderers = Renderers()
+        play(film(), renderers)
+        waitFor { player().totalBufferedDuration > 40_000 }
+        val asked = server.requestCount
+        repeat(100) { if (renderers.built < 2) settle(250) }
+        assertEquals(2, renderers.built)
+        waitFor { player().totalBufferedDuration > 40_000 }
+        assertEquals(asked, server.requestCount)
+    }
+
     private fun soundIsOff() = C.TRACK_TYPE_AUDIO in player().trackSelectionParameters.disabledTrackTypes
 
     // The rule alone.

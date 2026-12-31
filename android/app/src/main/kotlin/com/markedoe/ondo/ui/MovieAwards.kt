@@ -1,6 +1,8 @@
 package com.markedoe.ondo.ui
 
+import androidx.annotation.StringRes
 import androidx.tracing.trace
+import com.markedoe.ondo.R
 import com.markedoe.ondo.core.library.AwardsCatalogue
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.SeriesVersions
@@ -12,7 +14,16 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /** An award of a movie or a series, ready to show: won, in competition (festivals) or nominated. */
-data class AwardRow(val name: String, val year: Int, val won: Boolean, val festival: Boolean, val awardId: String = "")
+data class AwardRow(val name: String, val year: Int, val won: Boolean, val festival: Boolean, val awardId: String = "") {
+    /** What it is of the title, with its year ("Winner, 2025", "Nominated, 2025"): said wherever the award is named. */
+    @get:StringRes
+    val status: Int
+        get() = when {
+            won -> R.string.award_winner
+            festival -> R.string.award_in_competition
+            else -> R.string.award_nominated
+        }
+}
 
 /**
  * Awards and festival selections of the catalogue's movies, and the awards of its series (bundled data, matched on the

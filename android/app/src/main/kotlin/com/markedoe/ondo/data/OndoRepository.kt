@@ -109,7 +109,9 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -3545,25 +3547,40 @@ class OndoRepository(
         }
     }
 
-    /** The titles of this catalogue that the store credits the person with (their pages opened here or elsewhere). */
+    /**
+     * The titles of this catalogue that the device credits the person with, without asking TMDb: those whose pages were
+     * opened here or elsewhere, and TMDb's last answer about the person, however old ([tmdbWorks] renews it).
+     */
     suspend fun localWorks(name: String): List<TrendingMatch> {
         val key = MetadataKey.person(name)
         if (key.isEmpty()) return emptyList()
-        val keys = withContext(io) { metadata.titleKeys(key) }
-        if (keys.isEmpty()) return emptyList()
-        return metadataTitles()?.match(keys).orEmpty()
+        val works = withContext(io) {
+            val keys = metadata.titleKeys(key)
+            val titles = metadata.titles(keys)
+            metadata.personWorks(key)?.second.orEmpty().map { it.tmdbId to it.keys } + keys.map { (titles[it]?.tmdbId ?: 0) to listOf(it) }
+        }
+        if (works.isEmpty()) return emptyList()
+        val titles = metadataTitles() ?: return emptyList()
+        return withContext(matching) { titles.matchWorks(works) }
     }
 
     private suspend fun metadataTitles(): MetadataTitles? {
+        fun ready(content: PlaylistContent) = metadataTitles?.let { (known, titles) -> titles.takeIf { known === content } }
         val content = _state.value.content
         if (content.movies.isEmpty() && content.series.isEmpty()) return null
-        metadataTitles?.let { (known, titles) -> if (known === content) return titles }
-        titleIndexBuilds.incrementAndGet()
-        return withContext(matching) {
-            MetadataTitles(content.movies, CatalogueTitles.films(content.movies).matches, content.series, CatalogueTitles.shows(content.series).matches)
+        ready(content)?.let { return it }
+        // Asked for twice at once (a person's page: what is kept, and TMDb's), it is built once.
+        return metadataTitlesLock.withLock {
+            ready(content) ?: run {
+                titleIndexBuilds.incrementAndGet()
+                withContext(matching) {
+                    MetadataTitles(content.movies, CatalogueTitles.films(content.movies).matches, content.series, CatalogueTitles.shows(content.series).matches)
+                }.also { if (_state.value.content === content) metadataTitles = content to it }
+            }
         }
-            .also { if (_state.value.content === content) metadataTitles = content to it }
     }
+
+    private val metadataTitlesLock = Mutex()
 
     /** With the viewer's token, the person's movies and series on TMDb that the playlist has; null without a token. */
     suspend fun tmdbWorks(name: String): List<TrendingMatch>? {
@@ -3589,7 +3606,7 @@ class OndoRepository(
             ?: kept?.also { fetchedAt = it.first }?.second
             ?: return null
         // Through the catalogue's index (built once): not the whole catalogue walked for each person.
-        val matches = withContext(matching) { works.flatMap { titles.match(it.keys) }.distinctBy { it.id } }
+        val matches = withContext(matching) { titles.matchWorks(works.map { it.tmdbId to it.keys }) }
         if (_state.value.content === content) {
             if (personMatches.size >= PERSON_CREDITS_KEPT) personMatches.keys.firstOrNull()?.let(personMatches::remove)
             personMatches[personKey] = Triple(content, fetchedAt, matches)

@@ -27,6 +27,23 @@ class PeopleTest {
         assertFalse(People.mentions("Lena Mossberg", "Lena Moss"))
     }
 
+    /** A field that does not hold the name is not cut into its names: the answer is the same as reading each. */
+    @Test
+    fun aPersonIsFoundInAFieldAsAmongItsNames() {
+        val fields = listOf(
+            null, "", "Lena Moss", "Tom Reyes, LENA MOSS", "Lena (voice) Moss", "Lena [as Mara] Moss (uncredited), Ada", "Lena\u00a0Moss", "Léna Moss…",
+            "Lena, Moss", "Lena Mossberg", "Helena Moss", "Lena-Moss", "Lena Moss Reyes", "Reyes / Lena Moss.", "Moss Lena", "(Lena Moss)",
+        )
+        for (name in listOf("Lena Moss", "léna moss", "Moss", "", "(voice)")) {
+            val key = com.markedoe.ondo.core.TextNormalizer.normalize(name)
+            val person = People.Person(name)
+            for (field in fields) {
+                val expected = key.isNotEmpty() && People.names(field).any { com.markedoe.ondo.core.TextNormalizer.normalize(it) == key }
+                assertEquals(expected, person.isIn(field), "\"$name\" in \"$field\"")
+            }
+        }
+    }
+
     @Test
     fun peopleAreFoundByName() {
         val index = PeopleIndex(listOf("Ada Vance, Tom Reyes", "Ada Vance (voice)", "Lena Moss", null, "Éva Adams, Tomás Ruiz"))

@@ -33,9 +33,22 @@ object People {
     }
 
     /** Whether a cast or director field names this person (accents and case ignored). */
-    fun mentions(text: String?, person: String): Boolean {
-        val wanted = TextNormalizer.normalize(person)
-        return wanted.isNotEmpty() && names(text).any { TextNormalizer.normalize(it) == wanted }
+    fun mentions(text: String?, person: String): Boolean = Person(person).isIn(text)
+
+    /**
+     * [mentions] of one person in many fields (every series of a catalogue): a field that does not hold the name's words
+     * in a row is not cut into its names, each read on its own.
+     */
+    class Person(name: String) {
+        private val wanted = TextNormalizer.normalize(name)
+
+        fun isIn(text: String?): Boolean {
+            if (wanted.isEmpty() || text.isNullOrEmpty()) return false
+            // A role taken out joins what is around it: only the names themselves tell then.
+            val hasRole = text.any { it == '(' || it == '[' }
+            if (!hasRole && wanted !in TextNormalizer.normalize(text)) return false
+            return names(text).any { TextNormalizer.normalize(it) == wanted }
+        }
     }
 }
 

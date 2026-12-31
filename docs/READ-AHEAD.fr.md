@@ -1,0 +1,81 @@
+# La réserve d'un film (Android)
+
+*[English version](READ-AHEAD.md)*
+
+Certains fournisseurs coupent la connexion d'un film toutes les demi-minutes, et mettent d'une seconde à une minute à
+répondre de nouveau. Le tampon du lecteur est dans la mémoire de l'application (le tas Java, 384 Mo sur beaucoup de box TV
+pour toute l'application), ce qui laisse quelques secondes à un film 4K. Une réserve hors de cette mémoire est lue en
+avance : une coupure se passe sur la réserve, et le film continue.
+
+Pour les films, les épisodes et les replays qui sont un seul fichier. Jamais pour une chaîne (elle reste au direct) ni pour
+une liste HLS (ses segments sont demandés un par un).
+
+Les règles sont dans le cœur (`core/playback/ReadAheadRules.kt`), le travail dans l'application : `player/ReadAhead.kt` (la
+réserve et son fil d'exécution), `player/FilmConnection.kt` (la requête), `player/ReserveStore.kt` (la
+mémoire), `player/ReadAheadWatch.kt` (ce qu'elle dit).
+
+## Comment ça marche
+
+- **Une connexion, un fil d'exécution.** Il demande le film et remplit la réserve ; le lecteur lit dans la réserve, jamais
+  sur le réseau. Une requête à la fois dans toute l'application, quel que soit l'écran : celle qui gêne est arrêtée, puis la
+  suivante part. La requête est celle de Media3 (même pile réseau, mêmes en-têtes, mêmes redirections).
+- **Rien ne s'ajoute au démarrage.** Les premiers octets vont au lecteur dès qu'ils arrivent.
+- **Une coupure** : le même film est demandé à partir de l'octet atteint (`Range`), après 0,5 s, puis 1, 2, 4… 15 s. Un
+  serveur qui n'envoie rien pendant 10 s au milieu d'un film compte comme une coupure.
+- **Une vraie panne est gardée, pas cachée.** Une fois la réserve jouée, le lecteur reçoit la réponse même du serveur ou la
+  coupure, avec son propre tampon encore devant l'image, et la [reprise](PLAYBACK-RECOVERY.fr.md) se fait comme sans
+  réserve : à partir de là, seul le lecteur demande. En attendant, « occupé » (429, 503) attend son `Retry-After`, un refus
+  (401, 403) est réessayé deux fois, puis toutes les 20 à 30 s, et une fois quand il reste peu ; un fichier absent (404, 410)
+  n'est pas redemandé, ni un serveur dont les 8 dernières connexions n'ont presque rien donné. Tout ce qui peut échouer dans
+  ce fil (un en-tête refusé par le système, plus de mémoire) est une panne de ce genre, jamais la fin de l'application.
+- **Une réponse est vérifiée** : si elle donne une partie du film, la suivante est demandée ; si elle commence plus tôt que
+  demandé, ce qui précède est passé ; si elle est compressée, elle est décompressée.
+- **Un serveur sans `Range`, ou une autre longueur** à la nouvelle demande, après une coupure ou une connexion fermée
+  exprès : le film ne peut pas reprendre sans qu'on le voie. Le lecteur l'apprend une fois la réserve jouée, et fait ce qu'il faisait avant.
+- **Un saut** dans la réserve ne demande rien, même pendant une coupure. En dehors, la requête en cours est arrêtée et la
+  nouvelle part aussitôt. Ce que le film garde derrière l'image rend le retour de 10 s instantané, quand cela tient dans la
+  moitié de la réserve (pas pour les films les plus lourds, où l'avance compte plus).
+- **Un film rouvert** par la reprise, par Réessayer ou par une autre source repart de rien : ce qui a été lu peut être ce qui
+  a échoué. Un nouveau lecteur pour un décodeur bloqué garde la réserve : les premiers octets du film et son index sont mis de
+  côté pour lui, il ouvre donc le film sans rien demander.
+- **Derrière l'application, et après 30 minutes de pause**, la connexion est fermée et toute la mémoire rendue. Derrière
+  l'application, rien n'est demandé, pour le lecteur non plus, jusqu'au retour du spectateur ; le film reprend où il en était.
+- **Sur un réseau au volume compté** (le forfait d'un téléphone), pas plus de 60 s d'avance.
+- **Les règles du lecteur voient ce qu'il faut** : un figement est jugé sur les octets pris par le lecteur, un fournisseur
+  muet sur ceux qui arrivent.
+
+### Remplie par étapes
+
+Un fournisseur qui a coupé un film deux fois limite la durée d'une connexion, ou la lenteur de sa lecture. Dès lors, la
+réserve se remplit aussi vite que possible, la connexion est fermée une fois pleine, et la suivante s'ouvre quand il en reste
+un tiers : un film de 10 Mbit/s demande une connexion toutes les quelques minutes au lieu d'une toutes les 30 secondes, et
+aucune n'est coupée. Seulement si la réserve dure alors une minute ou plus ; un film plus lourd garde sa connexion. Un
+fournisseur qui ne coupe pas garde une seule connexion pour tout le film, lue au plus deux fois plus vite que le film une
+fois 60 s d'avance.
+
+## Où elle est gardée
+
+En mémoire, hors de celle de l'application (`SharedMemory`), que le ramasse-miettes ne voit pas : un quart de ce qu'Android
+a de disponible au-dessus du niveau où il ferme des applications, 384 Mo au plus, rien sous 32 Mo. Cela fait 50 s d'un film à
+65 Mbit/s et plus de 3 minutes d'un film à 15 Mbit/s. Sans cette mémoire (Android 8.0, ou un appareil qui en manque), trois
+morceaux de 2 Mo de l'application portent le film comme il vient.
+
+Android 14 à 17 ne disent plus à une application à l'écran que la mémoire manque : le fil d'exécution regarde donc chaque
+seconde, quel que soit celui qui l'a prise. Sous une fois et demie ce niveau, rien de plus n'est pris, et la moitié est
+rendue si cela dure 10 s ; à ce niveau, la moitié est rendue aussitôt. Le film suivant mesure l'appareil de nouveau.
+
+Rien n'est écrit sur le disque. `CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du
+lecteur ; lire en avance (`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un
+téléchargement.
+
+## Ce qu'elle dit
+
+[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs` et `reserveMb` dans `stats`, `readAhead.cut` pour chaque coupure
+non vue, et `readAhead.low` quand il reste moins de 8 s, avec la raison : `SLOW` (quand il répond, le fournisseur envoie moins
+que ce que le film demande : aucune réserve ne tient) ou `CUTS` (il envoie assez, mais s'absente trop longtemps). Le rapport du
+lecteur dit la même chose.
+
+## Sur Apple
+
+Pas fait. L'équivalent, pour un fichier lu par AVFoundation, serait un `AVAssetResourceLoaderDelegate` qui répond depuis une
+telle réserve ; pour le remux MKV de l'iPhone et de l'iPad, la même réserve sous son lecteur.

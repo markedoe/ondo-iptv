@@ -404,6 +404,38 @@ class MetadataTitles(
         return result.values.toList()
     }
 
+    /**
+     * The titles of these works of TMDb (its id, the keys of its titles, the viewer's language first), each once, in the
+     * works' order, with the work it is ([TrendingMatch.trending]'s id): the one of the closest year, 0 (none) when two are
+     * as close or when a series' year is another's. A work of id 0 (TMDb's not known) finds titles and says nothing of them.
+     */
+    fun matchWorks(works: List<Pair<Int, Collection<String>>>): List<TrendingMatch> {
+        class Found(val match: TrendingMatch, var work: Int = 0, var distance: Int = Int.MAX_VALUE)
+        val found = LinkedHashMap<String, Found>()
+        for ((work, keys) in works) for (key in keys) {
+            val year = parse(key)?.year
+            for (match in match(listOf(key))) {
+                val own = match.trending.year
+                val far = year != null && own != null && !CatalogueMatcher.closeYears(year, own)
+                val known = found.getOrPut(match.id) { Found(match) }
+                if (work == 0 || far) continue
+                val distance = if (year != null && year == own) 0 else 1
+                if (distance < known.distance) {
+                    known.work = work
+                    known.distance = distance
+                } else if (distance == known.distance && work != known.work) {
+                    known.work = 0
+                }
+            }
+        }
+        return found.values.map { it.match.of(it.work) }
+    }
+
+    private fun TrendingMatch.of(work: Int): TrendingMatch = when (this) {
+        is TrendingMatch.MovieMatch -> copy(trending = trending.copy(id = work))
+        is TrendingMatch.SeriesMatch -> copy(trending = trending.copy(id = work))
+    }
+
     /** The rows of each key, in catalogue order: open addressing to a key's first row, then each row's next one. */
     private class RowsByKey(private val keys: LongArray) {
         private val first = IntArray(FilmVersions.capacity(keys.size)) { -1 }
