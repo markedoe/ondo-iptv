@@ -341,6 +341,21 @@ class TelevisionProfilesTest {
         assertEquals("Cancel is beside it", "profileCancel", focusedTag())
     }
 
+    /** No name typed yet, so nothing to save: Down reaches Cancel, never a button that is off. */
+    @Test
+    fun aNewProfilesPageWithoutANameReachesCancel() {
+        start(listOf(me), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
+        openSwitcher()
+        pressUntil(Key.DirectionRight) { focusedTag() == "addProfile" }
+        press(Key.DirectionCenter)
+        waitFor { focusedTag() == "profileName" }
+        pressUntil(Key.DirectionDown) { focusedTag() in setOf("profileSave", "profileCancel") }
+        assertEquals("profileCancel", focusedTag())
+        press(Key.DirectionCenter)
+        waitFor { !exists("profileName") }
+        assertEquals("no profile added", listOf(me.id), repository.state.value.profiles.map { it.id })
+    }
+
     @Test
     fun whoIsWatchingAsksAProfilesPinAndCanAlwaysOpenIt() {
         start(listOf(me, sam), ready = "whoIsWatching")
