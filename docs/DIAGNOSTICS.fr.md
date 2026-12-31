@@ -121,7 +121,7 @@ Les adresses des flux et des playlists, l'hôte, l'identifiant, le mot de passe,
 adresses e-mail, les clés d'API. Les titres, les catégories, les noms des playlists, les recherches et ce qui est regardé
 **sont** envoyés, et l'écran le dit. C'est vérifié en dernier, avant le départ d'un lot (`DiagnosticsJson`) : les hôtes,
 identifiants, valeurs de paramètres et parties de chemin de ce qui a été lu, de toutes les playlists et des clés
-enregistrées dans l'app sont masqués partout où ils apparaîtraient. Dans un titre (`Title`), ce qui ressemble à une
+enregistrées dans l'app, les domaines dont dépend chaque hôte et les hôtes des flux du catalogue sont masqués partout où ils apparaîtraient. Dans un titre (`Title`), ce qui ressemble à une
 adresse, un identifiant, un e-mail ou une clé est masqué aussi, et ses propres signes restent (« Copper Valley: Night /
 Day? »). Toute autre chaîne qui pourrait encore contenir une adresse (`/`, `\`, `@`, `?`, `=`, `&`, `%`, `#`,
 `hôte:port`, `www.`) est remplacée par `[removed]`. Les chaînes du flux lui-même ne sont envoyées que si elles ont la
