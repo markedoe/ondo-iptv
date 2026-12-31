@@ -361,12 +361,7 @@ private fun AwardsBlock(awards: List<AwardRow>, metrics: ShelfMetrics, onAward: 
                 )
                 Column {
                     Text(award.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    val status = when {
-                        award.won -> R.string.award_winner
-                        award.festival -> R.string.award_in_competition
-                        else -> R.string.award_nominated
-                    }
-                    Text(stringResource(status, award.year.toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(award.status, award.year.toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

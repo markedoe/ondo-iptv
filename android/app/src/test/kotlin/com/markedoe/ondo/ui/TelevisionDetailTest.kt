@@ -2,7 +2,14 @@ package com.markedoe.ondo.ui
 
 import android.app.Application
 import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -220,6 +227,28 @@ class TelevisionDetailTest {
         }
         for (given in listOf(null, "", "  ", "trailer", "dQw4w9WgXcQx", "https://example.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/watch?v=short", "https://youtu.be/dQw4w9WgXcQxyz")) {
             assertNull(given, UiMappers.youTubeId(given))
+        }
+    }
+
+    /** The award above the title says what it is of it, as the list of awards does: a nomination never reads as a prize. */
+    @Test
+    fun theHeaderSaysWhetherTheAwardWasWon() {
+        val won = AwardRow("Best Drama", 2024, won = true, festival = false, awardId = "drama")
+        val nominated = won.copy(won = false)
+        val competed = AwardRow("Golden Prize", 2023, won = false, festival = true, awardId = "prize")
+        var page by mutableStateOf<@Composable () -> Unit>({})
+        compose.setContent { OndoTheme { TelevisionFrame { page() } } }
+        for ((award, status) in listOf(won to "Winner, 2024", nominated to "Nominated, 2024", competed to "In competition, 2023")) {
+            for (screen in listOf<@Composable () -> Unit>(
+                { TvSeriesDetailScreen(seriesState().copy(awards = listOf(award)), DetailActions()) },
+                { TvMovieDetailScreen(movieState().copy(awards = listOf(award)), DetailActions()) },
+            )) {
+                page = screen
+                compose.waitForIdle()
+                val said = award.name + " · " + status
+                compose.onNode(hasText(said) and hasAnyAncestor(hasTestTag("headerAward")), useUnmergedTree = true).assertExists()
+                compose.onNode(hasText(said) and hasAnyAncestor(hasTestTag("awards")), useUnmergedTree = true).assertExists()
+            }
         }
     }
 }
