@@ -940,7 +940,7 @@ class FilmVersions private constructor(
         ): List<VersionChoice> {
             if (versions.isEmpty()) return emptyList()
             val tags = labelTags(versions, categoryName)
-            val known = versions.map { movie -> specs(movie.id)?.takeUnless { it.isEmpty } }
+            val known = versions.mapIndexed { i, movie -> specs(movie.id)?.takeUnless { it.isEmpty }?.labelled(tags[i]) }
             val groups = LinkedHashMap<Triple<List<VersionTag>, String?, String>, MutableList<Int>>()
             for (i in versions.indices) groups.getOrPut(Triple(tags[i], container(versions[i]), nameKey(versions[i].name))) { ArrayList() }.add(i)
             // Versions whose known specs differ (4K measured, 1080p measured) are two chips, whatever their names.
@@ -972,7 +972,9 @@ class FilmVersions private constructor(
             words: VersionWords = VersionWords(),
             specs: (String) -> StreamSpecs? = { null },
         ): List<String> =
-            labels(versions, labelTags(versions, categoryName), versions.map { movie -> specs(movie.id)?.takeUnless { it.isEmpty } }, words)
+            labelTags(versions, categoryName).let { tags ->
+                labels(versions, tags, versions.mapIndexed { i, movie -> specs(movie.id)?.takeUnless { it.isEmpty }?.labelled(tags[i]) }, words)
+            }
 
         /** Where a chip's sound goes: after its picture's words, before its language. */
         private val SOUND_SLOT = VersionAspect.CODEC.ordinal * 2 + 1
