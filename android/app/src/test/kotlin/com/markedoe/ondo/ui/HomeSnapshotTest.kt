@@ -773,6 +773,31 @@ class HomeSnapshotTest {
     }
 
     /**
+     * Once TMDb answered for the catalogue's releases, coming back on screen (from a channel, a film) looks for them no
+     * more: neither the catalogue's titles nor the store are gone through again.
+     */
+    @Test
+    fun theReleasesOnceAnsweredAreNotLookedForAgainOnEachReturn() {
+        val later = Fixtures.NOW + 400 * DAY
+        var rounds = 0
+        start(
+            storeWithATitleToAsk(later), now = later, carousel = false, kept = false, http = Tmdb(answers = true),
+            after = { viewModel ->
+                val first = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                waitUntil { keptHome.isFile }
+                first.cancel()
+                repeat(2) {
+                    val again = viewModel.viewModelScope.launch { viewModel.fillCarouselReleases() }
+                    Thread.sleep(OndoViewModel.CAROUSEL_FILL_DELAY_MS + 500)
+                    again.cancel()
+                }
+                rounds = viewModel.carouselRounds.get()
+            },
+        )
+        assertEquals("rounds over the catalogue", 1, rounds)
+    }
+
+    /**
      * TMDb out of reach while the release dates are asked: nothing was answered, a carousel may still come at a later
      * try, and the Home without one is not kept (asking, failing, then keeping it all the same would be the same early
      * keep).

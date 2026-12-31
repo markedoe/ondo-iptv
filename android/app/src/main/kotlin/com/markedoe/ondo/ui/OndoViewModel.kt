@@ -363,6 +363,7 @@ class OndoViewModel(
      * ([workedOutHome]): it is worked out once more, and kept as it then is.
      */
     private fun settleCarousel(content: PlaylistContent) {
+        carouselAsked.done(content)
         if (carouselSettledFor === content) return
         carouselSettledFor = content
         if (state.value.content === content && lastHome?.hero.isNullOrEmpty()) carouselVersion.value += 1
@@ -404,7 +405,7 @@ class OndoViewModel(
             state.activePlaylist?.let { playlist ->
                 com.markedoe.ondo.ui.tv.TvPlaylistStatus(
                     name = playlist.name,
-                    updatedAt = state.content.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
+                    updatedAt = state.fetchedAt.takeIf { it > 0 && !state.content.isEmpty },
                     now = 0L,
                     refreshing = state.isLoading,
                     failed = !state.isLoading && state.error != null,
@@ -1315,7 +1316,7 @@ class OndoViewModel(
             .map { PrepareInput(it.settings.prepareAhead && it.settings.tmdbToken != null && !it.tmdbRefused, it.content) }
             .distinctUntilChanged { old, new -> old.on == new.on && old.content === new.content }
             .collectLatest { input ->
-                if (!input.on) return@collectLatest
+                if (!input.on || preparedAhead.isRecent(input.content)) return@collectLatest
                 // Not while the app is still starting or the catalogue is being shown.
                 delay(PREPARE_START_DELAY_MS)
                 val now = clock()
@@ -1326,6 +1327,7 @@ class OndoViewModel(
                 }
                 try {
                     val askedBefore = repository.titlesAskedAhead.get()
+                    val unansweredBefore = repository.titlesAheadUnanswered.get()
                     titles.forEachIndexed { index, item ->
                         val details = details(state.value, item)
                         val title = details?.title?.takeIf { it.isNotBlank() } ?: item.title
@@ -1335,11 +1337,39 @@ class OndoViewModel(
                         if (repository.titlesAskedAhead.get() != askedBefore) fetchingAhead.value = index + 1 to titles.size
                         repository.prepareTmdbMetadata(item.key, item is ShowcaseItem.SeriesItem, details?.tmdbId, title, year, changedAt = item.addedAt)
                     }
+                    if (repository.titlesAheadUnanswered.get() == unansweredBefore) preparedAhead.done(input.content)
                 } finally {
                     fetchingAhead.value = null
                 }
             }
     }
+
+    /**
+     * A round over the whole catalogue ([prepareAhead], [fillCarouselReleases]) that got all its answers: the caller stops
+     * and starts these each time Ondo leaves the screen and comes back (from the player, dozens of times an evening), and
+     * the same round again would sort every title and read the store for nothing.
+     */
+    private inner class Round {
+        @Volatile private var last: Triple<PlaylistContent, String?, Long>? = null
+
+        fun done(content: PlaylistContent) {
+            last = Triple(content, state.value.settings.tmdbToken, clock())
+        }
+
+        fun isRecent(content: PlaylistContent): Boolean =
+            last.let { it != null && it.first === content && it.second == state.value.settings.tmdbToken && clock() - it.third in 0 until ROUND_AGAIN_MS }
+
+        /** The catalogue left: not held in memory for a round that says nothing any more. */
+        fun forget() {
+            last = null
+        }
+    }
+
+    private val preparedAhead = Round()
+    private val carouselAsked = Round()
+
+    /** How many times the carousel's candidates were looked for in the catalogue (the tests). */
+    @VisibleForTesting internal val carouselRounds = AtomicInteger()
 
     private class PrepareInput(val on: Boolean, val content: PlaylistContent)
 
@@ -1357,9 +1387,10 @@ class OndoViewModel(
             .map { PrepareInput(it.settings.tmdbToken != null && !it.tmdbRefused && !UiMappers.carouselHidden(it), it.content) }
             .distinctUntilChanged { old, new -> old.on == new.on && old.content === new.content }
             .collectLatest { input ->
-                if (!input.on) return@collectLatest
+                if (!input.on || carouselAsked.isRecent(input.content)) return@collectLatest
                 // Home draws first.
                 delay(CAROUSEL_FILL_DELAY_MS)
+                carouselRounds.incrementAndGet()
                 val current = state.value
                 val now = clock()
                 val asked = withContext(computation) {
@@ -1505,6 +1536,9 @@ class OndoViewModel(
 
         /** The longest a tab is watched to be worked out ahead ([workOut]). */
         private const val WORK_OUT_LIMIT_MS = 60_000L
+
+        /** How long a round over the catalogue that got its answers is not done again ([Round]). */
+        const val ROUND_AGAIN_MS = 6 * 3_600_000L
 
         /** The carousel's candidates read at most, and the wait before asking about them (see [fillCarouselReleases]). */
         const val CAROUSEL_CANDIDATES = 2_000
