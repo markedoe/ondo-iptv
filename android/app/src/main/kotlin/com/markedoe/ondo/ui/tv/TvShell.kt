@@ -250,9 +250,13 @@ fun TvNavigationFrame(
                     }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown) {
+                            // Down and OK go into the page, to the item it waits for: only moving along the bar gives it up.
                             bar.page?.memory?.moved = true
                             when (event.key) {
-                                Key.DirectionLeft, Key.DirectionRight -> bar.browsing = true
+                                Key.DirectionLeft, Key.DirectionRight -> {
+                                    bar.browsing = true
+                                    bar.page?.memory?.viewerMoved()
+                                }
                                 Key.DirectionDown -> bar.browsing = false
                                 else -> Unit
                             }
@@ -318,7 +322,7 @@ fun TvNavigationFrame(
         // On Home's bar, Back does nothing: Ondo stays open (the remote's Home button leaves it). On a category's page,
         // Back is the page's own: back to the page before.
         BackHandler(enabled = showBar && tabPage) {
-            bar.page?.memory?.moved = true
+            bar.page?.memory?.viewerMoved()
             if (barHasFocus && atHome) {
                 return@BackHandler
             } else if (barHasFocus) {
