@@ -33,7 +33,7 @@ object PlaybackBuffer {
      * the buffer in the app's memory: too large, it leaves the memory nearly full, collected again and again, until Android
      * stops the app; too small, each cut of the provider shows. So:
      * - half of what is left at most, and a sixth of the memory (64 MB of 384) stays free above the buffer;
-     * - 5/16 of the memory at most (120 MB of 384, 15 s of a 65 Mb/s film, 67 s at 15 Mb/s), 48 MB on a small one: some
+     * - 5/16 of the memory at most (120 MB of 384, 15 s of a 65 Mb/s film; under 20 Mb/s, Media3's own 50 s), 48 MB on a small one: some
      *   providers cut the connection every 30 s, and take 1 to 12 s to answer again;
      * - a twelfth of the memory at least, whatever is left (32 MB of 384, 4 s of a 65 Mb/s film: with less a film plays
      *   from hand to mouth), and never less than Media3's smallest buffer nor more than its own.

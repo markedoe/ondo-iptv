@@ -43,7 +43,7 @@ class BlockingCollection(val stoppedMs: Long, val beforeBytes: Long, val afterBy
  * could give then tries a little more ([tryMore]), whose blocks bring the collection that tells.
  */
 @OptIn(UnstableApi::class)
-class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
+class BufferRoom(private var patience: Int = PATIENCE, private val read: () -> HeapReading = HeapReading::now) {
     val allocator = DefaultAllocator(/* trimOnReset = */ false, C.DEFAULT_BUFFER_SEGMENT_SIZE)
 
     /** The bytes the buffer may hold now. Written on the main thread, read on the player's. */
@@ -53,12 +53,19 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
 
     private var last: HeapReading? = null
 
-    /** A lower limit the last collection asked for: it needs the next one to agree. */
-    private var lower: Int? = null
+    /** The looks so far ([sample]). */
+    private var looks = 0
 
-    /** Looks in a row without a collection, and how many are waited for before more is tried. */
+    /** A lower limit the last collection asked for, and when: it needs the next one to agree, soon ([TOGETHER]). */
+    private var lower: Int? = null
+    private var lowerAt = 0
+
+    /** Looks with a full buffer since the last collection; more is tried after [patience] of them. */
     private var calm = 0
-    private var patience = PATIENCE
+
+    /** The memory as it was when more was wanted and it had no room for it: said once until the next collection. */
+    private var full: HeapReading? = null
+    private var fullSaid = false
 
     /** The limit before more was tried; null while it is one a collection, or the opening, gave. */
     private var triedFrom: Int? = null
@@ -66,6 +73,10 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
     /** The screen closes: the blocks its player gives back go. */
     @Volatile
     private var closed = false
+
+    /** Paused for long ([rest]). */
+    @Volatile
+    private var resting = false
 
     private val heldBytes: Long get() = allocator.totalBytesAllocated.toLong() + allocator.unusedBytesAllocated
 
@@ -84,12 +95,20 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         val before = last ?: return null
         val now = read()
         last = now
-        if (closed) {
-            allocator.trim()
-        } else if (now.collections != null && now.collections != before.collections) {
-            measured(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes))
-        } else {
-            tryMore(now)
+        looks += 1
+        if (!closed) {
+            if (now.collections != null && now.collections != before.collections) {
+                measured(PlaybackBuffer.targetBytes(now.maxBytes, now.usedBytes - heldBytes))
+            } else {
+                tryMore(now)
+            }
+        }
+        // The film gives its blocks back one by one after a lower limit, and the allocator keeps them: Media3 sets its
+        // target to the largest buffer each time tracks are chosen. Not for the little each loading goes over the limit:
+        // those blocks would be dropped and made again all along the film.
+        when {
+            closed || resting -> keep(0)
+            heldBytes > limitBytes + OVERSHOOT_BYTES -> keep(limitBytes)
         }
         val stoppedMs = (now.blockingMs ?: return null) - (before.blockingMs ?: return null)
         return if (now.blocking != before.blocking) BlockingCollection(stoppedMs, before.usedBytes, now.usedBytes) else null
@@ -97,33 +116,43 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
 
     private fun measured(room: Int) {
         val known = triedFrom ?: limitBytes
-        val asked = lower
+        val asked = lower?.takeIf { looks - lowerAt <= TOGETHER }
         lower = null
         val next = when {
             room >= known + STEP_BYTES -> room
             room > known - STEP_BYTES -> known
-            asked == null -> known.also { lower = room }
+            asked == null -> known.also {
+                lower = room
+                lowerAt = looks
+            }
             else -> maxOf(asked, room)
         }
         // More was tried for nothing: the next time comes later, so that a memory really full is not collected for it.
         if (triedFrom != null) patience = if (next > known) PATIENCE else minOf(patience * 2, MOST_PATIENCE)
         triedFrom = null
         calm = 0
+        full = null
+        fullSaid = false
         if (next != limitBytes) set(next)
     }
 
     /**
      * No collection for a while and the buffer full at a limit chosen when the memory was: what the app gave up since is
      * not known, and a film that plays from its own blocks may bring no collection for long. A few megabytes more, in
-     * steps, within what the memory has free: Android collects in the background as they are taken. Never asked for
-     * outright, which would cost the film its processor time.
+     * steps, a twelfth of the memory staying free: Android collects in the background as they are taken. Never asked for
+     * outright, which would cost the film its processor time; never on a small memory.
      */
     private fun tryMore(now: HeapReading) {
+        if (resting || now.collections == null || now.maxBytes < LEAST_MEMORY_TRIED || limitBytes >= PlaybackBuffer.mostBytes(now.maxBytes)) return
+        if (allocator.totalBytesAllocated < limitBytes - FEW_BYTES) return
         calm += 1
-        if (calm < patience || now.collections == null || limitBytes >= PlaybackBuffer.mostBytes(now.maxBytes)) return
         val from = triedFrom ?: limitBytes
-        val full = allocator.totalBytesAllocated >= limitBytes - FEW_BYTES
-        if (!full || limitBytes + STEP_BYTES > from + TRIED_BYTES || now.usedBytes + STEP_BYTES > now.maxBytes - now.maxBytes / 24) return
+        if (calm < patience || limitBytes + STEP_BYTES > from + TRIED_BYTES) return
+        if (now.usedBytes + STEP_BYTES > now.maxBytes - maxOf(now.maxBytes / 12, LEAST_FREE_BYTES)) {
+            if (!fullSaid) full = now
+            fullSaid = true
+            return
+        }
         triedFrom = from
         calm = patience - BETWEEN_STEPS
         set(limitBytes + STEP_BYTES)
@@ -131,10 +160,18 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
 
     private fun set(bytes: Int) {
         limitBytes = bytes
-        // The blocks not in use beyond it go now, the others as the film plays them.
+        // The blocks not in use beyond it go now, the others as the film plays them ([sample]).
+        keep(bytes)
+    }
+
+    /** No more blocks than [bytes], in use and not: those not in use go. */
+    private fun keep(bytes: Int) {
         allocator.setTargetBufferSize(bytes)
         allocator.trim()
     }
+
+    /** Live diagnostics: the memory when it had no room to try more, once until the next collection; else null. */
+    fun takeFull(): HeapReading? = full.also { full = null }
 
     /**
      * The room of the player built next, this one's just released: this room, unless blocks are still out. A player whose
@@ -143,19 +180,29 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
     fun next(): BufferRoom {
         if (!closed && allocator.totalBytesAllocated <= FEW_BYTES) return this
         close()
-        return BufferRoom(read)
+        return BufferRoom(patience, read)
     }
 
     /** The screen closes, its player stopped or released: no block is kept, nor those still to come back ([trimIfClosed]). */
     fun close() {
         closed = true
-        allocator.setTargetBufferSize(0)
-        allocator.trim()
+        keep(0)
     }
 
-    /** The player stopped, on its own thread: what it gave back goes if the screen closes. */
-    fun trimIfClosed() {
-        if (closed) allocator.trim()
+    /** The film has been paused for long, its player stopped: its blocks go to the rest of the app, until [wake]. */
+    fun rest() {
+        resting = true
+        keep(0)
+    }
+
+    /** A player opens what it plays, on its own thread. */
+    fun wake() {
+        resting = false
+    }
+
+    /** The player stopped, on its own thread: what it gave back goes if the screen closes or the film rests. */
+    fun trimIfUnused() {
+        if (closed || resting) keep(0)
     }
 
     companion object {
@@ -165,8 +212,18 @@ class BufferRoom(private val read: () -> HeapReading = HeapReading::now) {
         /** Blocks still out after a release, too few to matter to the next player; a buffer this close to its limit is full. */
         const val FEW_BYTES = 1024 * 1024
 
+        /** Media3 asks whether to go on loading once per megabyte, for each of the streams it loads. */
+        const val OVERSHOOT_BYTES = 4 * 1024 * 1024
+
         /** Tried at most without a collection: more than Android lets a memory grow between two. */
         const val TRIED_BYTES = 32 * 1024 * 1024
+
+        /** Always left free by what is tried, and the memory under which nothing is. */
+        const val LEAST_FREE_BYTES = 16L * 1024 * 1024
+        const val LEAST_MEMORY_TRIED = 256L * 1024 * 1024
+
+        /** One minute of looks: collections further apart do not confirm each other. */
+        const val TOGETHER = 120
 
         /** Looks come twice a second: 10 s of calm before more is tried, 5 s between steps, 5 min at most when it brings nothing. */
         const val PATIENCE = 20
@@ -184,6 +241,16 @@ internal object BufferDiagnostics {
             DiagEvent.MEMORY_BLOCKED, "stoppedMs" to collected.stoppedMs, "beforeMb" to collected.beforeBytes / MB, "afterMb" to collected.afterBytes / MB,
             "playing" to player.playWhenReady, "positionMs" to player.currentPosition, "aheadMs" to player.totalBufferedDuration,
             "bufferMb" to room.allocator.totalBytesAllocated / MB, "limitMb" to room.limitBytes / MB,
+        )
+    }
+
+    /** The buffer is full at a limit under its best, and the memory too: no room to try more. */
+    fun full(diagnostics: DiagnosticsSink, player: ExoPlayer, heap: HeapReading, room: BufferRoom) {
+        if (!diagnostics.isOn) return
+        diagnostics.event(
+            DiagEvent.MEMORY_FULL, "usedMb" to heap.usedBytes / MB, "maxMb" to heap.maxBytes / MB,
+            "bufferMb" to room.allocator.totalBytesAllocated / MB, "limitMb" to room.limitBytes / MB,
+            "positionMs" to player.currentPosition, "aheadMs" to player.totalBufferedDuration,
         )
     }
 

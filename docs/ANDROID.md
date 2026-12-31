@@ -232,7 +232,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   (`player/TrackPreferences.kt`), separate buffers for live TV and for movies & series, never more than half of
   the memory the app has left nor 5/16 of it all (120 MB of 384, 15 s of a 65 Mb/s film), a sixth staying free but never less than a
   twelfth (32 MB), chosen again after each collection (lowered only when two in a row agree; after 10 s without one, a full buffer takes a few
-  megabytes more, which brings it), its blocks kept from one opening to the next, so that a provider's cuts stay unseen and
+  megabytes more, which brings it, a twelfth staying free), its blocks kept from one opening to the next and given back after
+  half an hour of pause (Play opens the film again where it was), so that a provider's cuts stay unseen and
   a 4K film does not fill a TV box's memory (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
   size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),

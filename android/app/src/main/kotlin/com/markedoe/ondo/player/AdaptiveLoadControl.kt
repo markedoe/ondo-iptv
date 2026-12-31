@@ -28,19 +28,22 @@ class AdaptiveLoadControl(
     private val room: BufferRoom? = null,
     private val onRaised: () -> Unit = {},
 ) : LoadControl {
-    override fun onPrepared(playerId: PlayerId) = base.onPrepared(playerId)
+    override fun onPrepared(playerId: PlayerId) {
+        room?.wake()
+        base.onPrepared(playerId)
+    }
 
     override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection?>) =
         base.onTracksSelected(parameters, trackGroups, trackSelections)
 
     override fun onStopped(playerId: PlayerId) {
         base.onStopped(playerId)
-        room?.trimIfClosed()
+        room?.trimIfUnused()
     }
 
     override fun onReleased(playerId: PlayerId) {
         base.onReleased(playerId)
-        room?.trimIfClosed()
+        room?.trimIfUnused()
     }
 
     override fun getAllocator(playerId: PlayerId): Allocator = base.getAllocator(playerId)

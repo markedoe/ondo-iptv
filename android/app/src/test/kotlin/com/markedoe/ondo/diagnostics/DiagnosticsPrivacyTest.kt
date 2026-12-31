@@ -251,6 +251,7 @@ class DiagnosticsPrivacyTest {
         androidx.media3.exoplayer.ExoPlayer.Builder(ApplicationProvider.getApplicationContext()).build().run {
             com.markedoe.ondo.player.StuckSamples.tell(session, this, com.markedoe.ondo.player.StuckPlayer.Verdict.STUCK)
             com.markedoe.ondo.player.BufferDiagnostics.collected(session, this, com.markedoe.ondo.player.BlockingCollection(2_950, 364L shl 20, 279L shl 20), com.markedoe.ondo.player.BufferRoom())
+            com.markedoe.ondo.player.BufferDiagnostics.full(session, this, com.markedoe.ondo.player.HeapReading(370L shl 20, 384L shl 20), com.markedoe.ondo.player.BufferRoom())
             release()
         }
 

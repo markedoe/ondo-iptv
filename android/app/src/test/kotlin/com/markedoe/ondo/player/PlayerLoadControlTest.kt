@@ -141,7 +141,7 @@ class PlayerLoadControlTest {
             used = 165 * MB
             memory
         }
-        val room = BufferRoom(::look).also { it.open() }
+        val room = BufferRoom { look() }.also { it.open() }
         assertEquals(32 * MB, room.limitBytes.toLong())
         room.sample()
         assertEquals("half of the 219 MB left", 219 * MB / 2, room.limitBytes.toLong())
@@ -192,6 +192,136 @@ class PlayerLoadControlTest {
         assertTrue("within what the memory has", full.max() <= 64)
         assertEquals("the size known to fit, most of the time", 32, full.sorted()[full.size / 2])
         assertTrue("tried ${collected() - 10} times in 10 minutes", collected() - 10 in 1..8)
+    }
+
+    /** A room of 384 MB of memory at its best, 120 MB, its blocks taken by the film. */
+    private class Filled(val room: BufferRoom, val blocks: ArrayDeque<androidx.media3.exoplayer.upstream.Allocation>) {
+        /** The film plays: its blocks go back until [bytes] are left. */
+        fun playedDownTo(bytes: Long) {
+            while (room.allocator.totalBytesAllocated > bytes) room.allocator.release(blocks.removeFirst())
+        }
+    }
+
+    private fun filled(room: BufferRoom): Filled {
+        val control = playerLoadControl(bufferSeconds = 0, isLive = false, room = room) {}
+        control.onPrepared(playerId)
+        // Media3 sets the allocator's own target here, to its largest buffer.
+        control.onTracksSelected(parameters(0), TrackGroupArray.EMPTY, emptyArray())
+        val blocks = ArrayDeque<androidx.media3.exoplayer.upstream.Allocation>()
+        while (room.allocator.totalBytesAllocated < room.limitBytes) blocks += room.allocator.allocate()
+        return Filled(room, blocks)
+    }
+
+    /** A lower limit gives its memory back: the blocks the film returns are not kept, though Media3 would. */
+    @Test
+    fun aLowerLimitGivesItsBlocksBackAsTheFilmPlays() {
+        heap = HeapReading(usedBytes = 100 * MB, maxBytes = 384 * MB, collections = 10)
+        val film = filled(room())
+        assertEquals(120 * MB, film.room.limitBytes.toLong())
+        for (collection in 11L..12L) {
+            heap = HeapReading(usedBytes = 383 * MB + 120 * MB, maxBytes = 384 * MB, collections = collection)
+            film.room.sample()
+        }
+        assertEquals(32 * MB, film.room.limitBytes.toLong())
+        film.playedDownTo(80 * MB)
+        film.room.sample()
+        assertEquals("over the limit: none is kept", 0, film.room.allocator.unusedBytesAllocated)
+        film.playedDownTo(32 * MB)
+        film.room.sample()
+        assertEquals(0, film.room.allocator.unusedBytesAllocated)
+        film.playedDownTo(20 * MB)
+        film.room.sample()
+        assertEquals("the film's own, used again", 12 * MB, film.room.allocator.unusedBytesAllocated.toLong())
+    }
+
+    /** More was tried and the collection says no: what was tried goes back. */
+    @Test
+    fun aTryForNothingGivesItsBlocksBack() {
+        heap = HeapReading(usedBytes = 320 * MB, maxBytes = 384 * MB, collections = 10)
+        val room = room()
+        val film = filled(room)
+        repeat(BufferRoom.PATIENCE) { room.sample() }
+        assertEquals("tried", 40 * MB, room.limitBytes.toLong())
+        while (room.allocator.totalBytesAllocated < room.limitBytes) film.blocks += room.allocator.allocate()
+        heap = HeapReading(usedBytes = 360 * MB, maxBytes = 384 * MB, collections = 11)
+        room.sample()
+        assertEquals("for nothing", 32 * MB, room.limitBytes.toLong())
+        film.playedDownTo(32 * MB)
+        room.sample()
+        assertEquals(0, room.allocator.unusedBytesAllocated)
+    }
+
+    /** A twelfth of the memory stays free, 16 MB at least, and a small memory is never tried; a full one is said, once. */
+    @Test
+    fun moreIsNeverTriedInAMemoryNearlyFull() {
+        heap = HeapReading(usedBytes = 345 * MB, maxBytes = 384 * MB, collections = 10)
+        val room = room()
+        filled(room)
+        repeat(200) { room.sample() }
+        assertEquals("345 and 8 would leave less than 32 MB", 32 * MB, room.limitBytes.toLong())
+        assertEquals(345 * MB, room.takeFull()?.usedBytes)
+        repeat(200) { room.sample() }
+        assertNull("once", room.takeFull())
+        heap = HeapReading(usedBytes = 370 * MB, maxBytes = 384 * MB, collections = 11)
+        repeat(200) { room.sample() }
+        assertEquals("again after a collection", 370 * MB, room.takeFull()?.usedBytes)
+
+        heap = HeapReading(usedBytes = 160 * MB, maxBytes = 192 * MB, collections = 10)
+        val small = room()
+        val limit = small.limitBytes
+        filled(small)
+        repeat(200) { small.sample() }
+        assertEquals("a small memory", limit, small.limitBytes)
+        assertNull(small.takeFull())
+    }
+
+    /** Only a full buffer waits for more: one that fills, or empties in a cut, has other needs. */
+    @Test
+    fun onlyAFullBufferCountsTheCalm() {
+        heap = HeapReading(usedBytes = 320 * MB, maxBytes = 384 * MB, collections = 10)
+        val room = room()
+        val film = filled(room)
+        film.playedDownTo(20 * MB)
+        repeat(200) { room.sample() }
+        while (room.allocator.totalBytesAllocated < room.limitBytes) film.blocks += room.allocator.allocate()
+        repeat(BufferRoom.PATIENCE - 1) { room.sample() }
+        assertEquals(32 * MB, room.limitBytes.toLong())
+        room.sample()
+        assertEquals(40 * MB, room.limitBytes.toLong())
+    }
+
+    /** Two collections far apart do not confirm each other: each may have come at a bad moment. */
+    @Test
+    fun twoCollectionsFarApartDoNotLowerTheBuffer() {
+        heap = HeapReading(usedBytes = 100 * MB, maxBytes = 384 * MB, collections = 10)
+        val room = room()
+        heap = HeapReading(usedBytes = 330 * MB, maxBytes = 384 * MB, collections = 11)
+        repeat(BufferRoom.TOGETHER + 1) { room.sample() }
+        heap = HeapReading(usedBytes = 330 * MB, maxBytes = 384 * MB, collections = 12)
+        room.sample()
+        assertEquals(120 * MB, room.limitBytes.toLong())
+        heap = HeapReading(usedBytes = 330 * MB, maxBytes = 384 * MB, collections = 13)
+        room.sample()
+        assertEquals("two together do", 32 * MB, room.limitBytes.toLong())
+    }
+
+    /** A new room after a player that hangs waits as long as the one before had learned to. */
+    @Test
+    fun aNewRoomKeepsWhatTriesForNothingTaught() {
+        heap = HeapReading(usedBytes = 320 * MB, maxBytes = 384 * MB, collections = 10)
+        val before = room()
+        filled(before)
+        repeat(BufferRoom.PATIENCE) { before.sample() }
+        heap = HeapReading(usedBytes = 352 * MB, maxBytes = 384 * MB, collections = 11)
+        before.sample()
+        heap = HeapReading(usedBytes = 320 * MB, maxBytes = 384 * MB, collections = 11)
+        val next = before.next().also { it.open() }
+        assertTrue(next !== before)
+        filled(next)
+        repeat(2 * BufferRoom.PATIENCE - 1) { next.sample() }
+        assertEquals(32 * MB, next.limitBytes.toLong())
+        next.sample()
+        assertEquals(40 * MB, next.limitBytes.toLong())
     }
 
     /**
