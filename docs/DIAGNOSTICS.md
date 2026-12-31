@@ -87,7 +87,7 @@ disk, and a session begins with them, their `t` below zero.
 | `recovery.retry`, `recovery.step` | all | a retry and its `delayMs`; the step taken once the wait is over |
 | `watchdog` | all | the samples saw a stall: `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | all | the source questions and changes, by kind (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
-| `live.decision` | Android | what a channel that stopped does (`LiveRecovery`): `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (the wait before a reconnection or the next address), `count` and `of` (the reconnections of a channel with one address; with several, all the channel's openings), `played` |
+| `live.decision` | all | what a channel that stopped does (`LiveRecovery`; `LiveReconnects` on Apple): `cause` (ended, failed, tooLong; behindWindow on Android, stalled on Apple), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (the wait before a reconnection or the next address), `count` and `of` (the reconnections of a channel with one address; with several, all the channel's openings), `played` |
 | `player.seek` | Android | `ms` until the player is ready again, `toMs` |
 | `startup` | Android | a moment of the launch: `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (since the process started), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue: the saved one read; playlist; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling`; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, each step (`readMs`, `loadMs`: download and reading, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
@@ -147,7 +147,7 @@ rows marked "all" above, without a title or any other name. What differs:
 - An error is where it comes from and its number (`NSURL -1011`), in `code` and `causes`; `load.error` has `code` and
   `http`. VLC does not say why it failed (`VLC 0`), and gives no bitrate and no end of what is loaded.
 - `format.chosen` has `track` and `bitrate`; `tracks` has the count of audio and subtitle tracks; `recovery.error` has
-  no `retryAfterS`; `stats` has no `receivedBps`, `loading`, `loadingMs` or `loads`; `video.firstFrame` has no field.
+  no `retryAfterS`; a channel has `live.decision` and no `recovery.*` event; `stats` has no `receivedBps`, `loading`, `loadingMs` or `loads`; `video.firstFrame` has no field.
 
 **No title, login or address** holds by the types: an event is made of numbers, the app's own enums, error numbers, versions and models
 of a checked shape and a stream's hash, never of a free string (`DiagEvent`). `DiagnosticsPrivacyTests` makes one event of

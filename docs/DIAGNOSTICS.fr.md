@@ -92,7 +92,7 @@ Apple](#iphone-ipad-et-mac) est plus bas.
 | `recovery.retry`, `recovery.step` | tous | un nouvel essai et son `delayMs` ; l'étape faite une fois l'attente finie |
 | `watchdog` | tous | les échantillons ont vu un blocage : `action`, `fault` (NOT_STARTED, STALLED), `positionMs`, `receivedBytes` |
 | `source.prompt`, `source.accept`, `source.keepTrying`, `source.switch` | tous | les questions et changements de source, par type (SAME_VERSION, QUALITY, LANGUAGE, original), `reason`, `positionMs` |
-| `live.decision` | Android | ce que fait une chaîne qui s'est arrêtée (`LiveRecovery`) : `cause` (ended, failed, behindWindow, tooLong), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (l'attente avant une reconnexion ou l'adresse suivante), `count` et `of` (les reconnexions d'une chaîne à une adresse ; avec plusieurs, toutes les ouvertures de la chaîne), `played` |
+| `live.decision` | tous | ce que fait une chaîne qui s'est arrêtée (`LiveRecovery` ; `LiveReconnects` sur Apple) : `cause` (ended, failed, tooLong ; behindWindow sur Android, stalled sur Apple), `step` (Reconnect, BackToLiveEdge, NextAddress, Error), `afterMs` (l'attente avant une reconnexion ou l'adresse suivante), `count` et `of` (les reconnexions d'une chaîne à une adresse ; avec plusieurs, toutes les ouvertures de la chaîne), `played` |
 | `player.seek` | Android | `ms` jusqu'à ce que le lecteur soit prêt, `toMs` |
 | `startup` | Android | un moment du lancement : `mark` (ready, home kept shown, first screen, catalogue read, home rows, home whole…), `sinceStartMs` (depuis le départ du processus), `tookMs` |
 | `refresh.start`, `refresh.end` | Android | `refresh` (catalogue : celui enregistré est lu ; playlist ; guide), `trigger` (launch, playlistChanged, viewer, stale, missing, add, sync, afterPlayback, catalogue), `playing`, `scrolling` ; `result` (ok, kept, none, failed, canceled, heldForPlayback), `totalMs`, chaque étape (`readMs`, `loadMs` : téléchargement et lecture, `namesMs`, `indexMs`, `saveMs`), `downloadMs`, `requests`, `bytes`, `channels`, `movies`, `series`, `categories`, `programs`, `cause`, `http` |
@@ -157,7 +157,7 @@ L'édition TestFlight interne a le même interrupteur, les mêmes codes et le m�
 - Une erreur est son origine et son numéro (`NSURL -1011`), dans `code` et `causes` ; `load.error` a `code` et `http`.
   VLC ne dit pas pourquoi il a échoué (`VLC 0`) et ne donne ni débit ni fin de ce qui est chargé.
 - `format.chosen` a `track` et `bitrate` ; `tracks` a le nombre de pistes audio et de sous-titres ; `recovery.error` n'a
-  pas `retryAfterS` ; `stats` n'a ni `receivedBps`, ni `loading`, ni `loadingMs`, ni `loads` ; `video.firstFrame` n'a
+  pas `retryAfterS` ; une chaîne a `live.decision` et aucun événement `recovery.*` ; `stats` n'a ni `receivedBps`, ni `loading`, ni `loadingMs`, ni `loads` ; `video.firstFrame` n'a
   aucun champ.
 
 **Ni titre, ni identifiant, ni adresse** : les types l'assurent. Un événement est fait de nombres, des énumérations de l'app, de numéros d'erreur,

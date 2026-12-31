@@ -238,7 +238,7 @@ struct PlayerView: View {
 
     // MARK: - Overlays
 
-    /// A film or an episode that stopped (docs/PLAYBACK-RECOVERY.md): what recovery is doing, the question about another
+    /// What stopped (docs/PLAYBACK-RECOVERY.md): what recovery, or a channel, is doing, the question about another
     /// source and the notice of a change. None of them stops the picture or hides the controls.
     @ViewBuilder
     private var recoveryOverlay: some View {
