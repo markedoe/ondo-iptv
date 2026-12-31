@@ -222,6 +222,25 @@ class UiMappersTest {
         assertEquals("Film · 6 oct. · ★ 7,8", hero.first { it.item.title == "Northern Lights" }.meta)
     }
 
+    /**
+     * A title's score is one, wherever Home shows it: the carousel's facts, the frame's header with the focus on its
+     * poster, and the poster's badge; what TMDb said this time, else what the device kept of it.
+     */
+    @Test
+    fun aTitlesTmdbScoreIsTheSameInTheCarouselTheHeaderAndItsBadge() {
+        val kept = Fixtures.kept().mapValues { (_, title) -> title.copy(voteAverage = 7.04, voteCount = 100) }
+        val answered = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, kept).hero.first().item.key
+        val state = Fixtures.state().copy(tmdbRatings = mapOf(answered to TmdbRating(6.96, 200)))
+        val badges = UiMappers.posterScores(state, kept, Locale.US)
+        val hero = UiMappers.home(state, labels, Fixtures.NOW, kept).hero
+        assertTrue(hero.size > 1)
+        for (page in hero) {
+            val badge = badges.getValue(page.item.key)
+            assertEquals("${page.item.title}: the header", badge, UiMappers.titleHeader(state, page.item, kept[page.item.key], Locale.US).tmdbRating)
+            assertTrue("${page.item.title}: the badge says $badge, the carousel ${page.meta}", "TMDb $badge (" in page.meta)
+        }
+    }
+
     /** Both ratings side by side: the provider's, then TMDb's with its number of votes when TMDb gave them. */
     @Test
     fun aRatingShowsItsVotesWhenTmdbGaveThem() {
@@ -230,7 +249,7 @@ class UiMappersTest {
         val key = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.item.key
         val state = Fixtures.state().copy(tmdbRatings = mapOf(key to TmdbRating(7.346, 12345)))
         assertEquals("Movie · 6 Oct · ★ 7.8 · TMDb 7.3 (12,345)", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta)
-        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · Drama", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
+        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · TMDb 7.0 (100) · Drama", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
         val french = UiMappers.home(state, Labels("Film", "Série", Locale.FRANCE), Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta
         assertTrue(french, french.matches(Regex("Film · 6 oct\\. · ★ 7,8 · TMDb 7,3 \\(12[\\s\\u00A0\\u202F]345\\)")))
         assertNull(UiMappers.ratingFact(null, null, Locale.US))

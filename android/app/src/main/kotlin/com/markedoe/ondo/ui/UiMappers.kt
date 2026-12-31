@@ -643,7 +643,8 @@ object UiMappers {
     fun progress(entry: WatchEntry?): WatchProgress? =
         entry?.takeIf { it.duration > 0 }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
 
-    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels): String {
+    /** The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device [kept] too. */
+    fun meta(item: ShowcaseItem, state: OndoState, labels: Labels, kept: TitleMetadata? = null): String {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
@@ -653,7 +654,7 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
-            ratingFact(details?.rating ?: item.rating, tmdbRating(state, item), labels.locale),
+            ratingFact(details?.rating ?: item.rating, (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }, labels.locale),
             // Last: a line too short for it all cuts the genre, never the rating.
             genre,
         ).joinToString(" · ")
@@ -664,13 +665,13 @@ object UiMappers {
      * goes by it: "Movie · 3 Nov · ★ 7.8 · Drama"; a series says why it is there, "Series · New episode · 3 Nov · …"
      * (its latest episode or season, not the year it started). Without a known day, [meta].
      */
-    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?): String {
-        val day = releaseDay ?: return meta(item, state, labels)
+    fun heroMeta(item: ShowcaseItem, state: OndoState, labels: Labels, releaseDay: Long?, kept: TitleMetadata? = null): String {
+        val day = releaseDay ?: return meta(item, state, labels, kept)
         val date = runCatching { java.time.format.DateTimeFormatter.ofPattern(labels.dayMonth, labels.locale) }
             .getOrElse { java.time.format.DateTimeFormatter.ofPattern("d MMM", labels.locale) }
             .format(java.time.LocalDate.ofEpochDay(day))
         val year = item.year?.toString()
-        val facts = meta(item, state, labels).split(" · ").toMutableList()
+        val facts = meta(item, state, labels, kept).split(" · ").toMutableList()
         val released = if (item is ShowcaseItem.SeriesItem) listOf(labels.newEpisode, date) else listOf(date)
         // The year, right after the kind, gives way to the day.
         if (year != null && facts.getOrNull(1) == year) facts.removeAt(1)
@@ -703,7 +704,7 @@ object UiMappers {
                 is ShowcaseItem.MovieItem -> item.movie.plot
                 is ShowcaseItem.SeriesItem -> item.series.plot
             }
-            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item)), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
+            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
         }
         val channelsById = visibleChannels(state, hidden).associateBy { it.id }
         val favoriteChannels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }
