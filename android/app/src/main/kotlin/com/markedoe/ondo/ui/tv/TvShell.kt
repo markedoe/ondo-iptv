@@ -13,7 +13,6 @@ import com.markedoe.ondo.ui.shortAgeSamples
 import com.markedoe.ondo.ui.updatedAgoText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -211,7 +210,8 @@ fun TvNavigationFrame(
     Box(Modifier.fillMaxSize()) {
         // The pages start at the screen's top, under the bar: Down from the bar goes to them by name ([below]), as
         // nothing of theirs lies wholly below it.
-        Box(Modifier.fillMaxSize().focusRequester(pages).focusGroup()) {
+        // Left and Right never leave the page for the bar: Up does.
+        Box(Modifier.fillMaxSize().focusRequester(pages).keepsToItsLine()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalTvTopBar provides if (showBar) bar else null, content = content)
         }
         if (showBar) {
@@ -257,7 +257,7 @@ fun TvNavigationFrame(
                     .focusProperties {
                         onEnter = { if (requestedFocusDirection != FocusDirection.Enter) runCatching { requester(selectedTag).requestFocus() } }
                     }
-                    .focusGroup()
+                    .keepsToItsLine()
                     .selectableGroup()
                     .testTag("topBar"),
                 horizontalArrangement = Arrangement.spacedBy(BAR_GAP),

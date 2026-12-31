@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +46,7 @@ import com.markedoe.ondo.ui.tv.upToTheSortChip
 import com.markedoe.ondo.ui.tv.TV_GRID_COLUMNS
 import com.markedoe.ondo.ui.tv.KeptForTheRemote
 import com.markedoe.ondo.ui.tv.LocalTvTopBar
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** What a value of a movie's or a series' page stands for: an award, a festival, a year, a genre. */
 enum class BrowseKind { AWARD, FESTIVAL, YEAR, GENRE }
@@ -96,7 +99,9 @@ fun BrowseScreen(
         label = title.takeIf { inTheBar },
         sort = TvSortChoice(sort, onSort).takeIf { inTheBar },
     ) { modifier, top, posterOnly ->
+        val grid = rememberLazyGridState()
         LazyVerticalGrid(
+            state = grid,
             // On a TV under the header, five across, as a category's grid.
             columns = if (posterOnly) GridCells.Fixed(TV_GRID_COLUMNS) else GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
             contentPadding = PaddingValues(start = metrics.gutter, top = top, end = metrics.gutter, bottom = 32.dp),
@@ -116,6 +121,7 @@ fun BrowseScreen(
                         actions = { SortButton(sort, onSort) },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                         windowInsets = WindowInsets(0),
+                        modifier = Modifier.keepsToItsLine(),
                     )
                 }
             }
@@ -127,8 +133,8 @@ fun BrowseScreen(
                     }
                 }
             }
-            titles(R.string.movies, state.movies, onOpen, facts.takeUnless { posterOnly }, posterOnly, first = true)
-            titles(R.string.series, state.series, onOpen, facts.takeUnless { posterOnly }, posterOnly, first = state.movies.isEmpty())
+            titles(R.string.movies, state.movies, onOpen, facts.takeUnless { posterOnly }, posterOnly, grid, first = true)
+            titles(R.string.series, state.series, onOpen, facts.takeUnless { posterOnly }, posterOnly, grid, first = state.movies.isEmpty())
             // On a TV, the festival after the titles: Down from the bar goes straight to the first poster.
             if (inTheBar) state.festival?.let { festival -> fullWidth { FestivalLink(festival, onFestival) } }
             if (state.movies.isEmpty() && state.series.isEmpty()) {
@@ -160,7 +166,7 @@ private fun FestivalLink(festival: String, onFestival: (String) -> Unit) {
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 /** [posters] under their [title]; Up from the first row of the [first] titles reaches the page's sort chips. */
-private fun LazyGridScope.titles(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, facts: Map<String, PosterFacts>?, posterOnly: Boolean, first: Boolean) {
+private fun LazyGridScope.titles(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, facts: Map<String, PosterFacts>?, posterOnly: Boolean, grid: LazyGridState, first: Boolean) {
     if (posters.isEmpty()) return
     fullWidth { Text(stringResource(title), style = MaterialTheme.typography.titleLarge) }
     itemsIndexed(posters, key = { _, it -> it.key }) { index, item ->
@@ -168,7 +174,7 @@ private fun LazyGridScope.titles(title: Int, posters: List<ShowcaseItem>, onOpen
             item,
             width = null,
             onClick = { onOpen(item) },
-            modifier = if (first && index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier,
+            modifier = Modifier.keepsToItsLine(grid, item.key).then(if (first && index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier),
             showsTitle = !posterOnly,
             facts = facts?.get(item.key),
             showsFacts = facts != null,

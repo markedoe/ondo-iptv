@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.markedoe.ondo.ui.tv.isTelevision
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChipDefaults
@@ -95,6 +96,7 @@ import com.markedoe.ondo.ui.tv.TvGridScrolling
 import com.markedoe.ondo.ui.tv.KeptForTheRemote
 import com.markedoe.ondo.ui.tv.LocalTvTopBar
 import androidx.compose.ui.unit.Dp
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 import kotlinx.coroutines.flow.first
 
 data class CategoryRow(val category: MediaCategory, val items: List<ShowcaseItem>) {
@@ -407,8 +409,10 @@ fun PosterGridScreen(
         val leaveField = rememberLeaveField()
         BoxWithConstraints(modifier) {
             val bottom = if (posterOnly) tvGridBottomRoom(maxWidth, maxHeight, metrics.gutter, GRID_GAP, top) else 32.dp
+            val gridState = rememberLazyGridState()
             val grid: @Composable () -> Unit = {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = if (posterOnly) GridCells.Fixed(TV_GRID_COLUMNS) else GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
                     contentPadding = PaddingValues(start = metrics.gutter, top = top, end = metrics.gutter, bottom = bottom),
                     horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
@@ -429,7 +433,7 @@ fun PosterGridScreen(
                                 windowInsets = WindowInsets(0),
                                 // One stop as wide as the filter for Up from the posters: the filter, right above them, comes
                                 // first, rather than the small Back button standing over the first column.
-                                modifier = Modifier.focusGroup(),
+                                modifier = Modifier.keepsToItsLine().focusGroup(),
                             )
                         }
                         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -455,7 +459,7 @@ fun PosterGridScreen(
                             width = null,
                             onClick = { onOpen(item) },
                             // Up from the first row: the sort chips above it, from any column.
-                            modifier = if (index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier,
+                            modifier = Modifier.keepsToItsLine(gridState, item.key).then(if (index < TV_GRID_COLUMNS) Modifier.upToTheSortChip() else Modifier),
                             showsTitle = !posterOnly,
                             facts = facts?.get(item.key),
                             showsFacts = facts != null && !posterOnly,

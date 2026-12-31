@@ -67,8 +67,10 @@ import com.markedoe.ondo.ui.model.ChannelRow
 import com.markedoe.ondo.ui.tv.LocalHeldOk
 import com.markedoe.ondo.ui.tv.TvChip
 import com.markedoe.ondo.ui.tv.TvRow
+import com.markedoe.ondo.ui.tv.aloneOnItsLine
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.focusMemory
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 data class LiveUiState(
     val categories: List<MediaCategory> = emptyList(),
@@ -140,6 +142,7 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .testTag("liveChips")
+                        .keepsToItsLine()
                         .onFocusChanged { onChoices = it.hasFocus }
                         // Up from the channels reaches the choice shown, not the chip that happens to lie above.
                         .focusProperties {
@@ -217,6 +220,8 @@ fun LiveScreen(state: LiveUiState, actions: LiveActions) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth(listWidth)
+                    // Beside the list is the channel shown large: nothing there to go to.
+                    .aloneOnItsLine()
                     // A remote: the frame shows the channel; holding OK toggles My List, as a long press does.
                     .focusFrame(RoundedCornerShape(12.dp), grow = 1.02f)
                     .focusMemory("channel:${row.channel.id}", initial = index == 0 && !onChoices)

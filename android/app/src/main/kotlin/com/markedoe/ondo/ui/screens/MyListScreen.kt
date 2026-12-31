@@ -61,6 +61,7 @@ import com.markedoe.ondo.ui.model.PersonRow
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** What My List shows: its movies, its series, its channels, its people or its collections. */
 enum class MyListKind { MOVIES, SERIES, CHANNELS, PEOPLE, COLLECTIONS }
@@ -94,8 +95,9 @@ class MyListActions(
 fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions) {
     val metrics = rememberShelfMetrics()
     var naming by rememberSaveable { mutableStateOf(false) }
+    val grid = rememberTabGridState()
     LazyVerticalGrid(
-        state = rememberTabGridState(),
+        state = grid,
         columns = GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
         contentPadding = PaddingValues(start = metrics.gutter, top = tvTopBarSpace(), end = metrics.gutter, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,7 +125,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
                 MyListKind.PEOPLE to R.string.people,
                 MyListKind.COLLECTIONS to R.string.collections,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().keepsToItsLine()) {
                 options.forEachIndexed { index, (value, label) ->
                     SegmentedButton(selected = kind == value, onClick = { actions.onKind(value) }, shape = SegmentedButtonDefaults.itemShape(index, options.size)) {
                         Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -135,7 +137,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
             MyListKind.MOVIES, MyListKind.SERIES -> {
                 val items = if (kind == MyListKind.MOVIES) state.movies else state.series
                 items(items, key = { it.key }) { item ->
-                    CompositionLocalProvider(LocalShowsMyList provides true) { PosterCard(item, width = null, onClick = { actions.onOpen(item) }, showsTitle = true) }
+                    CompositionLocalProvider(LocalShowsMyList provides true) { PosterCard(item, width = null, onClick = { actions.onOpen(item) }, modifier = Modifier.keepsToItsLine(grid, item.key), showsTitle = true) }
                 }
             }
             MyListKind.CHANNELS -> items(state.channels, key = { it.channel.id }, span = { GridItemSpan(maxLineSpan) }) { row ->
@@ -153,7 +155,7 @@ fun MyListScreen(state: MyListUiState, kind: MyListKind, actions: MyListActions)
                     }
                 }
             }
-            MyListKind.PEOPLE -> items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }) }
+            MyListKind.PEOPLE -> items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }, modifier = Modifier.keepsToItsLine(grid, "person:${person.name}")) }
             MyListKind.COLLECTIONS -> collectionRows(state.collections, onOpen = actions.onOpenCollection, onNew = { naming = true })
         }
         val empty = when (kind) {

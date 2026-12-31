@@ -86,7 +86,7 @@ fun TvCategoriesScreen(state: CategoriesUiState, type: ContentType, filter: Stri
                     onValueChange = actions.onFilter,
                     placeholder = stringResource(R.string.filter_categories),
                     leadingIcon = Icons.Rounded.Search,
-                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().testTag("categoriesFilter"),
+                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().aloneOnItsLine().testTag("categoriesFilter"),
                 )
             }
             if (state.tags.isNotEmpty()) {
@@ -130,7 +130,7 @@ fun TvCategoriesScreen(state: CategoriesUiState, type: ContentType, filter: Stri
                     val wordField = remember { FocusRequester() }
                     Row(
                         // From the rows above or below, the remote lands on the field, not on Add beside it.
-                        Modifier.padding(horizontal = 12.dp).entersOn(wordField),
+                        Modifier.padding(horizontal = 12.dp).keepsToItsLine().entersOn(wordField),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -153,7 +153,7 @@ fun TvCategoriesScreen(state: CategoriesUiState, type: ContentType, filter: Stri
             item(key = "types") {
                 val chosen = remember { FocusRequester() }
                 // The remote enters the row on the kind shown.
-                Row(Modifier.padding(horizontal = 12.dp).entersOn(chosen), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp).keepsToItsLine().entersOn(chosen), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf(ContentType.MOVIE to R.string.movies, ContentType.SERIES to R.string.series, ContentType.LIVE to R.string.live_tv).forEach { (value, label) ->
                         TvChoiceButton(
                             selected = type == value,
@@ -167,7 +167,7 @@ fun TvCategoriesScreen(state: CategoriesUiState, type: ContentType, filter: Stri
             if (state.categories.isNotEmpty()) {
                 item(key = "all") {
                     val first = remember { FocusRequester() }
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).entersOn(first), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).keepsToItsLine().entersOn(first), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvActionButton(onClick = { actions.onAll(false) }, modifier = Modifier.focusRequester(first).testTag("showAll")) { Text(stringResource(R.string.show_all), maxLines = 1) }
                         TvActionButton(onClick = { actions.onAll(true) }, modifier = Modifier.testTag("hideAll")) { Text(stringResource(R.string.hide_all), maxLines = 1) }
                     }

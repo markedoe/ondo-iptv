@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -39,12 +40,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -364,6 +367,44 @@ private fun Modifier.grownFrame(focused: Boolean, shape: Shape, grow: Float, fra
             scaleY = scale
         }
         .border(3.dp, color, shape)
+}
+
+/**
+ * A line of items beside each other on a TV (a row of cards, a line of buttons or chips): Left and Right move along it
+ * and stop at its ends. Without it, Compose takes them past an end to whatever reaches further that way anywhere on the
+ * page, a line above or below or the top bar. [left] or [right] false: that way out leads somewhere (Settings' sections,
+ * left of its rows). Elsewhere, nothing.
+ */
+fun Modifier.keepsToItsLine(left: Boolean = true, right: Boolean = true): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    val kept = listOfNotNull(FocusDirection.Left.takeIf { left }, FocusDirection.Right.takeIf { right })
+    focusProperties { onExit = { if (requestedFocusDirection in kept) cancelFocusChange() } }.focusGroup()
+}
+
+/** An item alone on its line on a TV (a channel of a list, with nothing to focus beside it): Left and Right do nothing. */
+fun Modifier.aloneOnItsLine(): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        left = FocusRequester.Cancel
+        right = FocusRequester.Cancel
+    }
+}
+
+/**
+ * The item [key] of [grid] on a TV: Left and Right stop at the two ends of its line, a last line that is not full
+ * included ([keepsToItsLine], for a grid, whose lines have no container of their own). Its place is read when the remote
+ * moves, never as the grid scrolls.
+ */
+fun Modifier.keepsToItsLine(grid: LazyGridState, key: Any): Modifier = composed {
+    if (!isTelevision()) return@composed this
+    focusProperties {
+        Snapshot.withoutReadObservation {
+            val shown = grid.layoutInfo.visibleItemsInfo
+            val own = shown.firstOrNull { it.key == key } ?: return@withoutReadObservation
+            if (shown.none { it.row == own.row && it.column < own.column }) start = FocusRequester.Cancel
+            if (shown.none { it.row == own.row && it.column > own.column }) end = FocusRequester.Cancel
+        }
+    }
 }
 
 /**

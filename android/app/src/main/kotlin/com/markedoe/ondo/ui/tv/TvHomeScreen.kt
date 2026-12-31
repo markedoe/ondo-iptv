@@ -603,7 +603,7 @@ private fun TvHero(
                     page.plot?.takeIf { it.isNotBlank() }?.let { HeroPlot(it, Modifier.weight(1f, fill = false)) }
                 }
                 Row(
-                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp),
+                    Modifier.takesNoRoom(compact).graphicsLayer { alpha = if (compact) 0f else 1f }.padding(top = 18.dp).keepsToItsLine(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -846,7 +846,7 @@ private fun TvTagSuggestion(suggestion: TagSuggestion, actions: HomeActions) {
     ) {
         Text(stringResource(R.string.tag_suggestion_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(pluralStringResource(R.plurals.tag_suggestion_message, count, count, kept), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Answered, the suggestion goes with the button that has the focus: Home takes the focus back (focusMemory).
             TvActionButton(onClick = { actions.onAcceptSuggestion(suggestion) }, modifier = Modifier.focusMemory("suggestion-keep").testTag("keepMyLanguages")) { Text(stringResource(R.string.keep_only_these)) }
             TvActionButton(onClick = actions.onChooseCategories, modifier = Modifier.focusMemory("suggestion-choose")) { Text(stringResource(R.string.choose)) }

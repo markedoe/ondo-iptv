@@ -277,7 +277,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   reach of the remote (`TvSettingsScreen.kt`; Delete asks first, starting on Cancel), cards that rise with a soft shadow and a sheen on focus and
   rows peeking past the right edge; the other pages are the Compose screens within the TV's safe area
   (48 × 27 dp). A focus that comes back to the card left (`FocusMemory`) and enters each page by itself
-  (`FocusEntry`), rows scrolled to a third of the way. Player: its own controls for the remote over Media3's video
+  (`FocusEntry`), rows scrolled to a third of the way. Left and Right move along a line and stop at its ends, on every page (`keepsToItsLine`). Player: its own controls for the remote over Media3's video
   view (`player/TvPlayerControls.kt`, `player/PlayerControls.kt`): large round buttons, a progress bar whose target moves
   in growing steps and is reached once the remote stops (one seek per move), Subtitles, Audio, Speed and More panels
   with the tracks named by language (`player/TrackChoices.kt`), hidden 5 s after the last key while playing; OK

@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -76,6 +78,7 @@ import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.TvTextInput
 import com.markedoe.ondo.ui.tv.isTelevision
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 
 /** A collection in My List: its name, how many items of the current playlist it holds, and whether every profile shares it. */
 data class CollectionRow(val id: String, val name: String, val count: Int, val shared: Boolean = false)
@@ -139,7 +142,9 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
     fun share(on: Boolean) {
         if (on) actions.onShare(true) else unsharing = true
     }
+    val grid = rememberLazyGridState()
     LazyVerticalGrid(
+        state = grid,
         columns = GridCells.Adaptive(if (metrics.compact) 108.dp else 150.dp),
         contentPadding = PaddingValues(start = metrics.gutter, end = metrics.gutter, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -181,6 +186,7 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 windowInsets = WindowInsets(0),
+                modifier = Modifier.keepsToItsLine(),
             )
         }
         if (state.canShare) {
@@ -194,15 +200,15 @@ fun CollectionScreen(state: CollectionUiState, actions: CollectionActions) {
                 )
             }
         }
-        posters(R.string.movies, state.movies, actions.onOpen)
-        posters(R.string.series, state.series, actions.onOpen)
+        posters(R.string.movies, state.movies, actions.onOpen, grid)
+        posters(R.string.series, state.series, actions.onOpen, grid)
         if (state.channels.isNotEmpty()) {
             fullWidth { Text(stringResource(R.string.channels), style = MaterialTheme.typography.titleLarge) }
             items(state.channels, key = { it.channel.id }, span = { GridItemSpan(maxLineSpan) }) { row -> ChannelLine(row, actions.onPlayChannel) }
         }
         if (state.people.isNotEmpty()) {
             fullWidth { Text(stringResource(R.string.people), style = MaterialTheme.typography.titleLarge) }
-            items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }) }
+            items(state.people, key = { "person:${it.name}" }) { person -> PersonTile(person, onClick = { actions.onPerson(person.name) }, modifier = Modifier.keepsToItsLine(grid, "person:${person.name}")) }
         }
         if (state.isEmpty) {
             fullWidth {
@@ -372,10 +378,10 @@ internal fun CollectionNameField(name: String, onName: (String) -> Unit, onConfi
 
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
-private fun LazyGridScope.posters(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit) {
+private fun LazyGridScope.posters(title: Int, posters: List<ShowcaseItem>, onOpen: (ShowcaseItem) -> Unit, grid: LazyGridState) {
     if (posters.isEmpty()) return
     fullWidth { Text(stringResource(title), style = MaterialTheme.typography.titleLarge) }
-    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, showsTitle = true) }
+    items(posters, key = { it.key }) { item -> PosterCard(item, width = null, onClick = { onOpen(item) }, modifier = Modifier.keepsToItsLine(grid, item.key), showsTitle = true) }
 }
 
 @Composable

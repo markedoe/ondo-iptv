@@ -71,7 +71,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                     onValueChange = { draft.name = it },
                     label = stringResource(R.string.selection_name),
                     placeholder = title,
-                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().testTag("selectionName"),
+                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).fillMaxWidth().aloneOnItsLine().testTag("selectionName"),
                 )
             }
             item(key = "tabs") {
@@ -87,7 +87,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                     subtitle = stringResource(if (draft.all) R.string.selection_all_tags_on else R.string.selection_all_tags_off),
                     checked = draft.all,
                     onChange = { draft.all = it },
-                    modifier = Modifier.widthIn(max = 760.dp).testTag("selectionAll"),
+                    modifier = Modifier.widthIn(max = 760.dp).aloneOnItsLine().testTag("selectionAll"),
                 )
             }
             for ((group, tags) in state.groups) {
@@ -105,7 +105,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
                 }
             }
             item(key = "buttons") {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp).keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     TvActionButton(
                         onClick = { actions.onSave(draft.name.trim(), draft.tags, draft.all, draft.tabs) },
                         enabled = draft.canSave,
@@ -129,7 +129,7 @@ fun TvSelectionScreen(state: SelectionUiState, actions: SelectionActions) {
 private fun ChipGroup(title: String, chips: @Composable () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = TvTokens.Accent, modifier = Modifier.padding(bottom = 8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
+        FlowRow(Modifier.keepsToItsLine(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { chips() }
     }
 }
 

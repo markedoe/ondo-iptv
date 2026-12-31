@@ -33,6 +33,7 @@ import com.markedoe.ondo.R
 import com.markedoe.ondo.data.Reminder
 import com.markedoe.ondo.diagnostics.PageMark
 import com.markedoe.ondo.diagnostics.PageState
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 import java.util.Date
 
 /** The programmes the viewer will be reminded of, soonest first. */
@@ -45,6 +46,7 @@ fun RemindersScreen(reminders: List<Reminder>, onRemove: (Reminder) -> Unit, onB
     LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).testTag("remindersList"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             TopAppBar(
+                modifier = Modifier.keepsToItsLine(),
                 title = { Text(stringResource(R.string.reminders)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back)) }

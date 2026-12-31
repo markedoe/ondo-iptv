@@ -1,7 +1,6 @@
 package com.markedoe.ondo.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
@@ -394,7 +393,7 @@ fun TvHeaderAbove(
                                         chipsFocused = it.hasFocus
                                         if (!it.hasFocus) sortChip.fromFirstRow = false
                                     }
-                                    .focusGroup(),
+                                    .keepsToItsLine(),
                                 sortModifier = Modifier.onGloballyPositioned { chip = it },
                             )
                         }

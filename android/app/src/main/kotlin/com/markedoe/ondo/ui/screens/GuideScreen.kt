@@ -89,6 +89,7 @@ import com.markedoe.ondo.ui.components.ChannelLogo
 import com.markedoe.ondo.ui.components.rememberShelfMetrics
 import com.markedoe.ondo.ui.tv.focusFrame
 import com.markedoe.ondo.ui.tv.focusMemory
+import com.markedoe.ondo.ui.tv.keepsToItsLine
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -169,6 +170,7 @@ fun GuideScreen(state: GuideUiState, actions: GuideActions) {
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             windowInsets = WindowInsets(0),
+            modifier = Modifier.keepsToItsLine(),
         )
         if (!state.hasGuide && !state.isLoading) {
             Column(Modifier.padding(horizontal = metrics.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -186,7 +188,7 @@ fun GuideScreen(state: GuideUiState, actions: GuideActions) {
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(state.rows, key = { _, it -> it.channel.id }) { index, row ->
-                Row(Modifier.height(64.dp)) {
+                Row(Modifier.height(64.dp).keepsToItsLine()) {
                     ChannelCell(row.channel, channelWidth) { actions.onPlay(row.channel) }
                     Programmes(row, state, now, hourWidth, scroll, timeFormat, first = index == 0) { selected = row.channel to it }
                 }
