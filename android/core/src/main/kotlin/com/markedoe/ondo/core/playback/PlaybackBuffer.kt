@@ -30,20 +30,23 @@ object PlaybackBuffer {
 
     /**
      * Bytes of video and sound the player may keep ahead, from what the app's memory has left without them. Media3 keeps
-     * the buffer in the app's memory, and a memory nearly full is cleaned again and again with the whole app stopped, the
-     * film with it (up to 3 s each time on a TV box), until Android stops the app. So:
+     * the buffer in the app's memory: too large, it leaves the memory nearly full, collected again and again, until Android
+     * stops the app; too small, each cut of the provider shows. So:
      * - half of what is left at most, and a sixth of the memory (64 MB of 384) stays free above the buffer;
-     * - 3/16 of the memory at most (72 MB of 384, 9 s of a 65 Mb/s film, 23 s at 25 Mb/s), 48 MB on a small one: a
-     *   provider's cuts are over in 1 to 7 s, more would only fill the memory;
+     * - 5/16 of the memory at most (120 MB of 384, 15 s of a 65 Mb/s film, 67 s at 15 Mb/s), 48 MB on a small one: some
+     *   providers cut the connection every 30 s, and take 1 to 12 s to answer again;
      * - a twelfth of the memory at least, whatever is left (32 MB of 384, 4 s of a 65 Mb/s film: with less a film plays
      *   from hand to mouth), and never less than Media3's smallest buffer nor more than its own.
      */
     fun targetBytes(maxHeapBytes: Long, usedHeapBytes: Long): Int {
         val left = maxHeapBytes - usedHeapBytes
-        val most = maxOf(48L * 1024 * 1024, maxHeapBytes * 3 / 16).coerceAtMost(MAX_TARGET_BYTES.toLong())
+        val most = mostBytes(maxHeapBytes).toLong()
         val least = maxOf(MIN_TARGET_BYTES.toLong(), maxHeapBytes / 12).coerceAtMost(most)
         return minOf(left / 2, left - maxHeapBytes / 6).coerceIn(least, most).toInt()
     }
+
+    /** The largest [targetBytes] of a memory of [maxHeapBytes], however empty. */
+    fun mostBytes(maxHeapBytes: Long): Int = maxOf(48L * 1024 * 1024, maxHeapBytes * 5 / 16).coerceAtMost(MAX_TARGET_BYTES.toLong()).toInt()
 
     /** The setting that applies: live channels have theirs, movies, episodes and catch-up the other. */
     fun setting(isLive: Boolean, live: Int, vod: Int): Int = if (isLive) live else vod

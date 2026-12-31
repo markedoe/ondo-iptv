@@ -4,7 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.HangGuard
@@ -16,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,9 +77,33 @@ class LiveDiagnosticsIndicatorEverySurfaceTest(private val surface: String) {
         compose.waitUntil(timeoutMillis = 15_000) { indicators() > 0 }
         assertEquals("$surface: one indicator", 1, indicators())
 
+        if (surface.startsWith("player")) coversNothing()
+
         live.turnOff()
         settle()
         assertEquals("$surface: none once it is off", 0, indicators())
+    }
+
+    /** The player's texts and buttons stay clear of it: with the controls, and on a TV with More beside them (a phone's opens over all). */
+    private fun coversNothing() {
+        val controls = if (surface.contains("-tv")) "tvPlayerControls" else "phonePlayerControls"
+        scenario!!.onActivity { (it as PlayerActivity).controls.show() }
+        compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithTag(controls, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        clear("the controls")
+        if (!surface.contains("-tv")) return
+        compose.onNodeWithTag("tvMore", useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        clear("More")
+    }
+
+    private fun clear(open: String) {
+        val sign = compose.onNodeWithTag("liveDiagIndicator", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val drawn = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) or hasClickAction(), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { node -> generateSequence(node) { it.parent }.none { it.config.getOrNull(SemanticsProperties.TestTag) == "liveDiagIndicator" } }
+            // What takes the whole screen (the touches of the picture, the sheet's veil) draws nothing under it.
+            .filter { it.size.width < it.layoutInfo.coordinates.findRootCoordinates().size.width || it.size.height < it.layoutInfo.coordinates.findRootCoordinates().size.height / 2 }
+        assertTrue("$surface, $open: something is drawn", drawn.size > 2)
+        for (node in drawn) assertFalse("$surface, $open: over ${node.config}", node.boundsInWindow.overlaps(sign))
     }
 
     companion object {

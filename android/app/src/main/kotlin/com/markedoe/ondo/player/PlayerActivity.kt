@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -371,7 +372,8 @@ class PlayerActivity : ComponentActivity() {
     private val television by lazy { resources.configuration.isTelevision }
 
     /** The player's own controls, on a TV and on a phone: shown, their panel, what the player does. */
-    private val controls: PlayerControls by lazy {
+    @VisibleForTesting
+    internal val controls: PlayerControls by lazy {
         PlayerControls(lifecycleScope) { shown ->
             // On a TV, Back hides the controls before it leaves; on a phone it leaves.
             hideControlsOnBack.isEnabled = shown && television
@@ -796,9 +798,15 @@ class PlayerActivity : ComponentActivity() {
                     // In picture in picture too, as a dot alone: nothing is sent unseen.
                     if (diagnosing != null) {
                         LiveDiagnosticsIndicator(
-                            if (inPictureInPicture) Modifier.align(Alignment.BottomStart).padding(4.dp)
-                            else Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(16.dp),
+                            when {
+                                inPictureInPicture -> Modifier.align(Alignment.BottomStart).padding(4.dp)
+                                // Where nothing else is drawn: on a TV above the title, the clock and the panels; on a phone
+                                // at the edge, between the title's bar and the buttons in the middle.
+                                television -> Modifier.align(Alignment.TopCenter).padding(top = 3.dp)
+                                else -> Modifier.align(BiasAlignment(1f, -0.44f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)
+                            },
                             compact = inPictureInPicture,
+                            thin = television,
                         )
                     }
                     // What recovery is doing, said without taking the remote or stopping anything.

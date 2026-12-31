@@ -106,7 +106,7 @@ class StuckPlayer {
         private const val PLAYS_AGAIN = 6
 
         /**
-         * Samples come twice a second: further apart than this, the app itself was stopped (its memory being collected,
+         * Samples come twice a second: further apart than this, the app itself was stopped (its memory read or collected,
          * the device asleep), the player with it, and that time says nothing of the player.
          */
         private const val MAX_GAP_MS = 1_000L
