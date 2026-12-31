@@ -408,6 +408,40 @@ final class RefreshHoldTests: XCTestCase {
         XCTAssertTrue(hold.waitingSince.isEmpty, "it ran")
     }
 
+    /// The address or the login of a playlist changed on another device while something plays, open here or not, then the
+    /// app is closed: the catalogue kept is the old address's, however recent, and the next launch downloads the new one's.
+    func testAnAddressChangedBySyncIsDownloadedAtTheNextLaunch() async throws {
+        let (first, playlist, base) = try await opened()
+        let other = Playlist(name: "Other", source: .remote(base.appending(path: "other.m3u")), autoRefreshHours: 24)
+        await first.addSyncedPlaylists([other])
+        try await settle { first.playlists.last?.lastRefreshedAt != nil }
+        // Checked a moment ago, unchanged.
+        await first.refreshContent(of: playlist, silent: true)
+        XCTAssertNotNil(first.checkedUnchangedAt[playlist.id.uuidString])
+        play(item(.movie, playlist), in: first)
+        for (id, path) in [(playlist.id, "moved.m3u"), (other.id, "moved-other.m3u")] {
+            var changed = try XCTUnwrap(first.playlists.first { $0.id == id })
+            XCTAssertFalse(first.needsRefresh(changed), path)
+            changed.source = .remote(base.appending(path: path))
+            await first.updatePlaylist(changed, recordsSyncChange: false)
+            XCTAssertTrue(first.needsRefresh(try XCTUnwrap(first.playlists.first { $0.id == id })), path)
+        }
+
+        provider.hasSecondFilm = true
+        let asked = provider.server.requests.count
+        let model = AppModel(storageRoot: first.userStore.directory.deletingLastPathComponent(), secrets: first.secrets,
+                             reminderScheduler: InMemoryReminderScheduler())
+        models.append(model)
+        await model.bootstrap()
+        try await settle { model.content.movies.count == 2 }
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertTrue(provider.server.requests.dropFirst(asked).contains { $0.path == "/moved.m3u" })
+        await model.activate(try XCTUnwrap(model.playlists.last))
+        try await settle { model.content.movies.count == 2 && model.contentPlaylistID == other.id }
+        XCTAssertEqual(model.content.movies.count, 2)
+        XCTAssertTrue(provider.server.requests.contains { $0.path == "/moved-other.m3u" })
+    }
+
     /// A playlist never downloaded, opened while something plays (picture in picture): the screen says what it waits for,
     /// without a progress indicator, and the playlist loads afterwards.
     func testAPlaylistOpenedForTheFirstTimeWaitsAndSaysSo() async throws {

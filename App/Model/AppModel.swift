@@ -681,7 +681,13 @@ final class AppModel {
         guard let position = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         let previous = playlists[position]
         var playlist = playlist
-        if fresh != nil { playlist.lastRefreshedAt = Date() }
+        if fresh != nil {
+            playlist.lastRefreshedAt = Date()
+        } else if Self.reachesProviderDifferently(previous, playlist) {
+            // The catalogue kept is the old address's: due until the new one's is here, even if the app is closed first.
+            playlist.lastRefreshedAt = nil
+            forgetChecks(of: playlist.id)
+        }
         playlists[position] = playlist
         savePlaylists()
         if recordsSyncChange { notePlaylistEditedForSync(from: previous, to: playlist) }
