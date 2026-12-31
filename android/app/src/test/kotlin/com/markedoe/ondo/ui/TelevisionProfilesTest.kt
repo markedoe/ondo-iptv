@@ -214,14 +214,30 @@ class TelevisionProfilesTest {
      * the profile in use: no switch of the viewer's, so the screen stays as it is, the focus where it was.
      */
     @Test
-    fun aProfileRenamedBySyncLeavesTheScreenAndTheFocus() {
+    fun aProfileRenamedBySyncLeavesTheScreenAndTheFocus() = renamedBySync {
+        pressUntil(Key.DirectionDown) { !heroPlayFocused() && focusedNode() != null }
+        press(Key.DirectionDown)
+    }
+
+    /** The same on a tab, on a card that is not its first. */
+    @Test
+    fun aProfileRenamedBySyncLeavesTheMoviesTabAndTheFocus() = renamedBySync {
+        pressUntil(Key.DirectionUp, max = 40) { focusedTag().startsWith("tab") }
+        pressUntil(Key.DirectionRight) { focusedTag() == "tabMovies" }
+        press(Key.DirectionCenter)
+        waitFor { exists("vod") && !focusedTag().startsWith("tab") }
+        settle(1_000)
+        press(Key.DirectionRight)
+    }
+
+    /** Sync renames the profile in use, the remote where [goTo] takes it from Home's Play. */
+    private fun renamedBySync(goTo: () -> Unit) {
         val here = sam.copy(id = "99999999-9999-4999-8999-999999999999", pinHash = null, updatedAt = 1)
         val there = here.copy(id = "11111111-1111-4111-8111-111111111111")
         start(listOf(me, here), AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, launchProfileId = here.id, syncDeviceId = "tv"))
         assertEquals(here.id, active().id)
         waitFor { heroPlayFocused() }
-        pressUntil(Key.DirectionDown) { !heroPlayFocused() && focusedNode() != null }
-        press(Key.DirectionDown)
+        goTo()
         val before = focused()
         // The other device, with its own "Sam".
         val other = AppStore(otherDevice.root)

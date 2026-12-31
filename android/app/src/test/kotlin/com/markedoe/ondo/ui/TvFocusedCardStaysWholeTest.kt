@@ -312,7 +312,9 @@ class TvFocusedCardStaysWholeTest {
         val full = home().copy(continueWatching = resumed, myList = movies, newMovies = movies, newSeries = movies, trending = movies).withCarousel()
         show(TopLevel.HOME) { TvHomeScreen(if (refreshing) home().copy(isLoading = true).withCarousel() else full, HomeActions(), autoAdvance = false) }
         repeat(12) { if (!focusedIn("shelfTrending")) press(Key.DirectionDown) }
-        onThirdCardOf("shelfTrending")
+        // Down keeps to the first card of each row.
+        assertOn(1, "shelfTrending", "reached with Down")
+        repeat(2) { press(Key.DirectionRight) }
         assertOn(3, "shelfTrending", "to start with")
         change { refreshing = true }
         assertEquals(FOCUS_WAITS_TAG, focusedTag())

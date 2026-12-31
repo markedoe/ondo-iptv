@@ -50,6 +50,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -1270,6 +1271,17 @@ fun rememberFocusMemory(lifecycle: Lifecycle = LocalLifecycleOwner.current.lifec
         onDispose { lifecycle.removeObserver(observer) }
     }
     return memory
+}
+
+/**
+ * The viewer takes the card [key] of [row] away: the remote goes on before the card does, to the next one of its row, or
+ * the one before; from the last one, its row going with it, to the row below, or above. Nothing is waited for
+ * ([FocusMemory.awaiting]): the card is not coming back.
+ */
+fun FocusManager.handsOnFrom(key: String, row: List<String>, memory: FocusMemory?) {
+    val index = row.indexOf(key)
+    val neighbour = row.getOrNull(index + 1) ?: row.getOrNull(index - 1)
+    if (neighbour != null) memory?.handTo(neighbour) else if (!moveFocus(FocusDirection.Down)) moveFocus(FocusDirection.Up)
 }
 
 /** The page's focus memory; none outside a page that keeps one. */

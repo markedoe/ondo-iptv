@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.CompositionLocalProvider
 import com.markedoe.ondo.ui.components.LocalShowsMyList
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -174,16 +173,9 @@ fun TvHomeScreen(
     }
     // A playlist without featured titles has its name and when it was updated above the channels.
     val focusManager = LocalFocusManager.current
-    // A card taken away hands the remote on before it goes: to the next card of its row, or the one before; the last
-    // one, its row going with it, to the row below (or above). Not back to the carousel at the top.
+    // A card taken away hands the remote on before it goes, not back to the carousel at the top.
     fun removeResume(row: List<ResumeItem>, item: ResumeItem) {
-        val index = row.indexOfFirst { it.key == item.key }
-        val neighbour = row.getOrNull(index + 1) ?: row.getOrNull(index - 1)
-        if (neighbour != null) {
-            memory?.handTo("resume:${neighbour.key}")
-        } else if (!focusManager.moveFocus(FocusDirection.Down)) {
-            focusManager.moveFocus(FocusDirection.Up)
-        }
+        focusManager.handsOnFrom("resume:${item.key}", row.map { "resume:${it.key}" }, memory)
         actions.onRemoveResume(item)
     }
     val hasHero = state.hero.isNotEmpty()
