@@ -203,6 +203,10 @@ class HomeCarouselHiddenTest {
         check("TMDb not asked yet", UiMappers.home(trending, labels, Fixtures.NOW), says = false)
         check("TMDb asked for another playlist", UiMappers.home(trending.copy(trendingAskedFor = "another"), labels, Fixtures.NOW), says = false)
         check("TMDb asked", UiMappers.home(trending.copy(trendingAskedFor = trending.activePlaylistId), labels, Fixtures.NOW), says = true)
+        // Channels only, their row hidden: TMDb is never asked, nothing is waited for.
+        val channelsOnly = trending.copy(content = trending.content.copy(movies = emptyList(), series = emptyList(), movieCategories = emptyList(), seriesCategories = emptyList()))
+        assertTrue("channels to show", channelsOnly.content.channels.isNotEmpty())
+        check("channels only", UiMappers.home(channelsOnly, labels, Fixtures.NOW), says = true)
         val genre = state(shown = null, tag = Selections.GENRE + "no such genre")
         check("what the device kept not read yet", UiMappers.home(genre, labels, Fixtures.NOW, keptRead = false), says = false)
         check("a selection without titles", UiMappers.home(genre, labels, Fixtures.NOW), says = true)

@@ -173,6 +173,23 @@ class TmdbDataTest {
         }
     }
 
+    /** A playlist added with the token already there: its own trending titles are asked for at once, not at its next refresh. */
+    @Test
+    fun aPlaylistAddedAsksForItsTrendingTitles() = runTest {
+        val other = "http://provider.example.com/other.m3u"
+        val tv = device("tv", Http(answers.apply {
+            put(other, "#EXTM3U\n#EXTINF:5400 group-title=\"Movies | Drama\",Somewhere Else (2019)\nhttp://provider.example.com/else.mp4")
+        })).ready()
+        assertEquals(TmdbCheck.ACCEPTED, tv.checkAndSaveTmdbToken("GOOD"))
+        for ((address, title) in listOf(list to "Quiet Water", other to "Somewhere Else")) {
+            assertTrue(tv.addPlaylist("Home", address).isSuccess)
+            val added = tv.state.value.playlists.last().id
+            val asked = tv.state.first { it.trendingAskedFor == added }
+            assertEquals(added, asked.activePlaylistId)
+            assertEquals(listOf(title), asked.trending.map { (it as TrendingMatch.MovieMatch).movie.name })
+        }
+    }
+
     /** A person's page asks TMDb for their credits once a week (kept on the device): back on the page, they show at once. */
     @Test
     fun aPersonsCreditsAreAskedOnceAWeek() = runTest {
