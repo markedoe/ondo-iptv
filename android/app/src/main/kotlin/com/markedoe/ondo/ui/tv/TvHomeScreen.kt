@@ -4,6 +4,7 @@ import com.markedoe.ondo.ui.components.drawnIcon
 import com.markedoe.ondo.ui.components.myListIcon
 import android.icu.text.ListFormatter
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -111,6 +112,9 @@ private val COMPACT_PADDING = 8.dp
 
 /** Where the focused card of a row lands below the frame: under its row's name. */
 private val HOME_ROW_LEAD = 50.dp
+
+/** The space between Home's rows. */
+private val HOME_ROW_GAP = 22.dp
 private val HeroShape = RoundedCornerShape(16.dp)
 private const val HERO_ADVANCE_MS = 8_000L
 
@@ -374,14 +378,15 @@ fun TvHomeScreen(
                 .onFocusChanged { rowsHaveFocus = it.hasFocus }
                 .tallerBy { if (heroRoom) heroHeight() - compactHeight else 0.dp }
                 .testTag("homeRows")
+            val headerHeight = remember { HeaderHeight() }
             val rows: @Composable () -> Unit = {
                 LazyColumn(
                     state = listState,
                     modifier = rowsModifier,
                     contentPadding = PaddingValues(top = if (heroRoom) 18.dp else 0.dp, bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(HOME_ROW_GAP),
                 ) {
-                    if (!heroRoom) item(key = "hero") { TvHomeHeader(state) }
+                    if (!heroRoom) item(key = "hero") { TvHomeHeader(state, Modifier.onSizeChanged { headerHeight.pixels = it.height }) }
                     state.tagSuggestion?.let { suggestion ->
                         item(key = "suggestion") {
                             // Above the first row under the frame: kept for the remote's Up.
@@ -440,10 +445,24 @@ fun TvHomeScreen(
                     }
                 }
             }
+            // Without the frame, how far down the rows are: known while the header or what follows it is the first in view.
+            val rowGap = with(LocalDensity.current) { HOME_ROW_GAP.roundToPx() }
+            val scrolled: () -> Float? = {
+                Snapshot.withoutReadObservation {
+                    val offset = listState.firstVisibleItemScrollOffset
+                    when (listState.firstVisibleItemIndex) {
+                        0 -> offset.toFloat()
+                        1 -> headerHeight.pixels.takeIf { it > 0 }?.let { (it + rowGap + offset).toFloat() }
+                        else -> null
+                    }
+                }
+            }
             CompositionLocalProvider(LocalFocusedTitle provides focus) {
                 // Under the frame, the focused card lands at the same place at every press, never down to the screen's
                 // bottom: the rows run to it, the 5 % a TV may crop kept below the focused card.
-                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, content = rows) else rows()
+                if (heroRoom) TvPinnedHeaderList(lead = HOME_ROW_LEAD, edge = TvTokens.EdgeTop, content = rows)
+                // Without it, the first row (or the message's button) keeps Home at its very top, its header whole.
+                else TvPageTopList(edge = TvTokens.EdgeTop, scrolled = scrolled, content = rows)
             }
         }
     }
@@ -766,10 +785,13 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun updatedAgo(state: HomeUiState): String? = state.updatedAt?.let { updatedAgoText(it, state.now) }
 
-/** A playlist without movies or series: its name and when it was updated, above the channels. */
+/** The height of Home's header ([TvHomeHeader]) as last laid out; 0 before. */
+private class HeaderHeight(var pixels: Int = 0)
+
+/** A Home without a carousel (none, or hidden): the playlist's name and when it was updated, whole below the top bar. */
 @Composable
-private fun TvHomeHeader(state: HomeUiState) {
-    Column(Modifier.padding(start = TvTokens.ContentStart, top = 48.dp, end = TvTokens.EdgeEnd)) {
+private fun TvHomeHeader(state: HomeUiState, modifier: Modifier = Modifier) {
+    Column(modifier.padding(start = TvTokens.ContentStart, top = tvTopBarSpace().coerceAtLeast(48.dp), end = TvTokens.EdgeEnd)) {
         Text(state.playlistName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         updatedAgo(state)?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("lastUpdate"))
