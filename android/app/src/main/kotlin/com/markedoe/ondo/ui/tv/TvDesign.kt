@@ -359,9 +359,12 @@ fun BoxScope.CardSheen(focused: Boolean) {
     }
 }
 
-/** A titled row of cards, starting at [start] and peeking past the right edge. */
+/**
+ * A titled row of cards, starting at [start] and peeking past the right edge. [order]: its cards' keys in the page's focus
+ * memory ([focusMemory]), in their order ([KeepsFocusedCardWhole]).
+ */
 @OptIn(ExperimentalFoundationApi::class)
-fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, content: LazyListScope.() -> Unit) {
+fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.ContentStart, order: () -> List<String>, content: LazyListScope.() -> Unit) {
     item(key = "shelf:$tag") {
         Column(Modifier.testTag(tag)) {
             Text(
@@ -372,6 +375,7 @@ fun LazyListScope.tvShelf(title: String, tag: String, start: Dp = TvTokens.Conte
             )
             // A screen of cards ahead is composed (and its pictures asked for) before it scrolls in.
             val row = rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f))
+            KeepsFocusedCardWhole(row, order)
             TvRow {
                 LazyRow(
                     state = row,

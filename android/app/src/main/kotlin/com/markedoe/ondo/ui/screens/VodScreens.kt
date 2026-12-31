@@ -288,7 +288,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             RowOrder.ALL -> item(key = "vod:all") {
                 val count = remember(state.allCount) { NumberFormat.getIntegerInstance().format(state.allCount) }
                 val name = stringResource(if (state.series) R.string.all_series_count else R.string.all_movies_count, count)
-                Shelf(name, metrics, Modifier.row("vod:all").testTag("shelfAll"), onSeeAll = { actions.onCategory(null) }) {
+                Shelf(name, metrics, Modifier.row("vod:all").testTag("shelfAll"), onSeeAll = { actions.onCategory(null) }, order = { state.all.take(rowLength).map { "all:${it.key}" } }) {
                     itemsIndexed(state.all.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "all:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -296,14 +296,14 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             }
             RowOrder.CONTINUE_WATCHING -> item(key = "vod:resume") {
-                Shelf(stringResource(R.string.continue_watching), metrics, Modifier.row("vod:resume").testTag("shelfResume")) {
+                Shelf(stringResource(R.string.continue_watching), metrics, Modifier.row("vod:resume").testTag("shelfResume"), order = { state.continueWatching.map { "resume:${it.key}" } }) {
                     itemsIndexed(state.continueWatching, key = { _, it -> it.key }) { index, item ->
                         ContinueCard(item, wideWidth, onClick = { actions.onResume(item) }, initialFocus = first == key && index == 0, onRemove = if (item.upNext) null else ({ actions.onRemoveResume(item) }), onOpen = if (item.hasPage) ({ actions.onOpenResume(item) }) else null)
                     }
                 }
             }
             RowOrder.MY_LIST -> item(key = "vod:myList") {
-                Shelf(stringResource(R.string.my_list), metrics, Modifier.row("vod:myList").testTag("shelfMyList"), onSeeAll = actions.onSeeAllMyList) {
+                Shelf(stringResource(R.string.my_list), metrics, Modifier.row("vod:myList").testTag("shelfMyList"), onSeeAll = actions.onSeeAllMyList, order = { state.myList.take(rowLength).map { "myList:${it.key}" } }) {
                     itemsIndexed(state.myList.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         CompositionLocalProvider(LocalShowsMyList provides true) {
                             PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "myList:${item.key}", initialFocus = first == key && index == 0)
@@ -314,7 +314,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             }
             RowOrder.NEW_RELEASES -> item(key = "vod:new") {
                 val onSeeAll = { actions.onSeeAllRow(GridSource.NEW) }
-                Shelf(stringResource(if (state.series) R.string.new_series else R.string.new_movies), metrics, Modifier.row("vod:new").testTag("shelfNew"), onSeeAll = onSeeAll) {
+                Shelf(stringResource(if (state.series) R.string.new_series else R.string.new_movies), metrics, Modifier.row("vod:new").testTag("shelfNew"), onSeeAll = onSeeAll, order = { state.newReleases.take(rowLength).map { "new:${it.key}" } }) {
                     itemsIndexed(state.newReleases.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "new:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -322,7 +322,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             }
             RowOrder.TRENDING -> item(key = "vod:trending") {
-                Shelf(stringResource(R.string.trending), metrics, Modifier.row("vod:trending").testTag("shelfTrending")) {
+                Shelf(stringResource(R.string.trending), metrics, Modifier.row("vod:trending").testTag("shelfTrending"), order = { state.trending.map { "trending:${it.key}" } }) {
                     itemsIndexed(state.trending, key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "trending:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -330,7 +330,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             }
             RowOrder.AWARD_WINNERS -> item(key = "vod:awards") {
                 val onSeeAll = { actions.onSeeAllRow(GridSource.AWARDS) }
-                Shelf(stringResource(R.string.award_winners), metrics, Modifier.row("vod:awards").testTag("shelfAwards"), onSeeAll = onSeeAll) {
+                Shelf(stringResource(R.string.award_winners), metrics, Modifier.row("vod:awards").testTag("shelfAwards"), onSeeAll = onSeeAll, order = { state.awardWinners.take(rowLength).map { "awards:${it.key}" } }) {
                     itemsIndexed(state.awardWinners.take(rowLength), key = { _, it -> it.key }) { index, item ->
                         PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "awards:${item.key}", initialFocus = first == key && index == 0)
                     }
@@ -341,7 +341,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
             else -> if (key in state.selections) state.selections.getValue(key).let { row ->
                 item(key = "sel:" + row.id) {
                     val onSeeAll = { actions.onSeeAllSelection(row.id) }
-                    Shelf(selectionTitle(row), metrics, Modifier.row("sel:" + row.id).testTag("shelfSelection-${row.id}"), onSeeAll = onSeeAll) {
+                    Shelf(selectionTitle(row), metrics, Modifier.row("sel:" + row.id).testTag("shelfSelection-${row.id}"), onSeeAll = onSeeAll, order = { row.items.take(rowLength).map { "sel:${row.id}:${it.key}" } }) {
                         itemsIndexed(row.items.take(rowLength), key = { _, it -> it.key }) { index, item ->
                             PosterCard(item, width, onClick = { actions.onOpen(item) }, focusKey = "sel:${row.id}:${item.key}", initialFocus = first == key && index == 0)
                         }
@@ -350,7 +350,7 @@ private fun VodRows(state: VodUiState, actions: VodActions, modifier: Modifier, 
                 }
             } else categoryRows[key]?.let { row ->
                 item(key = "row:" + row.category.id) {
-                    Shelf(row.category.name, metrics, Modifier.row("row:" + row.category.id).testTag("shelf:${row.category.id}"), onSeeAll = { actions.onCategory(row.category) }) {
+                    Shelf(row.category.name, metrics, Modifier.row("row:" + row.category.id).testTag("shelf:${row.category.id}"), onSeeAll = { actions.onCategory(row.category) }, order = { row.items.take(rowLength).map { "${row.category.id}:${it.key}" } }) {
                         itemsIndexed(row.items.take(rowLength), key = { _, it -> it.key }) { index, item ->
                             PosterCard(
                                 item,

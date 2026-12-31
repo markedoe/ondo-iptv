@@ -273,7 +273,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             }
         }
         season?.takeIf { it.episodes.isNotEmpty() }?.let { current ->
-            tvShelf(episodesTitle, "episodes", start = PageStart) {
+            tvShelf(episodesTitle, "episodes", start = PageStart, order = { current.episodes.map { "episode:${it.id}" } }) {
                 items(current.episodes, key = { it.id }) { episode ->
                     TvEpisodeCard(
                         episode,
