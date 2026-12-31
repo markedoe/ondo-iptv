@@ -219,7 +219,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
    first refusal (that version is not asked again until the app restarts), and never while the player is on top (the
    page goes on once it is back). They are kept apart from the pages viewers opened (`DetailsArchive.versions`, 300 at
    most), so they never push those out. Browsing (rows, headers, search) asks for none of them.
-3. **The tags of the name** ("4K", "DV", "HEVC"), as before.
+3. **The tags of the name** ("4K", "DV", "HEVC"), as before. One exception: a name saying Dolby Vision stays over the
+   range the provider gives, since a panel's ffprobe can read only the HDR10 base layer; only what the player measured
+   overrules it. "Continue watching", the chips and the page all say it by this one rule (`StreamSpecs.labelled`).
 
 - **Resolution classes**: 4K, 1080p, 720p or SD, from the height or the width, whichever reaches a class: a film in
   scope (1920×802) is 1080p, 3840×1600 is 4K, an anamorphic 1440×1080 is 1080p.

@@ -12,7 +12,9 @@ import com.markedoe.ondo.core.model.PictureRange
 import com.markedoe.ondo.core.model.SpecSource
 import com.markedoe.ondo.core.model.StreamSpecs
 import com.markedoe.ondo.data.AppSettings
+import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.OndoState
+import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.player.TitleData
 import java.util.Locale
 import org.junit.After
@@ -82,6 +84,34 @@ class StreamSpecsAppTest {
         assertEquals(SpecSource.MEASURED, UiMappers.specSource(played, dv.id))
         assertEquals(SpecSource.PROVIDER, UiMappers.specSource(known, plain.id))
         assertNull(UiMappers.specSource(known, again.id))
+    }
+
+    /**
+     * Every place that names a version says the same of its picture at the same moment, whatever is known by then: its
+     * name only, the provider's details, what the player measured. A new place is added to [places].
+     */
+    @Test
+    fun everyPlaceSaysTheSameRangeOfAVersion() {
+        val words = com.markedoe.ondo.core.library.VersionWords()
+        val entry = WatchEntry(Fixtures.PLAYLIST_ID, ItemKind.MOVIE, dv.id, null, title = "Sand Harbor", lastWatchedAt = 1)
+        val places = mapOf<String, (OndoState) -> String>(
+            "the card of Continue watching" to { UiMappers.resume(entry, it, words).subtitle.orEmpty() },
+            "the page's chip" to { state -> UiMappers.movieDetail(state, dv, Locale.US, selected = dv.id, versionWords = words).versions.single { dv.id in it.members }.label },
+            "the page's facts line" to { UiMappers.movieDetail(it, dv, Locale.US, selected = dv.id).specBadges.joinToString(" ") },
+            "the facts line, spoken" to { UiMappers.movieDetail(it, dv, Locale.US, selected = dv.id).specDescription },
+        )
+        val hdr10 = StreamSpecs(width = 3840, height = 2160, range = PictureRange.HDR10)
+        val given = mapOf(dv.id to MediaDetails(title = "Sand Harbor", streamSpecs = hdr10))
+        val moments = mapOf(
+            state() to "Dolby Vision",
+            state(details = given) to "Dolby Vision",
+            state(details = given, measured = mapOf(dv.id to measured4k.copy(source = SpecSource.MEASURED))) to "Dolby Vision",
+            state(details = given, measured = mapOf(dv.id to hdr10.copy(source = SpecSource.MEASURED))) to "HDR10",
+        )
+        for ((state, range) in moments) for ((place, says) in places) {
+            val said = says(state)
+            assertEquals("$place says \"$said\"", listOf(range), listOf("Dolby Vision", "HDR10").filter { it in said })
+        }
     }
 
     /** Another playlist's stream of the same id is another stream: its measured specs are not this one's. */

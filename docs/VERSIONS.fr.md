@@ -246,7 +246,10 @@ sources, la meilleure d'abord, champ par champ :
    version n'est plus demandée avant le redémarrage de l'app), et jamais tant que le lecteur est par-dessus (la page
    reprend à son retour). Ils sont gardés à part des pages ouvertes par l'utilisateur (`DetailsArchive.versions`, 300
    au plus), pour ne jamais les en chasser. La navigation (rangées, en-têtes, recherche) n'en demande aucun.
-3. **Les étiquettes du nom** (« 4K », « DV », « HEVC »), comme avant.
+3. **Les étiquettes du nom** (« 4K », « DV », « HEVC »), comme avant. Une exception : un nom qui dit Dolby Vision
+   l'emporte sur la plage dynamique donnée par le fournisseur, car le ffprobe d'un panneau peut ne lire que la couche de
+   base HDR10 ; seule la mesure du lecteur l'emporte sur le nom. « Continuer à regarder », les pastilles et la page suivent
+   toutes cette même règle (`StreamSpecs.labelled`).
 
 - **Classes de définition** : 4K, 1080p, 720p ou SD, d'après la hauteur ou la largeur, la première qui atteint une
   classe : un film en scope (1920×802) est en 1080p, 3840×1600 en 4K, un 1440×1080 anamorphosé en 1080p.
