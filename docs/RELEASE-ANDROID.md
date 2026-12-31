@@ -150,7 +150,7 @@ form changes first, with the answers below.
 
 Live diagnostics sends playback events to Ondo's own diagnostics relay, a Cloudflare Worker the developer runs
 (`tools/diagnostics-relay`), so the answer would be **Yes**. It is off by default,
-turned on by the user with a one-time code for one session, shown on screen the whole time ("Diagnostics on"), and it
+turned on by the user with a one-time code for one session, or by the player's "Report a playback problem" for 30 minutes at most, shown on screen the whole time ("Diagnostics on"), and it
 ends when Ondo leaves the screen or when turned off; the relay deletes a session's data 24 hours after it started.
 Cloudflare runs the relay for the developer (a service provider), so nothing is *shared*. What it sends, and nothing
 else:

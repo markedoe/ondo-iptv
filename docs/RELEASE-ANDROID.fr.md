@@ -156,7 +156,7 @@ interne, et le formulaire reste comme ci-dessus tant qu'aucun d'eux ne quitte le
 jour** (même pour le test fermé), le formulaire change d'abord, avec les réponses ci-dessous.
 
 Le diagnostic en direct envoie des événements de lecture au relais de diagnostic d'Ondo, un Cloudflare Worker que le
-développeur fait tourner (`tools/diagnostics-relay`) : la réponse serait donc **Oui**. Il est désactivé par défaut, activé par l'utilisateur avec un code à usage unique pour une session,
+développeur fait tourner (`tools/diagnostics-relay`) : la réponse serait donc **Oui**. Il est désactivé par défaut, activé par l'utilisateur avec un code à usage unique pour une session, ou par « Signaler un problème de lecture » dans le lecteur pour 30 minutes au plus,
 affiché à l'écran tout du long (« Diagnostic activé »), et il s'arrête quand Ondo quitte l'écran ou quand on le
 désactive ; le relais efface les données d'une session 24 heures après son début. Cloudflare fait tourner le relais
 pour le développeur (un prestataire), donc rien n'est *partagé*. Ce qu'il envoie, et rien d'autre :

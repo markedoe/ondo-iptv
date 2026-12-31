@@ -56,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -115,6 +116,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.markedoe.ondo.BuildConfig
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.diagnostics.DeviceFacts
 import com.markedoe.ondo.diagnostics.Diag
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
@@ -207,12 +209,23 @@ class PlayerActivity : ComponentActivity() {
     private var recovery by mutableStateOf<RecoveryDriver?>(null)
 
     /**
-     * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only when a session runs as the player
-     * opens; null otherwise, and then nothing listens.
+     * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only in a build with diagnostics, which keeps
+     * the last minutes of playback; null in an ordinary one, and then nothing listens.
      */
     private var diagnostics: PlayerDiagnostics? = null
     private var uiRecorder: UiRecorder? = null
     private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
+
+    /** "Report a playback problem"; null in an ordinary build, which has no such button. */
+    private var playbackReport: PlaybackReport? = null
+
+    /** Where the player is when the viewer reports a problem. */
+    private fun reportedMoment(): Array<Pair<String, Any?>> = arrayOf(
+        "positionMs" to (recovery?.takeUnless { it.isPlaying }?.resumeMs ?: player?.currentPosition),
+        "state" to player?.let { Word(PlayerDiagnostics.stateName(it.playbackState)) },
+        "playWhenReady" to player?.playWhenReady,
+        "shown" to Word(if (errorMessage != null) "error" else if (switching.asks) "question" else "player"),
+    )
 
     /** Whether Live diagnostics listens to this player (tests). */
     @VisibleForTesting
@@ -523,21 +536,17 @@ class PlayerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, closeSwitchOnBack)
         runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
         val live = (application as OndoApplication).liveDiagnostics
-        live.session.value?.let { session ->
-            val bound = PlayerDiagnostics(session, received = { receivedBytes.get() }, clock = SystemClock::elapsedRealtime)
+        playbackReport = live.takeIf { it.isAvailable }?.let { PlaybackReport(it, lifecycleScope, ::reportedMoment) }
+        Diag.playback?.let { record ->
+            val bound = PlayerDiagnostics(record, received = { receivedBytes.get() }, clock = SystemClock::elapsedRealtime)
             diagnostics = bound
             switching.diagnostics = bound
             liveRecovery.diagnostics = bound
             bound.asked("open")
             Diag.inPlayer = true
-            uiRecorder = UiRecorder(window, session)
+            uiRecorder = UiRecorder(window, record)
             bound.start(lifecycleScope)
-            // The session ends while the player is open (turned off, Ondo left, the relay): nothing listens any more.
-            // A new one is taken by the next player opened.
-            lifecycleScope.launch {
-                live.session.first { it !== session }
-                unbindDiagnostics()
-            }
+            DeviceFacts.keepWhilePlaying(this, lifecycleScope, record)
         }
         startRecovery()
         nextEpisode = repository.nextEpisode(request)
@@ -579,7 +588,8 @@ class PlayerActivity : ComponentActivity() {
             val safeArea = if (television) Modifier.padding(TvSafeArea) else Modifier
             val scale by videoScale.collectAsState()
             val sizeOfSubtitles by subtitleSize.collectAsState()
-            OndoTheme {
+            val report = playbackReport
+            CompositionLocalProvider(LocalPlaybackReport provides report?.press) { OndoTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     AndroidView(
                         factory = { context ->
@@ -736,8 +746,10 @@ class PlayerActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(message, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                            Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus).testTag("tryAgain")) {
-                                Text(stringResource(R.string.try_again))
+                            WithPlaybackReport {
+                                Button(onClick = { retry() }, modifier = Modifier.padding(top = 16.dp).focusRequester(retryFocus).testTag("tryAgain")) {
+                                    Text(stringResource(R.string.try_again))
+                                }
                             }
                             // The other sources of the film or the episode: the viewer's to choose, never taken alone.
                             SourceChoices(switching.alternates, switching.previous, onChoose = switching::choose, onBack = switching::back)
@@ -818,8 +830,11 @@ class PlayerActivity : ComponentActivity() {
                                 .testTag("typedNumber"),
                         )
                     }
+                    if (report != null && !inPictureInPicture) {
+                        PlaybackReportLine(report, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 16.dp, top = 112.dp, end = 16.dp))
+                    }
                 }
-            }
+            } }
         }
 
         lifecycleScope.launch {
@@ -1677,7 +1692,7 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * The stream lists its tracks: what the app said of the title against what they hold ([PlaybackMatch]), once per
-     * stream and once it plays; only while Live diagnostics runs. Before [recordSpecs]: what the title's page showed.
+     * stream and once it plays; only in a build with diagnostics. Before [recordSpecs]: what the title's page showed.
      */
     private fun sayMatch() {
         val bound = diagnostics ?: return
@@ -2283,6 +2298,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        uiRecorder?.left()
         saveProgress()
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.
@@ -2296,15 +2312,6 @@ class PlayerActivity : ComponentActivity() {
             session?.release()
             session = null
         }
-    }
-
-    /** Live diagnostics no longer listens to this player; what holds its sink finds it off ([DiagnosticsSink.isOn]). */
-    private fun unbindDiagnostics() {
-        diagnostics?.detach()
-        diagnostics = null
-        switching.diagnostics = DiagnosticsSink.None
-        liveRecovery.diagnostics = DiagnosticsSink.None
-        stopUiRecorder()
     }
 
     private fun stopUiRecorder() {

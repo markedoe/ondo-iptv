@@ -202,5 +202,49 @@ class PromotionTests(unittest.TestCase):
                     self.assertIn("GH_TOKEN: ${{ github.token }}", before)
 
 
+KOTLIN = ROOT / "android/app/src/main/kotlin/com/markedoe/ondo"
+
+
+class ReportButton(unittest.TestCase):
+    """The player's "Report a playback problem" is made in a build with diagnostics only, in the few places
+    docs/DIAGNOSTICS.md lists: it goes away once the problem is found."""
+
+    PLACES = {
+        "OndoApplication.kt", "diagnostics/Diag.kt", "diagnostics/DiagnosticsData.kt", "diagnostics/DiagnosticsSession.kt",
+        "diagnostics/DiagnosticsSink.kt", "diagnostics/DeviceFacts.kt", "diagnostics/LiveDiagnostics.kt", "diagnostics/PlaybackRecord.kt",
+        "diagnostics/RelayClient.kt", "player/PhonePlayerControls.kt", "player/PlaybackReport.kt", "player/PlayerActivity.kt",
+        "player/PlayerDiagnostics.kt", "player/SourceSwitchViews.kt", "player/TvPlayerControls.kt",
+    }
+    NAMES = re.compile(r"\b(?:LocalPlaybackReport|WithPlaybackReport|PlaybackReport(?:Line)?|PlaybackRecord(?:er)?|ReportAnswer|"
+                       r"VIEWER_REPORT|report_playback\w*|openSession)\b|viewer\.report|v1/report|\"report\"")
+
+    def test_it_is_in_the_listed_places_only(self):
+        found = {path.relative_to(KOTLIN).as_posix() for path in KOTLIN.rglob("*.kt") if self.NAMES.search(path.read_text(encoding="utf-8"))}
+        self.assertEqual(found - self.PLACES, set())
+
+    def test_only_a_build_with_the_relays_address_makes_it(self):
+        everything = {path: path.read_text(encoding="utf-8") for path in KOTLIN.rglob("*.kt")}
+        # The button: made once, where Live diagnostics is available; the views show it only when it was made.
+        made = [line.strip() for text in everything.values() for line in text.splitlines() if re.search(r"\bPlaybackReport\(it,", line)]
+        self.assertEqual(made, ["playbackReport = live.takeIf { it.isAvailable }?.let { PlaybackReport(it, lifecycleScope, ::reportedMoment) }"])
+        self.assertIn("staticCompositionLocalOf<(() -> Unit)?> { null }", everything[KOTLIN / "player/PlaybackReport.kt"])
+        for name in ("TvPlayerControls", "PhonePlayerControls", "SourceSwitchViews"):
+            uses = re.findall(r"LocalPlaybackReport\.current.*", everything[KOTLIN / f"player/{name}.kt"])
+            self.assertEqual([use.startswith("LocalPlaybackReport.current?.let {") for use in uses], [True], name)
+        self.assertIn("val isAvailable: Boolean get() = address.isNotEmpty()", everything[KOTLIN / "diagnostics/LiveDiagnostics.kt"])
+        # The memory of the last minutes: started once, behind the build's constant.
+        calls = [path.name for path, text in everything.items() for _ in re.findall(r"\bDiag\.keepEarly\(", text)]
+        self.assertEqual(calls, ["OndoApplication.kt"])
+        self.assertRegex(everything[KOTLIN / "OndoApplication.kt"],
+                         r"if \(BuildConfig\.DIAGNOSTICS_RELAY\.isNotEmpty\(\)\) \{\n\s+com\.markedoe\.ondo\.diagnostics\.Diag\.keepEarly\(")
+
+    def test_the_store_listing_does_not_speak_of_it(self):
+        text = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "fastlane/metadata").rglob("*.txt"))
+        for folder in ("values", "values-fr", "values-es", "values-pt", "values-zh-rCN", "values-ar", "values-hi"):
+            strings = (ROOT / "android/app/src/main/res" / folder / "strings.xml").read_text(encoding="utf-8")
+            button = re.search(r'name="report_playback">(.+?)<', strings).group(1)
+            self.assertNotIn(button.lower(), text.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

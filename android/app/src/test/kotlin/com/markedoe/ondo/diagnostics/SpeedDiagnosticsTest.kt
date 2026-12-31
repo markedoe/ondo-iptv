@@ -224,6 +224,51 @@ class SpeedDiagnosticsTest {
         assertEquals(320L, keys.number("maxMs"))
     }
 
+    /** OK opened a film and Home drew nothing more: it was timed to Home's first frame after the film. */
+    @Test
+    fun aKeyWhoseScreenIsLeftBeforeItsFrameIsNotTimed() {
+        val told = Told()
+        val stats = FrameStats(told, { "Home" }, refreshHz = 60f)
+        stats.key(KeyEvent.KEYCODE_DPAD_CENTER, ms(1_000), ms(1_010))
+        stats.left()
+        stats.drawn(at = 379_000, took = 20)
+        assertTrue(told.of(DiagEvent.KEY_SLOW).isEmpty())
+        stats.key(KeyEvent.KEYCODE_DPAD_DOWN, ms(380_000), ms(380_010))
+        stats.drawn(at = 380_020, took = 20)
+        stats.send()
+        val keys = told.of(DiagEvent.KEYS).single()
+        assertEquals("the keys of the screen are timed again", 1L, keys.number("measured"))
+        assertEquals(40L, keys.number("maxMs"))
+    }
+
+    /** Up at the top of a page that stood still was timed to the next key's frame, 6 seconds later. */
+    @Test
+    fun aKeyThatChangesNothingIsNotTimedToAnotherThingsFrame() {
+        val told = Told()
+        val stats = FrameStats(told, { "Home" }, refreshHz = 60f)
+        stats.key(KeyEvent.KEYCODE_DPAD_UP, ms(1_000), ms(1_004))
+        stats.drawn(at = 7_470, took = 17)
+        // Within the second, a late frame is still the key's.
+        stats.key(KeyEvent.KEYCODE_DPAD_DOWN, ms(8_000), ms(8_010))
+        stats.drawn(at = 8_900, took = 20)
+        assertEquals(920L, told.of(DiagEvent.KEY_SLOW).single().number("ms"))
+        stats.send()
+        val keys = told.of(DiagEvent.KEYS).single()
+        assertEquals(1L, keys.number("withoutFrame"))
+        assertEquals(1L, keys.number("measured"))
+        assertEquals(920L, keys.number("maxMs"))
+    }
+
+    /** Both activities say it: Home when the player covers it, the player when it is left. */
+    @Test
+    fun theActivitiesLetTheKeyGoAsTheyLeaveTheScreen() {
+        for (name in listOf("MainActivity.kt", "player/PlayerActivity.kt")) {
+            val source = java.io.File("src/main/kotlin/com/markedoe/ondo/$name").readText()
+            val onStop = source.substringAfter("override fun onStop() {").substringBefore("\n    }")
+            assertTrue(name, "uiRecorder?.left()" in onStop)
+        }
+    }
+
     @Test
     fun aStallSaysWhereTheMainThreadWas() {
         val stack = Array(40) { StackTraceElement(if (it % 2 == 0) "android.view.View" else "com.markedoe.ondo.ui.Screen", "step$it", "Screen.kt", it) }
