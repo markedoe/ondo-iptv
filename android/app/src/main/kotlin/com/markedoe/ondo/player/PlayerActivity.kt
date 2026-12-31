@@ -2280,6 +2280,23 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Closing (Back, the end of the film): the player stops now, without waiting. Its decoders and its connection close on
+     * its own thread while the page under it comes back; its release in [onDestroy], which Media3 wants on this thread
+     * and which waits for them, then finds them closed.
+     */
+    override fun onPause() {
+        super.onPause()
+        if (!isFinishing || isInPictureInPictureMode) return
+        // Before the stop, which takes the tracks away (the chapters say where the end credits start).
+        saveProgress()
+        recovery?.suspend()
+        behindApp = true
+        liveReconnection?.cancel()
+        player?.pause()
+        player?.stop()
+    }
+
     override fun onStop() {
         super.onStop()
         saveProgress()
