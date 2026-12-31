@@ -44,7 +44,7 @@ class TitleKeys private constructor(
          * [SeriesVersions], [TextNormalizer], the year of a title): what an app with other rules kept is not read back.
          * `TitleRulesTest` fails when one of them changes without it.
          */
-        const val RULES = 1
+        const val RULES = 2
 
         private val readCount = AtomicLong()
 
