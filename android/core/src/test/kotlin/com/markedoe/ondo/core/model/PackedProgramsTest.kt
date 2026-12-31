@@ -1,5 +1,6 @@
 package com.markedoe.ondo.core.model
 
+import com.markedoe.ondo.core.HangGuard
 import com.markedoe.ondo.core.epg.EpgIndex
 import com.markedoe.ondo.core.epg.XmltvParser
 import java.io.File
@@ -16,9 +17,12 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import org.junit.Rule
 
 /** A guide's programmes packed say what they said as objects, wherever they come from. */
 class PackedProgramsTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
     private val hour = 3_600_000L
     private val texts = listOf("Evening News", "", "Journal du soir à 20 h", "أخبار المساء", "晚间新闻", "Night 🌙", "x".repeat(127), "y".repeat(128), "é".repeat(9_000))
 
