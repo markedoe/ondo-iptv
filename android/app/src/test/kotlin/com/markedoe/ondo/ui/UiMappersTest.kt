@@ -237,21 +237,25 @@ class UiMappersTest {
         for (page in hero) {
             val badge = badges.getValue(page.item.key)
             assertEquals("${page.item.title}: the header", badge, UiMappers.titleHeader(state, page.item, kept[page.item.key], Locale.US).tmdbRating)
-            assertTrue("${page.item.title}: the badge says $badge, the carousel ${page.meta}", "TMDb $badge (" in page.meta)
+            assertTrue("${page.item.title}: the badge says $badge, the carousel ${page.meta}", page.meta.split(" · ").contains("TMDb $badge"))
         }
     }
 
-    /** Both ratings side by side: the provider's, then TMDb's with its number of votes when TMDb gave them. */
+    /** Both ratings side by side: the provider's, then TMDb's; its number of votes on the title's page only. */
     @Test
     fun aRatingShowsItsVotesWhenTmdbGaveThem() {
         // Every recent release rated on the device, so that the carousel holds them all.
         val kept = Fixtures.kept().mapValues { (_, title) -> title.copy(voteAverage = 7.0, voteCount = 100) }
         val key = UiMappers.home(Fixtures.state(), labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.item.key
         val state = Fixtures.state().copy(tmdbRatings = mapOf(key to TmdbRating(7.346, 12345)))
-        assertEquals("Movie · 6 Oct · ★ 7.8 · TMDb 7.3 (12,345)", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta)
-        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · TMDb 7.0 (100) · Drama", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
+        assertEquals("Movie · 6 Oct · ★ 7.8 · TMDb 7.3", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta)
+        assertEquals("Series · New episode · 8 Oct · ★ 8.2 · TMDb 7.0 · Drama", UiMappers.home(state, labels, Fixtures.NOW, kept).hero.first { it.item.title == "Harbor Lights" }.meta)
         val french = UiMappers.home(state, Labels("Film", "Série", Locale.FRANCE), Fixtures.NOW, kept).hero.first { it.item.title == "Northern Lights" }.meta
-        assertTrue(french, french.matches(Regex("Film · 6 oct\\. · ★ 7,8 · TMDb 7,3 \\(12[\\s\\u00A0\\u202F]345\\)")))
+        assertEquals("Film · 6 oct. · ★ 7,8 · TMDb 7,3", french)
+        // A title's page has the room for the votes.
+        assertEquals("★ 7.8 · TMDb 7.3 (12,345)", UiMappers.ratingFact(7.8, TmdbRating(7.346, 12345), Locale.US))
+        val counted = UiMappers.ratingFact(7.8, TmdbRating(7.346, 12345), Locale.FRANCE).orEmpty()
+        assertTrue(counted, counted.matches(Regex("★ 7,8 · TMDb 7,3 \\(12[\\s\\u00A0\\u202F]345\\)")))
         assertNull(UiMappers.ratingFact(null, null, Locale.US))
         assertNull(UiMappers.ratingFact(0.0, null, Locale.US))
         assertEquals("★ 6.0", UiMappers.ratingFact(6.0, null, Locale.US))

@@ -530,12 +530,12 @@ object UiMappers {
     /**
      * The ratings side by side: the provider's ("★ 7.1") and TMDb's with its number of votes ("TMDb 7.3 (12,345)"), as
      * "★ 7.1 · TMDb 7.3 (12,345)". The provider's alone without TMDb's votes; TMDb's alone when the provider gives none
-     * or the same.
+     * or the same. Not [counted]: without the number of votes, where the line has no room for it (the featured title's).
      */
-    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale): String? {
+    fun ratingFact(provider: Double?, votes: TmdbRating?, locale: Locale, counted: Boolean = true): String? {
         fun one(value: Double) = String.format(locale, "%.1f", value)
         val own = provider?.takeIf { it > 0 }?.let { "★ " + one(it) }
-        val tmdb = votes?.let { "TMDb " + one(it.average) + " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" }
+        val tmdb = votes?.let { "TMDb " + one(it.average) + if (counted) " (" + java.text.NumberFormat.getIntegerInstance(locale).format(it.votes) + ")" else "" }
         return when {
             tmdb == null -> own
             own == null || one(provider) == one(votes.average) -> tmdb
@@ -643,7 +643,10 @@ object UiMappers {
     fun progress(entry: WatchEntry?): WatchProgress? =
         entry?.takeIf { it.duration > 0 }?.let { WatchProgress(it.progress.toFloat(), it.minutesLeft, it.isFinished) }
 
-    /** The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device [kept] too. */
+    /**
+     * The facts of [item] on one line; TMDb's rating is the one its poster's badge shows ([tmdbScore]): what the device
+     * [kept] too. Without its number of votes, which its page says: the line is short, and the score must be whole.
+     */
     fun meta(item: ShowcaseItem, state: OndoState, labels: Labels, kept: TitleMetadata? = null): String {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
@@ -654,7 +657,7 @@ object UiMappers {
         return listOfNotNull(
             if (item is ShowcaseItem.MovieItem) labels.movie else labels.series,
             item.year?.toString(),
-            ratingFact(details?.rating ?: item.rating, (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }, labels.locale),
+            ratingFact(details?.rating ?: item.rating, (tmdbRating(state, item) ?: kept?.rating)?.takeIf { it.average > 0 }, labels.locale, counted = false),
             // Last: a line too short for it all cuts the genre, never the rating.
             genre,
         ).joinToString(" · ")

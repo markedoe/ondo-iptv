@@ -101,7 +101,7 @@ class TvTextsFitTest(private val language: String) {
         val votes = TmdbRating(8.8, 28_888)
         val state = OndoState(tmdbRatings = mapOf(item.key to votes))
         val meta = UiMappers.heroMeta(item, state, labels, LocalDate.of(2025, 12, 28).toEpochDay())
-        val rating = UiMappers.ratingFact(8.1, votes, locale).orEmpty()
+        val rating = UiMappers.ratingFact(8.1, votes, locale, counted = false).orEmpty()
         assertTrue("both ratings are in the facts: $meta", rating.isNotEmpty() && rating in meta)
         val home = HomeUiState(playlistName = "Example Playlist", hero = listOf(HeroPage(item, meta = meta, inMyList = false, resumable = false)), hasVod = true)
         compose.setContent { OndoTheme { TelevisionFrame { TvHomeScreen(home, HomeActions(), autoAdvance = false) } } }
