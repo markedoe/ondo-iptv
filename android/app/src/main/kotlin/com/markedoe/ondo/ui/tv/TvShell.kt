@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -296,7 +297,7 @@ fun TvNavigationFrame(
                     // A tab about to open: a small spinner after the tabs, in the gap (it takes no room of its own).
                     if (openingTab != null) {
                         Box(Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(18.dp), contentAlignment = Alignment.Center) {
-                            TvBarWheel(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f), Modifier.size(16.dp).testTag("tabOpening"))
+                            TvBarWheel(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f), Modifier.size(16.dp).progressSemantics().testTag("tabOpening"))
                         }
                     }
                     // What runs in the background, in words, then the playlist's status: the words take only the room
