@@ -155,7 +155,7 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
                 // 4K, Dolby Vision, HEVC, 5.1 AAC: what that version is made of, as far as it is known.
                 specBadges = state.specBadges,
                 specDescription = state.specDescription,
-                plot = details?.plot ?: movie.plot,
+                plot = state.plot,
                 director = details?.director,
                 progress = state.progress.takeIf { resumable },
                 watched = state.watched,
@@ -215,7 +215,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                 award = state.awards.firstOrNull(),
                 facts = facts,
                 badges = listOfNotNull(MediaFormat.label(state.seasons.flatMap { s -> s.episodes.map { it.streamUrl } })),
-                plot = details?.plot ?: series.plot,
+                plot = state.plot,
                 director = details?.director ?: series.director,
                 progress = state.nextProgress.takeIf { resumable },
                 watched = state.watched,

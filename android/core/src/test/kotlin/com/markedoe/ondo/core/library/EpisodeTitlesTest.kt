@@ -155,7 +155,7 @@ class EpisodeTitlesTest {
     @Test
     fun aSeriesCreditsAreEverySeasonsAndItsCreators() = runTest {
         val http = MockHttpClient()
-        http.routes["https://api.themoviedb.org/3/tv/73375?append_to_response=aggregate_credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] = (
+        http.routes["https://api.themoviedb.org/3/tv/73375?append_to_response=aggregate_credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] = (
             """{"id":73375,"name":"Tom Clancy's Jack Ryan","created_by":[{"id":1,"name":"Carlton Cuse","profile_path":"/cc.jpg"},""" +
                 """{"id":2,"name":"Graham Roland","profile_path":"/gr.jpg"}],""" +
                 """"aggregate_credits":{"cast":[{"id":4,"name":"Nina Hoss","profile_path":"/nh.jpg","order":7},""" +

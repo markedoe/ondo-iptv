@@ -573,9 +573,9 @@ object UiMappers {
     /**
      * What the TV's header shows of [item], the poster with the focus, from what the device has: TMDb's rating (from
      * the pages opened, its trending titles, or [kept] on the device), else the provider's; TMDb's genres, else the
-     * provider's; the plot and the backdrop of the details kept, else the playlist's own.
+     * provider's; what it is about ([TitlePlots]); the backdrop of the details kept, else the playlist's own.
      */
-    fun titleHeader(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?, locale: Locale): TitleHeader {
+    fun titleHeader(state: OndoState, item: ShowcaseItem, kept: TitleMetadata?, locale: Locale, plots: TitlePlots = TitlePlots()): TitleHeader {
         val details = when (item) {
             is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
@@ -585,16 +585,16 @@ object UiMappers {
         val provider = (details?.rating ?: item.rating)?.takeIf { it > 0 }
         val genres = kept?.genres?.map { it.name }?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
             ?: genres(details?.genre ?: (item as? ShowcaseItem.SeriesItem)?.series?.genre)
-        val (plot, category) = when (item) {
-            is ShowcaseItem.MovieItem -> item.movie.plot to categoryName(state, false, item.movie.categoryId)
-            is ShowcaseItem.SeriesItem -> item.series.plot to categoryName(state, true, item.series.categoryId)
+        val category = when (item) {
+            is ShowcaseItem.MovieItem -> categoryName(state, false, item.movie.categoryId)
+            is ShowcaseItem.SeriesItem -> categoryName(state, true, item.series.categoryId)
         }
         return TitleHeader(
             item = item,
             genres = genres.distinct().take(3),
             tmdbRating = tmdb?.let { formatScore(it, locale) },
             providerRating = if (tmdb == null) provider?.let(format) else null,
-            plot = (details?.plot?.takeIf { it.isNotBlank() } ?: plot)?.trim()?.takeIf { it.isNotEmpty() },
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             category = category?.takeIf { it.isNotBlank() },
             logoUrl = state.tmdbLogos[item.key],
@@ -696,7 +696,7 @@ object UiMappers {
     fun carouselHidden(state: OndoState): Boolean = RowOrder.carouselHidden(state.library.rowOrder(RowOrder.HOME)?.hidden)
 
     /** [keptRead]: [kept] was read for this catalogue; before that, a selection may still get its titles ([homeRowsToCome]). */
-    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true): HomeUiState {
+    fun home(state: OndoState, labels: Labels, now: Long, kept: Map<String, TitleMetadata> = emptyMap(), keptRead: Boolean = true, plots: TitlePlots = TitlePlots()): HomeUiState {
         // The carousel leaves out the titles watched, as their check mark has them (off the main thread: Home's flow).
         val watched = watchedKeys(state)
         val showcase = showcase(state, kept, watched = watched)
@@ -706,15 +706,7 @@ object UiMappers {
         // Hidden: no title is picked for it.
         val hero = (if (noCarousel) emptyList() else showcase.heroItems(now)).map { item ->
             val resumable = (item as? ShowcaseItem.MovieItem)?.let { showcase.progress(defaultVersion(state, it.movie))?.isResumable } == true
-            val details = when (item) {
-                is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id]
-                is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info
-            }
-            val plot = when (item) {
-                is ShowcaseItem.MovieItem -> item.movie.plot
-                is ShowcaseItem.SeriesItem -> item.series.plot
-            }
-            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, details?.plot ?: plot)
+            HeroPage(item, heroMeta(item, state, labels, showcase.releaseDay(item), kept[item.key]), isFavorite(state, item), resumable, backdrop(state, item) ?: kept[item.key]?.backdropUrl?.takeIf { it !in state.deadBackdrops }, plots.of(state, item, labels.locale))
         }
         val channelsById = visibleChannels(state, hidden).associateBy { it.id }
         val favoriteChannels = state.library.favorites(playlistId, ItemKind.CHANNEL).mapNotNull { channelsById[it.itemId] }
@@ -1376,6 +1368,7 @@ object UiMappers {
         versionWords: VersionWords = VersionWords(),
         specWords: StreamSpecs.Words = StreamSpecs.Words(),
         kept: Map<String, TitleMetadata> = emptyMap(),
+        plots: TitlePlots = TitlePlots(),
     ): MovieDetailUiState {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
@@ -1387,6 +1380,7 @@ object UiMappers {
             specDescription = specDescription,
             item = item,
             details = state.movieDetails[movie.id],
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(state.movieDetails[movie.id]?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
@@ -1419,6 +1413,7 @@ object UiMappers {
         selected: String? = null,
         versionWords: VersionWords = VersionWords(),
         kept: Map<String, TitleMetadata> = emptyMap(),
+        plots: TitlePlots = TitlePlots(),
     ): SeriesDetailUiState {
         val showcase = showcase(state)
         val versions = visibleSeriesVersions(state, listed)
@@ -1436,6 +1431,7 @@ object UiMappers {
         return SeriesDetailUiState(
             item = item,
             details = details?.info,
+            plot = plots.of(state, item, locale),
             backdropUrl = backdrop(state, item),
             logoUrl = state.tmdbLogos[item.key],
             trailer = youTubeId(details?.info?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],

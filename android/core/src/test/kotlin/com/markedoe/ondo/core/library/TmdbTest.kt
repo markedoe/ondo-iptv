@@ -87,7 +87,7 @@ class TmdbTest {
     @Test
     fun aTitlesInfoComesInOneCallByItsId() = runTest {
         val http = MockHttpClient()
-        http.routes["https://api.themoviedb.org/3/movie/910001?append_to_response=credits,videos,recommendations,images&include_video_language=fr,en,null&include_image_language=fr,en,null&language=fr-FR&api_key=KEY"] = (
+        http.routes["https://api.themoviedb.org/3/movie/910001?append_to_response=credits,videos,recommendations,images,translations&include_video_language=fr,en,null&include_image_language=fr,en,null&language=fr-FR&api_key=KEY"] = (
             """{"id":910001,"title":"Lighthouse","backdrop_path":"/lighthouse-wide.jpg","vote_average":7.346,"vote_count":12345,"credits":{""" +
                 """"cast":[{"id":11,"name":"Ana Lima","profile_path":"/ana.jpg","known_for_department":"Acting"},""" +
                 """{"id":12,"name":"José Silva","profile_path":null}],""" +
@@ -118,7 +118,7 @@ class TmdbTest {
         val http = MockHttpClient()
         fun route(kind: String, id: Int, body: String) {
             val credits = if (kind == "tv") "aggregate_credits" else "credits"
-            http.routes["https://api.themoviedb.org/3/$kind/$id?append_to_response=$credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
+            http.routes["https://api.themoviedb.org/3/$kind/$id?append_to_response=$credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
                 body.encodeToByteArray()
         }
         route("movie", 1, """{"id":1,"title":"Harbor","release_date":"2026-11-02"}""")
@@ -141,7 +141,7 @@ class TmdbTest {
     @Test
     fun genresAndRecommendationsComeWithTheTitle() = runTest {
         val http = MockHttpClient()
-        http.routes["https://api.themoviedb.org/3/movie/5?append_to_response=credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] = (
+        http.routes["https://api.themoviedb.org/3/movie/5?append_to_response=credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] = (
             """{"id":5,"title":"Harbor","genres":[{"id":80,"name":"Crime"},{"id":18,"name":"Drama"}],""" +
                 """"recommendations":{"results":[{"id":6,"title":"Dock Street","release_date":"2015-03-01"},""" +
                 """{"id":7,"name":"Port Watch","media_type":"tv","first_air_date":"2019-01-01"},{"id":8,"name":"Somebody","media_type":"person"}]}}"""
@@ -169,11 +169,11 @@ class TmdbTest {
             ("""{"results":[{"id":1,"title":"Sandstorm Rising","backdrop_path":"/rising.jpg","release_date":"2021-01-01"},""" +
                 """{"id":2,"title":"Sandstorm","backdrop_path":"/old.jpg","release_date":"1988-05-01"},""" +
                 """{"id":3,"title":"Sandstorm","backdrop_path":"/sandstorm.jpg","release_date":"2021-03-01","vote_average":6.5,"vote_count":80}]}""").encodeToByteArray()
-        http.routes["https://api.themoviedb.org/3/movie/3?append_to_response=credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
+        http.routes["https://api.themoviedb.org/3/movie/3?append_to_response=credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
             """{"id":3,"title":"Sandstorm","credits":{"cast":[{"id":21,"name":"Ruth Ames","profile_path":"/ruth.jpg"}],"crew":[]}}""".encodeToByteArray()
         http.routes["https://api.themoviedb.org/3/search/tv?query=copper%20valley&language=en-US&api_key=KEY"] =
             """{"results":[{"id":7,"name":"Copper Valley","first_air_date":"2008-01-20"}]}""".encodeToByteArray()
-        http.routes["https://api.themoviedb.org/3/tv/7?append_to_response=aggregate_credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
+        http.routes["https://api.themoviedb.org/3/tv/7?append_to_response=aggregate_credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
             """{"id":7,"name":"Copper Valley","videos":{"results":[{"key":"teaserEN001","site":"YouTube","type":"Teaser","iso_639_1":"en"}]}}""".encodeToByteArray()
         http.routes["https://api.themoviedb.org/3/search/movie?query=paper%20trail&language=en-US&api_key=KEY"] =
             """{"results":[{"id":9,"title":"Paper Trail","release_date":"1960-01-01"}]}""".encodeToByteArray()
@@ -206,7 +206,7 @@ class TmdbTest {
         val http = MockHttpClient()
         http.routes["https://api.themoviedb.org/3/search/movie?query=the%20gardener&language=en-US&api_key=KEY"] =
             """{"results":[{"id":31,"title":"The Gardener","release_date":"2026-02-01"}]}""".encodeToByteArray()
-        http.routes["https://api.themoviedb.org/3/movie/31?append_to_response=credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
+        http.routes["https://api.themoviedb.org/3/movie/31?append_to_response=credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
             """{"id":31,"title":"The Gardener","credits":{"cast":[{"id":41,"name":"Nora Quill","profile_path":"/nora.jpg"}],"crew":[]}}""".encodeToByteArray()
         val info = TmdbClient("KEY", http).titleInfo(series = false, tmdbId = null, title = "STFR| The Gardener", year = 2026)
         assertEquals(31, info?.tmdbId)
@@ -221,7 +221,7 @@ class TmdbTest {
     @Test
     fun aRefusedTokenIsNotANotFound() = runTest {
         val http = MockHttpClient()
-        http.failures["https://api.themoviedb.org/3/movie/910001?append_to_response=credits,videos,recommendations,images&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
+        http.failures["https://api.themoviedb.org/3/movie/910001?append_to_response=credits,videos,recommendations,images,translations&include_video_language=en,null&include_image_language=en,null&language=en-US&api_key=KEY"] =
             mutableListOf(HttpException.BadStatus(401))
         val error = assertFailsWith<HttpException.BadStatus> {
             TmdbClient("KEY", http).titleInfo(series = false, tmdbId = "910001", title = "Lighthouse", year = 2010)
@@ -320,7 +320,7 @@ class TmdbTest {
     @Test
     fun aTitlesLogoComesWithItsDetails() = runTest {
         val http = MockHttpClient()
-        http.routes["https://api.themoviedb.org/3/movie/42?append_to_response=credits,videos,recommendations,images&include_video_language=fr,en,null&include_image_language=fr,en,null&language=fr-FR&api_key=KEY"] =
+        http.routes["https://api.themoviedb.org/3/movie/42?append_to_response=credits,videos,recommendations,images,translations&include_video_language=fr,en,null&include_image_language=fr,en,null&language=fr-FR&api_key=KEY"] =
             """{"id":42,"title":"Le Transport","images":{"logos":[{"file_path":"/en.png","iso_639_1":"en"},{"file_path":"/fr.png","iso_639_1":"fr"}]}}""".encodeToByteArray()
         val info = TmdbClient("KEY", http, language = "fr-FR").titleInfo(series = false, tmdbId = "42", title = "Le Transport", year = null)
         assertEquals("https://image.tmdb.org/t/p/w500/fr.png", info?.logoUrl)
