@@ -1124,6 +1124,7 @@ extension AppModel {
             updateSettings { $0.activeProfileID = main.id }
             updateLibrary { $0 = opened }
             isParentalUnlocked = false
+            liveChoiceID = nil
         }
     }
 

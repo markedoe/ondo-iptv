@@ -112,6 +112,9 @@ final class AppModel {
     var needsProfileSelection = false
 
     private(set) var content = PlaylistContent.empty
+    /// The playlist `content` belongs to, nil without a catalogue. Not always the active one: that one changes first (its
+    /// catalogue is being read, or waits for playback to end).
+    private(set) var contentPlaylistID: UUID?
     /// The catalogue as loaded, before the user's channel edits (kept to undo them).
     @ObservationIgnored private(set) var rawContent = PlaylistContent.empty
     private(set) var index = ContentIndex()
@@ -560,6 +563,7 @@ final class AppModel {
             library = otherLibraries.removeValue(forKey: first.id)
                 ?? (userStore.load(UserLibrary.self, name: first.libraryDocumentName) ?? UserLibrary())
             updateSettings { $0.activeProfileID = first.id }
+            liveChoiceID = nil
             if isReady { advanceSyncClockToStoredData() }
             refreshLocalSync()
         }
@@ -685,7 +689,7 @@ final class AppModel {
             }
         }
         guard playlist.id == activePlaylist?.id else { return }
-        if previous.channelEdits != playlist.channelEdits, fresh == nil {
+        if previous.channelEdits != playlist.channelEdits, fresh == nil, contentPlaylistID == playlist.id {
             await apply(rawContent, for: playlist)
         }
         if previous.epgChannelOverrides != playlist.epgChannelOverrides {
@@ -760,6 +764,7 @@ final class AppModel {
     /// No playlist left: an empty catalogue and guide.
     private func showNoPlaylist() {
         content = .empty
+        contentPlaylistID = nil
         rawContent = .empty
         index = ContentIndex()
         posterScores = [:]
@@ -804,8 +809,10 @@ final class AppModel {
     // MARK: - Catalogue
 
     func activate(_ playlist: Playlist, forceRefresh: Bool = false) async {
-        let switching = content.isEmpty || activePlaylist?.id != playlist.id || index.channelsByID.isEmpty
-        if activePlaylist?.id != playlist.id { liveChoiceID = nil }
+        // By the catalogue on screen too: when the open playlist is deleted, the next one is active before it opens here.
+        let isAnother = activePlaylist?.id != playlist.id || contentPlaylistID != playlist.id
+        let switching = content.isEmpty || isAnother || index.channelsByID.isEmpty
+        if isAnother { liveChoiceID = nil }
         startDetails(for: playlist.id)
         updateSettings { $0.activePlaylistID = playlist.id }
         loadStoredDetails(for: playlist)
@@ -829,6 +836,7 @@ final class AppModel {
                 hasCache = true
             } else {
                 content = .empty
+                contentPlaylistID = nil
                 rawContent = .empty
                 index = ContentIndex()
                 posterScores = [:]
@@ -930,7 +938,7 @@ final class AppModel {
             let fresh = try await untilPlayback(.catalogue) { try await loader.load(playlist) }
             // Unchanged since the last load (most daily refreshes): nothing to save, to build or to redraw.
             var change = PlaylistContent.Change.catalogue
-            if activePlaylist?.id == playlist.id {
+            if contentPlaylistID == playlist.id {
                 let current = rawContent
                 change = try await untilPlayback(.catalogue, priority: .utility) { fresh.change(since: current) }
             }
@@ -1005,6 +1013,7 @@ final class AppModel {
         }
         rawContent = newContent
         content = edited
+        if contentPlaylistID != playlist.id { contentPlaylistID = playlist.id }
         index = built
         dropCatalogueCaches()
         categoryTags = tags
