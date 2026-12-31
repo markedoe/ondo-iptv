@@ -62,8 +62,8 @@ extension HelpTopic {
             shows when it was last updated. Below it, the carousel shows recent releases, by release date and not by \
             the day your provider added them: movies released in the last 90 days and series with an episode out in \
             the last 30 days, one card per series, movies and series in turn. It changes every day: first the \
-            releases you have not seen in it yet, the best rated (by TMDb's voters, with your TMDb token) and the \
-            newest ahead. A title you saw in it on two days then rests for two weeks while there are others to show, \
+            releases it has not shown yet, the best rated (by TMDb's voters, with your TMDb token) and the \
+            newest more often ahead. A title you saw in it on two days then rests for two weeks while there are others to show, \
             unless a new episode comes out. When nothing came out lately, it stays hidden.
 
             Movies in Progress and Series in Progress pick up where you stopped. To take a card out, long-press it \

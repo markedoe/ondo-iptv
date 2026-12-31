@@ -73,6 +73,7 @@ struct HeroCarousel: View {
         // A page on screen for two seconds was seen: the next days' carousels show others.
         .task(id: seenPage) {
             guard let id = seenPage, let item = items.first(where: { $0.id == id }) else { return }
+            model.carouselShown(item)
             try? await Task.sleep(for: .seconds(CarouselRotation.seenSeconds))
             guard !Task.isCancelled else { return }
             model.carouselSeen(item)

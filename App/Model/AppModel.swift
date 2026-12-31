@@ -266,8 +266,10 @@ final class AppModel {
     @ObservationIgnored var selectionTitlesCache: [String: [ShowcaseItem]] = [:]
     /// The day the selections' rows are picked for: set again when the date changes (`RootView`), so they are drawn anew.
     var selectionToday = AppModel.selectionDay(Date())
-    /// The day Home's carousel is of (`startCarouselDay`).
+    /// The device's date when Home came on screen (`startCarouselDay`): its carousel is of that day (`carouselToday`).
     var carouselDay = RecentReleases.today(.now)
+    /// What goes with it: its clock, the day once checked, the title on screen (AppModel+Carousel).
+    @ObservationIgnored var carouselScreen = CarouselScreen()
     /// What each profile saw of Home's carousel (AppModel+Carousel).
     @ObservationIgnored let carousels: CarouselMemories
     /// When each title's details came from the provider: those are the ones kept on disk (AppModel+StoredDetails).
