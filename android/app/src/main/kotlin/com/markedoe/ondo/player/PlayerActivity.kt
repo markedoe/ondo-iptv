@@ -2298,6 +2298,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        uiRecorder?.left()
         saveProgress()
         if (!isInPictureInPictureMode) {
             // Nothing is opened behind the app: no retry, no answer to the network coming back.

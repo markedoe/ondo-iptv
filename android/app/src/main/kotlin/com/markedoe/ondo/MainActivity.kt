@@ -76,6 +76,11 @@ class MainActivity : ComponentActivity() {
         (application as OndoApplication).repository.refreshIfStale()
     }
 
+    override fun onStop() {
+        super.onStop()
+        uiRecorder?.left()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)

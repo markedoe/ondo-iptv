@@ -52,6 +52,9 @@ class UiRecorder(private val window: Window, sink: DiagnosticsSink) {
         return answer
     }
 
+    /** The activity is no longer on screen: a key that opened another one gets no frame here. */
+    fun left() = stats.left()
+
     fun stop() {
         runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
         handler.removeCallbacks(summary)
@@ -118,6 +121,15 @@ class FrameStats(private val sink: DiagnosticsSink, private val screen: () -> St
         if (before != null && handledNanos - before.handled < NO_FRAME_NANOS) return
         if (before != null) withoutFrame++
         pending = Key(name(code), current, pressedNanos, handledNanos)
+    }
+
+    /**
+     * The window is no longer drawn: the key that waits for its frame is let go. OK on a film would otherwise be timed to
+     * the first frame of Home after the film, minutes later.
+     */
+    @Synchronized
+    fun left() {
+        pending = null
     }
 
     /** The summary since the last one, if anything moved. */
