@@ -36,13 +36,16 @@ public enum SharedResume {
     }
 
     /// Which of `others` a version goes on from: the one watched last, of those that can be resumed, have its `length` and
-    /// were watched after it (`ownWatchedAt`; nil: it has nothing of its own). Nil: it keeps its own.
-    public static func source(length: Double?, ownWatchedAt: Date?, others: [Watched]) -> Int? {
+    /// were watched after it (`ownWatchedAt`; nil: it has nothing of its own). With an unfinished place of its own
+    /// (`ownPosition`; nil: none, or watched to its end), only one further on: a short look at another version never costs it
+    /// its place. Nil: it keeps its own.
+    public static func source(length: Double?, ownWatchedAt: Date?, ownPosition: Double?, others: [Watched]) -> Int? {
         var best: Int?
         for (index, other) in others.enumerated() {
             guard other.resumable, sameLength(length, other.length),
                   !HistoryEntry.isFinished(position: start(other.position), duration: length ?? 0) else { continue }
             if let ownWatchedAt, other.watchedAt <= ownWatchedAt { continue }
+            if let ownPosition, start(other.position) <= ownPosition { continue }
             // The first of a tie, in catalogue order.
             if let known = best, others[known].watchedAt >= other.watchedAt { continue }
             best = index

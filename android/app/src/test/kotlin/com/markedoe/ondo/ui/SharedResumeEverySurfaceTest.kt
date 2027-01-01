@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -151,6 +152,19 @@ class SharedResumeEverySurfaceTest {
         assertEquals("the one watched last", 1_190_000L, viewModel.startOf { playMovie(uhd.id) })
     }
 
+    /** A short look at another version, later: the one left far on keeps its place, on its page, when it starts and where it is kept. */
+    @Test
+    fun aShortLookAtAnotherVersionLeavesThePlace() = runTest {
+        val (repository, viewModel) = opened()
+        val (uhd, hd) = viewModel.state.value.content.movies
+        viewModel.watch(repository, hd, 4_000.0, 6_020.0)
+        assertEquals(0L, viewModel.watch(repository, uhd, 50.0, 6_000.0, fromStart = true))
+        assertEquals(4_000f / 6_020f, UiMappers.movieDetail(viewModel.state.value, hd, selected = hd.id).progress?.fraction)
+        assertEquals(4_000_000L, viewModel.startOf { playMovie(hd.id) })
+        val kept = viewModel.state.value.library.history.single { it.itemId == hd.id }
+        assertEquals(4_000.0 to 6_020.0, kept.position to kept.duration)
+    }
+
     /** "Movies in progress": one card for the film, whatever its versions' lengths; removed, the film has none. */
     @Test
     fun removingTheCardRemovesTheFilm() = runTest {
@@ -253,6 +267,26 @@ class SharedResumeEverySurfaceTest {
         assertTrue("not grouped yet", !UiMappers.filmsIfReady(viewModel.state.value).isGrouped)
         viewModel.removeFromContinueWatching(card)
         viewModel.state.first { state -> state.library.history.none { it.isResumable } }
+    }
+
+    /** The same, another version watched between the long press and the grouping: it stays. */
+    @Test
+    fun aVersionWatchedAfterTheCardWasRemovedStays() = runTest {
+        val (repository, ready) = opened()
+        val (uhd, hd, small) = ready.state.value.content.movies
+        for (movie in listOf(hd, small, uhd)) ready.watch(repository, movie, 600.0, 6_000.0)
+        fun key(movie: Movie) = ready.state.value.library.history.first { it.itemId == movie.id }.key
+        val card = key(uhd)
+        val watched = key(hd)
+        // The grouping waits for its thread.
+        val viewModel = OndoViewModel(repository, Labels(), computation = StandardTestDispatcher(testScheduler), minutes = flowOf(1_760_000_000_000L)).also { models += it }
+        viewModel.state.first { it.isReady }
+        UiMappers.forgetCatalogue()
+        viewModel.removeFromContinueWatching(card)
+        repository.recordProgress(watched, 700.0, 6_000.0)
+        viewModel.state.first { state -> state.library.history.none { it.itemId == small.id && it.isResumable } }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(watched to 700.0), viewModel.state.value.library.history.filter { it.isResumable }.map { it.key to it.position })
     }
 
     private fun place(state: OndoState) = UiMappers.movieDetail(state, hd, selected = hd.id).progress?.takeIf { !it.finished }?.fraction

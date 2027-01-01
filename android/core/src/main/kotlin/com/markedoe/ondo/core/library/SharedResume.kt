@@ -24,13 +24,16 @@ object SharedResume {
 
     /**
      * Which of [others] a version goes on from: the one watched last, of those that can be resumed, have its [length] and
-     * were watched after it ([ownWatchedAt]; null: it has nothing of its own). Null: it keeps its own.
+     * were watched after it ([ownWatchedAt]; null: it has nothing of its own). With an unfinished place of its own
+     * ([ownPosition]; null: none, or watched to its end), only one further on: a short look at another version never costs
+     * it its place. Null: it keeps its own.
      */
-    fun source(length: Double?, ownWatchedAt: Long?, others: List<Watched>): Int? =
+    fun source(length: Double?, ownWatchedAt: Long?, ownPosition: Double?, others: List<Watched>): Int? =
         others.indices
             .filter { index ->
                 val other = others[index]
                 other.resumable && sameLength(length, other.length) && (ownWatchedAt == null || other.watchedAt > ownWatchedAt) &&
+                    (ownPosition == null || start(other.position) > ownPosition) &&
                     !HistoryEntry.isFinished(start(other.position), length ?: 0.0)
             }
             // The first of a tie, in catalogue order.
