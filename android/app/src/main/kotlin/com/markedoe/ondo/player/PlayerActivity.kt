@@ -1597,7 +1597,7 @@ class PlayerActivity : ComponentActivity() {
         val heap = bufferRoom.open()
         reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB (app memory ${heap.usedBytes / MEGABYTE} of ${heap.maxBytes / MEGABYTE} MB used)")
         val main = Handler(Looper.getMainLooper())
-        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom) { raisedMs ->
+        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom, lateSound) { raisedMs ->
             // From the player's thread: the reporter lives on the main one.
             main.post { reporter.note("second rebuffering: waits ${raisedMs / 1_000} s of video before playing again") }
         }

@@ -31,6 +31,28 @@ internal class LateSound(private val diagnostics: () -> DiagnosticsSink = { Diag
     /** Filled by the picture's renderer. */
     val picture = NextPicture()
 
+    /** A sound is kept for its time. Playback thread, as what follows. */
+    var isHeld = false
+        set(value) {
+            field = value
+            noRoom = false
+        }
+
+    /** While a sound is kept: the memory is full and the picture still lacks what it needs. Waiting longer changes nothing. */
+    var noRoom = false
+        private set
+
+    /**
+     * The picture has nothing left to read while a sound is kept: when both have the same gap, one of each loaded past it
+     * counts as minutes loaded, and loading would stop there for ever, before the decoder can give its next picture.
+     */
+    val isStarved: Boolean get() = isHeld && picture.lacksInput
+
+    /** From the loading, which may not take more. The decoder may still have pictures to show. */
+    fun tellNoRoom() {
+        if (!picture.isReady) noRoom = true
+    }
+
     enum class Did { WAITED, JUMPED, WAITED_AND_JUMPED, WRONG_TIME }
 
     /**
@@ -70,6 +92,12 @@ internal class NextPicture {
         val playing = renderer?.takeIf { it.state != Renderer.STATE_DISABLED && !it.isEnded } ?: return NEVER
         return if (playing.isReady) dueUs else UNKNOWN
     }
+
+    /** All that was loaded of it is read, and it is not over. */
+    val lacksInput: Boolean get() = renderer?.let { it.state != Renderer.STATE_DISABLED && !it.isEnded && it.stream?.isReady != true } == true
+
+    /** While it is not, the player is stopped. */
+    val isReady: Boolean get() = renderer?.isReady == true
 
     companion object {
         const val UNKNOWN = Long.MIN_VALUE
@@ -129,7 +157,8 @@ internal class WatchedVideoRenderer(builder: Builder, private val picture: NextP
  * A sound's time may also be wrong:
  * - one stamped far ahead, and the next ones where they should be, is played where it comes in the file (left out when it
  *   is the first): waiting for it would silence those;
- * - one due after the film's end is never waited for: the film goes on to its end without it, and ends there.
+ * - one due after the film's end is not waited for once there is no picture left: the film ends there, without it. With
+ *   pictures still to come, it is the end that is wrong: the film goes on, and its sound comes.
  *
  * Only for what goes wrong: a gap over [TOLERANCE_US], which Media3's output also takes for a break, in a film's own file,
  * Matroska or MP4. A transport stream's clock may jump, its picture with it. And only as far as the player loads: the
@@ -199,7 +228,7 @@ internal class LateSoundRenderer(
                 // Several sounds at once: how long they last is not known.
                 if (gapUs > TOLERANCE_US && sampleCount == 1) {
                     if (fills(format)) {
-                        if (isOver && bufferPresentationTimeUs > filmEndUs() + TOLERANCE_US) return skip(codec, bufferIndex)
+                        if (isOver && bufferPresentationTimeUs > filmEndUs() + TOLERANCE_US && isPictureOver()) return skip(codec, bufferIndex)
                         hold(positionUs, elapsedRealtimeUs, bufferPresentationTimeUs, gapUs, first)
                     } else {
                         late.tell(gapUs, first, silentUs = 0, jumpedUs = gapUs)
@@ -215,8 +244,11 @@ internal class LateSoundRenderer(
                     if (atStart || stepUs == UNKNOWN_STEP_US) return skip(codec, bufferIndex)
                     wrongUs = bufferPresentationTimeUs
                     lastUs = rightUs
-                } else if (endUs != NONE && nowUs() >= endUs) {
+                } else if (endUs != NONE && nowUs() >= endUs && isPictureOver()) {
                     stopWaiting()
+                    isOver = true
+                    // What follows is the next film's.
+                    lastUs = floorUs
                     return skip(codec, bufferIndex)
                 } else {
                     if (nowUs() < dueUs) passOver()
@@ -244,9 +276,12 @@ internal class LateSoundRenderer(
     /** Of the film the sound is read from; none when it does not say. */
     private fun filmEndUs(): Long = streamEndPositionUs.let { if (it == C.TIME_UNSET) NextPicture.NEVER - TOLERANCE_US else streamOffsetUs + it }
 
+    private fun isPictureOver(): Boolean = late.picture.nextUs() == NextPicture.NEVER
+
     /** In the middle, the output still plays what it has: at the pace of this clock, which takes over at once. */
     private fun hold(positionUs: Long, elapsedRealtimeUs: Long, untilUs: Long, gapUs: Long, first: Boolean) {
         dueUs = untilUs
+        late.isHeld = true
         baseUs = positionUs
         sinceUs = if (state == STATE_STARTED) elapsedRealtimeUs else NONE
         this.gapUs = gapUs
@@ -276,17 +311,20 @@ internal class LateSoundRenderer(
     /** Nothing to hear and nothing new to see, or for too long: on to the next picture, or to the sound when it comes first. */
     private fun passOver() {
         val now = nowUs()
-        // The sound before the hole is not over.
-        if (sinceUs == NONE || now < dueUs - gapUs) return
+        // Past the end the film says, with pictures still to come, that end is wrong.
+        val soundUs = if (endUs == NONE || now >= endUs) dueUs else endUs
         val nextUs = late.picture.nextUs()
         val toUs = when {
-            nextUs == NextPicture.UNKNOWN -> return
-            nextUs - now > STILL_US -> minOf(nextUs, if (endUs == NONE) dueUs else endUs)
-            endUs == NONE && dueUs - now > (if (atStart) LONGEST_START_US else LONGEST_HOLE_US) -> dueUs
+            // The player is stopped, this clock with it, and nothing more will be loaded as things are.
+            late.noRoom -> soundUs
+            // The sound before the hole is not over.
+            sinceUs == NONE || now < dueUs - gapUs || nextUs == NextPicture.UNKNOWN -> return
+            nextUs - now > STILL_US -> minOf(nextUs, soundUs)
+            soundUs == dueUs && dueUs - now > (if (atStart) LONGEST_START_US else LONGEST_HOLE_US) -> dueUs
             else -> return
         }
         baseUs = toUs
-        sinceUs = clock.elapsedRealtime() * 1_000
+        if (sinceUs != NONE) sinceUs = clock.elapsedRealtime() * 1_000
         jumpedUs += toUs - now
     }
 
@@ -302,11 +340,6 @@ internal class LateSoundRenderer(
 
     private fun stopWaiting() {
         floorUs = nowUs()
-        if (endUs != NONE && floorUs >= endUs) {
-            isOver = true
-            // What follows is the next film's.
-            lastUs = floorUs
-        }
         endSilence(wrong = true)
     }
 
@@ -321,6 +354,7 @@ internal class LateSoundRenderer(
         late.tell(gapUs, atStart, silentUs = (nowUs() - (dueUs - gapUs) - jumpedUs).coerceAtLeast(0), jumpedUs = jumpedUs, wrong = wrong)
         dueUs = NONE
         sinceUs = NONE
+        late.isHeld = false
     }
 
     private fun nowUs(): Long {

@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.Allocation
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
@@ -287,6 +288,10 @@ class LateSoundTest {
         film: Boolean = true,
         private val decoded: Boolean = false,
         private val decodedPicture: Boolean = false,
+        /** What the file says it lasts, when it is wrong. */
+        saysItLastsMs: Double? = null,
+        /** The app's own buffer, asked after each sample rather than at each megabyte: a real film's is far more. */
+        private val room: BufferRoom? = null,
         vararg next: String,
     ) {
         val sounds: MutableList<Sound> = Collections.synchronizedList(mutableListOf())
@@ -324,7 +329,9 @@ class LateSoundTest {
                 }
             }
         }
-        val player: ExoPlayer = ExoPlayer.Builder(context, factory.setMediaCodecSelector(::decoders).forceDisableMediaCodecAsynchronousQueueing()).build().also { opened += AutoCloseable(it::release) }
+        val player: ExoPlayer = ExoPlayer.Builder(context, factory.setMediaCodecSelector(::decoders).forceDisableMediaCodecAsynchronousQueueing())
+            .apply { if (room != null) setLoadControl(playerLoadControl(bufferSeconds = 0, isLive = false, room = room, lateSound = late.takeUnless { media3Alone }) {}) }
+            .build().also { opened += AutoCloseable(it::release) }
 
         init {
             if (decodedPicture) {
@@ -338,7 +345,11 @@ class LateSoundTest {
             })
             for (file in listOf(name, *next)) {
                 val bytes = requireNotNull(LateSoundTest::class.java.getResourceAsStream("/media/$file")).readBytes()
-                player.addMediaSource(ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(bytes) }).createMediaSource(MediaItem.fromUri(Uri.parse("file:///$file"))))
+                // Matroska's Duration: its id, its length (8), a number of milliseconds.
+                if (saysItLastsMs != null) ByteBuffer.wrap(bytes).putDouble(bytes.indices.first { bytes[it] == 0x44.toByte() && bytes[it + 1] == 0x89.toByte() && bytes[it + 2] == 0x88.toByte() } + 3, saysItLastsMs)
+                val files = ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(bytes) })
+                if (room != null) files.setContinueLoadingCheckIntervalBytes(1)
+                player.addMediaSource(files.createMediaSource(MediaItem.fromUri(Uri.parse("file:///$file"))))
             }
         }
 
@@ -352,6 +363,8 @@ class LateSoundTest {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5))
                 // The player's turn at this time is over before the next.
                 shadowOf(player.playbackLooper).idle()
+                // The loading runs in real time, this clock does not.
+                if (room != null && player.isLoading) Thread.sleep(1)
             }
         }
 
@@ -645,6 +658,19 @@ class LateSoundTest {
         }
     }
 
+    /** A film that says it ends in the middle of a hole: its sound is heard all the same after it. */
+    @Test
+    fun anEndThatIsWrongDoesNotSilenceTheRest() {
+        for ((name, saysMs) in listOf("sound-hole.mkv" to 8_000.0, "gap-both.mkv" to 100_000.0, "gap-both.mkv" to 6_000.0)) {
+            val playing = Playing(name, saysItLastsMs = saysMs).whole()
+            assertEquals("$name $saysMs", if (name == "sound-hole.mkv") 126 else 250, playing.sounds.size)
+            assertTrue("$name $saysMs", playing.sounds.last().heardAtMs >= 0)
+            assertEquals("$name $saysMs", 0, playing.dropped)
+            assertTrue("$name $saysMs: ${playing.apartMs()}", playing.apartMs() <= 60)
+            assertTrue("$name $saysMs: ${playing.stillMs()}", playing.stillMs() < 400)
+        }
+    }
+
     /** A hole of over a minute with its pictures is a damaged track's: on to the sound, as with Media3. */
     @Test
     fun theLongestSilences() {
@@ -672,6 +698,69 @@ class LateSoundTest {
             if (media3Alone) continue
             val told = playing.told.single().fields
             assertTrue("$told", told["lateMs"] as Long in 299_900..300_100 && told["jumpedMs"] as Long > 299_000 && told["did"] != Word("WAITED"))
+        }
+    }
+
+    private fun room() = BufferRoom { HeapReading(usedBytes = 88L shl 20, maxBytes = 128L shl 20, collections = 1) }.also { it.open() }
+
+    /**
+     * One sound and one picture loaded past the gap count as 5 minutes loaded, and nothing more would be: the decoder
+     * needs more to give its next picture, the clock waits for that picture, and the loading for the clock.
+     */
+    @Test
+    fun loadingGoesOnPastAGapForThePictureToCome() {
+        for (name in listOf("gap-both.mkv", "gap-both-sound-longer.mkv", "gap-both-picture-longer.mkv")) for (real in listOf(false, true)) {
+            val playing = Playing(name, decoded = real, decodedPicture = real, room = room()).whole()
+            assertEquals(name, 0, playing.dropped)
+            assertEquals("$name: the sound is heard to its end", 250, playing.sounds.size)
+            if ("picture-longer" in name) continue
+            assertTrue("$name: ${playing.stillMs()} ms", playing.stillMs() < 400)
+            assertTrue("$name: ${playing.apartMs()}", playing.apartMs() <= 60)
+        }
+    }
+
+    /** After either, Media3 no longer says that it waits for more. */
+    @Test
+    fun aPauseOrAJumpBeforeAGapDoesNotStopThere() {
+        val paused = Playing("gap-both.mkv", room = room()).load()
+        paused.player.play()
+        paused.until("the gap") { paused.player.currentPosition > 3_700 }
+        repeat(60) {
+            paused.player.pause()
+            paused.run(5)
+            paused.player.play()
+            paused.run(5)
+        }
+        paused.toTheEnd()
+        assertEquals(0, paused.dropped)
+        for (startMs in listOf(3_500L, 3_850L, 3_960L)) {
+            val playing = Playing("gap-both.mkv", room = room()).load()
+            playing.player.play()
+            playing.run(1_000)
+            playing.player.seekTo(startMs)
+            playing.until("there") { playing.player.playbackState == Player.STATE_READY }
+            playing.toTheEnd()
+            assertTrue("$startMs", playing.sounds.last().heardAtMs >= 0)
+        }
+    }
+
+    /** With no memory left to load what the picture lacks, the film does not stay there: on to the sound. */
+    @Test
+    fun aFullMemoryInAGapGoesToTheSound() {
+        for ((name, dueMs) in listOf("gap-both.mkv" to 304_000L, "gap-both-sound-longer.mkv" to 307_000L)) {
+            val room = room()
+            val playing = Playing(name, room = room).load()
+            playing.player.play()
+            playing.run(3_000)
+            val filling = mutableListOf<Allocation>()
+            while (!room.isFull) filling += room.allocator.allocate()
+            playing.until("the sound") { playing.player.currentPosition >= dueMs }
+            val told = playing.told.single().fields
+            assertTrue("$name: $told", told["jumpedMs"] as Long > 299_000)
+            // What the jump left behind is given back.
+            filling.forEach(room.allocator::release)
+            playing.toTheEnd()
+            assertTrue(name, playing.sounds.last().heardAtMs >= 0)
         }
     }
 

@@ -52,7 +52,10 @@ class SubtitleShift {
 /** Media3's renderers, its text one moved by [shift], its audio one waiting in silence for a sound that is late ([LateSoundRenderer]). */
 @OptIn(UnstableApi::class)
 internal open class PlayerRenderersFactory(context: Context, private val shift: SubtitleShift, private val lateSound: LateSound) : DefaultRenderersFactory(context) {
-    /** Media3's own, built as its factory does with its own settings. */
+    /**
+     * Media3's own, built as its factory does with its own settings. Only those copied here: another setter called on this
+     * factory for the picture (dynamic scheduling, late inputs dropped...) would be ignored, without a word.
+     */
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,
