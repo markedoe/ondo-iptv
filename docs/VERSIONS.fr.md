@@ -144,17 +144,25 @@ chaînes ne sont jamais regroupées).
     sous-titres) ; ce qu'il a choisi dans le lecteur pour ce film ou cette série passe avant
     ([TRACKS.fr.md](TRACKS.fr.md)), et « Automatique » est la langue de l'app. Un autre profil, ou une autre langue
     réglée, fait choisir de nouveau aussitôt ; les groupes, communs aux profils, restent tels quels. L'ordre
-    (`VersionLanguages`, `fixtures/film-versions/language.json`) : un son dans la langue audio, ou plusieurs sons dont
-    aucun n'est nommé (MULTI, DUAL) ; puis des sous-titres dans la langue des sous-titres ; puis des sous-titres dans la
+    (`VersionLanguages`, `fixtures/film-versions/language.json`) : un son dans la langue audio ; puis plusieurs sons dont
+    aucun n'est nommé (MULTI, DUAL), sauf si la catégorie ou les autres tags désignent la langue audio : il vaut alors le
+    premier et l'écran décide ; puis des sous-titres dans la langue des sous-titres ; puis des sous-titres dans la
     langue audio ; puis rien de dit, ou plusieurs sons avec une autre langue nommée ; puis la langue originale, ou
     d'autres sous-titres ; puis un son dans une autre langue, celle des sous-titres d'abord. Pour un son anglais et des
-    sous-titres français, une VOSTFR passe donc avant la version française. Sous-titres désactivés, seule la langue audio
-    compte.
+    sous-titres français, une VOSTFR passe donc avant la version française. Sous-titres désactivés, une
+    version dont on sait seulement qu'elle est sous-titrée dans la langue audio passe après une qui ne dit rien.
+  - **La langue passe avant l'image** : une version dans la langue du spectateur est lue avant une meilleure image dans une
+    autre, même si c'est un fichier Dolby Vision dont le profil n'est pas connu sur un écran sans Dolby Vision (ses
+    couleurs peuvent être fausses) ; seule une version qu'on sait en fausses couleurs, ou une copie cinéma, passe en dernier.
   - Une VOSTFR dit la langue de ses sous-titres, pas celle de son son : elle ne compte que par ses sous-titres, après une
     version dont le son est celui du spectateur, sauf si son nom donne aussi le son (« EN - … VOSTFR ») ou si le lecteur
     a lu ses pistes.
   - La langue d'une version est celle de ses pistes une fois que le lecteur les a lues ; sinon ce que dit son nom ; sinon
-    ce que dit sa catégorie (« FR | Films »). Les apps n'ont pas de réglage « la langue originale d'abord » : qui la veut
+    ce que dit sa catégorie (« FR | Films »). Les codes des langues et des pays (« RU », « SE », « EX-YU ») se lisent dans
+    une table à part (`VersionLanguages`), distincte de celle des langues masquées. Une catégorie qui nomme des doublages et
+    des sous-titres (« VF & VOSTFR ») ne dit rien des sous-titres d'une version dont le nom donne la langue. « MULTI SUB »
+    veut dire plusieurs sous-titres, pas plusieurs sons. Un code qui est aussi un mot du titre (« IT - … ») n'est pas lu
+    quand toutes les versions l'ont. Les apps n'ont pas de réglage « la langue originale d'abord » : qui la veut
     choisit cette version, qui est retenue, ou règle cette langue audio.
   - Tout ce qui choisit une version de soi-même suit cette seule règle : Lecture d'une affiche et du carrousel, la fiche,
     les données du titre, Ma liste. L'épisode suivant reste dans la version en lecture, et le lecteur ne passe de
@@ -172,7 +180,7 @@ chaînes ne sont jamais regroupées).
     passe toujours avant une étiquette, ou son absence. À résolution égale, le Dolby Vision puis le HDR passent d'abord là
     où l'écran les montre. Là où il ne les montre pas, une version HDR passe après toutes les autres (ses couleurs sont
     délavées) : un écran 4K sans HDR joue une version 4K en SDR, sinon celle en 1080p.
-  - **L'écran est relu** quand il change : sur Android quand un écran est branché ou change de mode pendant que l'app
+  - **L'écran est relu** quand il change : sur Android quand son écran est branché, ou change de taille ou de types HDR (pas de seule fréquence), pendant que l'app
     est affichée, et chaque fois qu'elle revient devant ; sur un Mac quand un écran est branché ou que la fenêtre passe
     sur un autre. La fiche d'un film ou d'une série déjà ouverte sélectionne alors la version qui convient, sans déplacer
     la télécommande. De même pour ce qui n'est lu qu'un instant après le lancement : d'ici là, un écran dont on ne sait

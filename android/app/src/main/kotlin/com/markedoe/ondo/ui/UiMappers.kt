@@ -228,17 +228,21 @@ object UiMappers {
      * progress, else the one chosen last on this device, else, of those in the viewer's language, the best for the screen,
      * else the first.
      */
-    fun defaultVersion(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie)): Movie {
+    fun defaultVersion(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = null): Movie {
         if (versions.size < 2) return movie
-        return defaultChoice(state, movie, versions).first
+        return defaultChoice(state, movie, versions, ranks).first
     }
 
-    /** [defaultVersion] and why it is that one (`FilmVersions.defaultChoice`), for the player's title data. */
-    fun defaultChoice(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie)): Pair<Movie, DefaultReason> {
+    /**
+     * [defaultVersion] and why it is that one (`FilmVersions.defaultChoice`), for the player's title data. [ranks]: the
+     * versions' [languageRanks], when the caller has them already.
+     */
+    fun defaultChoice(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = null): Pair<Movie, DefaultReason> {
         if (versions.size < 2) return movie to DefaultReason.ONLY
         return FilmVersions.defaultChoice(
             versions, inProgress(state, versions).firstOrNull(), state.settings.chosenVersions, pictureSupport,
             FilmVersions.categoryNames(state.content.movieCategories), viewerLanguage(state, ItemKind.MOVIE, versions.map { it.id }),
+            ranks = ranks,
             // What the player measured, else the provider's: a Dolby Vision profile whose base layer this screen shows.
             specs = { id -> streamSpecs(state, id) },
         ) ?: (movie to DefaultReason.ONLY)
@@ -257,9 +261,15 @@ object UiMappers {
     }
 
     /** The version whose name, poster and description from the provider [movie]'s page shows ([FilmVersions.told]). */
-    fun toldMovie(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie)): Movie =
-        if (versions.size < 2) movie
-        else FilmVersions.told(movie, versions, FilmVersions.categoryNames(state.content.movieCategories), { id -> streamSpecs(state, id) }, viewerLanguage(state, ItemKind.MOVIE, versions.map { it.id }))
+    fun toldMovie(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = languageRanks(state, versions)): Movie =
+        if (ranks == null) movie else FilmVersions.told(movie, versions, ranks)
+
+    /** How well the viewer understands each of a film's [versions] (`FilmVersions.languageRanks`); null for one alone. */
+    private fun languageRanks(state: OndoState, versions: List<Movie>): List<Int>? {
+        if (versions.size < 2) return null
+        val viewer = viewerLanguage(state, ItemKind.MOVIE, versions.map { it.id }) ?: return null
+        return FilmVersions.languageRanks(versions, FilmVersions.categoryNames(state.content.movieCategories), { id -> streamSpecs(state, id) }, viewer)
+    }
 
     /**
      * The provider's details of the film [movie]'s page shows: those of [told]; what they lack, and everything until they
@@ -1519,9 +1529,11 @@ object UiMappers {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
         val versions = visibleVersions(state, movie)
-        val version = selected?.let { id -> versions.firstOrNull { it.id == id } } ?: defaultVersion(state, movie, versions)
+        // Read once for the version selected and the one that tells of the film.
+        val ranks = languageRanks(state, versions)
+        val version = selected?.let { id -> versions.firstOrNull { it.id == id } } ?: defaultVersion(state, movie, versions, ranks)
         val (specBadges, specDescription) = specBadges(state, version, versions, specWords)
-        val told = toldMovie(state, movie, versions)
+        val told = toldMovie(state, movie, versions, ranks)
         val details = toldDetails(state, movie, told)
         return MovieDetailUiState(
             specBadges = specBadges,

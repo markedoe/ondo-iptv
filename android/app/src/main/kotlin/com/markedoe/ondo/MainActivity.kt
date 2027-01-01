@@ -90,11 +90,18 @@ class MainActivity : ComponentActivity() {
         UiMappers.pictureSupport = PictureSupportProbe.of(this) { UiMappers.pictureSupport = it.pictureSupport() }.pictureSupport()
     }
 
-    /** Another screen plugged in, or its mode changed, while the app shows: read again. */
+    /**
+     * Another screen plugged in, or its mode changed, while the app shows: read again. Only this activity's display, and
+     * only when its sizes or its HDR types changed: a screen with an adaptive refresh rate says it changed all the time.
+     */
     private val displays = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = readScreen()
-        override fun onDisplayRemoved(displayId: Int) = readScreen()
-        override fun onDisplayChanged(displayId: Int) = readScreen()
+        override fun onDisplayAdded(displayId: Int) = changed(displayId)
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) = changed(displayId)
+
+        private fun changed(displayId: Int) {
+            if (PictureSupportProbe.hasChanged(this@MainActivity, displayId)) readScreen()
+        }
     }
 
     override fun onStop() {

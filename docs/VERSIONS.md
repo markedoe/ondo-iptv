@@ -127,14 +127,22 @@ grouped).
     viewer picked in the player for this film or series goes before them ([TRACKS.md](TRACKS.md)), and "Automatic" is the
     app's language. Another profile, or another language set, chooses anew at once; the groups, shared by the profiles,
     stay as they are. The order (`VersionLanguages`, `fixtures/film-versions/language.json`): sound in the audio
-    language, or several sounds of which none is named (MULTI, DUAL); then subtitles in the subtitle language; then
+    language; then several sounds of which none is named (MULTI, DUAL), unless the category or the other tags point to
+    the audio language: then it equals the first and the screen decides; then subtitles in the subtitle language; then
     subtitles in the audio language; then nothing said, or several sounds with another language named; then the original
     language, or other subtitles; then sound in another language, the subtitles' first. So for English sound and French
-    subtitles a VOSTFR goes before the French dub. With subtitles off, only the audio language counts.
+    subtitles a VOSTFR goes before the French dub. With subtitles off, a version known only to be subtitled in the audio
+    language comes after one that says nothing.
+  - **Language goes before picture**: a version in the viewer's language plays before a better picture in another one, also
+    when it is a Dolby Vision file whose profile is not known on a screen without Dolby Vision (its colours may be wrong);
+    only one known to show wrong colours, or a cinema copy, comes last.
   - A VOSTFR says the language of its subtitles, not of its sound: it counts by its subtitles alone, after a version
     whose sound is the viewer's, unless its name gives the sound too ("EN - … VOSTFR") or the player has read its tracks.
   - A version's language is that of its tracks once the player has read them; else what its name says; else what its
-    category says ("FR | Films"). The apps have no setting for "the original language first": a viewer who wants it picks
+    category says ("FR | Films"). The codes of languages and countries ("RU", "SE", "EX-YU") are read from a table of
+    their own (`VersionLanguages`), apart from the one of hidden languages. A category that names dubs and subtitles ("VF &
+    VOSTFR") says nothing of the subtitles of a version whose name gives its language. "MULTI SUB" is several subtitles,
+    not several sounds. A code that is also a title's word ("IT - …") is not read when every version has it. The apps have no setting for "the original language first": a viewer who wants it picks
     that version, which is remembered, or sets that audio language.
   - Everything that picks a version by itself asks this one rule: a card's and the carousel's Play, the page, the title
     data, My List. The next episode stays in the version playing, and the player changes to no other source by itself
@@ -151,7 +159,7 @@ grouped).
     may not decode it. A known size always goes before a label, or the lack of one. Of one resolution, Dolby Vision then
     HDR come first where the screen shows them. Where it does not, an HDR version comes after every other one (its
     colours are washed out): a 4K screen without HDR plays a 4K version in SDR, else the 1080p one.
-  - **The screen is read again** when it changes: on Android when a display is plugged in or changes mode while the app
+  - **The screen is read again** when it changes: on Android when its display is plugged in, or changes size or HDR types (not its refresh rate alone), while the app
     shows, and each time it comes back in front; on a Mac when a display is plugged in or the window moves to another. A
     film's or a series' page open then selects the version that suits it, without moving the remote's focus. The same
     goes for what is read a moment after launch: until then, a screen not known to be 4K counts as not 4K.

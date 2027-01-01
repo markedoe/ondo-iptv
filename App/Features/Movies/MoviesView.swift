@@ -127,9 +127,10 @@ struct MovieGridView: View {
 struct MovieDetailView: View {
     @Environment(AppModel.self) private var model
     let movie: Movie
-    /// The details of `movie`, and of the version that tells of the film when it is another (`AppModel.toldMovie`).
+    /// The details of `movie`, and of the version that tells of the film when it is another (`AppModel.toldMovie`), which can
+    /// change while the page is open (the tracks read, a sound chosen in the player): with its id.
     @State private var ownDetails: MediaDetails?
-    @State private var toldDetails: MediaDetails?
+    @State private var toldDetails: AppModel.ToldDetails?
     @State private var isLoading = true
     /// The version picked among the film's badges; nil: its default version (`AppModel.defaultVersion`).
     @State private var picked: String?
@@ -139,7 +140,7 @@ struct MovieDetailView: View {
         let version = picked.flatMap { id in versions.first { $0.id == id } } ?? model.defaultVersion(of: movie, among: versions)
         // Its name, poster and description: the version in the viewer's language's, whichever is picked.
         let told = model.toldMovie(of: movie, among: versions)
-        let details = told.id == movie.id ? ownDetails : AppModel.toldDetails(own: ownDetails, told: toldDetails)
+        let details = AppModel.shownDetails(of: movie, own: ownDetails, told: told, loaded: toldDetails)
         // Its chips: versions that play the same thing are one (`FilmVersions.choices`).
         let choices = versions.count > 1 ? model.versionChoices(versions) : []
         // Its own, or where another version of the same length was left (`AppModel.resumeEntry`).
@@ -225,11 +226,8 @@ struct MovieDetailView: View {
                 ownDetails = stored
                 isLoading = false
             }
-            let told = model.toldMovie(of: movie, among: model.visibleVersions(of: movie))
-            if told.id != movie.id { toldDetails = model.storedDetails(for: told) }
             // What TMDb said at an earlier visit (backdrop, trailer, votes), from the device.
             await model.showStoredMetadata(for: .movie(movie))
-            if told.id != movie.id { toldDetails = await model.details(for: told) }
             ownDetails = await model.details(for: movie)
             isLoading = false
             await model.loadTMDbMetadata(for: .movie(movie))
@@ -240,6 +238,14 @@ struct MovieDetailView: View {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             await model.loadVersionDetails(model.visibleVersions(of: movie).filter { $0.id != movie.id })
+        }
+        // Beside the film's own, which never wait for these; again when another version tells of it.
+        .task(id: told.id) {
+            guard told.id != movie.id, toldDetails?.id != told.id || toldDetails?.details == nil else { return }
+            if let stored = model.storedDetails(for: told) { toldDetails = AppModel.ToldDetails(id: told.id, details: stored) }
+            let read = await model.details(for: told)
+            guard !Task.isCancelled else { return }
+            toldDetails = AppModel.ToldDetails(id: told.id, details: read)
         }
     }
 

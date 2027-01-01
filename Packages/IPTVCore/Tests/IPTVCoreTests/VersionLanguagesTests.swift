@@ -108,6 +108,33 @@ final class VersionLanguagesTests: XCTestCase {
         XCTAssertTrue(StreamSpecs(audioLanguages: ["fr"]).isEmpty)
     }
 
+    /// Every language of Settings has a code of its own in the versions' names; the codes of the hidden languages say the same.
+    func testEveryLanguageOfferedHasACode() {
+        for language in TrackMemory.choices {
+            XCTAssertEqual(VersionLanguages.languages(ofCode: language.uppercased()), [language], language)
+        }
+        XCTAssertEqual(VersionLanguages.languages(ofCode: "VIP"), [])
+        let named = ["RU", "SE", "NO", "DK", "FI", "GR", "RO", "HU", "CZ", "JP", "KR", "EX-YU", "AL", "UA", "BG", "HR", "RS", "IL", "IR", "TH", "VN", "ID"]
+        for code in named { XCTAssertFalse(VersionLanguages.languages(ofCode: code).isEmpty, code) }
+        let movies = named.enumerated().map { index, code in
+            Movie(id: "v\(index)", name: "\(code) - Sand Harbor", categoryID: "0", streamURL: URL(fileURLWithPath: "/\(index).mkv"))
+        }
+        XCTAssertEqual(Set(FilmVersions.languageKeys(movies) { _ in nil }).count, named.count, "the sources tell them apart")
+        XCTAssertEqual(named.filter(PlotLanguage.isLanguageTag), [], "what hiding a tag hides is unchanged")
+        for (language, tags) in PlotLanguage.tags {
+            for tag in tags { XCTAssertEqual(VersionLanguages.languages(ofCode: tag), [language], tag) }
+        }
+    }
+
+    /// "MULTI SUB" says several subtitles: no Multilingual chip.
+    func testSeveralSubtitlesAreNotSeveralSounds() {
+        for name in ["Sand Harbor MULTI SUB", "Sand Harbor Multi-Subs", "Sand Harbor multi subtitles", "Sand Harbor MULTI SOUS-TITRES"] {
+            XCTAssertEqual(FilmVersions.labelTags(name: name, categoryName: nil), [], name)
+        }
+        XCTAssertEqual(FilmVersions.labelTags(name: "Sand Harbor MULTI SUB FR", categoryName: nil), [.multi, .vostfr])
+        XCTAssertEqual(FilmVersions.labelTags(name: "Sand Harbor MULTI AUDIO MULTI SUB", categoryName: nil), [.multi])
+    }
+
     /// The sources the player offers: a language without a chip ("NL") is another one too.
     func testTwoLanguagesHaveTwoKeys() {
         func keys(_ names: [String]) -> [String] {

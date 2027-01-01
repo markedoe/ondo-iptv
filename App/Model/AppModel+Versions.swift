@@ -184,6 +184,20 @@ extension AppModel {
         return FilmVersions.told(movie, versions: versions, ranks: ranks)
     }
 
+    /// The provider's details of the version that tells of a film, with its id; nil `details`: it gave none.
+    struct ToldDetails {
+        let id: String
+        let details: MediaDetails?
+    }
+
+    /// The details the page of `movie` shows when `told` tells of the film. `loaded`: what was read for the version that told
+    /// of it then; another version's are never shown. A version without details leaves those of the one opened.
+    static func shownDetails(of movie: Movie, own: MediaDetails?, told: Movie, loaded: ToldDetails?) -> MediaDetails? {
+        guard told.id != movie.id else { return own }
+        guard let loaded, loaded.id == told.id else { return toldDetails(own: own, told: nil) }
+        return loaded.details == nil ? own : toldDetails(own: own, told: loaded.details)
+    }
+
     /// The details a film's page shows when another version than the one opened tells of it: `told`'s; what they lack, and
     /// everything until they are loaded, from `own`, but for what is written in its language (genre, description, poster).
     static func toldDetails(own: MediaDetails?, told: MediaDetails?) -> MediaDetails? {

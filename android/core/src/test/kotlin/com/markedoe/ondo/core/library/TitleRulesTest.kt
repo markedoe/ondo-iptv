@@ -32,7 +32,7 @@ class TitleRulesTest {
     fun theRulesNumberChangesWithTheRules() {
         val matcher = File("$sources/library/Tmdb.kt").readText().substringAfter("object CatalogueMatcher").substringBefore("\n}\n")
         val files = listOf("TextNormalizer.kt", "library/FilmVersions.kt", "library/Apostrophes.kt", "library/SeriesVersions.kt", "library/TitleKeys.kt", "parsing/TitleParser.kt")
-        assertEquals("3:8c1d3d5fd73a0ab6", "${TitleKeys.RULES}:${digest(files, matcher)}", "a rule changed: add one to TitleKeys.RULES, then write the new digest here")
+        assertEquals("4:8c807befb2fefc7f", "${TitleKeys.RULES}:${digest(files, matcher)}", "a rule changed: add one to TitleKeys.RULES, then write the new digest here")
     }
 
     private fun digest(files: List<String>, more: String): String {

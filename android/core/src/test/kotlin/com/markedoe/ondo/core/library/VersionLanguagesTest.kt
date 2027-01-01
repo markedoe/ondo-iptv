@@ -51,7 +51,7 @@ class VersionLanguagesTest {
     @Test
     fun aFilmPlaysTheVersionTheViewerUnderstands() {
         for (case in cases) {
-            val choice = FilmVersions.defaultChoice(case.movies, case.inProgress, case.chosen, case.support, case::categoryName, case.viewer, case::specs)!!
+            val choice = FilmVersions.defaultChoice(case.movies, case.inProgress, case.chosen, case.support, case::categoryName, case.viewer, specs = case::specs)!!
             assertEquals("v${case.plays}" to case.reason, choice.first.id to choice.second, case.name)
         }
     }
@@ -105,6 +105,33 @@ class VersionLanguagesTest {
         assertEquals(listOf("fr"), read.audioLanguages)
         assertEquals(listOf("en"), read.subtitleLanguages)
         assertEquals(true, StreamSpecs(audioLanguages = listOf("fr")).isEmpty)
+    }
+
+    /** Every language of Settings has a code of its own in the versions' names, and the sources tell two of them apart. */
+    @Test
+    fun everyLanguageOfferedHasACode() {
+        for (language in com.markedoe.ondo.core.playback.TrackMemory.CHOICES) {
+            assertEquals(listOf(language), VersionLanguages.ofCode(language.uppercase()), language)
+        }
+        assertEquals(emptyList(), VersionLanguages.ofCode("VIP"))
+        val named = listOf("RU", "SE", "NO", "DK", "FI", "GR", "RO", "HU", "CZ", "JP", "KR", "EX-YU", "AL", "UA", "BG", "HR", "RS", "IL", "IR", "TH", "VN", "ID")
+        for (code in named) assertEquals(true, VersionLanguages.ofCode(code).isNotEmpty(), code)
+        val movies = named.mapIndexed { i, code -> Movie(id = "v$i", name = "$code - Sand Harbor", categoryId = "0", streamUrl = "http://stream.example.com/$i.mkv") }
+        // Croatian and Serbian are also said by EX-YU: a key of its own all the same.
+        assertEquals(named.size, FilmVersions.languageKeys(movies) { null }.toSet().size, "the sources tell them apart")
+        assertEquals(emptySet(), named.filterTo(HashSet()) { PlotLanguage.isLanguageTag(it) }, "what hiding a tag hides is unchanged")
+        // What the codes of the hidden languages say is the same here.
+        for ((language, tags) in PlotLanguage.tags) for (tag in tags) assertEquals(listOf(language), VersionLanguages.ofCode(tag), tag)
+    }
+
+    /** "MULTI SUB" says several subtitles: no Multilingual chip. */
+    @Test
+    fun severalSubtitlesAreNotSeveralSounds() {
+        for (name in listOf("Sand Harbor MULTI SUB", "Sand Harbor Multi-Subs", "Sand Harbor multi subtitles", "Sand Harbor MULTI SOUS-TITRES")) {
+            assertEquals(emptyList(), FilmVersions.labelTags(name, null), name)
+        }
+        assertEquals(listOf(VersionTag.MULTI, VersionTag.VOSTFR), FilmVersions.labelTags("Sand Harbor MULTI SUB FR", null))
+        assertEquals(listOf(VersionTag.MULTI), FilmVersions.labelTags("Sand Harbor MULTI AUDIO MULTI SUB", null))
     }
 
     private companion object {

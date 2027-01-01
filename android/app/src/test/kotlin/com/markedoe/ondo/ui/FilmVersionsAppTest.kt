@@ -3,6 +3,7 @@ package com.markedoe.ondo.ui
 import com.markedoe.ondo.FiledTwice
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.PictureSupport
 import com.markedoe.ondo.core.library.TmdbItem
 import com.markedoe.ondo.core.library.TrendingMatch
@@ -186,6 +187,15 @@ class FilmVersionsAppTest {
         assertTrue(glass.all { "m-$it" in keys })
         assertTrue(UiMappers.isFavorite(state, com.markedoe.ondo.ui.model.ShowcaseItem.MovieItem(hd)))
         assertEquals(listOf(uhd.id), UiMappers.myList(state, Fixtures.NOW).movies.map { it.key.removePrefix("m-") }.filter { it in glass })
+    }
+
+    /** The page reads what its versions say of their languages once per state, for the version selected and the one that tells of the film. */
+    @Test
+    fun aFilmsPageReadsTheLanguagesOnce() {
+        val state = state()
+        val before = FilmVersions.rankings.get()
+        UiMappers.movieDetail(state, hd)
+        assertEquals(1, FilmVersions.rankings.get() - before)
     }
 
     @Test

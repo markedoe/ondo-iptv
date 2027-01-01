@@ -709,8 +709,9 @@ public struct FilmVersions: Sendable {
             let words = TextNormalizer.normalize(text).split(separator: " ").map(String.init)
             for (index, word) in words.enumerated() {
                 if which == 0 && titleWords.contains(word) && titleLike.contains(word) { continue }
-                if let tag = tagWords[word] { found.insert(tag) }
                 let next = index + 1 < words.count ? words[index + 1] : nil
+                let severalSubtitles = word == "multi" && isSubtitles(next, index + 2 < words.count ? words[index + 2] : nil)
+                if let tag = tagWords[word], !severalSubtitles { found.insert(tag) }
                 if word == "dolby" && next == "vision" { found.insert(.dolbyVision) }
                 if word == "h" && next == "265" { found.insert(.hevc) }
                 // French subtitles in two words: "ST FR", "SUB FR", "FR SUB".
@@ -721,6 +722,16 @@ public struct FilmVersions: Sendable {
         }
         return tidy(found)
     }
+
+    /// "MULTI SUB", "Multi-Subs", "multi subtitles": several subtitles, not several sounds. Not "MULTI SUB FR": several
+    /// sounds, and French subtitles.
+    private static func isSubtitles(_ next: String?, _ after: String?) -> Bool {
+        guard let next else { return false }
+        if next == "sous" { return after == "titre" || after == "titres" }
+        return subtitleWords.contains(next) && !(next == "sub" && after == "fr")
+    }
+
+    private static let subtitleWords: Set<String> = ["sub", "subs", "subbed", "subtitle", "subtitles", "subtitled"]
 
     /// A copy filmed or leaked before the film's release, in any letter case ("HDCAM", "Telesync", "DVDScr").
     static let sourceWords: [String: VersionTag] = [
@@ -767,15 +778,18 @@ public struct FilmVersions: Sendable {
     }
 
     /// `tags`, with a language's code in capitals at either end of the name or the category, set apart by a provider's
-    /// delimiter (`prefixCode`, `suffixCode`, `edgeCodes`): a chip's tags. `titleWords`: see `tags`.
-    public static func labelTags(name: String, categoryName: String?, titleWords: Set<String> = []) -> [VersionTag] {
+    /// delimiter (`prefixCode`, `suffixCode`, `edgeCodes`): a chip's tags. `titleWords`: see `tags`;
+    /// `titleCodes`: the codes that are words of the title (`titleCodes(of:)`), not read in the name.
+    public static func labelTags(name: String, categoryName: String?, titleWords: Set<String> = [], titleCodes: Set<String> = []) -> [VersionTag] {
         var found = Set(tags(name: name, categoryName: categoryName, titleWords: titleWords))
-        for text in [name, categoryName].compactMap({ $0 }) {
+        for (which, text) in [name, categoryName].enumerated() {
+            guard let text else { continue }
             for pattern in [prefixCode, suffixCode] {
                 guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                      let range = Range(match.range(at: 1), in: text),
-                      let tag = edgeCodes[text[range].lowercased()] else { continue }
-                found.insert(tag)
+                      let range = Range(match.range(at: 1), in: text) else { continue }
+                let code = text[range].lowercased()
+                if which == 0 && titleCodes.contains(code) { continue }
+                if let tag = edgeCodes[code] { found.insert(tag) }
             }
         }
         return tidy(found)
@@ -797,19 +811,26 @@ public struct FilmVersions: Sendable {
             .reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
     }
 
+    /// Codes that are also words titles start with: "IT: Chapter Two", "NO - The Harbor", "US".
+    private static let titleLikeCodes: Set<String> = ["it", "no", "us", "is", "in", "am", "id", "my"]
+
+    /// The codes of `shared` (the words every version's name has) that are likely the title's: "IT - Chapter Two" is no
+    /// Italian version when they all start so. Where it is a code after all, it says the same of each version.
+    private static func titleCodes(of shared: Set<String>) -> Set<String> { titleLikeCodes.intersection(shared) }
+
     /// How well `viewer` understands each of a film's `versions`, in their order (`VersionLanguages`): the least is the best.
     public static func languageRanks(
         _ versions: [Movie], categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage
     ) -> [Int] {
         let shared = sharedWords(versions)
+        let ownCodes = titleCodes(of: shared)
         return versions.map { movie in
             let category = categoryName(movie.categoryID)
             return VersionLanguages.rank(
-                name: labelTags(name: movie.name, categoryName: nil, titleWords: shared),
+                name: labelTags(name: movie.name, categoryName: nil, titleWords: shared, titleCodes: ownCodes),
                 category: category.map { labelTags(name: "", categoryName: $0) } ?? [],
-                both: labelTags(name: movie.name, categoryName: category, titleWords: shared),
-                codes: codes(movie.name).compactMap(PlotLanguage.language(ofTag:)),
-                categoryCode: category.flatMap(CategoryTags.tag(of:)).flatMap(PlotLanguage.language(ofTag:)),
+                codes: codes(movie.name).filter { !ownCodes.contains($0.lowercased()) }.flatMap(VersionLanguages.languages(ofCode:)),
+                categoryCodes: category.flatMap(CategoryTags.tag(of:)).map(VersionLanguages.languages(ofCode:)) ?? [],
                 specs: specs(movie.id),
                 viewer: viewer
             )
@@ -828,7 +849,7 @@ public struct FilmVersions: Sendable {
     /// versions' `languageRanks`.
     public static func told(_ listed: Movie, versions: [Movie], ranks: [Int]) -> Movie {
         // Subtitled for the viewer, it is described in the viewer's language too.
-        let ranks = ranks.map { max($0, VersionLanguages.readable) }
+        let ranks = ranks.map { VersionLanguages.isReadable($0) ? VersionLanguages.spoken : $0 }
         guard ranks.count == versions.count, versions.count > 1, let best = ranks.min(), let first = ranks.firstIndex(of: best) else { return listed }
         if let own = versions.firstIndex(where: { $0.id == listed.id }), ranks[own] == best { return listed }
         return versions[first]
@@ -843,7 +864,7 @@ public struct FilmVersions: Sendable {
             var found = codes(movie.name)
             if found.isEmpty { found = [categoryName(movie.categoryID).flatMap(CategoryTags.tag(of:))].compactMap { $0 } }
             let others = found.filter { edgeCodes[$0.lowercased()] == nil && tagWords[$0.lowercased()] == nil }
-                .compactMap(PlotLanguage.language(ofTag:))
+                .flatMap(VersionLanguages.languages(ofCode:))
             return (said + others).joined(separator: "+")
         }
     }

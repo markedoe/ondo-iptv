@@ -23,6 +23,7 @@ import com.markedoe.ondo.core.library.PictureSupport
 import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.SqliteMetadataStore
+import com.markedoe.ondo.player.PictureSupportProbe
 import com.markedoe.ondo.ui.UiMappers
 import java.io.File
 import java.time.Duration
@@ -88,8 +89,8 @@ class ScreenChangesTest {
 
     private fun selected(id: String) = compose.onNodeWithTag("version-$id").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
 
-    private fun plug(vararg sizes: Pair<Int, Int>) {
-        val modes = sizes.map { (width, height) -> ShadowDisplayManager.ModeBuilder.modeBuilder(width).setWidth(width).setHeight(height).setRefreshRate(60f).build() }
+    private fun plug(vararg sizes: Pair<Int, Int>, rate: Float = 60f) {
+        val modes = sizes.map { (width, height) -> ShadowDisplayManager.ModeBuilder.modeBuilder(width).setWidth(width).setHeight(height).setRefreshRate(rate).build() }
         // The modes an app is given (`Display.supportedModes`) are a field of their own on Android 15, which the shadow does not set.
         val global = ReflectionHelpers.callStaticMethod<Any>(Class.forName("android.hardware.display.DisplayManagerGlobal"), "getInstance")
         val info = ReflectionHelpers.callInstanceMethod<Any>(global, "getDisplayInfo", ClassParameter.from(Int::class.javaPrimitiveType!!, Display.DEFAULT_DISPLAY))
@@ -129,6 +130,12 @@ class ScreenChangesTest {
         waitFor("the 4K version") { selected("uhd") }
         settle(500)
         assertEquals("the remote has not moved", "detailPlay", focusedTag())
+
+        // Its refresh rate alone changes (an adaptive screen does all the time): nothing is read.
+        val reads = PictureSupportProbe.reads.get()
+        plug(1920 to 1080, 3840 to 2160, rate = 24f)
+        settle(500)
+        assertEquals("another refresh rate", reads, PictureSupportProbe.reads.get())
 
         // Back to a 1080p one.
         plug(1920 to 1080)

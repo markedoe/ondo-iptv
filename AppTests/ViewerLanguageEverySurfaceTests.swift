@@ -190,6 +190,16 @@ final class ViewerLanguageEverySurfaceTests: XCTestCase {
         XCTAssertEqual(shown?.director, "Example Director")
         XCTAssertNil(shown?.genre)
         XCTAssertNil(AppModel.toldDetails(own: own, told: nil)?.plot, "never the German text first, then the French one")
+        // The version that tells of it changes while the page is open (a sound chosen in the player): never the other one's.
+        func page(_ version: Movie, _ loaded: AppModel.ToldDetails?) -> MediaDetails? {
+            AppModel.shownDetails(of: movies[0], own: own, told: version, loaded: loaded)
+        }
+        let loaded = AppModel.ToldDetails(id: movies[1].id, details: told)
+        XCTAssertEqual(page(movies[1], loaded)?.plot, "Une vallée.")
+        XCTAssertNil(page(movies[2], loaded)?.plot, "another version's text until its own is read")
+        XCTAssertEqual(page(movies[2], loaded)?.director, "Example Director")
+        XCTAssertEqual(page(movies[0], loaded)?.plot, "Ein Tal.")
+        XCTAssertEqual(page(movies[1], .init(id: movies[1].id, details: nil))?.plot, "Ein Tal.", "no details of its own: not a blank page")
         var french = movies[1]
         french.plot = "Une vallée."
         XCTAssertEqual(model.plot(of: .movie(movies[0]), details: nil, told: french)?.text, "Une vallée.")

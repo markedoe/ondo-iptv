@@ -844,8 +844,8 @@ class FilmVersions private constructor(
                 val words = TextNormalizer.normalize(text).split(' ')
                 for ((index, word) in words.withIndex()) {
                     if (which == 0 && word in titleWords && word in TITLE_LIKE) continue
-                    TAG_WORDS[word]?.let(found::add)
                     val next = words.getOrNull(index + 1)
+                    if (!(word == "multi" && isSubtitles(next, words.getOrNull(index + 2)))) TAG_WORDS[word]?.let(found::add)
                     if (word == "dolby" && next == "vision") found.add(VersionTag.DOLBY_VISION)
                     if (word == "h" && next == "265") found.add(VersionTag.HEVC)
                     // French subtitles in two words: "ST FR", "SUB FR", "FR SUB".
@@ -856,6 +856,15 @@ class FilmVersions private constructor(
             }
             return tidy(found)
         }
+
+        /**
+         * "MULTI SUB", "Multi-Subs", "multi subtitles": several subtitles, not several sounds. Not "MULTI SUB FR": several
+         * sounds, and French subtitles.
+         */
+        private fun isSubtitles(next: String?, after: String?): Boolean =
+            next in SUBTITLE_WORDS && !(next == "sub" && after == "fr") || next == "sous" && (after == "titre" || after == "titres")
+
+        private val SUBTITLE_WORDS = setOf("sub", "subs", "subbed", "subtitle", "subtitles", "subtitled")
 
         /** One quality (the best) and one French; subtitles mean the original language, not a dub. */
         private fun tidy(found: java.util.EnumSet<VersionTag>): List<VersionTag> {
@@ -870,14 +879,18 @@ class FilmVersions private constructor(
 
         /**
          * [tags], with a language's code in capitals at either end of the name or the category, set apart by a provider's
-         * delimiter ([PREFIX_CODE], [SUFFIX_CODE], [EDGE_CODES]): a chip's tags. [titleWords]: see [tags].
+         * delimiter ([PREFIX_CODE], [SUFFIX_CODE], [EDGE_CODES]): a chip's tags. [titleWords]: see [tags]; [titleCodes]: the
+         * codes that are words of the title ([titleCodes]), not read in the name.
          */
-        fun labelTags(name: String, categoryName: String?, titleWords: Set<String> = emptySet()): List<VersionTag> {
+        fun labelTags(name: String, categoryName: String?, titleWords: Set<String> = emptySet(), titleCodes: Set<String> = emptySet()): List<VersionTag> {
             val found = java.util.EnumSet.noneOf(VersionTag::class.java)
             found.addAll(tags(name, categoryName, titleWords))
-            for (text in listOfNotNull(name, categoryName)) {
+            for ((which, text) in listOf(name, categoryName).withIndex()) {
+                if (text == null) continue
                 for (pattern in listOf(PREFIX_CODE, SUFFIX_CODE)) {
-                    pattern.find(text)?.groupValues?.get(1)?.let { EDGE_CODES[it.lowercase()] }?.let(found::add)
+                    val code = pattern.find(text)?.groupValues?.get(1)?.lowercase() ?: continue
+                    if (which == 0 && code in titleCodes) continue
+                    EDGE_CODES[code]?.let(found::add)
                 }
             }
             return tidy(found)
@@ -1284,9 +1297,12 @@ class FilmVersions private constructor(
             categoryName: (String) -> String?,
             viewer: ViewerLanguage? = null,
             specs: (String) -> StreamSpecs? = { null },
-        ): Movie? = defaultChoice(versions, inProgress, chosen, support, categoryName, viewer, specs)?.first
+        ): Movie? = defaultChoice(versions, inProgress, chosen, support, categoryName, viewer, specs = specs)?.first
 
-        /** [defaultVersion] and why it is that one; null without versions. [specs]: what is known of a stream, by id. */
+        /**
+         * [defaultVersion] and why it is that one; null without versions. [specs]: what is known of a stream, by id;
+         * [ranks]: the versions' [languageRanks] for the [viewer], when the caller has them already.
+         */
         fun defaultChoice(
             versions: List<Movie>,
             inProgress: String?,
@@ -1294,6 +1310,7 @@ class FilmVersions private constructor(
             support: PictureSupport,
             categoryName: (String) -> String?,
             viewer: ViewerLanguage? = null,
+            ranks: List<Int>? = null,
             specs: (String) -> StreamSpecs? = { null },
         ): Pair<Movie, DefaultReason>? {
             if (versions.size < 2) return versions.firstOrNull()?.let { it to DefaultReason.ONLY }
@@ -1306,7 +1323,7 @@ class FilmVersions private constructor(
             val forScreen = scores.indices.maxBy { scores[it] }
             val reason = if (scores.toHashSet().size > 1) DefaultReason.BEST_FOR_SCREEN else DefaultReason.FIRST
             if (viewer == null) return versions[forScreen] to reason
-            val ranks = languageRanks(versions, categoryName, specs, viewer)
+            val ranks = ranks ?: languageRanks(versions, categoryName, specs, viewer)
             // Whatever its language, a stream in wrong colours then a copy filmed in a cinema stay below every other.
             val order = versions.indices.map { i ->
                 val tags = tags(versions[i].name, categoryName(versions[i].categoryId))
@@ -1331,27 +1348,40 @@ class FilmVersions private constructor(
             labelTags(versions, categoryName).mapIndexed { i, tags ->
                 val said = tags.filter { it.aspect == VersionAspect.LANGUAGE || it.aspect == VersionAspect.SUBTITLES }.map { it.name }
                 val codes = codes(versions[i].name).ifEmpty { listOfNotNull(categoryName(versions[i].categoryId)?.let(CategoryTags::tagOf)) }
-                    .filter { it.lowercase() !in EDGE_CODES && it.lowercase() !in TAG_WORDS }.mapNotNull(PlotLanguage::languageOf)
+                    .filter { it.lowercase() !in EDGE_CODES && it.lowercase() !in TAG_WORDS }.flatMap(VersionLanguages::ofCode)
                 (said + codes).joinToString("+")
             }
 
         /** The tags a name starts and ends with ([CategoryTags]). */
         private fun codes(name: String): List<String> = listOfNotNull(CategoryTags.titleTag(name), CategoryTags.trailingTag(name)).distinct()
 
+        /** Codes that are also words titles start with: "IT: Chapter Two", "NO - The Harbor", "US". */
+        private val TITLE_CODES = setOf("it", "no", "us", "is", "in", "am", "id", "my")
+
+        /**
+         * The codes of [shared] (the words every version's name has) that are likely the title's: "IT - Chapter Two" is no
+         * Italian version when they all start so. Where it is a code after all, it says the same of each version.
+         */
+        private fun titleCodes(shared: Set<String>): Set<String> = TITLE_CODES.filterTo(HashSet()) { it in shared }
+
+        /** Times [languageRanks] was worked out (tests: once per state of a page). */
+        val rankings = java.util.concurrent.atomic.AtomicInteger()
+
         /** More than the ranks of [VersionLanguages]. */
         private const val UNFIT_RANKS = 10
 
         /** How well [viewer] understands each of a film's [versions], in their order ([VersionLanguages]): the least is the best. */
         fun languageRanks(versions: List<Movie>, categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage): List<Int> {
+            rankings.incrementAndGet()
             val shared = sharedWords(versions)
+            val titleCodes = titleCodes(shared)
             return versions.map { movie ->
                 val category = categoryName(movie.categoryId)
                 VersionLanguages.rank(
-                    name = labelTags(movie.name, null, shared),
+                    name = labelTags(movie.name, null, shared, titleCodes),
                     category = category?.let { labelTags("", it) }.orEmpty(),
-                    both = labelTags(movie.name, category, shared),
-                    codes = codes(movie.name).mapNotNull(PlotLanguage::languageOf),
-                    categoryCode = category?.let(CategoryTags::tagOf)?.let(PlotLanguage::languageOf),
+                    codes = codes(movie.name).filter { it.lowercase() !in titleCodes }.flatMap(VersionLanguages::ofCode),
+                    categoryCodes = category?.let(CategoryTags::tagOf)?.let(VersionLanguages::ofCode).orEmpty(),
                     specs = specs(movie.id),
                     viewer = viewer,
                 )
@@ -1362,10 +1392,14 @@ class FilmVersions private constructor(
          * The version whose name, poster and description from the provider a film's page shows: [listed], unless another
          * is in the [viewer]'s language and [listed] is not; then the first of those. The same whichever chip is picked.
          */
-        fun told(listed: Movie, versions: List<Movie>, categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage?): Movie {
-            if (viewer == null || versions.size < 2) return listed
+        fun told(listed: Movie, versions: List<Movie>, categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage?): Movie =
+            if (viewer == null || versions.size < 2) listed else told(listed, versions, languageRanks(versions, categoryName, specs, viewer))
+
+        /** [told], the versions' [languageRanks] known. */
+        fun told(listed: Movie, versions: List<Movie>, ranks: List<Int>): Movie {
+            if (versions.size < 2) return listed
             // Subtitled for the viewer, it is described in the viewer's language too.
-            val ranks = languageRanks(versions, categoryName, specs, viewer).map { maxOf(it, VersionLanguages.READABLE) }
+            val ranks = ranks.map { if (VersionLanguages.isReadable(it)) VersionLanguages.SPOKEN else it }
             val best = ranks.min()
             val own = versions.indexOfFirst { it.id == listed.id }
             return if (own >= 0 && ranks[own] == best) listed else versions[ranks.indexOf(best)]
