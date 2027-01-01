@@ -18,7 +18,7 @@ platform (Swift / SwiftUI, Kotlin / Jetpack Compose). It runs on iOS / iPadOS 17
 
 Testers are welcome, on a phone, a tablet or a TV. It takes two minutes, with the same Google account at each step:
 
-1. Join the group (*Join group*): <https://groups.google.com/g/ondo-beta-testers>
+1. Sign in to Google, then join the group (*Join group*): <https://groups.google.com/g/ondo-beta-testers/about>
 2. Accept the test: <https://play.google.com/apps/testing/com.markedoe.ondo>
 3. Install the app: <https://play.google.com/store/apps/details?id=com.markedoe.ondo> (the page opens once the test is
    accepted)
