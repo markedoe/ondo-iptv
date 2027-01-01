@@ -30,7 +30,7 @@ class SharedResumeTest {
             val others = case["others"]!!.jsonArray.map { it.jsonObject }.map {
                 SharedResume.Watched(value(it["position"]).double, value(it["length"]).doubleOrNull, value(it["at"]).long, value(it["resumable"]).boolean)
             }
-            val source = SharedResume.source(value(case["length"]).doubleOrNull, value(case["own"]).longOrNull, others)
+            val source = SharedResume.source(value(case["length"]).doubleOrNull, value(case["own"]).longOrNull, case["ownPosition"]?.jsonPrimitive?.double, others)
             val name = value(case["name"]).content
             assertEquals(value(case["source"]).intOrNull, source, name)
             assertEquals(value(case["start"]).doubleOrNull, source?.let { SharedResume.start(others[it].position) }, name)

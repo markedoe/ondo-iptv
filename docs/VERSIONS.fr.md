@@ -232,6 +232,8 @@ ou lue, sa position est déduite de toutes (`SharedResume` dans les deux cœurs,
 - **La position de la version regardée en dernier l'emporte** : une version dont rien n'a été regardé, ou regardée avant une
   autre, reprend là où l'autre s'est arrêtée, dix secondes plus tôt (jamais avant le début). Sa fiche dit Reprendre, avec
   cette position et sa barre. La position est ensuite la sienne. Lire depuis le début la lance à son début.
+- **Jamais en arrière de sa propre position** : une version laissée en cours ne prend la position d'une autre que si elle est
+  plus loin. Un bref coup d'œil à une autre version, ou une autre relancée depuis le début, la laisse où elle était.
 - **La durée** est celle que le lecteur a lue, gardée avec la position ; sinon celle du fournisseur, si ses détails sont déjà
   sur l'appareil. Rien n'est demandé pour elle : une version dont la durée n'est pas connue dit Lire, puis Reprendre une
   fois ses détails arrivés.

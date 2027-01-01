@@ -15,6 +15,7 @@ final class SharedResumeTests: XCTestCase {
             var name: String
             var length: Double?
             var own: Double?
+            var ownPosition: Double?
             var others: [Other]
             var source: Int?
             var start: Double?
@@ -36,7 +37,9 @@ final class SharedResumeTests: XCTestCase {
             let others = test.others.map {
                 SharedResume.Watched(position: $0.position, length: $0.length, watchedAt: Date(timeIntervalSince1970: $0.at), resumable: $0.resumable)
             }
-            let source = SharedResume.source(length: test.length, ownWatchedAt: test.own.map { Date(timeIntervalSince1970: $0) }, others: others)
+            let source = SharedResume.source(
+                length: test.length, ownWatchedAt: test.own.map { Date(timeIntervalSince1970: $0) }, ownPosition: test.ownPosition, others: others
+            )
             XCTAssertEqual(source, test.source, test.name)
             XCTAssertEqual(source.map { SharedResume.start(others[$0].position) }, test.start, test.name)
         }

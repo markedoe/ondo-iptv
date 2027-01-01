@@ -107,6 +107,21 @@ final class SharedResumeEverySurfaceTests: XCTestCase {
         XCTAssertEqual(try start(movies[1], in: model), 1_200, "its own")
     }
 
+    /// A short look at another version, later: the one left far on keeps its place, on its page, when it starts and where it is kept.
+    func testAShortLookAtAnotherVersionLeavesThePlace() async throws {
+        let model = try await model()
+        let uhd = model.content.movies[0], hd = model.content.movies[1]
+        try watch(hd, 4_000, of: 6_020, in: model)
+        var item = try XCTUnwrap(model.playbackItem(for: uhd))
+        item.startPosition = nil  // From Start
+        model.recordStart(item)
+        model.recordProgress(item, position: 50, duration: 6_000)
+        XCTAssertEqual(place(hd, in: model), 4_000, "the page")
+        let resumed = try await started(in: model) { model.play(hd) }
+        XCTAssertEqual(resumed, 4_000)
+        XCTAssertEqual(model.progress(movie: hd)?.position, 4_000, "where it is kept")
+    }
+
     /// "Movies in Progress" (Home, the Movies tab and See All read one list, `continueWatching`): one card for the film,
     /// whatever its versions' lengths and categories; removed, the film has none.
     func testAFilmIsOneCardOfTheMoviesInProgress() async throws {

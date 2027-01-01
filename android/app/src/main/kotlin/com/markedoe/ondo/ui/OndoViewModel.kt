@@ -1300,12 +1300,20 @@ class OndoViewModel(
         val entry = current.library.progress(key) ?: return
         // The film goes, with its other versions in progress: one of them would take the card's place.
         val grouped = UiMappers.filmsIfReady(current)
-        if (entry.kind != ItemKind.MOVIE || grouped.isGrouped) return repository.removeFromContinueWatching(key, UiMappers.behindCard(current, entry, grouped))
-        // The catalogue not read or not grouped yet (Home kept from the last start): the others once it is, in the background.
-        repository.removeFromContinueWatching(key)
+        if (entry.kind != ItemKind.MOVIE || grouped.isGrouped) {
+            repository.removeFromContinueWatching(key, UiMappers.behindCard(current, entry, grouped))
+            return
+        }
+        // The catalogue not read or not grouped yet (Home kept from the last start): the others once it is, in the background,
+        // but for one watched since, or another profile's.
+        val pressed = repository.removeFromContinueWatching(key)
         viewModelScope.launch {
             val read = state.first { !it.isRestoring }
-            withContext(computation) { UiMappers.behindCard(read, entry) }.forEach { repository.removeFromContinueWatching(it) }
+            val behind = withContext(computation) { UiMappers.behindCard(read, entry) }
+            val now = state.value
+            if (now.activeProfile.id != current.activeProfile.id) return@launch
+            behind.filter { other -> now.library.progress(other)?.let { it.lastWatchedAt <= pressed } == true }
+                .forEach { repository.removeFromContinueWatching(it) }
         }
     }
 

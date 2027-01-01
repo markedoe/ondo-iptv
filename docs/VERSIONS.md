@@ -208,6 +208,8 @@ worked out from all of them (`SharedResume` in both cores, `fixtures/film-versio
 - **The place of the version watched last wins**: a version nothing was watched of, or watched before another one, goes on
   from that other one, ten seconds earlier (never before the beginning). Its page says Resume, with that place and its bar.
   From then on the place is its own. Play from the start starts it at its beginning.
+- **Never back from its own place**: a version left halfway takes another one's place only when that is further on. A short
+  look at another version, or one started again from its beginning, leaves it where it was.
 - **The length** is the one the player read, kept with the place; else the provider's, when its details are already on the
   device. Nothing is asked for it: a version the page knows no length of says Play, and Resume once its details arrive.
 - **The other versions' places stay as they are.** A watched version gives no place: marked unwatched again, the others come back with theirs.

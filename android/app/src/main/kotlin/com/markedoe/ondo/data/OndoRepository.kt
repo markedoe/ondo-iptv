@@ -2342,13 +2342,14 @@ class OndoRepository(
 
     /**
      * Takes a "Continue watching" card away: the movie, or the series' episodes in progress; with [behind], the film's other
-     * versions the card stood for.
+     * versions the card stood for. Returns when it did: what is watched after is later.
      */
-    fun removeFromContinueWatching(key: String, behind: List<String> = emptyList()) {
+    fun removeFromContinueWatching(key: String, behind: List<String> = emptyList()): Long {
+        val time = stamp()
         val library = _state.value.library
-        val entry = library.progress(key) ?: return
-        val entries = listOf(entry) + behind.mapNotNull { library.progress(it) }
-        updateLibrary { entries.fold(it) { left, gone -> left.removingFromContinueWatching(gone, stamp()) } }
+        val entries = (listOf(key) + behind).mapNotNull { library.progress(it) }
+        if (entries.isNotEmpty()) updateLibrary { entries.fold(it) { left, gone -> left.removingFromContinueWatching(gone, time) } }
+        return time
     }
 
     /**

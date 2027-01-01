@@ -163,6 +163,24 @@ class VersionChipsTest {
         compose.onNodeWithTag("detailFromStart").assertExists()
     }
 
+    /** The same with the remote on a button after the one that appears ("From the start"): it stays on its button. */
+    @Test
+    fun aPlaceThatArrivesKeepsTheFocusOnALaterButton() {
+        var page by mutableStateOf(state.copy(trailer = "abcdefghijk"))
+        compose.setContent { OndoTheme { TelevisionFrame { TvMovieDetailScreen(page, DetailActions()) } } }
+        for (tag in listOf("detailWatched", "detailMyList", "detailCollection", "detailTrailer")) {
+            page = page.copy(progress = null)
+            compose.waitForIdle()
+            compose.onNodeWithTag("detailFromStart").assertDoesNotExist()
+            compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+            compose.onNodeWithTag(tag).assertIsFocused()
+            page = page.copy(progress = WatchProgress(0.5f, 50, finished = false))
+            compose.waitForIdle()
+            compose.onNodeWithTag("detailFromStart").assertExists()
+            compose.onNodeWithTag(tag).assertIsFocused()
+        }
+    }
+
     /** The chips' keys: each its first stream's id, the same whatever the other chips do; a stream on two chips stays apart. */
     @Test
     fun chipKeysAreTheirFirstStreams() {

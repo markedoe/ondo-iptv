@@ -313,7 +313,7 @@ object UiMappers {
         val own = filmEntry(state, version.id)?.takeIf { it.isStarted }
         fun length(id: String, entry: WatchEntry?) = SharedResume.length(entry?.duration, state.movieDetails[id]?.durationSeconds)
         return SharedResume.source(
-            length(version.id, own), own?.lastWatchedAt,
+            length(version.id, own), own?.lastWatchedAt, own?.takeUnless { it.isFinished }?.position,
             others.map { SharedResume.Watched(it.position, length(it.itemId, it), it.lastWatchedAt, resumable = true) },
         )?.let { others[it] }
     }

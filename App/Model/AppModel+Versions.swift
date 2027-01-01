@@ -239,7 +239,9 @@ extension AppModel {
         let watched = others.map {
             SharedResume.Watched(position: $0.position, length: length($0.reference.itemID, $0), watchedAt: $0.lastWatchedAt, resumable: true)
         }
-        return SharedResume.source(length: length(version.id, own), ownWatchedAt: own?.lastWatchedAt, others: watched).map { others[$0] }
+        let place = own.flatMap { $0.isFinished ? nil : $0.position }
+        return SharedResume.source(length: length(version.id, own), ownWatchedAt: own?.lastWatchedAt, ownPosition: place, others: watched)
+            .map { others[$0] }
     }
 
     /// The entries of the film's other versions in progress, which the Continue Watching card of `entry` stands for too
