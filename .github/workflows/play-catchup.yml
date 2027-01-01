@@ -4,7 +4,8 @@ name: Play catch-up
 # internal testing received a newer ordinary build than closed testing's, that version code goes to closed testing,
 # completed (sent for review) with the release notes, like Release Android's Closed testing step. Internal testing itself
 # mostly holds the build with live diagnostics that followed: never promoted, never counted. When nothing goes to closed
-# testing and that build was never tried, the last job starts it (diagnostics_build.py: once per ordinary build). The commit uses
+# testing, or once it did, the last job starts the build with diagnostics that internal testing misses
+# (diagnostics_build.py: two tries in all per ordinary build). The commit uses
 # ERROR_IF_IN_REVIEW: while Google reviews something, Google Play refuses it, the run ends with a notice and the next
 # hour tries again; the review is never cancelled or restarted. Once promoted, closed testing holds that version code and
 # the next runs do nothing, so one update at a time waits for review. No API shows the review itself
@@ -64,6 +65,8 @@ jobs:
       actions: read
       contents: read
     outputs:
+      version_code: ${{ steps.decide.outputs.version_code }}
+      promoted: ${{ steps.promote.outputs.promoted }}
       diagnostics_commit: ${{ steps.decide.outputs.diagnostics_commit }}
     # Never during an upload or a promotion: both would edit the same Google Play app.
     concurrency:
@@ -74,6 +77,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # main's whole history: whether the missing build with diagnostics can be made.
+          fetch-depth: 0
           persist-credentials: false
       - name: Closed testing behind internal testing
         id: decide
@@ -94,6 +99,7 @@ jobs:
           ruby-version: "3.3"
           bundler-cache: true
       - name: Promote to closed testing
+        id: promote
         if: steps.decide.outputs.version_code != '' && env.DRY_RUN != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,6 +110,7 @@ jobs:
           set -o pipefail
           if KEEP_PLAY_REVIEW=true TRACK=alpha RELEASE_STATUS=completed bundle exec fastlane android promote 2>&1 | tee "$RUNNER_TEMP/promote.log"; then
             echo "Closed testing: version code $VERSION_CODE released (completed, sent for review)." >> "$GITHUB_STEP_SUMMARY"
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
           else
             # A notice when changes are in review (the next hour tries again), else an error and a red step.
             python3 -I .github/scripts/play_catchup.py outcome "$RUNNER_TEMP/promote.log"
@@ -111,9 +118,10 @@ jobs:
 
   diagnostics:
     name: Diagnostics for internal testing
-    # Release Android starts this build itself; here when it could not (another run was waiting, GitHub cancelled it).
+    # Release Android starts this build itself, unless a review held the ordinary one back, another run was waiting or the
+    # first try gave nothing. Never while the ordinary build still waits.
     needs: catchup
-    if: needs.catchup.outputs.diagnostics_commit != '' && github.event.inputs.dry_run != 'yes'
+    if: needs.catchup.outputs.diagnostics_commit != '' && (needs.catchup.outputs.version_code == '' || needs.catchup.outputs.promoted == 'true') && github.event.inputs.dry_run != 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

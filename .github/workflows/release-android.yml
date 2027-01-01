@@ -11,7 +11,7 @@ run-name: ${{ github.event.inputs.diagnostics == 'true' && 'Release Android with
 # testing, except one with live diagnostics, then goes to closed testing too, with its release notes, sent for review (CLAUDE.md); while Google reviews
 # closed testing, Play catch-up (play-catchup.yml) sends it there once the review is over. Production gets only a commit
 # whose long Android tests passed (android.yml at night or by hand: step "Long tests passed on this commit").
-# Internal testers keep live diagnostics: after an ordinary build, the job "Diagnostics for internal testing" starts this
+# Internal testers keep live diagnostics: once closed testing took an ordinary build, the job "Diagnostics for internal testing" starts this
 # workflow again, from main, for the same commit with diagnostics, which takes its place in internal testing only.
 on:
   push:
@@ -61,7 +61,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      delivered: ${{ steps.upload.outputs.delivered }}
+      promoted: ${{ steps.closed.outputs.promoted }}
     # Each secret is given only to the step that uses it, not to the tools installed before (gems, Gradle
     # plugins download their own code).
     env:
@@ -142,6 +142,13 @@ jobs:
               exit 1
             fi
           done
+      - name: No ordinary build waits for closed testing
+        # A build with diagnostics would take its place in internal testing, and Google Play could lose it.
+        if: env.DIAGNOSTICS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 -I .github/scripts/play_catchup.py guard
       - name: Review playlist answers
         # Internal testing has no review.
         if: env.TRACK != 'internal'
@@ -223,6 +230,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: bundle exec fastlane android deploy
       - name: Closed testing
+        id: closed
         # The same version code, from internal testing to closed testing, completed (sent for review) with the release
         # notes, in a second edit; only when Google Play took the internal build. It commits with ERROR_IF_IN_REVIEW
         # (KEEP_PLAY_REVIEW): while Google reviews something, Play refuses it and the step ends with a notice, and Play
@@ -245,6 +253,7 @@ jobs:
           set -o pipefail
           if TRACK=alpha RELEASE_STATUS=completed bundle exec fastlane android promote 2>&1 | tee "$RUNNER_TEMP/promote.log"; then
             echo "Closed testing: version code $VERSION_CODE released (completed, sent for review)." >> "$GITHUB_STEP_SUMMARY"
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
           else
             # A notice when changes are in review, else an error and a red step.
             python3 -I .github/scripts/play_catchup.py outcome "$RUNNER_TEMP/promote.log"
@@ -252,10 +261,11 @@ jobs:
 
   diagnostics:
     name: Diagnostics for internal testing
-    # After an ordinary build that internal testing received and its Closed testing step, whatever Google Play answered
-    # there. Never after a build with diagnostics (no loop), a draft, another track or a failed or refused upload.
+    # Only once closed testing took the ordinary build: Google Play stops listing a build that only internal testing had
+    # soon after another replaces it, so one that waits for a review keeps its place there (Play catch-up sends it, then
+    # starts this build). Never after a build with diagnostics (no loop), a draft, another track or a failed upload.
     needs: deliver
-    if: needs.deliver.outputs.delivered == 'true' && github.event.inputs.track == 'internal' && github.event.inputs.status != 'draft' && github.event.inputs.diagnostics != 'true'
+    if: needs.deliver.outputs.promoted == 'true' && github.event.inputs.track == 'internal' && github.event.inputs.status != 'draft' && github.event.inputs.diagnostics != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # The release itself is done: nothing here turns its run red.

@@ -250,10 +250,15 @@ build (`https://` et un hôte, rien d'autre) vers `BuildConfig.DIAGNOSTICS_RELAY
 de diagnostic en direct dans les Réglages** : c'est le cas d'un build local, de la CI et des tests, qui utilisent
 `https://relay.example.com`.
 
-**Les testeurs internes en reçoivent toujours un.** Une fois qu'un build ordinaire (celui d'un push ou de *Ship*) est
-arrivé en test interne et que son étape du test fermé est passée, *Release Android* se relance lui-même, depuis `main`,
+**Les testeurs internes en reçoivent un après chaque build ordinaire** (celui d'un push ou de *Ship*). Une fois que le test
+fermé a pris ce build, *Release Android* se relance lui-même, depuis `main`,
 pour le même commit avec le diagnostic : son version code est plus élevé, il prend donc la place du build ordinaire en
 test interne, et seulement là. Entre les deux, environ 6 minutes, les testeurs internes peuvent recevoir le build ordinaire.
+**Tant que Google examine quelque chose et retient ce build, les testeurs internes ont le build ordinaire, sans
+diagnostic** : Google Play cesse vite de lister un build que seul le test interne avait une fois qu'un autre le remplace,
+et le test fermé ne l'aurait jamais. *Play catch-up* l'envoie une fois l'examen terminé, puis lance le build avec
+diagnostic. Pour la même raison, une exécution avec *diagnostics*, même à la main, est refusée tant qu'un build ordinaire
+attend.
 
 La seconde exécution est celle de `main` : son workflow, `.github/scripts`, fastlane et ses gems sont ceux du dernier
 commit de `main`. Seul `android/` vient du commit demandé : les fichiers Gradle de ce commit construisent donc le
@@ -263,9 +268,10 @@ commit plus ancien que le dernier build ordinaire reçu en test interne (une ex�
 interne), et un commit dont le `build.gradle.kts` ne lit pas l'adresse du relais ou le version code.
 
 Elle n'est pas lancée tant qu'une autre exécution attend ou tourne dans la file de publication, et un avertissement sur la
-première le dit. *Play catch-up* (toutes les heures) la lance alors, quand rien n'attend le test fermé : une fois par build
-ordinaire, jamais de nouveau après un échec (à la main dans ce cas : depuis `main`, avec *diagnostics* et le *commit*
-complet).
+première le dit. *Play catch-up* (toutes les heures) la lance alors, quand rien n'attend le test fermé. Deux essais en
+tout par build ordinaire, quel qu'en soit le résultat ; une exécution verte dont Google Play n'a rien pris en est un
+(ensuite à la main : depuis `main`, avec *diagnostics* et le *commit* complet). La livraison d'un push remplace celle qui
+attend encore, et apporte la sienne.
 
 À la main, pour le code d'une branche : *GitHub → Actions → Release Android → Run workflow*, sur cette branche, piste
 `internal`, *diagnostics* coché. Seule une exécution avec *diagnostics* prend l'adresse, dans le secret GitHub du même nom
@@ -273,9 +279,9 @@ complet).
 ne l'a jamais. Le build part sans la fiche, son bundle n'est pas gardé en artefact public, et il reste en
 test interne : l'exécution a pour titre « Release Android with diagnostics », et l'étape du test fermé, *Play catch-up*
 et *Promote Android* retrouvent l'exécution d'après le version code (son numéro est le code moins 1000) et refusent un
-tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scripts/diagnostics_build.py`). Le build
-ordinaire qu'il a remplacé va quand même en test fermé si Google examinait quelque chose : *Play catch-up* le retrouve
-parmi les bundles que Google Play détient. La Play Console n'a pas ce
+tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scripts/diagnostics_build.py`). Un build
+ordinaire qu'il aurait remplacé avant que le test fermé ne l'ait est encore cherché parmi les bundles que Google Play
+détient. La Play Console n'a pas ce
 contrôle : n'y promouvez jamais ce build à la main.
 
 Sur les appareils Apple, chaque push sur `main` construit l'édition TestFlight interne avec elle : `release.yml` ne donne

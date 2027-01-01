@@ -28,6 +28,8 @@ VERSION_CODE_BASE = 1000
 CLOSED_TESTING_STEP = "Closed testing"
 # The workflows whose waiting run a new one of the release-android group would replace, as deliver.yml has them.
 QUEUE = ("release-android.yml", "promote-android.yml", "play-status.yml", "play-images.yml", "play-tips.yml")
+# Builds with diagnostics tried after one ordinary build, the one Release Android starts itself included.
+DIAGNOSTICS_TRIES = 2
 GRADLE = "android/app/build.gradle.kts"
 # What a commit's Gradle build must read, or its bundle would quietly have no diagnostics or a wrong version code.
 GRADLE_READS = ("ONDO_DIAGNOSTICS_RELAY", "ANDROID_VERSION_CODE")
@@ -88,19 +90,6 @@ def reached_internal(version_code):
         return None
 
 
-def missing(version_code):
-    """The commit of the ordinary build [version_code], which internal testing still holds, when its diagnostics build
-    was never tried; else None. One try, whatever became of it; a second only when GitHub or someone cancelled the first."""
-    try:
-        number = int(version_code) - VERSION_CODE_BASE
-        later = [run for run in release_runs() if run["run_number"] > number and run["display_title"] == DIAGNOSTICS_RUN]
-        if len(later) > 1 or any(run["conclusion"] != "cancelled" for run in later):
-            return None
-        return run_of(number)["head_sha"]
-    except ERRORS:
-        return None
-
-
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -131,6 +120,25 @@ def refusal(commit: str):
     except ERRORS as error:
         return f"it could not be checked ({type(error).__name__}: {(getattr(error, 'stderr', None) or str(error)).strip()})"
     return None
+
+
+def missing(version_code):
+    """The commit of the ordinary build [version_code], the newest internal testing holds, when its diagnostics build can
+    still be made; else None. A green try that left internal testing as it is delivered nothing: DIAGNOSTICS_TRIES in all,
+    whatever became of them."""
+    try:
+        number = int(version_code) - VERSION_CODE_BASE
+        tries = [run for run in release_runs() if run["run_number"] > number and run["display_title"] == DIAGNOSTICS_RUN]
+        if len(tries) >= DIAGNOSTICS_TRIES or any(run["status"] != "completed" for run in tries):
+            return None
+        commit = run_of(number)["head_sha"]
+    except ERRORS:
+        return None
+    reason = refusal(commit)
+    if reason:
+        print(f"Internal testing keeps the ordinary build {version_code}, without live diagnostics: {reason}.", flush=True)
+        return None
+    return commit
 
 
 def follow_command(commit: str, repository: str) -> list:

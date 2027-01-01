@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -135,23 +136,42 @@ class FollowTests(unittest.TestCase):
     """Internal testing gets a build with diagnostics after each ordinary one (the job "diagnostics" of Release Android)."""
     JOB = RELEASE.split("\n  diagnostics:\n", 1)[1]
 
-    def follows(self, delivered="true", track="internal", status="completed", diagnostics="false") -> bool:
+    def follows(self, promoted="true", track="internal", status="completed", diagnostics="false") -> bool:
         condition = re.search(r"^    if: (.+)$", self.JOB, re.MULTILINE).group(1)
-        return evaluate(condition.replace("needs.deliver.outputs.delivered", "steps.upload.outputs.delivered"), {
-            "steps.upload.outputs.delivered": delivered, "github.event.inputs.track": track,
+        return evaluate(condition.replace("needs.deliver.outputs.promoted", "steps.closed.outputs.promoted"), {
+            "steps.closed.outputs.promoted": promoted, "github.event.inputs.track": track,
             "github.event.inputs.status": status, "github.event.inputs.diagnostics": diagnostics})
 
-    def test_only_an_ordinary_build_internal_testing_received_is_followed(self):
+    def test_only_an_ordinary_build_closed_testing_took_is_followed(self):
         self.assertTrue(self.follows())
         self.assertFalse(self.follows(diagnostics="true"), "a loop")
-        self.assertFalse(self.follows(delivered=""), "a failed upload, or one refused during a review")
+        self.assertFalse(self.follows(promoted=""), "a failed upload, or a build that waits for a review")
         self.assertFalse(self.follows(status="draft"))
         for track in ("", "alpha", "beta", "production"):
             self.assertFalse(self.follows(track=track), track)
-        # After the Closed testing step, whatever it said; a failed release has no output and stops here.
         self.assertIn("    needs: deliver\n", self.JOB)
         self.assertNotRegex(self.JOB, r"always\(\)|failure\(\)|secrets\.")
-        self.assertIn("      delivered: ${{ steps.upload.outputs.delivered }}\n", RELEASE)
+        self.assertIn("      promoted: ${{ steps.closed.outputs.promoted }}\n", RELEASE)
+        self.assertIn("        id: closed\n", RELEASE)
+
+    def test_the_output_says_closed_testing_took_the_build_and_nothing_else_does(self):
+        catchup = (WORKFLOWS / "play-catchup.yml").read_text(encoding="utf-8")
+        script = {"release": step("Closed testing").split("run: |\n", 1)[1],
+                  "catchup": catchup.split("name: Promote to closed testing\n", 1)[1].split("run: |\n", 1)[1].split("\n  diagnostics:", 1)[0]}
+        review = "Changes are currently in review and changesInReviewBehavior is ERROR_IF_IN_REVIEW."
+        for name, text in script.items():
+            for status, log in ((0, "ok"), (1, review), (1, "Language hi-IN is not supported")):
+                with self.subTest(name, log=log), tempfile.TemporaryDirectory() as folder:
+                    for tool, body in (("bundle", f"echo '{log}'; exit {status}"),
+                                       ("python3", 'case "$*" in *check_review*) exit 0;; esac; exec ' + sys.executable + ' "$@"')):
+                        (Path(folder) / tool).write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+                        (Path(folder) / tool).chmod(0o755)
+                    output = Path(folder) / "output"
+                    output.touch()
+                    subprocess.run(["bash", "-e", "-c", text], cwd=ROOT, capture_output=True, text=True, env={
+                        **os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}", "GITHUB_OUTPUT": str(output),
+                        "RUNNER_TEMP": folder, "GITHUB_STEP_SUMMARY": os.devnull, "GITHUB_REPOSITORY": "o/r", "VERSION_CODE": "1060"})
+                    self.assertEqual(output.read_text(encoding="utf-8"), "" if status else "promoted=true\n")
         self.assertIn("    continue-on-error: true\n", self.JOB)
 
     def test_only_a_tag_or_a_dispatch_starts_release_android(self):
@@ -167,6 +187,7 @@ class FollowTests(unittest.TestCase):
     def test_runs_stay_one_at_a_time_without_cancelling(self):
         self.assertIn("concurrency:\n  group: release-android\n  cancel-in-progress: false\n", RELEASE)
         # Play catch-up's waiting run costs nothing (deliver.yml).
+        self.assertIn(f'.displayTitle != "{build.DIAGNOSTICS_RUN}"', (WORKFLOWS / "deliver.yml").read_text(encoding="utf-8"))
         self.assertEqual({*build.QUEUE, "play-catchup.yml"}, set(ship.QUEUES["android"]))
 
     def test_a_commit_is_asked_for_with_diagnostics_from_main_only(self):
@@ -191,7 +212,14 @@ class FollowTests(unittest.TestCase):
         before, job = catchup.split("\n  diagnostics:\n", 1)
         self.assertNotIn("actions: write", before)
         self.assertNotIn("secrets.", job)
-        self.assertIn("if: needs.catchup.outputs.diagnostics_commit != '' && github.event.inputs.dry_run != 'yes'", job)
+        condition = value(job, "if").replace("needs.catchup.outputs.", "steps.decide.")
+        for commit, code, promoted, dry_run, starts in (
+                ("", "", "", "", False), ("a", "", "", "", True), ("a", "", "", "yes", False),
+                ("a", "1060", "true", "no", True), ("a", "1060", "", "", False)):  # the last: a review holds it back
+            context = {"steps.decide.diagnostics_commit": commit, "steps.decide.version_code": code,
+                       "steps.decide.promoted": promoted, "github.event.inputs.dry_run": dry_run}
+            self.assertEqual(bool(evaluate(condition, context)), starts, context)
+        self.assertIn("fetch-depth: 0", before)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is needed")
@@ -332,26 +360,32 @@ class FollowCommitTests(unittest.TestCase):
 
 
 class MissingTests(unittest.TestCase):
-    """Play catch-up starts the diagnostics build internal testing misses, once per ordinary build."""
+    """Play catch-up starts the diagnostics build internal testing misses."""
 
-    def missing(self, *later) -> str:
-        runs = [{"run_number": 61 + i, "display_title": title, "conclusion": conclusion}
-                for i, (title, conclusion) in enumerate(later)][::-1]
-        runs += [{"run_number": 60, "display_title": "Release Android", "conclusion": "success", "head_sha": "s60"},
-                 {"run_number": 59, "display_title": build.DIAGNOSTICS_RUN, "conclusion": "success"}]
+    def missing(self, *later, refused=None):
+        runs = [{"run_number": 61 + i, "display_title": title, "conclusion": conclusion,
+                 "status": "completed" if conclusion else "pending"} for i, (title, conclusion) in enumerate(later)][::-1]
+        runs += [{"run_number": 60, "display_title": "Release Android", "status": "completed", "head_sha": "s60"},
+                 {"run_number": 59, "display_title": build.DIAGNOSTICS_RUN, "status": "completed"}]
         with mock.patch.object(build, "gh_api", return_value={"workflow_runs": runs}), \
+                mock.patch.object(build, "refusal", return_value=refused), redirect_stdout(StringIO()) as output, \
                 mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}):
-            return build.missing(1060)
+            found = build.missing(1060)
+        self.assertEqual(bool(refused and refused in output.getvalue()), bool(refused))
+        return found
 
-    def test_one_try_per_ordinary_build(self):
+    def test_two_tries_in_all_whatever_became_of_them(self):
         tried = build.DIAGNOSTICS_RUN
         self.assertEqual(self.missing(), "s60")
         self.assertEqual(self.missing(("Release Android", "failure")), "s60")
-        for conclusion in ("failure", "success", "timed_out", None):
-            self.assertIsNone(self.missing((tried, conclusion)), conclusion)
-        # GitHub pushed it out of the queue: once more, and no more.
-        self.assertEqual(self.missing((tried, "cancelled")), "s60")
-        self.assertIsNone(self.missing((tried, "cancelled"), (tried, "cancelled")))
+        # A green one too: internal testing still holds the ordinary build, so Google Play did not take it.
+        for conclusion in ("failure", "success", "timed_out", "cancelled"):
+            self.assertEqual(self.missing((tried, conclusion)), "s60", conclusion)
+            self.assertIsNone(self.missing((tried, conclusion), (tried, "cancelled")), conclusion)
+        self.assertIsNone(self.missing((tried, None)), "under way")
+
+    def test_a_build_by_hand_from_a_branch_asks_for_nothing(self):
+        self.assertIsNone(self.missing(refused="s60 is not on main's history"))
 
     def test_any_doubt_starts_nothing(self):
         with mock.patch.object(build, "gh_api", side_effect=OSError), mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}):
@@ -413,8 +447,8 @@ class KindTests(unittest.TestCase):
 
 
 class PromotionTests(unittest.TestCase):
-    def catch_up(self, kind: str, alpha="1054") -> tuple:
-        """main_decide with version code 1060 waiting in internal testing: status, log, outputs."""
+    def catch_up(self, kind: str, alpha="1054", command="main_decide") -> tuple:
+        """[command] with version code 1060 waiting in internal testing: status, log, outputs."""
         tracks = [{"track": name, "releases": [{"versionCodes": [code], "status": "completed"}]}
                   for name, code in (("internal", "1060"), ("alpha", alpha))]
         output = StringIO()
@@ -425,11 +459,12 @@ class PromotionTests(unittest.TestCase):
                     mock.patch.object(play_catchup.play_status, "access_token", return_value="none"), \
                     mock.patch.object(play_catchup, "read_play", return_value=(tracks, [1054, 1060])), \
                     mock.patch.object(build, "kind", return_value=kind), redirect_stdout(output):
-                status = play_catchup.main_decide()
+                status = getattr(play_catchup, command)()
             return status, output.getvalue(), file.read_text(encoding="utf-8")
 
     def test_play_catch_up_promotes_an_ordinary_build_only_and_stays_quiet(self):
-        self.assertEqual(self.catch_up(build.ORDINARY)[2], "version_code=1060\n")
+        with mock.patch.object(build, "missing", return_value=None):
+            self.assertEqual(self.catch_up(build.ORDINARY)[2], "version_code=1060\n")
         for kind, said in ((build.DIAGNOSTICS, "has the newest ordinary build"), (build.UNKNOWN, "1060 is not promoted")):
             with self.subTest(kind):
                 status, output, written = self.catch_up(kind)
@@ -437,14 +472,26 @@ class PromotionTests(unittest.TestCase):
                 self.assertNotIn("::", output)
                 self.assertIn(said, output)
 
-    def test_play_catch_up_asks_for_the_missing_build_only_when_nothing_is_to_be_promoted(self):
+    def test_play_catch_up_asks_for_the_missing_build(self):
         with mock.patch.object(build, "missing", return_value="sha"):
-            self.assertEqual(self.catch_up(build.ORDINARY)[2], "version_code=1060\n")
+            # The job waits for that promotion.
+            self.assertEqual(self.catch_up(build.ORDINARY)[2], "version_code=1060\ndiagnostics_commit=sha\n")
             self.assertEqual(self.catch_up(build.ORDINARY, alpha="1060")[2], "diagnostics_commit=sha\n")
             for kind in (build.DIAGNOSTICS, build.UNKNOWN):
                 self.assertEqual(self.catch_up(kind, alpha="1060")[2], "")
         with mock.patch.object(build, "missing", return_value=None):
             self.assertEqual(self.catch_up(build.ORDINARY, alpha="1060")[2], "")
+
+    def test_no_build_with_diagnostics_while_an_ordinary_one_waits(self):
+        for kind, alpha, status in ((build.ORDINARY, "1054", 1), (build.UNKNOWN, "1054", 1), (build.DIAGNOSTICS, "1054", 0),
+                                    (build.ORDINARY, "1060", 0)):
+            found, output, _ = self.catch_up(kind, alpha, "main_guard")
+            self.assertEqual(found, status, (kind, alpha))
+            self.assertEqual("::error::Version code 1060 waits for closed testing" in output, status == 1)
+        guard = step("No ordinary build waits for closed testing")
+        self.assertIn("if: env.DIAGNOSTICS == 'true'", guard)
+        self.assertIn("play_catchup.py guard", guard)
+        self.assertLess(RELEASE.index("name: No ordinary build waits"), RELEASE.index("name: Signed release bundle"))
 
     def test_every_promotion_goes_through_the_lane_that_checks_first(self):
         fastfile = (ROOT / "fastlane/Fastfile").read_text(encoding="utf-8")

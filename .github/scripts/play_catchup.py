@@ -11,7 +11,8 @@ When the run that made a build cannot be read, nothing older is promoted in its 
 
   play_catchup.py decide           reads the tracks inside an edit that is deleted, never committed, and writes
                                    version_code=<code> to GITHUB_OUTPUT when an ordinary build is ahead of closed testing,
-                                   else diagnostics_commit=<sha> when internal testing misses its diagnostics build
+                                   and diagnostics_commit=<sha> when internal testing misses its diagnostics build
+  play_catchup.py guard            exit 1 when an ordinary build waits for closed testing: before a build with diagnostics
   play_catchup.py outcome LOG      after a refused promotion: a notice and exit 0 when Google Play refused it because
                                    changes are in review, an error and exit 1 for anything else
 
@@ -99,38 +100,56 @@ def write_output(line: str) -> None:
             file.write(line + "\n")
 
 
-def main_decide() -> int:
+def read():
+    """read_play with the service account's key, or None once the reason is said."""
     raw = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON", "")
     if not raw.strip():
         print("::error::The secret PLAY_SERVICE_ACCOUNT_JSON is not set")
-        return 1
+        return None
     try:
-        client = play_status.Client(play_status.access_token(json.loads(raw)))
-        tracks, bundles = read_play(client)
+        return read_play(play_status.Client(play_status.access_token(json.loads(raw))))
     except (ValueError, KeyError):
         print("::error::PLAY_SERVICE_ACCOUNT_JSON is not a service account key (JSON with client_email and private_key)")
-        return 1
     except (play_status.ApiError, RuntimeError, OSError) as error:
         print(play_status.safe(f"::error::Google Play could not be read: {error}"))
+    return None
+
+
+def main_decide() -> int:
+    held = read()
+    if held is None:
         return 1
+    tracks, bundles = held
     internal, alpha = newest(tracks, "internal", DELIVERED), newest(tracks, "alpha")
     print(f"Internal testing: {internal or 'nothing'}; closed testing: {alpha or 'nothing'}")
     code, kind = waiting(tracks, bundles)
     if code is None:
         print("Closed testing has the newest ordinary build: nothing to do.")
-        internal = newest(tracks, "internal", DELIVERED)
-        if internal is not None and diagnostics_build.kind(internal) == diagnostics_build.ORDINARY:
-            commit = diagnostics_build.missing(internal)
-            if commit:
-                print(f"Internal testing holds the ordinary build {internal}, and its diagnostics build was never tried.")
-                write_output(f"diagnostics_commit={commit}")
-        return 0
-    if kind != diagnostics_build.ORDINARY:
+    elif kind != diagnostics_build.ORDINARY:
         print(f"Version code {code} is not promoted: {diagnostics_build.REASONS[kind]}. Nothing to do.")
         return 0
-    print(f"Closed testing is behind: version code {code} goes there, unless a review is in progress.")
-    write_output(f"version_code={code}")
+    else:
+        print(f"Closed testing is behind: version code {code} goes there, unless a review is in progress.")
+        write_output(f"version_code={code}")
+    if internal is not None and diagnostics_build.kind(internal) == diagnostics_build.ORDINARY:
+        commit = diagnostics_build.missing(internal)
+        if commit:
+            print(f"Internal testing holds the ordinary build {internal}: its build with diagnostics is missing.")
+            write_output(f"diagnostics_commit={commit}")
     return 0
+
+
+def main_guard() -> int:
+    held = read()
+    if held is None:
+        return 1
+    code, _ = waiting(*held)
+    if code is None:
+        return 0
+    print(f"::error::Version code {code} waits for closed testing (a Google Play review, most likely): a build with live "
+          "diagnostics would take its place in internal testing, and Google Play could stop holding it. Run this again "
+          "once Play catch-up has sent it.")
+    return 1
 
 
 def main_outcome(path: str) -> int:
@@ -147,9 +166,11 @@ def main_outcome(path: str) -> int:
 def main(argv: list) -> int:
     if argv[1:2] == ["decide"]:
         return main_decide()
+    if argv[1:2] == ["guard"]:
+        return main_guard()
     if argv[1:2] == ["outcome"] and len(argv) == 3:
         return main_outcome(argv[2])
-    print("usage: play_catchup.py decide | outcome LOG", file=sys.stderr)
+    print("usage: play_catchup.py decide | guard | outcome LOG", file=sys.stderr)
     return 2
 
 

@@ -58,6 +58,12 @@ if args[:2] == ["run", "list"]:
     if jq == "length":
         print(len(runs))
         sys.exit(0)
+    titled = '[.[] | select(.displayTitle != "Release Android with diagnostics") | '
+    if jq.startswith(titled):
+        if "displayTitle" not in option("--json").split(","):
+            sys.exit("fake gh: displayTitle was not asked for")
+        runs = [run for run in runs if run.get("displayTitle") != "Release Android with diagnostics"]
+        jq = jq.replace(titled, "[.[] | ")
     waiting = ("queued", "pending", "waiting", "requested")
     if jq == "[.[] | select(" + " or ".join(f'.status == "{s}"' for s in waiting) + ")] | length":
         print(sum(run["status"] in waiting for run in runs))
@@ -255,6 +261,17 @@ class DeliverTests(WorkflowScriptTestCase):
                 output, dispatched = self.deliver("Android", "change", runs)
                 self.assertEqual(dispatched, [], output)
                 self.assertIn("already waiting", output)
+
+
+    def test_a_waiting_build_with_diagnostics_gives_way_to_a_push(self):
+        self.commit("first", "android/app/src/main/Main.kt")
+        self.commit("change", "android/core/src/main/Core.kt")
+        diagnostics = {**run_in("pending"), "displayTitle": "Release Android with diagnostics"}
+        for others, expected in ([], [INTERNAL_TESTING]), ([{**run_in("pending"), "displayTitle": "Release Android"}], []):
+            runs = {"android.yml": [green(self.commits["change"]), green(self.commits["first"])],
+                    "release-android.yml": [diagnostics, *others]}
+            output, dispatched = self.deliver("Android", "change", runs)
+            self.assertEqual(dispatched, expected, output)
 
 
 class PlayCatchUpQueueTests(WorkflowScriptTestCase):
