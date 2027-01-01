@@ -80,8 +80,8 @@ class SoundClockTest {
             written = 0
         }
 
-        fun fill() {
-            while (true) {
+        fun fill(frames: Int = Int.MAX_VALUE) {
+            repeat(frames) {
                 frame.rewind()
                 if (!output.write(frame, 1, 0)) return
                 written++
@@ -99,6 +99,7 @@ class SoundClockTest {
         }
 
         fun offMs() = reads.maxOf { abs(it.first - it.second) } / 1_000
+
         /** How far from what is heard at the end. */
         fun endsOffMs() = abs(output.positionUs - device.heardUs) / 1_000
 
@@ -195,6 +196,62 @@ class SoundClockTest {
                     ShadowSystemClock.advanceBy(Duration.ofMillis(10))
                 }
                 "$what, $stamp: ends ${ours.endsOffMs()} ms off, Media3 ${media3.endsOffMs()}".takeIf { ours.reads != media3.reads }
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A pause while a right count is late: what it says then is no limit to what it says next. */
+    @Test
+    fun aPauseWhileARightCountIsLate() {
+        val faults = mapOf(
+            "held from 3 to 4.5 s, paused at 4.2 s" to (4_200L to SoundDevice.Fault(count = { ms, us -> if (ms in 3_000..4_500) 2_950_000 else us })),
+            "0 for 1.5 s, paused at 1 s" to (1_000L to SoundDevice.Fault(count = { ms, us -> if (ms < 1_500) 0 else us })),
+        )
+        val wrong = faults.flatMap { (what, case) ->
+            listOf(Stamp.NONE, Stamp.RIGHT).mapNotNull { stamp ->
+                val (media3, ours) = listOf(false, true).map {
+                    Sound(ours = it, stamp = stamp, fault = case.second).run {
+                        jump()
+                        fill()
+                        output.play()
+                        run(case.first)
+                        output.pause()
+                        run(100)
+                        output.play()
+                        run(30_000)
+                        reads to endsOffMs()
+                    }
+                }
+                // Media3 reads the real time too: a few microseconds from one run to the next.
+                val isSame = ours.first.zip(media3.first).all { (a, b) -> abs(a.first - b.first) <= 100 }
+                "$what, $stamp: ends ${ours.second} ms off, Media3 ${media3.second}".takeIf { !isSame }
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** The first sound comes little by little: the wrong count is only known for it once the clock has gone ahead with it. */
+    @Test
+    fun aCountFoundWrongLateLeavesNoLead() {
+        val counts = mapOf<String, (Long, Long) -> Long>(
+            "held" to { _, _ -> 60_000_000 },
+            "going on from 500 ms" to { _, us -> us + 500_000 },
+        )
+        val wrong = counts.flatMap { (what, count) ->
+            listOf(Stamp.NONE, Stamp.RIGHT).flatMap { stamp ->
+                (1..8).mapNotNull { frames ->
+                    val sound = Sound(ours = true, stamp = stamp, fault = SoundDevice.Fault(count = count)).apply {
+                        jump()
+                        output.play()
+                        repeat(frames) {
+                            fill(frames = 1)
+                            run(10, fills = false)
+                        }
+                        run(10_000)
+                    }
+                    "$what, $stamp, $frames frames: ends ${sound.endsOffMs()} ms off".takeIf { sound.endsOffMs() > 100 }
+                }
             }
         }
         assertEquals(emptyList<String>(), wrong)
