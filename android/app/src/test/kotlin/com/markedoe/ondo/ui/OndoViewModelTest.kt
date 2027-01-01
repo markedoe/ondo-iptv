@@ -345,7 +345,8 @@ class OndoViewModelTest {
         val asked = mutableListOf<String>()
         val http = object : HttpClient {
             override suspend fun get(url: String, headers: Map<String, String>): ByteArray = when {
-                url == list -> catalogue
+                // New whatever the year the test runs in.
+                url == list -> catalogue.replace("(2025)", "(${java.time.Year.now().value})")
                 url.startsWith("https://api.themoviedb.org/3/authentication?") -> """{"success":true}"""
                 url.startsWith("https://api.themoviedb.org/3/trending") -> """{"results":[]}"""
                 url.startsWith("https://api.themoviedb.org/3/") -> {

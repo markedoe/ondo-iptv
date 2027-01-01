@@ -107,6 +107,18 @@ object Fixtures {
         seasons = series.episodes.groupBy { it.season }.toSortedMap().map { (number, episodes) -> Season(number, "Season $number", episodes) },
     )
 
+    /**
+     * [content] for a test that runs on the device's real clock: the years follow it, so its new titles are still new when
+     * the year changes (Home's new titles are this year's and last year's; the fixtures were written for 2026).
+     */
+    fun asOfThisYear(content: PlaylistContent): PlaylistContent {
+        val shift = java.time.Year.now().value - 2026
+        return content.copy(
+            movies = content.movies.map { it.copy(year = it.year?.plus(shift)) },
+            series = content.series.map { it.copy(year = it.year?.plus(shift)) },
+        )
+    }
+
     /** The day [daysAgo] days before [NOW] where the tests run, as TMDb writes a date ("2025-10-06"). */
     fun releasedDaysAgo(daysAgo: Long): String = Instant.ofEpochMilli(NOW).atZone(ZoneId.systemDefault()).toLocalDate().minusDays(daysAgo).toString()
 
