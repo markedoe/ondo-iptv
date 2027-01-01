@@ -273,7 +273,7 @@ dédiée au support (publique sur la fiche). Site web : `https://markedoe.github
      workflow ne déclenche aucun push, c'est donc *Ship* qui lance le run ; un tag que vous poussez le lance par son
      push, sur `alpha`, et *Ship* ne rattrape alors que si ce run n'a rien livré.) Le build
      avec diagnostic suit aussi celui de *Ship*, du commit du tag même si `main` a avancé. Un tag que vous poussez ne va
-     qu'en test fermé, et le test interne garde le build qu'il a. Il ne publie que si les tests longs
+     qu'en test fermé, et le test interne garde le build qu'il a. *Ship* ne publie que si les tests longs
      de *CI* et d'*Android* ont
      réussi sur ce commit précis, que la version (la même dans les deux apps) dépasse le dernier tag, que les notes
      de version ont changé dans chaque langue de l'App Store et de Google Play (ici `changelogs/default.txt`), que
