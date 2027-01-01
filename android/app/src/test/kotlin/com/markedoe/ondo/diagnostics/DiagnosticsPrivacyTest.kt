@@ -273,6 +273,9 @@ class DiagnosticsPrivacyTest {
             release()
         }
 
+        // A film whose sound starts late.
+        com.markedoe.ondo.player.LateSound { session }.tell(10_800_000, atStart = true, silence = true, silentUs = 10_800_000)
+
         // Recovery's decisions, steps, retries and watchdog, on its own scope.
         val recoveryScope = TestScope(dispatcher)
         val driver = RecoveryDriver(recoveryScope, { testScheduler.currentTime }, NoHost, diagnostics = session)

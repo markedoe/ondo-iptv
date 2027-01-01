@@ -489,6 +489,10 @@ class PlayerActivity : ComponentActivity() {
 
     /** Subtitles → Subtitle sync: how far the subtitles of the stream playing are moved, and the key it is kept under. */
     private val subtitleShift = SubtitleShift()
+
+    /** A film whose sound starts late plays its beginning in silence. */
+    @VisibleForTesting
+    internal val lateSound = LateSound { diagnosticsSink }
     @VisibleForTesting
     internal var subtitleOffsetMs by mutableIntStateOf(0)
         private set
@@ -1434,7 +1438,7 @@ class PlayerActivity : ComponentActivity() {
         val delivered = playerBytes
         readAhead.delivered = { delivered.addAndGet(it.toLong()) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
-        val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
+        val renderers = renderersForTests ?: PlayerRenderersFactory(this, subtitleShift, lateSound).setEnableDecoderFallback(true)
         val times = if (choosesMode) pictureTimesReader() else null
         pictureTimes = times
         val tracks = DefaultTrackSelector(this)
@@ -1855,6 +1859,7 @@ class PlayerActivity : ComponentActivity() {
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
         // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
         val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
+        lateSound.film = file && !request.isLive && !request.isReplay
         useChosenStorage()
         readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive }, keepReserve)
         player?.apply {
