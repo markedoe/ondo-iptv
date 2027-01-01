@@ -24,7 +24,7 @@ import com.markedoe.ondo.diagnostics.Word
 import java.nio.ByteBuffer
 
 /** What [LateSoundRenderer] is told and tells: set on the main thread, used on the playback one. */
-internal class LateSound(private val diagnostics: () -> DiagnosticsSink = { DiagnosticsSink.None }) {
+internal class LateSound(val diagnostics: () -> DiagnosticsSink = { DiagnosticsSink.None }) {
     /** What plays is a film's or an episode's own file: neither a channel, a replay, nor an HLS playlist. */
     @Volatile var film = false
 

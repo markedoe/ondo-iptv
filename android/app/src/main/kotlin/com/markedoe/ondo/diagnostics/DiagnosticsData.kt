@@ -36,6 +36,8 @@ enum class DiagEvent(val wire: String) {
     DROPPED_FRAMES("video.droppedFrames"),
     AUDIO_UNDERRUN("audio.underrun"),
     AUDIO_GAP("audio.gap"),
+    AUDIO_CLOCK("audio.clock"),
+    AUDIO_STALE_COUNT("audio.staleCount"),
     FORMAT_VIDEO("format.video"),
     FORMAT_AUDIO("format.audio"),
     FORMAT_CHOSEN("format.chosen"),

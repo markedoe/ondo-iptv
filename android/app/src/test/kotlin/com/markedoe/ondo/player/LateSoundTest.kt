@@ -87,7 +87,7 @@ class LateSoundTest {
     }
 
     /** An audio output with room for [ROOM_US], that takes [OPENING_MS] to open and then plays as time goes. */
-    private class Output(private val config: AudioOutputProvider.OutputConfig, private val pcmFrameBytes: Int, val sounds: MutableList<Sound>, val calls: MutableList<String>) : AudioOutput {
+    private class Output(private val config: AudioOutputProvider.OutputConfig, private val pcmFrameBytes: Int, val sounds: MutableList<Sound>, val calls: MutableList<String>, private val staleUs: Long = 0, private val onLeft: (Long) -> Unit = {}) : AudioOutput {
         private var speed = PlaybackParameters.DEFAULT
         private var playing = false
         private var readyAtMs = Long.MAX_VALUE
@@ -140,12 +140,13 @@ class LateSoundTest {
 
         override fun getPositionUs(): Long {
             tick()
-            return playedUs
+            // A count that is past what was written is taken for it, as Media3 does.
+            return if (readyAtMs != Long.MAX_VALUE && staleUs > playedUs) minOf(staleUs, writtenUs) else playedUs
         }
 
         override fun flush() = pending.clear()
         override fun stop() = Unit
-        override fun release() = Unit
+        override fun release() = onLeft(playedUs)
         override fun setVolume(volume: Float) = Unit
         override fun isOffloadedPlayback() = false
         override fun getAudioSessionId() = 1
@@ -165,8 +166,9 @@ class LateSoundTest {
         override fun setPreferredDevice(preferredDevice: AudioDeviceInfo?) = Unit
     }
 
-    /** An amplifier that takes everything as it is, or a screen that takes decoded sound only. */
-    private class Amplifier(val sounds: MutableList<Sound>, val calls: MutableList<String>, private val decoded: Boolean) : AudioOutputProvider {
+    /** An amplifier that takes everything as it is, or a screen that takes decoded sound only. [stale]: it still tells the count of before a jump. */
+    private class Amplifier(val sounds: MutableList<Sound>, val calls: MutableList<String>, private val decoded: Boolean, private val stale: Boolean) : AudioOutputProvider {
+        private var leftUs = 0L
         private var pcmFrameBytes = 0
 
         override fun getFormatSupport(formatConfig: AudioOutputProvider.FormatConfig): AudioOutputProvider.FormatSupport =
@@ -185,7 +187,7 @@ class LateSoundTest {
                 .setSampleRate(format.sampleRate).setChannelMask(12).setBufferSize(64_000).build()
         }
 
-        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = Output(config, pcmFrameBytes, sounds, calls)
+        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = Output(config, pcmFrameBytes, sounds, calls, if (stale) leftUs else 0) { leftUs = it }
         override fun addListener(listener: AudioOutputProvider.Listener) = Unit
         override fun removeListener(listener: AudioOutputProvider.Listener) = Unit
         override fun release() = Unit
@@ -292,6 +294,7 @@ class LateSoundTest {
         saysItLastsMs: Double? = null,
         /** The app's own buffer, asked after each sample rather than at each megabyte: a real film's is far more. */
         private val room: BufferRoom? = null,
+        private val stale: Boolean = false,
         vararg next: String,
     ) {
         val sounds: MutableList<Sound> = Collections.synchronizedList(mutableListOf())
@@ -299,6 +302,7 @@ class LateSoundTest {
         val pictures: MutableList<Picture> = Collections.synchronizedList(mutableListOf())
         val turns: MutableList<Pair<Long, Long>> = Collections.synchronizedList(mutableListOf())
         val told: MutableList<Told> = Collections.synchronizedList(mutableListOf())
+        val clock: MutableList<Pair<DiagEvent, Map<String, Any?>>> = Collections.synchronizedList(mutableListOf())
         val states = mutableListOf<Int>()
 
         /** When it plays: its first picture shows before, as soon as it is loaded. */
@@ -307,23 +311,26 @@ class LateSoundTest {
             object : DiagnosticsSink {
                 override val isOn = true
                 override fun event(type: DiagEvent, vararg fields: Pair<String, Any?>) {
-                    assertEquals(DiagEvent.AUDIO_GAP, type)
-                    told += Told(fields.toMap())
+                    when (type) {
+                        DiagEvent.AUDIO_GAP -> told += Told(fields.toMap())
+                        DiagEvent.AUDIO_CLOCK, DiagEvent.AUDIO_STALE_COUNT -> clock += type to fields.toMap()
+                        else -> error("$type")
+                    }
                 }
             }
         }.also { it.film = film }
         private val context: Context = ApplicationProvider.getApplicationContext()
-        private fun sink(): AudioSink = DefaultAudioSink.Builder(context).setAudioOutputProvider(Amplifier(sounds, calls, decoded)).build()
+        private fun amplifier() = Amplifier(sounds, calls, decoded, stale)
         private val factory: DefaultRenderersFactory = if (media3Alone) {
             object : DefaultRenderersFactory(context) {
-                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean) = sink()
+                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink = DefaultAudioSink.Builder(context).setAudioOutputProvider(amplifier()).build()
                 override fun buildVideoRenderers(context: Context, mode: Int, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: VideoRendererEventListener, joiningMs: Long, out: ArrayList<Renderer>) {
                     out += Screen(pictures, turns, late.picture)
                 }
             }
         } else {
             object : PlayerRenderersFactory(context, SubtitleShift(), late) {
-                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean) = sink()
+                override fun soundOutputs(context: Context): AudioOutputProvider = amplifier()
                 override fun buildVideoRenderers(context: Context, mode: Int, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: VideoRendererEventListener, joiningMs: Long, out: ArrayList<Renderer>) {
                     if (decodedPicture) super.buildVideoRenderers(context, mode, selector, fallback, handler, listener, joiningMs, out) else out += Screen(pictures, turns, late.picture)
                 }
@@ -460,6 +467,29 @@ class LateSoundTest {
             playing.sounds.clear()
             playing.toTheEndAgain()
             assertRunsAndIsInSync(name, playing)
+        }
+    }
+
+    /** A device that still tells the count of before the jump: where there is sound from the start, and where it waits for it. */
+    @Test
+    fun aJumpOnADeviceThatKeepsItsCountRunsToo() {
+        fun jumped(name: String, toMs: Long, media3Alone: Boolean = false) = Playing(name, media3Alone, stale = true).load().apply {
+            player.play()
+            toTheEnd()
+            player.seekTo(toMs)
+            turns.clear()
+            pictures.clear()
+            sounds.clear()
+            clock.clear()
+            if (media3Alone) until("pictures thrown away") { dropped > 0 } else toTheEndAgain()
+        }
+        // The cause.
+        jumped("sound-whole.mkv", 1_000, media3Alone = true)
+        for ((name, toMs) in listOf("sound-whole.mkv" to 1_000L, "sound-hole.mkv" to 0L, "sound-hole.mkv" to 6_000L, "sound-late.mkv" to 5_000L)) {
+            val playing = jumped(name, toMs)
+            assertRunsAndIsInSync("$name from $toMs", playing)
+            assertEquals("$name from $toMs: one output", 1, playing.clock.count { it.first == DiagEvent.AUDIO_CLOCK })
+            assertEquals("$name from $toMs", true, playing.clock.first { it.first == DiagEvent.AUDIO_CLOCK }.second["stale"])
         }
     }
 

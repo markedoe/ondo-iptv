@@ -18,8 +18,13 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
@@ -49,7 +54,7 @@ class SubtitleShift {
     }
 }
 
-/** Media3's renderers, its text one moved by [shift], its audio one waiting in silence for a sound that is late ([LateSoundRenderer]). */
+/** Media3's renderers, its text one moved by [shift], its audio one waiting in silence for a sound that is late ([LateSoundRenderer]), on a clock that holds ([SoundClock]). */
 @OptIn(UnstableApi::class)
 internal open class PlayerRenderersFactory(context: Context, private val shift: SubtitleShift, private val lateSound: LateSound) : DefaultRenderersFactory(context) {
     /**
@@ -75,6 +80,22 @@ internal open class PlayerRenderersFactory(context: Context, private val shift: 
             .setEventListener(eventListener)
             .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
         out.add(WatchedVideoRenderer(builder, lateSound.picture))
+    }
+
+    /** Where the sound goes: Media3's own. */
+    protected open fun soundOutputs(context: Context): AudioOutputProvider = AudioTrackAudioOutputProvider.Builder(context).build()
+
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink {
+        val outputs = soundOutputs(context)
+        val sink = DefaultAudioSink.Builder(context)
+            .setAudioOutputProvider(SoundClockProvider(outputs, lateSound.diagnostics))
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .build()
+        // Media3's sink tells them for its own outputs only, and its renderer sets the speakers of a decoder with them.
+        return object : ForwardingAudioSink(sink) {
+            override fun getAudioCapabilities(): AudioCapabilities? = (outputs as? AudioTrackAudioOutputProvider)?.audioCapabilities
+        }
     }
 
     override fun buildAudioRenderers(
