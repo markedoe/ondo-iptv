@@ -19,7 +19,8 @@ version Android : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
 Les testeurs sont les bienvenus, sur téléphone, tablette ou TV. Cela prend deux minutes, avec le même compte Google à
 chaque étape :
 
-1. Rejoignez le groupe (*Rejoindre le groupe*) : <https://groups.google.com/g/ondo-beta-testers>
+1. Connectez-vous à Google, puis rejoignez le groupe (*Rejoindre le groupe*) :
+   <https://groups.google.com/g/ondo-beta-testers/about>
 2. Acceptez le test : <https://play.google.com/apps/testing/com.markedoe.ondo>
 3. Installez l'app : <https://play.google.com/store/apps/details?id=com.markedoe.ondo> (la page s'ouvre une fois le test
    accepté)
