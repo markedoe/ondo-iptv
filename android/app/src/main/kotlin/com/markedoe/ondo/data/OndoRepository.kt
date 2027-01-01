@@ -32,6 +32,7 @@ import com.markedoe.ondo.core.library.PlaceholderNames
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.PlaybackFactory
 import com.markedoe.ondo.core.library.SeriesVersions
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.library.VersionTag
 import com.markedoe.ondo.core.library.VersionWords
 import com.markedoe.ondo.core.library.PlaylistLoader
@@ -2337,10 +2338,15 @@ class OndoRepository(
      */
     var onTitleFinished: ((key: String, kids: Boolean) -> Unit)? = null
 
-    /** Takes a "Continue watching" card away: the movie, or the series' episodes in progress. */
-    fun removeFromContinueWatching(key: String) {
-        val entry = _state.value.library.progress(key) ?: return
-        updateLibrary { it.removingFromContinueWatching(entry, stamp()) }
+    /**
+     * Takes a "Continue watching" card away: the movie, or the series' episodes in progress; with [behind], the film's other
+     * versions the card stood for.
+     */
+    fun removeFromContinueWatching(key: String, behind: List<String> = emptyList()) {
+        val library = _state.value.library
+        val entry = library.progress(key) ?: return
+        val entries = listOf(entry) + behind.mapNotNull { library.progress(it) }
+        updateLibrary { entries.fold(it) { left, gone -> left.removingFromContinueWatching(gone, stamp()) } }
     }
 
     /**
@@ -2707,14 +2713,15 @@ class OndoRepository(
 
     /**
      * [movie]'s request: its own address only. Its other streams and versions are never played by themselves: when it
-     * stops, the player asks the viewer about them ([playSources]).
+     * stops, the player asks the viewer about them ([playSources]). [shared]: where another version of the film was left,
+     * which this one goes on from (`UiMappers.sharedResume`).
      */
-    fun playRequest(movie: Movie, fromStart: Boolean = false, versions: List<Movie> = emptyList()): PlayRequest? {
+    fun playRequest(movie: Movie, fromStart: Boolean = false, versions: List<Movie> = emptyList(), shared: WatchEntry? = null): PlayRequest? {
         val playlist = _state.value.activePlaylist ?: return null
         val item = PlaybackFactory(playlist.toCorePlaylist()).item(movie)
         val entry = WatchEntry(playlist.id, ItemKind.MOVIE, movie.id, null, movie.name, movie.year?.toString(), movie.posterUrl, lastWatchedAt = 0)
         val tmdbId = movie.tmdbId ?: _state.value.movieDetails[movie.id]?.tmdbId?.toIntOrNull()
-        val request = start(item, entry, fromStart)
+        val request = start(item, entry, fromStart, shared?.let { SharedResume.start(it.position) })
         // The tracks chosen for another version of the film are this one's too (docs/TRACKS.md).
         val versionKeys = versions.map { "${playlist.id}|${ItemKind.MOVIE.name}|${it.id}" }
         return request.copy(subtitleSearch = SubtitleSearchHint.of(movie.name, movie.year, tmdbId = tmdbId), trackKeys = (request.trackKeys + versionKeys).distinct())
@@ -2989,13 +2996,23 @@ class OndoRepository(
     }
 
     /** [entry] starts now: dated by [stamp] when it is kept (after the sync clock is set up, at a launch). */
-    private fun start(item: PlaybackItem, entry: WatchEntry, fromStart: Boolean): PlayRequest {
+    private fun start(item: PlaybackItem, entry: WatchEntry, fromStart: Boolean, sharedStart: Double? = null): PlayRequest {
         // A title started from the screens belongs to the profile open; the next one started in the player (an episode,
         // a channel) to the profile the playback began in.
         if (!inPlayback || playbackProfileId == null) playbackProfileId = _state.value.activeProfile.id.takeIf { _state.value.isReady }
         updatePlaybackLibrary { it.recordStart(entry.copy(lastWatchedAt = stamp())) }
+        // From another version's place: this one's from now on, also if its stream never starts.
+        if (sharedStart != null && !fromStart) {
+            val length = SharedResume.length(playbackLibrary().progress(entry.key)?.duration, _state.value.movieDetails[entry.itemId]?.durationSeconds)
+            updatePlaybackLibrary { it.updateProgress(entry.key, sharedStart, length ?: 0.0, stamp()) }
+        }
         val known = playbackLibrary().progress(entry.key)
-        val resumeAt = if (!fromStart && known?.isResumable == true) (known.position * 1000).toLong() else 0L
+        val resumeAt = when {
+            fromStart -> 0L
+            sharedStart != null -> (sharedStart * 1000).toLong()
+            known?.isResumable == true -> (known.position * 1000).toLong()
+            else -> 0L
+        }
         return PlayRequest(
             title = item.title,
             subtitle = item.subtitle,

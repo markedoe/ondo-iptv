@@ -137,6 +137,32 @@ class DisplayFactsTest {
     }
 
     /**
+     * A box that lists 1080p modes only, at every rate, no 4K one and no HDR type, though its decoder takes 4K and Dolby
+     * Vision: no 4K screen. In the viewer's language the plain 1080p version plays, neither the 4K Dolby Vision nor the 720p.
+     */
+    @Test
+    fun aScreenThatReports1080pModesOnlyPlaysThePlain1080pVersion() {
+        val screen = DisplayFacts.of(current = 1920 to 1080, modes = List(5) { 1920 to 1080 }, hdrTypes = emptyList())
+            .with(DisplayFacts.Screen(displaySize = 1920 to 1080, television = true))
+            .with(DisplayFacts.Decoders(dolbyVisionDecoder = true, hevcMain10Decoder = true, uhdDecoder = true))
+        assertEquals(null, screen.uhdSource)
+        assertTrue(screen.uhdChecked)
+        assertEquals(PictureSupport(hdr = false, dolbyVision = false, uhd = false), screen.pictureSupport())
+        val german = movie("de", "DE - Sand Harbor 720p")
+        val small = movie("small", "FR - Sand Harbor 720p")
+        val dolby = movie("dolby", "FR - Sand Harbor 4K DV")
+        val full = movie("full", "FR - Sand Harbor 1080p")
+        val unlabelled = movie("plain", "FR - Sand Harbor")
+        val german1080 = movie("de-full", "DE - Sand Harbor 1080p")
+        fun plays(vararg versions: Movie) =
+            FilmVersions.defaultVersion(versions.toList(), null, emptyList(), screen.pictureSupport(), { null }, com.markedoe.ondo.core.library.ViewerLanguage("fr"))
+        for (order in listOf(listOf(german, small, dolby, full), listOf(dolby, full, small, german1080), listOf(full, dolby, german, small))) {
+            assertEquals(full, plays(*order.toTypedArray()))
+        }
+        assertEquals("one that says no resolution", unlabelled, plays(german1080, dolby, small, unlabelled))
+    }
+
+    /**
      * The output's channels: an HDMI output whose plug says 8 is 7.1, though Media3's speaker layout reads stereo there;
      * the most of the layouts in whatever order; never Media3's default of 10.
      */

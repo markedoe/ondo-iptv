@@ -209,11 +209,16 @@ extension AppModel {
         let shows = self.shows
         // A series once, by the version watched last (the history comes latest first), as its card opens it.
         var seenSeries = Set<Int>()
+        // A film once too, by the version watched last, in whichever categories its versions are.
+        let films = self.films
+        var seenFilms = Set<Int>()
         return library.continueWatching(playlistID: playlist.id).compactMap { entry -> HistoryEntry? in
             switch entry.reference.type {
             case .movie:
                 guard !watched.contains("m-" + entry.reference.itemID) else { return nil }
-                return index.moviesByID[entry.reference.itemID].map { !excluded.contains($0.categoryID) } == true ? entry : nil
+                guard let movie = index.moviesByID[entry.reference.itemID], !excluded.contains(movie.categoryID) else { return nil }
+                if let group = films.group(of: movie), !seenFilms.insert(group).inserted { return nil }
+                return entry
             case .series:
                 // An episode left halfway is proof its version is not watched: its card stays though another version of
                 // the series, watched later to its end, gives the series its check mark (`watchedKeys`).
@@ -297,7 +302,11 @@ extension AppModel {
 
     func removeFromHistory(_ entry: HistoryEntry) {
         let time = syncStamp()
-        updateLibrary { $0.removeHistory(entry, now: time) }
+        // A film goes with its other versions its Continue Watching card stood for: one of them would take its place.
+        let gone = [entry] + behindCard(entry)
+        updateLibrary { library in
+            for other in gone { library.removeHistory(other, now: time) }
+        }
         syncSoon()
     }
 
@@ -314,6 +323,12 @@ extension AppModel {
         let time = syncStamp()
         // The item belongs to the profile open as it starts (review S5).
         playbackProfiles[item.reference.playbackKey] = activeProfile.id
+        // A film started from a place keeps its length with it: also if its stream never starts, the versions of that
+        // length share the place (`SharedResume`).
+        var length: Double?
+        if item.reference.type == .movie, item.startPosition != nil {
+            length = SharedResume.length(measured: library.progress(for: item.reference)?.duration, provider: movieDetailsCache[item.reference.itemID]?.durationSeconds)
+        }
         updateLibrary {
             $0.recordPlayback(HistoryEntry(
                 reference: item.reference,
@@ -322,6 +337,7 @@ extension AppModel {
                 imageURL: item.artworkURL,
                 lastWatchedAt: time,
                 position: item.isLive ? 0 : (item.startPosition ?? 0),
+                duration: length ?? 0,
                 streamExtension: item.reference.episodeID == nil || container.isEmpty ? nil : container
             ))
         }
@@ -367,7 +383,13 @@ extension AppModel {
     }
 
     func resumePosition(for item: PlaybackItem) -> Double? {
-        guard settings.resumePlayback, !item.isLive, let entry = library.progress(for: item.reference), entry.isResumable else { return nil }
+        guard settings.resumePlayback, !item.isLive else { return nil }
+        // Where another version of the film of the same length was left, when this one has nothing newer.
+        if item.reference.type == .movie, item.reference.playlistID == activePlaylist?.id, let movie = index.moviesByID[item.reference.itemID],
+           let shared = sharedResume(of: movie, among: visibleVersions(of: movie)) {
+            return SharedResume.start(shared.position)
+        }
+        guard let entry = library.progress(for: item.reference), entry.isResumable else { return nil }
         return entry.position
     }
 }

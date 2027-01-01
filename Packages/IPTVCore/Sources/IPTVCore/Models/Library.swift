@@ -140,6 +140,9 @@ public struct HistoryEntry: Identifiable, Codable, Hashable, Sendable {
         reference.type != .live && position > 30 && !isFinished
     }
 
+    /// Whether anything was watched of it: one only opened (the stream never started) says nothing of where the viewer is.
+    public var isStarted: Bool { position > 0 || duration > 0 }
+
     /// An episode watched to the end: watching it again changes nothing (no resume point, the same time), so it stays
     /// watched here and on the other devices, and the series goes on from where it was. Only removing it from the
     /// history makes it unwatched. A movie watched again is resumed as before.

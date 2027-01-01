@@ -17,6 +17,7 @@ import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Genres
 import com.markedoe.ondo.core.library.Selections
 import com.markedoe.ondo.core.library.SeriesVersions
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.library.TmdbRating
 import com.markedoe.ondo.core.library.TrendingMatch
@@ -278,12 +279,44 @@ object UiMappers {
 
     /** The ids of [versions] that can be resumed, the one watched last first. */
     private fun inProgress(state: OndoState, versions: List<Movie>): List<String> {
-        val playlistId = state.activePlaylistId.orEmpty()
         return versions.mapNotNull { version ->
-            state.library.progress(WatchEntry(playlistId, ItemKind.MOVIE, version.id, null, title = "", lastWatchedAt = 0).key)
-                ?.takeIf { it.isResumable }?.let { version.id to it.lastWatchedAt }
+            filmEntry(state, version.id)?.takeIf { it.isResumable }?.let { version.id to it.lastWatchedAt }
         }.sortedByDescending { it.second }.map { it.first }
     }
+
+    /**
+     * The entry [version]'s Play goes on from and its page shows: its own, or that of the version of the same film and
+     * length watched last ([sharedResume]). [versions]: the film's visible ones.
+     */
+    fun resumeEntry(state: OndoState, version: Movie, versions: List<Movie> = visibleVersions(state, version)): WatchEntry? =
+        sharedResume(state, version, versions) ?: filmEntry(state, version.id)
+
+    /**
+     * The entry of another of the film's [versions] that [version] goes on from ([SharedResume.source]), null when it keeps
+     * its own. The lengths: the player's, kept with the progress, else the provider's details already read. No request, and
+     * nothing is kept of it.
+     */
+    fun sharedResume(state: OndoState, version: Movie, versions: List<Movie>): WatchEntry? {
+        if (versions.size < 2) return null
+        val others = versions.filter { it.id != version.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }
+        if (others.isEmpty()) return null
+        val own = filmEntry(state, version.id)?.takeIf { it.isStarted }
+        fun length(id: String, entry: WatchEntry?) = SharedResume.length(entry?.duration, state.movieDetails[id]?.durationSeconds)
+        return SharedResume.source(
+            length(version.id, own), own?.lastWatchedAt,
+            others.map { SharedResume.Watched(it.position, length(it.itemId, it), it.lastWatchedAt, resumable = true) },
+        )?.let { others[it] }
+    }
+
+    /** The keys of the film's other versions in progress, which the Continue watching card [entry] stands for too ([Showcase.continueWatching]). */
+    fun behindCard(state: OndoState, entry: WatchEntry, grouped: FilmVersions = films(state)): List<String> {
+        if (entry.kind != ItemKind.MOVIE || entry.playlistId != state.activePlaylistId) return emptyList()
+        val movie = state.content.movies.firstOrNull { it.id == entry.itemId } ?: return emptyList()
+        return grouped.versions(movie).filter { it.id != movie.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }.map { it.key }
+    }
+
+    private fun filmEntry(state: OndoState, id: String): WatchEntry? =
+        state.library.progress(WatchEntry(state.activePlaylistId.orEmpty(), ItemKind.MOVIE, id, null, title = "", lastWatchedAt = 0).key)
 
     /**
      * A film's chips ([FilmVersions.choices]): versions that play the same thing are one, which plays the member in
@@ -1502,7 +1535,7 @@ object UiMappers {
             trailer = youTubeId(details?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
             votes = shownRating(state, item, kept[item.key]),
-            progress = progress(showcase.progress(version)),
+            progress = progress(resumeEntry(state, version, versions)),
             // A film is watched once one of its versions is.
             watched = films(state).versions(movie).any { showcase.progress(it)?.isFinished == true },
             inMyList = isFavorite(state, item),

@@ -204,6 +204,38 @@ extension AppModel {
         return details
     }
 
+    /// The entry `version`'s Play goes on from and its page shows: its own, or that of the version of the same film and
+    /// length watched last (`sharedResume`). `versions`: the film's visible ones.
+    func resumeEntry(of version: Movie, among versions: [Movie]) -> HistoryEntry? {
+        sharedResume(of: version, among: versions) ?? progress(movie: version)
+    }
+
+    /// The entry of another of the film's `versions` that `version` goes on from (`SharedResume.source`), nil when it keeps
+    /// its own. The lengths: the player's, kept with the progress, else the provider's details already read. No request,
+    /// and nothing is kept of it.
+    func sharedResume(of version: Movie, among versions: [Movie]) -> HistoryEntry? {
+        guard versions.count > 1, settings.resumePlayback else { return nil }
+        let others = versions.filter { $0.id != version.id }.compactMap { progress(movie: $0) }.filter(\.isResumable)
+        guard !others.isEmpty else { return nil }
+        _ = detailsRevision  // redraw the page when a length arrives
+        let own = progress(movie: version).flatMap { $0.isStarted ? $0 : nil }
+        func length(_ id: String, _ entry: HistoryEntry?) -> Double? {
+            SharedResume.length(measured: entry?.duration, provider: movieDetailsCache[id]?.durationSeconds)
+        }
+        let watched = others.map {
+            SharedResume.Watched(position: $0.position, length: length($0.reference.itemID, $0), watchedAt: $0.lastWatchedAt, resumable: true)
+        }
+        return SharedResume.source(length: length(version.id, own), ownWatchedAt: own?.lastWatchedAt, others: watched).map { others[$0] }
+    }
+
+    /// The entries of the film's other versions in progress, which the Continue Watching card of `entry` stands for too
+    /// (`continueWatching`).
+    func behindCard(_ entry: HistoryEntry) -> [HistoryEntry] {
+        guard entry.reference.type == .movie, entry.reference.playlistID == activePlaylist?.id,
+              let movie = index.moviesByID[entry.reference.itemID] else { return [] }
+        return films.versions(of: movie).filter { $0.id != movie.id }.compactMap { progress(movie: $0) }.filter(\.isResumable)
+    }
+
     /// The ids of `versions` that can be resumed, the one watched last first.
     private func inProgress(among versions: [Movie]) -> [String] {
         versions.compactMap { version -> (id: String, watched: Date)? in

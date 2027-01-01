@@ -207,10 +207,32 @@ chaînes ne sont jamais regroupées).
 - **Les données gardées restent par flux** : favoris, historique, progression et synchronisation ne changent pas, et
   rien de nouveau n'est synchronisé. Un film est vu (et écarté par « Masquer les films déjà vus ») quand l'une de ses
   versions est terminée, et dans Ma liste quand l'une de ses versions y est ; ajouter un film depuis son affiche ajoute
-  sa version montrée d'abord, le retirer retire toutes les versions gardées. « Continuer à regarder » garde chaque flux,
-  avec la pastille de sa version, jusqu'à ce que le film soit vu : une version terminée ou marquée comme vue retire le
+  sa version montrée d'abord, le retirer retire toutes les versions gardées. « Continuer à regarder » montre un film une
+  fois, par la version regardée en dernier, avec sa pastille (retirer l'affiche retire les positions de toutes ses versions),
+  jusqu'à ce que le film soit vu : une version terminée ou marquée comme vue retire le
   film de cette rangée (et du carrousel), même si une autre version a été laissée en cours ; marqué à nouveau comme
   non vu, cette version revient avec son point de reprise. La dernière version choisie reste sur l'appareil.
+
+### Où un film reprend
+
+Chaque version garde sa propre position, et seule la sienne est enregistrée et synchronisée. Quand une version est ouverte
+ou lue, sa position est déduite de toutes (`SharedResume` dans les deux cœurs, `fixtures/film-versions/resume.json`) :
+
+- **La position d'une autre version ne compte que si c'est le même montage** : les deux durées connues, à moins de
+  60 secondes l'une de l'autre. Sinon rien n'est partagé : une version longue, ou une copie à 25 images par seconde au lieu
+  de 24 (4 % plus courte), reprendrait à la mauvaise scène.
+- **La position de la version regardée en dernier l'emporte** : une version dont rien n'a été regardé, ou regardée avant une
+  autre, reprend là où l'autre s'est arrêtée, dix secondes plus tôt (jamais avant le début). Sa fiche dit Reprendre, avec
+  cette position et sa barre. La position est ensuite la sienne. Lire depuis le début la lance à son début.
+- **La durée** est celle que le lecteur a lue, gardée avec la position ; sinon celle du fournisseur, si ses détails sont déjà
+  sur l'appareil. Rien n'est demandé pour elle : une version dont la durée n'est pas connue dit Lire, puis Reprendre une
+  fois ses détails arrivés.
+- **Les positions des autres versions restent telles quelles.** Une version vue ne donne aucune position : marquée à nouveau comme non vue,
+  les autres reviennent avec la leur.
+- Seules comptent les versions que le spectateur peut voir (aucune catégorie masquée), du profil ouvert. Avec « Regrouper
+  les versions » désactivé, aucune.
+- **Changer de source dans le lecteur** est autre chose : la lecture continue à la même seconde quelles que soient les
+  durées, et la position est enregistrée sous la version lancée ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)).
 
 ## Séries
 
@@ -257,8 +279,8 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
   en cours dans une version garde son affiche dans « Continuer à regarder » même si une autre version, vue après, donne
   sa coche à la série. Elle est dans Ma
   liste, et dans une collection, quand l'une de ses versions y est ; l'ajouter depuis son affiche ou sa fiche ajoute la
-  version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (au contraire
-  d'un film, dont chaque version en cours garde son affiche). Le son et les sous-titres choisis pour une version sont
+  version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (comme un
+  film). Le son et les sous-titres choisis pour une version sont
   aussi ceux des autres ([TRACKS.fr.md](TRACKS.fr.md)). La progression des épisodes reste celle de chaque version :
   l'épisode d'une autre version démarre à son début.
 - **Coût** : regroupées une fois par catalogue, hors du fil principal, en un passage (les tables des films), à chaque

@@ -176,6 +176,8 @@ class Showcase(
         // A series once, by the version watched last that still has a card (the history comes latest first), as its
         // card opens it: a version watched to its end leaves the place to one still in progress.
         val seenSeries = java.util.BitSet()
+        // A film once too, by the version watched last, in whichever categories its versions are.
+        val seenFilms = java.util.BitSet()
         return library.continueWatching(playlistId).mapNotNull { entry ->
             val card = card(entry, watched, details) ?: return@mapNotNull null
             if (entry.kind == ItemKind.SERIES && shows.isGrouped) {
@@ -183,6 +185,13 @@ class Showcase(
                 if (group >= 0) {
                     if (seenSeries[group]) return@mapNotNull null
                     seenSeries.set(group)
+                }
+            }
+            if (entry.kind == ItemKind.MOVIE && films.isGrouped) {
+                val group = films.groupOf(entry.itemId)
+                if (group >= 0) {
+                    if (seenFilms[group]) return@mapNotNull null
+                    seenFilms.set(group)
                 }
             }
             card

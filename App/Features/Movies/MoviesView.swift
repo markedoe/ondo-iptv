@@ -142,7 +142,8 @@ struct MovieDetailView: View {
         let details = told.id == movie.id ? ownDetails : AppModel.toldDetails(own: ownDetails, told: toldDetails)
         // Its chips: versions that play the same thing are one (`FilmVersions.choices`).
         let choices = versions.count > 1 ? model.versionChoices(versions) : []
-        let progress = model.progress(movie: version)
+        // Its own, or where another version of the same length was left (`AppModel.resumeEntry`).
+        let progress = model.resumeEntry(of: version, among: versions)
         let resumable = progress?.isResumable == true
         // Watched once one of the film's versions is (`AppModel.watchedKeys`).
         let watched = model.isWatched(.movie(movie))

@@ -183,10 +183,29 @@ grouped).
 - **Stored data stays per stream**: favourites, history, progress and sync are unchanged, and nothing new is synced.
   A film is watched (and left out by "Hide watched movies") when one of its versions is finished, and in My List when
   one of its versions is; adding a film from its card adds its version shown first, taking it out removes every
-  version kept. Continue Watching keeps each stream, with its version's chip, until the film is watched: one version
+  version kept. Continue Watching shows a film once, by the version watched last, with its chip (removing the card
+  takes away the places of all its versions), until the film is watched: one version
   finished or marked watched takes the film out of it (and of the carousel), another version left halfway included;
   marked unwatched again, that version comes back with its resume point. The version chosen last is kept on the
   device only.
+
+### Where a film goes on
+
+Each version keeps its own place, and only its own is stored and synced. When a version is opened or played, its place is
+worked out from all of them (`SharedResume` in both cores, `fixtures/film-versions/resume.json`):
+
+- **Another version's place counts only when both are the same cut**: both lengths known, less than 60 seconds apart.
+  Otherwise nothing is shared: an extended cut, or a copy at 25 pictures a second instead of 24 (4% shorter), would go on
+  at the wrong scene.
+- **The place of the version watched last wins**: a version nothing was watched of, or watched before another one, goes on
+  from that other one, ten seconds earlier (never before the beginning). Its page says Resume, with that place and its bar.
+  From then on the place is its own. Play from the start starts it at its beginning.
+- **The length** is the one the player read, kept with the place; else the provider's, when its details are already on the
+  device. Nothing is asked for it: a version the page knows no length of says Play, and Resume once its details arrive.
+- **The other versions' places stay as they are.** A watched version gives no place: marked unwatched again, the others come back with theirs.
+- Only versions the viewer can see count (no hidden category), of the profile open. With "Group versions" off, none do.
+- **A change of source inside the player** is another thing: it goes on at the same second whatever the lengths, and saves
+  the place under the version that was started ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)).
 
 ## Series
 
@@ -224,8 +243,8 @@ films' (`SeriesVersions` in both cores runs `FilmVersions` over the series, the 
   (one ahead, one with season 1 only), so one watched to its end says nothing of the others: a page says watched once
   the version it shows is, Mark as Watched and Mark as Unwatched act on that version only, and an episode left halfway
   in one version keeps its Continue Watching card though another version, watched later, gives the series its check mark. It is in My List, and in a collection, once one of its versions is; adding from its card or page
-  adds the version shown, taking it out removes every version kept. Continue Watching shows the series once, by the version watched last (unlike
-  a film, whose versions in progress each keep their card). The sound and subtitles chosen for one version are the
+  adds the version shown, taking it out removes every version kept. Continue Watching shows the series once, by the version watched last, as
+  a film. The sound and subtitles chosen for one version are the
   others' too ([TRACKS.md](TRACKS.md)). Episodes' progress stays each version's own: another version's episode starts
   from its beginning.
 - **Cost**: grouped once per catalogue, off the main thread, in one pass (the films' tables), at each start (series are

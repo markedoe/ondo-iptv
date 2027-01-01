@@ -29,6 +29,7 @@ import com.markedoe.ondo.ui.screens.DetailActions
 import com.markedoe.ondo.ui.screens.MovieDetailScreen
 import com.markedoe.ondo.ui.screens.MovieDetailUiState
 import com.markedoe.ondo.ui.screens.VersionChip
+import com.markedoe.ondo.ui.screens.WatchProgress
 import com.markedoe.ondo.ui.theme.OndoTheme
 import com.markedoe.ondo.ui.tv.TelevisionFrame
 import com.markedoe.ondo.ui.tv.TvMovieDetailScreen
@@ -147,6 +148,19 @@ class VersionChipsTest {
         compose.waitForIdle()
         compose.onNodeWithTag("version-b").assertIsFocused()
         assertEquals("4K Dolby Vision", compose.onNodeWithTag("version-b").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString())
+    }
+
+    /** The length that gives the version another one's place arrives while the page is open: Play says Resume, the remote stays on it. */
+    @Test
+    fun aPlaceThatArrivesKeepsTheFocusOnPlay() {
+        var page by mutableStateOf(state)
+        compose.setContent { OndoTheme { TelevisionFrame { TvMovieDetailScreen(page, DetailActions()) } } }
+        compose.onNodeWithTag("detailPlay").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithTag("detailPlay").assertIsFocused()
+        page = page.copy(progress = WatchProgress(0.5f, 50, finished = false))
+        compose.waitForIdle()
+        compose.onNodeWithTag("detailPlay").assertIsFocused()
+        compose.onNodeWithTag("detailFromStart").assertExists()
     }
 
     /** The chips' keys: each its first stream's id, the same whatever the other chips do; a stream on two chips stays apart. */
