@@ -8,7 +8,7 @@ diagnostics relay, where a developer watches it live. The Android app also sends
 titles, categories, playlists' names, searches and what is watched. The iPhone, iPad and Mac app sends playback events
 only, never a title. Neither ever sends a login, a password or an address.
 
-**Only two kinds of build have it**, both for internal testers: an Android build made on purpose, and Apple's internal
+**Only two kinds of build have it**, both for internal testers: an Android build that stays in Google Play internal testing, and Apple's internal
 TestFlight edition. Every other build, the stores' included, is made without it: no setting, no code screen, no address. External TestFlight groups receive the App Store edition, so they do not have it
 either. This page describes both apps; what differs on Apple devices is [below](#iphone-ipad-and-mac).
 
@@ -231,14 +231,33 @@ time (`https://` and a host, nothing else) into `BuildConfig.DIAGNOSTICS_RELAY`.
 no Live diagnostics in Settings**: that is the case of a local build, of CI and of the tests, which use
 `https://relay.example.com`.
 
-To get a build with it on the internal testers' devices: *GitHub → Actions → Release Android → Run workflow*, on a
-branch, track `internal`, *diagnostics* ticked. Only that run takes the address, from the GitHub secret of the same name
-(so its logs mask it); *diagnostics* with a tag or another track stops the run, and a push's or a tag's build never has
-it. The build goes without the listing, its bundle is not kept as a public artifact, and it stays in internal testing:
+**Internal testers get one after each ordinary build** (a push's or Ship's). Once closed testing has taken that build, *Release Android* starts itself again, from `main`, for the same commit with diagnostics:
+its version code is higher, so it takes the ordinary build's place in internal testing, and only there. Between the two,
+about 6 minutes, internal testers may get the ordinary build. **While Google reviews something and holds that build back,
+internal testers have the ordinary build, without diagnostics**: Google Play soon stops listing a build that only internal
+testing had once another replaces it, and closed testing would never get it. *Play catch-up* sends it once the review is
+over, then starts the build with diagnostics. For the same reason a run with *diagnostics*, by hand too, is refused while
+an ordinary build waits.
+
+The second run is `main`'s: its workflow, `.github/scripts`, fastlane and gems are those of `main`'s last commit. Only
+`android/` is taken from the commit asked for, so that commit's Gradle files build the bundle, with its own version
+name, and read the relay's address and the signing key; the Google Play key goes to `main`'s fastlane only. Before anything is
+built, the run refuses, with the reason, a commit that is not on `main`'s history, one older than the newest ordinary build
+internal testing received (a late run would put internal testing back), and one whose `build.gradle.kts` does not read
+the relay's address or the version code.
+
+It is not started while another run waits or runs in the release queue, and a warning on the first run says so. *Play
+catch-up* (every hour) then starts it, when nothing waits for closed testing. Two tries in all per ordinary build, whatever
+became of them; a green run that Google Play took nothing from is one (then by hand: from `main`, with *diagnostics* and
+the full *commit*). A push's delivery replaces one that still waits, and brings its own.
+
+By hand, for a branch's code: *GitHub → Actions → Release Android → Run workflow*, on that branch, track `internal`,
+*diagnostics* ticked. Only a run with *diagnostics* takes the address, from the GitHub secret of the same name
+(so its logs mask it); *diagnostics* with a tag or another track stops the run, and an ordinary build never has it. The build goes without the listing, its bundle is not kept as a public artifact, and it stays in internal testing:
 the run is titled "Release Android with diagnostics", and closed testing's step, *Play catch-up* and *Promote Android*
 find the run from the version code (its number is the code minus 1000) and refuse such a build, or one whose run they
-cannot read (`.github/scripts/diagnostics_build.py`). The next ordinary build replaces it in internal testing and goes to
-closed testing as usual. The Play Console has no such check: never promote this build by hand there.
+cannot read (`.github/scripts/diagnostics_build.py`). An ordinary build it replaced before closed
+testing had it is still looked for among the bundles Google Play holds. The Play Console has no such check: never promote this build by hand there.
 
 On Apple devices, each push to `main` builds the internal TestFlight edition with it: `release.yml` gives the secret to
 that edition's builds only, and fastlane writes it in their Info.plist, then takes it out. The code is under

@@ -303,6 +303,12 @@ class CatchupTests(unittest.TestCase):
 
 
 class CatchupRulesTests(unittest.TestCase):
+    def setUp(self):
+        # GitHub is not asked: the runs on the tag did not reach internal testing.
+        reached = mock.patch.object(ship.play_catchup.diagnostics_build, "reached_internal", return_value=False)
+        reached.start()
+        self.addCleanup(reached.stop)
+
     def test_runs_on_a_tag(self):
         self.assertEqual(ship.tag_runs([], "v2.0.1"), ("none", []))
         self.assertEqual(ship.tag_runs([tag_run("main", 1, "failure")], "v2.0.1"), ("none", []))
@@ -328,16 +334,39 @@ class CatchupRulesTests(unittest.TestCase):
         self.assertEqual(ship.android_catchup("none", [], None, None, "v2.0.1")[0::2], (False, False))
 
     def test_a_closed_testing_promotion_waiting_is_a_review_in_progress(self):
-        self.assertEqual(ship.play_blockers([]), [])
+        self.assertEqual(ship.play_blockers([], []), [])
         same = [{"track": "internal", "releases": [{"status": "completed", "versionCodes": ["1009"]}]},
                 {"track": "alpha", "releases": [{"status": "completed", "versionCodes": ["1009"]}]}]
-        self.assertEqual(ship.play_blockers(same), [])
+        self.assertEqual(ship.play_blockers(same, [1009]), [])
         behind = [same[0] | {"releases": [{"status": "completed", "versionCodes": ["1010"]}]}, same[1]]
         # A build with live diagnostics stays in internal testing on purpose: no sign of a review.
         for kind, blocked in (("ordinary", True), ("unknown", True), ("diagnostics", False)):
             with self.subTest(kind), mock.patch.object(ship.play_catchup.diagnostics_build, "kind", return_value=kind):
-                self.assertEqual(bool(ship.play_blockers(behind)), blocked)
-        self.assertTrue(ship.play_blockers(None))
+                self.assertEqual(bool(ship.play_blockers(behind, [1009, 1010])), blocked)
+        self.assertTrue(ship.play_blockers(None, None))
+
+    def test_the_diagnostics_build_after_each_ordinary_one_does_not_hold_ship_back(self):
+        def play(alpha):
+            return ([{"track": name, "releases": [{"status": "completed", "versionCodes": [code]}]}
+                     for name, code in (("internal", "1011"), ("alpha", alpha))], [1009, 1010, 1011])
+        build = ship.play_catchup.diagnostics_build
+        with mock.patch.object(build, "kind", lambda code: build.DIAGNOSTICS if code == 1011 else build.ORDINARY), \
+                mock.patch.object(build, "reached_internal", return_value=True):
+            self.assertEqual(ship.play_blockers(*play("1010")), [])
+            # The ordinary build it replaced still waits for a review to end.
+            self.assertIn("version code 1010 waits", ship.play_blockers(*play("1009"))[0])
+
+    def test_a_tags_build_google_play_stopped_listing_is_not_sent_again(self):
+        for reached, answer in ((True, "internal testing received"), (None, "could not be read")):
+            with mock.patch.object(ship.play_catchup.diagnostics_build, "reached_internal", return_value=reached):
+                go, lines, human = ship.android_catchup("passed", [7], [1012], [], "v2.0.1")
+                self.assertEqual((go, human), (False, False))
+                self.assertIn(answer, lines[0])
+
+    def test_a_diagnostics_run_on_main_is_not_the_tags(self):
+        runs = [{"head_branch": "main", "status": "completed", "conclusion": "failure", "run_number": 8},
+                {"head_branch": "v2.0.1", "status": "completed", "conclusion": "success", "run_number": 7}]
+        self.assertEqual(ship.tag_runs(runs, "v2.0.1"), ("passed", [7]))
 
     def test_the_version_code_is_release_androids(self):
         android = (WORKFLOWS / "release-android.yml").read_text(encoding="utf-8")
@@ -655,6 +684,9 @@ class EvaluateTests(unittest.TestCase):
         # Every build of internal testing is an ordinary one here: GitHub is not asked.
         kind = mock.patch.object(ship.play_catchup.diagnostics_build, "kind", return_value="ordinary")
         kind.start()
+        reached = mock.patch.object(ship.play_catchup.diagnostics_build, "reached_internal", return_value=False)
+        reached.start()
+        self.addCleanup(reached.stop)
         self.addCleanup(kind.stop)
         self.tag_runs = {"release.yml": [], "release-android.yml": []}
 

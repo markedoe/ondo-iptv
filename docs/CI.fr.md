@@ -21,7 +21,9 @@ avec ses catalogues plus grands et plus de parcours) reste un run à la main, ho
 
 - **Les builds des testeurs partent après les jobs courts.** Un push sur `main` ne lance que les jobs courts ; une fois
   ce run vert, *Deliver* envoie le push sur TestFlight (testeurs internes et externes) et en test interne puis fermé
-  sur Google Play, une fois par push. Les jobs longs ne le retiennent pas.
+  sur Google Play, une fois par push. Les jobs longs ne le retiennent pas. Le test interne de Google Play reçoit ensuite un second build
+  du même commit, avec le diagnostic en direct, qui ne va nulle part ailleurs : *Release Android* le lance, environ
+  6 minutes de plus sous Linux par livraison Android ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md#ladresse-du-relais)).
 - **La nuit** (`schedule`, 01:47 UTC : 02:47 à Paris en hiver) lance les jobs longs sur le dernier commit de `main`, sauf
   si ce commit précis a déjà réussi le même workflow avec ses jobs longs (une nuit précédente ou un run à la main) : *What to run* les saute alors en quelques secondes. Une nuit en échec ne compte pas : la nuit
   suivante relance. La nuit publie les branches `ci-screenshots` et `android-screenshots` (un run à la main sur `main`
@@ -230,7 +232,7 @@ Son horaire laisse quelques heures après 01 h 47, car GitHub lance souvent les 
 lancement à la main est une simulation tant que `dry_run` reste coché, et seul `main` publie. Détails et reprise :
 [RELEASE.fr.md](RELEASE.fr.md#d-publier), étape 2. Android passe par le test interne avec la fiche et
 `KEEP_PLAY_REVIEW`, donc un examen Google Play en cours n'est jamais annulé, et attend tant que le test fermé est
-en retard sur le test interne. Quand une plateforme n'a pas reçu une version déjà taguée, un lancement suivant lance
+en retard sur le dernier build ordinaire du test interne. Quand une plateforme n'a pas reçu une version déjà taguée, un lancement suivant lance
 sa publication sur ce tag (rattrapage, sans nouveau tag) : Apple seulement si aucun *Release* n'a tourné sur le tag,
 Google Play quand il ne détient aucun bundle du run du tag, une fois de plus au maximum ; une publication sur le tag
 qui n'a échoué que dans l'infrastructure, avant tout envoi (pas de runner, un runner perdu, un téléchargement de

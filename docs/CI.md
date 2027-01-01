@@ -20,7 +20,9 @@ emulator, with its larger catalogues and more paths) stays a run by hand, outsid
 
 - **The testers' builds leave after the short jobs.** A push to `main` runs the short jobs only; once that run is green,
   *Deliver* sends the push to TestFlight (internal and external testers) and to Google Play internal then closed
-  testing, once per push. The long jobs do not hold it back.
+  testing, once per push. The long jobs do not hold it back. Internal testing on Google Play then gets a second build of the same commit, with
+  live diagnostics, which goes nowhere else: *Release Android* starts it, about 6 minutes more on Linux per Android
+  delivery ([DIAGNOSTICS.md](DIAGNOSTICS.md#the-relays-address)).
 - **The night** (`schedule`, 01:47 UTC: 02:47 in Paris in winter) runs the long jobs on `main`'s last commit, unless that
   very commit already passed the same workflow with its long jobs run (an earlier night or a run by hand): then *What to
   run* skips them in a few seconds. A night that failed is not a pass: the next night runs
@@ -216,7 +218,7 @@ night still running, an unreadable answer) ships nothing at that time; the secon
 some hours after 01:47, since GitHub often starts the night's runs late. A run by hand is a dry run unless
 `dry_run` is turned off, and only `main` ships. Details and recovery: [RELEASE.md](RELEASE.md#d-publish), step 2.
 Android goes through internal testing with the listing and `KEEP_PLAY_REVIEW`, so a Google Play review in progress
-is never cancelled, and waits while closed testing is behind internal testing. When a platform did not get a tagged
+is never cancelled, and waits while closed testing is behind internal testing's newest ordinary build. When a platform did not get a tagged
 version, a later run starts its release on that tag (catch-up, no new tag): Apple only if no *Release* ran on the tag,
 Google Play when it holds no bundle of the tag's run, once more at most; a release on the tag that failed in the
 infrastructure only, before any upload (no runner, a runner lost, a dependency download refused), is started again

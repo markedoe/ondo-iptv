@@ -32,7 +32,7 @@ GitHub Actions*, puis *Actions → Website → Run workflow*. Le site est publi�
 | `ASC_ISSUER_ID` | Issuer ID (UUID affiché en haut de *Users and Access → Integrations → App Store Connect API*) |
 | `ASC_KEY_P8` | tout le contenu du fichier `AuthKey_XXXX.p8`, lignes `-----BEGIN PRIVATE KEY-----` et `-----END PRIVATE KEY-----` comprises (le base64 du fichier est aussi accepté) |
 | `DEVELOPMENT_TEAM` | Team ID, 10 caractères (*developer.apple.com → Account → Membership details*) |
-| `ONDO_DIAGNOSTICS_RELAY` | facultatif, partagé avec Android (seulement ses builds avec *diagnostics* coché) : l'adresse du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)). Seule la compilation de l'édition TestFlight la reçoit ; sans elle, cette édition n'a pas *Réglages → Diagnostic* |
+| `ONDO_DIAGNOSTICS_RELAY` | facultatif, partagé avec Android (seulement ses builds avec *diagnostics*) : l'adresse du relais de diagnostic ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)). Seule la compilation de l'édition TestFlight la reçoit ; sans elle, cette édition n'a pas *Réglages → Diagnostic* |
 
 Ne mettez jamais le `.p8` dans le dépôt (`secrets/` et `*.p8` sont ignorés par git).
 
@@ -204,7 +204,8 @@ réseau, fichiers choisis par l'utilisateur).
        de lecture bloque Apple ;
      - pour Google Play seulement : aucun examen ne semble en cours. Aucune API ne montre un examen ; *Ship* lit les
        pistes comme *Play catch-up* (dans une modification supprimée, jamais validée), et un test fermé en retard sur
-       le test interne (une promotion qui attend la fin d'un examen) ou une réponse illisible retient Android.
+       le dernier build ordinaire du test interne (une promotion qui attend la fin d'un examen ; un build avec le
+       diagnostic en direct ne compte jamais) ou une réponse illisible retient Android.
 
      Une plateforme bloquée, l'autre part quand même si ses conditions sont réunies, et le tag est créé pour elle.
 
@@ -220,7 +221,8 @@ réseau, fichiers choisis par l'utilisateur).
        version de ce numéro au-delà de la préparation (en attente, en review, approuvée, en vente, refusée ou retirée :
        un humain). À la main : `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true` ;
      - Google Play : quand Google Play ne détient aucun bundle du version code construit par un run de *Release
-       Android* sur le tag (1000 + son numéro de run), qu'aucun examen ne semble en cours et qu'aucun run sur le tag
+       Android* sur le tag (1000 + son numéro de run), que ce run n'est pas allé jusqu'au test fermé (Google Play cesse de
+       lister les anciens bundles), qu'aucun examen ne semble en cours et qu'aucun run sur le tag
        n'a échoué (voir plus bas) ni ne tourne. Un run vert qui n'a rien livré (Google Play a refusé l'envoi
        interne pendant un examen, ce que `KEEP_PLAY_REVIEW` change en avertissement) est suivi d'un seul autre au
        plus ; après deux, le run de *Ship* passe au rouge et un humain regarde.

@@ -932,11 +932,33 @@ module KeepPlayReview
   end
 end
 
+# A track lists its active release only, and a build with live diagnostics soon takes the ordinary build's place in internal
+# testing (Release Android). supply promotes what the source track lists; this hands it the build of VERSION_CODE all the
+# same, from the bundles Google Play holds, when closed or open testing has nothing newer.
+module PromoteReplacedBuild
+  def tracks(*names)
+    found = super
+    code = ENV.fetch("VERSION_CODE")
+    lists = ->(track) { (track.releases || []).flat_map { |release| release.version_codes || [] }.map(&:to_s) }
+    return found if names != ["internal"] || found.any? { |track| lists.call(track).include?(code) }
+    held = aab_version_codes.map(&:to_s)
+    FastlaneCore::UI.user_error!("Google Play does not hold version code #{code} any more") unless held.include?(code)
+    newest = super(ENV.fetch("TRACK")).flat_map(&lists).map(&:to_i).max.to_i
+    FastlaneCore::UI.user_error!("#{ENV.fetch('TRACK')} holds version code #{newest}, not older than #{code}") if newest >= code.to_i
+    release = AndroidPublisher::TrackRelease.new(version_codes: [code], status: "completed")
+    [AndroidPublisher::Track.new(track: "internal", releases: [release])]
+  end
+end
+
 platform :android do
   ANDROID_PACKAGE = "com.markedoe.ondo"
 
   desc "Upload the signed bundle and the listing to Google Play (track from TRACK, default internal)"
   lane :deploy do
+    # Release Android refuses it first.
+    if ENV["DIAGNOSTICS"] == "true" && ENV["TRACK"] != "internal"
+      UI.user_error!("A build with live diagnostics goes to internal testing only")
+    end
     keep_review = ENV["KEEP_PLAY_REVIEW"] == "true"
     if keep_review
       require "supply"
@@ -974,17 +996,16 @@ platform :android do
          "automatically with the next push to main after the review (#{e.message.lines.first&.strip})"
   end
 
-  desc "Release a version of internal testing on a test track (VERSION_CODE, TRACK, RELEASE_STATUS) with its release notes: no new build"
+  desc "Release a version internal testing received on a test track (VERSION_CODE, TRACK, RELEASE_STATUS) with its release notes: no new build"
   lane :promote do
     # A build with live diagnostics never leaves internal testing, whoever asks.
     script = File.expand_path("../.github/scripts/diagnostics_build.py", __dir__)
     unless system("python3", "-I", script, ENV.fetch("VERSION_CODE"))
       UI.user_error!("Version code #{ENV.fetch('VERSION_CODE')} is not promoted: not known to be an ordinary build")
     end
-    if ENV["KEEP_PLAY_REVIEW"] == "true"
-      require "supply"
-      Supply::Client.prepend(KeepPlayReview)
-    end
+    require "supply"
+    Supply::Client.prepend(PromoteReplacedBuild)
+    Supply::Client.prepend(KeepPlayReview) if ENV["KEEP_PLAY_REVIEW"] == "true"
     upload_to_play_store(
       package_name: ANDROID_PACKAGE,
       json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),

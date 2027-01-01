@@ -11,6 +11,8 @@ run-name: ${{ github.event.inputs.diagnostics == 'true' && 'Release Android with
 # testing, except one with live diagnostics, then goes to closed testing too, with its release notes, sent for review (CLAUDE.md); while Google reviews
 # closed testing, Play catch-up (play-catchup.yml) sends it there once the review is over. Production gets only a commit
 # whose long Android tests passed (android.yml at night or by hand: step "Long tests passed on this commit").
+# Internal testers keep live diagnostics: once closed testing took an ordinary build, the job "Diagnostics for internal testing" starts this
+# workflow again, from main, for the same commit with diagnostics, which takes its place in internal testing only.
 on:
   push:
     tags: ["v*"]
@@ -35,6 +37,10 @@ on:
         description: "Live diagnostics (docs/DIAGNOSTICS.md), from a branch to internal testing only: the build stays there, without the listing"
         type: boolean
         default: false
+      commit:
+        description: "With diagnostics, from main: the commit of main's history to build, in full (Release Android fills it in; empty: the branch's last)"
+        type: string
+        default: ""
 
 # One release at a time, whatever the tag: two uploads at once would race on the same Google Play app.
 concurrency:
@@ -54,6 +60,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      promoted: ${{ steps.closed.outputs.promoted }}
     # Each secret is given only to the step that uses it, not to the tools installed before (gems, Gradle
     # plugins download their own code).
     env:
@@ -71,6 +79,11 @@ jobs:
         run: |
           echo "::error::A build with live diagnostics is made from a branch, for the internal track only (this run: track $TRACK, on the $GITHUB_REF_TYPE $GITHUB_REF_NAME)."
           exit 1
+      - name: A commit is asked for with diagnostics, from main
+        if: github.event.inputs.commit != '' && (env.DIAGNOSTICS != 'true' || github.ref != 'refs/heads/main')
+        run: |
+          echo "::error::The commit input is for a build with live diagnostics, in a run from main (this run: $GITHUB_REF_TYPE $GITHUB_REF_NAME, diagnostics $DIAGNOSTICS)."
+          exit 1
       - name: Production comes from a version tag
         # From a branch, or another tag, the bundle would keep the default versionName of
         # android/app/build.gradle.kts.
@@ -82,7 +95,18 @@ jobs:
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # main's whole history when it builds one of its earlier commits.
+          fetch-depth: ${{ github.event.inputs.commit != '' && '0' || '1' }}
           persist-credentials: false
+      - name: The commit asked for
+        # The run stays main's: this workflow, .github/scripts, fastlane and the gems. Only android/, what Gradle builds,
+        # becomes the commit's, once it is known to be on main's history and not older than internal testing's newest
+        # ordinary build. No tag names it: its version name is its own build.gradle.kts's.
+        if: github.event.inputs.commit != ''
+        env:
+          COMMIT: ${{ github.event.inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/diagnostics_build.py take "$COMMIT"
       - name: Long tests passed on this commit
         # Production (the testers' tracks leave after the short checks): android.yml's unit, Compose and screenshot
         # tests must have passed on this very commit, at night or by hand (docs/CI.md). Any doubt refuses.
@@ -118,6 +142,13 @@ jobs:
               exit 1
             fi
           done
+      - name: No ordinary build waits for closed testing
+        # A build with diagnostics would take its place in internal testing, and Google Play could lose it.
+        if: env.DIAGNOSTICS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 -I .github/scripts/play_catchup.py guard
       - name: Review playlist answers
         # Internal testing has no review.
         if: env.TRACK != 'internal'
@@ -199,6 +230,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: bundle exec fastlane android deploy
       - name: Closed testing
+        id: closed
         # The same version code, from internal testing to closed testing, completed (sent for review) with the release
         # notes, in a second edit; only when Google Play took the internal build. It commits with ERROR_IF_IN_REVIEW
         # (KEEP_PLAY_REVIEW): while Google reviews something, Play refuses it and the step ends with a notice, and Play
@@ -221,7 +253,36 @@ jobs:
           set -o pipefail
           if TRACK=alpha RELEASE_STATUS=completed bundle exec fastlane android promote 2>&1 | tee "$RUNNER_TEMP/promote.log"; then
             echo "Closed testing: version code $VERSION_CODE released (completed, sent for review)." >> "$GITHUB_STEP_SUMMARY"
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
           else
             # A notice when changes are in review, else an error and a red step.
             python3 -I .github/scripts/play_catchup.py outcome "$RUNNER_TEMP/promote.log"
           fi
+
+  diagnostics:
+    name: Diagnostics for internal testing
+    # Only once closed testing took the ordinary build: Google Play stops listing a build that only internal testing had
+    # soon after another replaces it, so one that waits for a review keeps its place there (Play catch-up sends it, then
+    # starts this build). Never after a build with diagnostics (no loop), a draft, another track or a failed upload.
+    needs: deliver
+    if: needs.deliver.outputs.promoted == 'true' && github.event.inputs.track == 'internal' && github.event.inputs.status != 'draft' && github.event.inputs.diagnostics != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The release itself is done: nothing here turns its run red.
+    continue-on-error: true
+    # actions: write starts the run. A job of its own: no secret, no gem, no Gradle plugin beside that token.
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main as it is now, with its whole history: the run started is main's.
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start the build with diagnostics
+        # It waits in the release-android group until this run ends.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/diagnostics_build.py follow "$(git rev-parse "$GITHUB_SHA^{commit}")"

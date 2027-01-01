@@ -32,7 +32,7 @@ GitHub Actions*, then *Actions → Website → Run workflow*. The site is publis
 | `ASC_ISSUER_ID` | Issuer ID (UUID shown at the top of *Users and Access → Integrations → App Store Connect API*) |
 | `ASC_KEY_P8` | the whole content of the `AuthKey_XXXX.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines (the base64 of the file is also accepted) |
 | `DEVELOPMENT_TEAM` | Team ID, 10 characters (*developer.apple.com → Account → Membership details*) |
-| `ONDO_DIAGNOSTICS_RELAY` | optional, shared with Android (only its builds with *diagnostics* ticked): the address of the diagnostics relay ([DIAGNOSTICS.md](DIAGNOSTICS.md)). Only the TestFlight edition's build receives it; without it, that build has no *Settings → Diagnostics* |
+| `ONDO_DIAGNOSTICS_RELAY` | optional, shared with Android (only its builds with *diagnostics*): the address of the diagnostics relay ([DIAGNOSTICS.md](DIAGNOSTICS.md)). Only the TestFlight edition's build receives it; without it, that build has no *Settings → Diagnostics* |
 
 Never put the `.p8` in the repository (`secrets/` and `*.p8` are ignored by git).
 
@@ -199,8 +199,8 @@ user-selected files).
        not released, rejected or in any state not known to be settled, no review submission under way, and no
        version at or above this one already past preparation. A read error blocks Apple;
      - Google Play only: no review seems to be going on. No API shows a review; Ship reads the tracks as *Play
-       catch-up* does (inside an edit that is deleted, never committed), and closed testing behind internal testing
-       (a promotion waiting for a review to end) or an unreadable answer holds Android back.
+       catch-up* does (inside an edit that is deleted, never committed), and closed testing behind internal testing's
+       newest ordinary build (a promotion waiting for a review to end; a build with live diagnostics never counts) or an unreadable answer holds Android back.
 
      One platform blocked, the other still goes when its gates hold, and the tag is created for it.
 
@@ -215,7 +215,7 @@ user-selected files).
        Connect has no version of that number past preparation on iOS or macOS (waiting, in review, approved, live,
        rejected or withdrawn: a human). By hand: `gh workflow run release.yml --ref vX.Y.Z -f target=release -f submit=true`;
      - Google Play: when Google Play holds no bundle of the version code a *Release Android* run on the tag built
-       (1000 + its run number), no review seems to be going on, and no run on the tag failed (see below) or is
+       (1000 + its run number) and that run did not go on to closed testing (Google Play stops listing old bundles), no review seems to be going on, and no run on the tag failed (see below) or is
        running. A green run that delivered nothing (Google Play refused the internal upload during a review, which
        `KEEP_PLAY_REVIEW` turns into a warning) is followed by one more at most; after two, the Ship run turns red and
        a human looks.
