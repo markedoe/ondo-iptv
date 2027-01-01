@@ -107,8 +107,12 @@ class ReadAheadCardTest {
         }
     }
 
+    /** What a card that does not answer waits for; the end of the test at the latest. */
+    private val stuck = java.util.concurrent.CountDownLatch(1)
+
     @After
     fun end() {
+        stuck.countDown()
         card.onWrite = {}
         card.onRead = {}
         ahead.close()
@@ -189,9 +193,11 @@ class ReadAheadCardTest {
         val source = starts()
         hasItAll()
         val held = state()
+        // Once: it still writes.
+        val places = card.places.toList()
         assertTrue("$held", held.memoryBytes <= 40L * MB)
         assertTrue("$held", checkNotNull(held.card).run { used && loss == null && bytes >= 140L * MB && writtenBytes >= bytes })
-        assertEquals("each place after the one before: no hole for a card to fill", card.places.indices.map { it * 256L * 1024 }, card.places.toList())
+        assertEquals("each place after the one before: no hole for a card to fill", places.indices.map { it * 256L * 1024 }, places)
         playsToTheEnd(source)
         assertEquals("asked once", listOf(0L), server.starts.toList())
         assertNull(loss())
@@ -241,7 +247,6 @@ class ReadAheadCardTest {
     fun withLittleMemoryAStuckCardIsSeenInTime() {
         store.memory = 32L * MB
         val rate = 65_000_000L / 8
-        val stuck = java.util.concurrent.CountDownLatch(1)
         ahead.keepOnCard(card)
         ahead.film(address)
         val source = opened()
@@ -276,7 +281,6 @@ class ReadAheadCardTest {
     /** One piece lost, several read after it: those are not asked for again. */
     @Test
     fun whatIsReadPastALostPieceIsKept() {
-        val stuck = java.util.concurrent.CountDownLatch(1)
         card.onWrite = { if (card.places.size >= 8) stuck.await() }
         val source = starts()
         eventually("one piece on the card, the rest full") { state().run { card?.bytes == 2L * MB && aheadBytes == 42L * MB } }
@@ -319,10 +323,13 @@ class ReadAheadCardTest {
     /** The card of the film before answers nothing: the next one's connection is closed all the same once its memory is full. */
     @Test
     fun aCardHeldByTheFilmBeforeDoesNotKeepTheNextConnection() {
-        val stuck = java.util.concurrent.CountDownLatch(1)
-        card.onWrite = { stuck.await() }
+        val writing = java.util.concurrent.CountDownLatch(1)
+        card.onWrite = {
+            writing.countDown()
+            stuck.await()
+        }
         val source = starts()
-        eventually("writing") { card.opened.get() == 1 && state().aheadBytes >= 38L * MB }
+        eventually("writing") { writing.count == 0L }
         source.close()
         val next = Uri.parse(server.address + "?next")
         server.lifeBytes = 6L * MB
@@ -390,20 +397,28 @@ class ReadAheadCardTest {
         assertTrue("waited $waited ms", waited < 500)
     }
 
-    /** The card answers nothing for two seconds: a jump is for the provider, and the card serves again from there. */
+    /** The card pauses for 1.4 s, as a cheap one does: a jump is for the provider, and the card is not left for it. */
     @Test
     fun aJumpDoesNotWaitForABusyCard() {
+        // A heavy film: all of the memory is two seconds of it.
+        val durationMs = server.length / (20L * MB) * 1_000
         val source = starts()
         hasItAll()
-        val busyUntil = System.currentTimeMillis() + 2_000
-        card.onRead = { Thread.sleep((busyUntil - System.currentTimeMillis()).coerceAtLeast(0)) }
+        val busy = java.util.concurrent.atomic.AtomicBoolean(true)
+        card.onRead = { if (busy.getAndSet(false)) Thread.sleep(1_400) }
         source.close()
+        ahead.playing(durationMs, 0)
         opened(at = 100L * MB, from = source)
         val waited = plays(source, 100L * MB, MB.toLong())
-        assertTrue("waited $waited ms", waited < 1_500)
+        assertTrue("waited $waited ms", waited < 1_200)
         assertEquals(listOf(0L, 100L * MB), server.starts.toList())
+        val until = System.currentTimeMillis() + 1_500
+        while (System.currentTimeMillis() < until) {
+            assertNull("one pause is no reason to leave it", checkNotNull(ahead.playing(durationMs, 0)).card?.loss)
+            Thread.sleep(20)
+        }
         playsToTheEnd(source, at = 101L * MB)
-        assertNull("one wait is no reason to leave it", loss())
+        assertNull(loss())
     }
 
     /** While it writes, the film plays; the card goes (or fails, or fills up), and every byte is still the film's. */
@@ -444,7 +459,6 @@ class ReadAheadCardTest {
 
     @Test
     fun aCardThatStopsAnsweringIsLeft() {
-        val stuck = java.util.concurrent.CountDownLatch(1)
         val source = starts()
         eventually("on the card") { (state().card?.bytes ?: 0) >= 60L * MB }
         card.onWrite = { stuck.await() }

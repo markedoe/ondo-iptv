@@ -389,7 +389,7 @@
     <string name="reserve_on_card_hint">Una tarjeta microSD o una memoria USB, usada cuando la memoria está llena. Escribir cada película en ella puede desgastarla pronto.</string>
     <string name="reserve_on_card_ready">En %1$s, cuando la memoria está llena. Escribir cada película allí puede desgastarlo pronto.</string>
     <string name="reserve_on_card_none">Conecta una tarjeta microSD o una memoria USB para usarla. Escribir cada película en ella puede desgastarla pronto.</string>
-    <string name="reserve_on_card_gone">El almacenamiento elegido no está: las películas se reproducen solo con la memoria. Para usar otro, desactiva y vuelve a activar. Escribir cada película allí puede desgastarlo pronto.</string>
+    <string name="reserve_on_card_gone">Escribir películas allí puede desgastarlo pronto. El almacenamiento elegido no está: solo memoria. Para cambiarlo, desactiva y reactiva.</string>
     <string name="reserve_on_card_no_room">%1$s: se necesitan 2 GB libres. Escribir cada película allí puede desgastarlo pronto.</string>
     <string name="reserve_on_card_title">Esto puede desgastar el almacenamiento externo</string>
     <string name="reserve_on_card_text">Las películas se escribirán en: %1$s\n\nMientras se reproduce una película, se escribe allí sin parar: decenas de GB para una película en 4K. Una tarjeta microSD o una memoria USB se desgasta al escribir, así que puede fallar antes de tiempo y perder todo lo que contiene.\n\nUsa una que no contenga nada importante.</string>

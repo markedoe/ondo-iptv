@@ -363,7 +363,7 @@
     <string name="reserve_on_card_hint">microSD 卡或 U 盘，在内存用满后使用。每部影片都会写入其中，可能使其过早损耗。</string>
     <string name="reserve_on_card_ready">使用 %1$s，在内存用满后写入。每部影片都会写入其中，可能使其过早损耗。</string>
     <string name="reserve_on_card_none">插入 microSD 卡或 U 盘后才能使用。每部影片都会写入其中，可能使其过早损耗。</string>
-    <string name="reserve_on_card_gone">所选的存储设备未连接：影片仅使用内存播放。如需使用其他设备，请先关闭再重新开启。每部影片都会写入其中，可能使其过早损耗。</string>
+    <string name="reserve_on_card_gone">写入影片可能使其过早损耗。所选的存储设备未连接，仅使用内存。如需更换，请先关闭再重新开启。</string>
     <string name="reserve_on_card_no_room">%1$s：需要 2 GB 可用空间。每部影片都会写入其中，可能使其过早损耗。</string>
     <string name="reserve_on_card_title">这可能会损耗外部存储</string>
     <string name="reserve_on_card_text">影片将写入：%1$s\n\n播放影片时，影片会不断写入其中：一部 4K 影片可达数十 GB。microSD 卡或 U 盘会因写入而损耗，可能过早损坏，并丢失其中的所有内容。\n\n请使用没有重要内容的设备。</string>

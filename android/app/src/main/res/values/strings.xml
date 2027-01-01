@@ -388,7 +388,7 @@
     <string name="reserve_on_card_hint">A microSD card or USB drive, used once the memory is full. Writing each film to it can wear it out early.</string>
     <string name="reserve_on_card_ready">On %1$s, once the memory is full. Writing each film to it can wear it out early.</string>
     <string name="reserve_on_card_none">Plug in a microSD card or a USB drive to use this. Writing each film to it can wear it out early.</string>
-    <string name="reserve_on_card_gone">The storage chosen is not there: films play from the memory alone. To use another one, turn this off, then on again. Writing each film to it can wear it out early.</string>
+    <string name="reserve_on_card_gone">Writing films to it can wear it out early. The storage chosen is not there: memory alone is used. To use another, turn this off, then on.</string>
     <string name="reserve_on_card_no_room">%1$s: 2 GB of free space is needed. Writing each film to it can wear it out early.</string>
     <string name="reserve_on_card_title">This can wear out the external storage</string>
     <string name="reserve_on_card_text">Films will be written to: %1$s\n\nWhile a film plays, it is written there without a break: tens of GB for a film in 4K. A microSD card or a USB drive wears out with writing, so it can fail early and lose everything it holds.\n\nUse one that holds nothing important.</string>
