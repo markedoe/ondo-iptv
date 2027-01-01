@@ -27,7 +27,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   again where it was; another version is asked, shown and can be undone.
   Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **A reserve for films** ([READ-AHEAD.md](READ-AHEAD.md)): read ahead of the player outside the app's own memory, so that a
-  provider's cut does not stop the film.
+  provider's cut does not stop the film; on a memory card too, for a viewer who turns it on.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
   six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare

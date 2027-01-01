@@ -17,6 +17,7 @@ internal class ReadAheadWatch(private val diagnostics: DiagnosticsSink, private 
     private var hidden = 0
     private var low = false
     private var toldAt = 0L
+    private var card: String? = null
 
     /** Twice a second; [bufferedMs] is what the player itself holds ahead of the picture. */
     fun sample(now: Long, state: ReadAhead.State, bufferedMs: Long) {
@@ -34,7 +35,20 @@ internal class ReadAheadWatch(private val diagnostics: DiagnosticsSink, private 
                 )
             }
         }
+        card(state)
         shortage(now, state, bufferedMs)
+    }
+
+    /** The card in the player's own report: when it starts to be used, and why it was left. */
+    private fun card(state: ReadAhead.State) {
+        val seen = state.card?.run { loss?.name ?: "USED".takeIf { used } }
+        if (seen == card) return
+        card = seen
+        when (seen) {
+            null -> Unit
+            "USED" -> note("memory full: the reserve goes on on the card")
+            else -> note("card left ($seen): ${(state.card?.writtenBytes ?: 0) shr 20} MB written, slowest write ${state.card?.slowestWriteMs} ms")
+        }
     }
 
     private fun shortage(now: Long, state: ReadAhead.State, bufferedMs: Long) {

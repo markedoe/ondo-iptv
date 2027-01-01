@@ -14,27 +14,31 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Reorder
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,6 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,28 +66,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.contentDescription
 import com.markedoe.ondo.R
-import com.markedoe.ondo.data.OndoRepository
-import com.markedoe.ondo.ui.updatedAgoText
-import androidx.compose.runtime.produceState
 import com.markedoe.ondo.core.playback.PlaybackBuffer
 import com.markedoe.ondo.core.playback.TrackDefaults
 import com.markedoe.ondo.core.playback.TrackMemory
 import com.markedoe.ondo.data.LastCrash
+import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.Tip
 import com.markedoe.ondo.data.TipOutcome
 import com.markedoe.ondo.data.TipsState
 import com.markedoe.ondo.data.TmdbCheck
+import com.markedoe.ondo.player.CardStorage
 import com.markedoe.ondo.ui.components.TmdbTokenSettings
 import com.markedoe.ondo.ui.theme.ondoSwitchColors
 import com.markedoe.ondo.ui.tv.focusFrame
+import com.markedoe.ondo.ui.updatedAgoText
 
 data class PlaylistSummary(
     val id: String,
@@ -109,6 +114,9 @@ data class SettingsUiState(
     val matchFrameRate: Boolean = false,
     /** The app chooses the screen's mode itself: a TV before Android 12, above which Android has its own setting. */
     val canMatchFrameRate: Boolean = false,
+    val reserveOnCard: Boolean = false,
+    /** What the device has for it; null while it is looked up. */
+    val cardStorage: CardStorage? = null,
     /** The open profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md). */
     val trackDefaults: TrackDefaults = TrackDefaults(),
     /** Hours after which the playlist in use is downloaded again; 0: only when asked. */
@@ -130,7 +138,17 @@ data class SettingsUiState(
     val tips: TipsState = TipsState(offers = emptyList()),
     /** Settings → Rate Ondo: an app opens Google Play's page of Ondo (a TV without Google Play: hidden). */
     val canRate: Boolean = false,
-)
+) {
+    /** Always off; on, only with a storage for it. */
+    val canTurnReserveOnCard: Boolean get() = reserveOnCard || cardStorage == CardStorage.READY
+}
+
+/** What the setting says under its name: that it wears the card, and what is missing if anything is. */
+internal fun reserveOnCardHint(storage: CardStorage?): Int = when (storage) {
+    CardStorage.NONE -> R.string.reserve_on_card_none
+    CardStorage.NO_ROOM -> R.string.reserve_on_card_no_room
+    CardStorage.READY, null -> R.string.reserve_on_card_hint
+}
 
 class SettingsActions(
     val onBack: () -> Unit = {},
@@ -148,6 +166,7 @@ class SettingsActions(
     val onAutoRefresh: (Int) -> Unit = {},
     val onVodBuffer: (Int) -> Unit = {},
     val onMatchFrameRate: (Boolean) -> Unit = {},
+    val onReserveOnCard: (Boolean) -> Unit = {},
     /** The open profile's sound language (null: automatic), and its subtitle language (null: off). */
     val onAudioLanguage: (String?) -> Unit = {},
     val onSubtitleLanguage: (String?) -> Unit = {},
@@ -181,6 +200,7 @@ class SettingsActions(
 @Composable
 fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var confirmingCard by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("settings")) {
         TopAppBar(
             title = { Text(stringResource(R.string.settings)) },
@@ -368,6 +388,23 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             item { BufferRow(stringResource(R.string.buffer_live), state.liveBuffer, actions.onLiveBuffer, Modifier.testTag("liveBufferRow")) }
             item { BufferRow(stringResource(R.string.buffer_vod), state.vodBuffer, actions.onVodBuffer, Modifier.testTag("vodBufferRow")) }
             item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.reserve_on_card)) },
+                    supportingContent = { Text(stringResource(reserveOnCardHint(state.cardStorage))) },
+                    leadingContent = { Icon(Icons.Rounded.SdCard, contentDescription = null) },
+                    trailingContent = {
+                        val label = stringResource(R.string.reserve_on_card)
+                        Switch(
+                            checked = state.reserveOnCard,
+                            onCheckedChange = { if (it) confirmingCard = true else actions.onReserveOnCard(false) },
+                            enabled = state.canTurnReserveOnCard,
+                            colors = ondoSwitchColors(),
+                            modifier = Modifier.testTag("reserveOnCardSwitch").semantics { contentDescription = label },
+                        )
+                    },
+                )
+            }
+            item {
                 LanguageRow(stringResource(R.string.audio_language), state.trackDefaults.audio, stringResource(R.string.automatic), actions.onAudioLanguage, Icons.Rounded.RecordVoiceOver, Modifier.testTag("audioLanguageRow"))
             }
             item {
@@ -443,6 +480,16 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                 }
             }
         }
+    }
+    if (confirmingCard) {
+        AlertDialog(
+            onDismissRequest = { confirmingCard = false },
+            icon = { Icon(Icons.Rounded.Warning, contentDescription = null) },
+            title = { Text(stringResource(R.string.reserve_on_card_title)) },
+            text = { Text(stringResource(R.string.reserve_on_card_text), modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { actions.onReserveOnCard(true); confirmingCard = false }, modifier = Modifier.testTag("confirmOk")) { Text(stringResource(R.string.turn_on)) } },
+            dismissButton = { TextButton(onClick = { confirmingCard = false }, modifier = Modifier.testTag("confirmCancel")) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     deleting?.let { playlist ->
         AlertDialog(

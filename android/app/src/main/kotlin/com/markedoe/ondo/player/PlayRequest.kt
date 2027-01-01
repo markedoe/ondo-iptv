@@ -36,6 +36,8 @@ data class PlayRequest(
     val vodBuffer: Int = 0,
     /** The setting "Match the film's frame rate" (a TV before Android 12), carried for the same reason. */
     val matchFrameRate: Boolean = false,
+    /** The setting "Film reserve on a memory card" (docs/READ-AHEAD.md), too. */
+    val reserveOnCard: Boolean = false,
     /** The live channel played: the remote's channel keys change from it (zapping). */
     val channelId: String? = null,
     /**

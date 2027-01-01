@@ -88,4 +88,18 @@ class ReadAheadPlayerTest {
             controller.pause().stop().destroy()
         }
     }
+
+    /** The memory card only for a viewer who turned it on, whatever played before in the same screen. */
+    @Test
+    fun theCardIsForAViewerWhoAskedForIt() {
+        for (asks in listOf(false, true)) {
+            asked.clear()
+            val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request("film.mkv", live = false).copy(reserveOnCard = asks))).setup()
+            eventually("asked") { asked.isNotEmpty() }
+            val reserve = org.robolectric.util.ReflectionHelpers.callInstanceMethod<ReadAhead>(controller.get(), "getReadAhead")
+            assertEquals(asks, checkNotNull(reserve.playing(null, 0)).card != null)
+            controller.get().finish()
+            controller.pause().stop().destroy()
+        }
+    }
 }

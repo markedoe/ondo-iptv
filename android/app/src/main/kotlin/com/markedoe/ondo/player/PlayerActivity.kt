@@ -1608,6 +1608,9 @@ class PlayerActivity : ComponentActivity() {
 
     /** What is read of a film ahead of the player, so that a cut of its provider does not stop it (docs/READ-AHEAD.md). */
     private val readAhead by lazy { ReadAhead(DeviceReserve(applicationContext)) { FilmConnection(it, filmIdentity) } }
+
+    /** The card its rest goes to, for a viewer who asked for it. */
+    private val externalReserve by lazy { ExternalReserve(applicationContext) }
     private val readAheadWatch by lazy { ReadAheadWatch(diagnosticsSink) { reporter.note(it) } }
 
     private fun watchReserve(exoPlayer: ExoPlayer) {
@@ -1836,6 +1839,7 @@ class PlayerActivity : ComponentActivity() {
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
         // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
         val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
+        readAhead.keepOnCard(if (request.reserveOnCard) externalReserve else null)
         readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive }, keepReserve)
         player?.apply {
             if (request.isLive || startMs <= 0) setMediaItem(item) else setMediaItem(item, startMs)

@@ -1,7 +1,9 @@
-• Synchronisation des sous-titres : décalez-les dans le lecteur s'ils sont en avance ou en retard
-• Avec TMDb, les résumés dans votre langue
-• Un film ou une chaîne figés repartent seuls. Source lente : à vous de choisir, patienter ou changer de version
+• Films lus bien plus en avance : les coupures se voient moins
+• En option sur TV jusqu'à Android 11 : adapter à la cadence du film
+• En option : réserve des films sur carte microSD (l'use)
+• Décalage des sous-titres dans le lecteur
+• Avec TMDb, résumés dans votre langue
+• Une image figée repart seule ; source lente : à vous de choisir
 • Rien ne s'actualise pendant la lecture
-• Sur TV, Accueil, Films et Séries défilent mieux
-• Le carrousel change chaque jour, d'abord avec des titres pas encore montrés
-• Le carrousel se masque (Réglages, Ordre des rangées)
+• Sur TV, défilement plus fluide
+• Le carrousel change chaque jour et se masque (Réglages, Ordre des rangées)

@@ -7,8 +7,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,35 +24,38 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,24 +98,25 @@ import androidx.tv.material3.SwitchColors
 import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
-import com.markedoe.ondo.ui.screens.autoRefreshLabel
-import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.core.playback.PlaybackBuffer
 import com.markedoe.ondo.core.playback.TrackMemory
 import com.markedoe.ondo.data.LastCrash
+import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.TmdbCheck
 import com.markedoe.ondo.ui.components.tmdbStatus
 import com.markedoe.ondo.ui.components.tmdbStatusColor
 import com.markedoe.ondo.ui.screens.PlaylistSummary
-import com.markedoe.ondo.ui.screens.playlistDetail
 import com.markedoe.ondo.ui.screens.SettingsActions
 import com.markedoe.ondo.ui.screens.SettingsUiState
+import com.markedoe.ondo.ui.screens.autoRefreshLabel
 import com.markedoe.ondo.ui.screens.bufferLabel
-import com.markedoe.ondo.ui.screens.trackLanguageName
 import com.markedoe.ondo.ui.screens.label
 import com.markedoe.ondo.ui.screens.lastCrashTitle
 import com.markedoe.ondo.ui.screens.message
+import com.markedoe.ondo.ui.screens.playlistDetail
+import com.markedoe.ondo.ui.screens.reserveOnCardHint
 import com.markedoe.ondo.ui.screens.syncDetail
+import com.markedoe.ondo.ui.screens.trackLanguageName
 import com.markedoe.ondo.ui.theme.OndoColors
 import kotlinx.coroutines.launch
 
@@ -142,6 +144,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
     val sections = TvSettingsSection.entries.filter { it != TvSettingsSection.DIAGNOSTICS || actions.shownDiagnostics != null }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
     var choosingBuffer by remember { mutableStateOf<BufferChoice?>(null) }
+    var confirmingCard by remember { mutableStateOf(false) }
     var choosingRefresh by remember { mutableStateOf(false) }
     var choosingLanguage by remember { mutableStateOf<LanguageChoice?>(null) }
     val requesters = remember { TvSettingsSection.entries.associateWith { FocusRequester() } }
@@ -153,7 +156,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
     // gives the focus back to the row that opened another page ([FocusMemory.restore]): that row takes it.
     val paneFirst = remember(section) { FocusRequester() }
     val restoring = LocalFocusMemory.current?.restore != null
-    FocusBackAfter(open = deleting != null || choosingBuffer != null || choosingRefresh || choosingLanguage != null, requester = returnTo(focusBack))
+    FocusBackAfter(open = deleting != null || choosingBuffer != null || confirmingCard || choosingRefresh || choosingLanguage != null, requester = returnTo(focusBack))
     Row(
         Modifier
             .fillMaxSize()
@@ -203,6 +206,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 TvSettingsSection.PLAYER -> player(
                     state, actions, paneFirst, ::returnTo,
                     onChoose = { choosingBuffer = it; focusBack = it.key },
+                    onReserveOnCard = { if (it) { confirmingCard = true; focusBack = "reserveOnCard" } else actions.onReserveOnCard(false) },
                     onChooseLanguage = { choosingLanguage = it; focusBack = it.key },
                 )
                 TvSettingsSection.CATALOGUE -> catalogue(state, actions, paneFirst, canChooseAppLanguage)
@@ -223,6 +227,18 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 deleting = null
             },
             onDismiss = { deleting = null },
+        )
+    }
+    if (confirmingCard) {
+        TvConfirmDialog(
+            title = stringResource(R.string.reserve_on_card_title),
+            text = stringResource(R.string.reserve_on_card_text),
+            confirm = stringResource(R.string.turn_on),
+            onConfirm = {
+                actions.onReserveOnCard(true)
+                confirmingCard = false
+            },
+            onDismiss = { confirmingCard = false },
         )
     }
     if (choosingRefresh) {
@@ -498,6 +514,7 @@ private fun LazyListScope.player(
     first: FocusRequester,
     returnTo: (String) -> FocusRequester,
     onChoose: (BufferChoice) -> Unit,
+    onReserveOnCard: (Boolean) -> Unit,
     onChooseLanguage: (LanguageChoice) -> Unit,
 ) {
     title(R.string.player, hint = R.string.buffer_hint)
@@ -513,6 +530,13 @@ private fun LazyListScope.player(
         item(key = "matchFrameRate") {
             SwitchRow(stringResource(R.string.match_frame_rate), stringResource(R.string.match_frame_rate_hint), Icons.Rounded.Movie, state.matchFrameRate, actions.onMatchFrameRate, Modifier.focusMemory("settings-matchFrameRate").testTag("matchFrameRateSwitch"))
         }
+    }
+    item(key = "reserveOnCard") {
+        TvSwitchRow(
+            stringResource(R.string.reserve_on_card), stringResource(reserveOnCardHint(state.cardStorage)), state.reserveOnCard, onReserveOnCard,
+            Modifier.focusRequester(returnTo("reserveOnCard")).focusMemory("settings-reserveOnCard").testTag("reserveOnCardSwitch"),
+            Icons.Rounded.SdCard, enabled = state.canTurnReserveOnCard,
+        )
     }
     // This profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md).
     item(key = "audioLanguage") {

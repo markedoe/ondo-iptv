@@ -147,9 +147,11 @@ class AppStoreTest {
         assertEquals(0, settings.liveBuffer)
         assertEquals(0, settings.vodBuffer)
         assertFalse("the screen goes black for a moment: only if asked for", settings.matchFrameRate)
+        assertFalse("it wears the card out: only if asked for", settings.reserveOnCard)
 
-        AppStore(folder.root).saveSettings(settings.copy(liveBuffer = 3, vodBuffer = 10, matchFrameRate = true))
+        AppStore(folder.root).saveSettings(settings.copy(liveBuffer = 3, vodBuffer = 10, matchFrameRate = true, reserveOnCard = true))
         assertTrue(AppStore(folder.root).loadSettings().matchFrameRate)
+        assertTrue(AppStore(folder.root).loadSettings().reserveOnCard)
         assertEquals(3, AppStore(folder.root).loadSettings().liveBuffer)
         assertEquals(10, AppStore(folder.root).loadSettings().vodBuffer)
     }

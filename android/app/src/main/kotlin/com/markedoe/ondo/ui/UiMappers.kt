@@ -1539,6 +1539,7 @@ object UiMappers {
         liveBuffer = state.settings.liveBuffer,
         vodBuffer = state.settings.vodBuffer,
         matchFrameRate = state.settings.matchFrameRate,
+        reserveOnCard = state.settings.reserveOnCard,
         trackDefaults = com.markedoe.ondo.data.profileTrackDefaults(state.library, state.activeProfile.isMain, state.settings)
             ?: com.markedoe.ondo.core.playback.TrackDefaults(),
         autoRefreshHours = state.settings.autoRefreshHours,

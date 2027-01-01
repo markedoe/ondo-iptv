@@ -12,7 +12,7 @@ une liste HLS (ses segments sont demandés un par un).
 
 Les règles sont dans le cœur (`core/playback/ReadAheadRules.kt`), le travail dans l'application : `player/ReadAhead.kt` (la
 réserve et son fil d'exécution), `player/FilmConnection.kt` (la requête), `player/ReserveStore.kt` (la
-mémoire), `player/ReadAheadWatch.kt` (ce qu'elle dit).
+mémoire), `player/ExternalReserve.kt` (la carte), `player/ReadAheadWatch.kt` (ce qu'elle dit).
 
 ## Comment ça marche
 
@@ -67,16 +67,45 @@ rendue si cela dure 10 s ; à ce niveau, la moitié est rendue aussitôt, puis a
 minute après le manque, et au film suivant, l'appareil est mesuré de nouveau. La première mesure vient après les premiers
 octets du film, jamais avant.
 
-Rien n'est écrit sur le disque. `CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du
+Sauf si le spectateur a activé ce qui suit, rien n'est écrit sur le disque. `CacheDataSource` de Media3 n'a pas été retenu : il garde ce que le lecteur lit, au rythme du
 lecteur ; lire en avance (`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un
 téléchargement.
 
+### Sur une carte mémoire, si le spectateur le demande
+
+Réglages → Lecteur → **Réserve des films sur une carte mémoire**, désactivé au départ et activé seulement après un
+avertissement : chaque film est écrit sur la carte pendant sa lecture, et la mémoire flash s'use à l'écriture. Le réglage est
+propre à l'appareil : la synchronisation ne transporte aucun réglage, et les données d'Ondo sont exclues des sauvegardes et
+des transferts d'Android.
+
+- **Où** : le dossier de cache de l'application sur un stockage qu'Android dit monté, amovible et *non* émulé. Jamais le
+  stockage de l'appareil, ni une carte configurée comme une partie de celui-ci. Android n'a pas de moyen public de distinguer une
+  carte microSD d'une clé USB : une clé qu'il propose aux applications de la même façon est prise aussi, la première qui a la place,
+  dans l'ordre d'Android. Sans stockage de ce genre, le réglage ne s'active pas ; si la carte disparaît ensuite, le film se
+  joue avec la mémoire seule, et les Réglages le disent.
+- **Combien** : un quart de l'espace libre, 2 Go au plus, rien sous 2 Go libres. Cela fait 11 minutes d'un film à 25 Mbit/s.
+- **Quand** : une fois la mémoire pleine, dès le premier film. Les prochains morceaux à jouer restent en mémoire ; les suivants
+  vont sur la carte, l'un après l'autre, dans un seul fichier dont les places resservent à tour de rôle : une carte est donc
+  écrite dans l'ordre, sans trou (FAT32 et exFAT le rempliraient de zéros). Ils reviennent en mémoire avant que le lecteur n'y
+  arrive. Il faut pour cela 32 Mo de réserve en mémoire : un appareil qui ne les a pas ne se sert pas de la carte.
+- **Personne n'attend la carte.** Elle a son propre fil d'exécution. Après un saut vers un morceau qui est sur la carte, le
+  fournisseur est demandé à sa place au bout d'une demi-seconde. Une carte qui met 5 s pour un morceau, qui ne le rend pas
+  avant que le tampon du lecteur soit presque vide, qui échoue, qui est pleine ou qui rend autre chose que ce qui a été écrit (chaque
+  morceau a une somme de contrôle) est abandonnée pour le reste du film ; ce qu'elle contenait est redemandé au fournisseur
+  pendant que la mémoire se joue. Après un échec, elle n'est pas réessayée avant la fermeture du lecteur.
+- **Une carte retirée** : dès qu'Android l'annonce, le fichier est fermé (Android arrête les applications qui en gardent
+  un ouvert) et le film continue.
+- **Effacé** à la fermeture du film, derrière l'application et après 30 minutes de pause. Le fichier garde son nom tant qu'il
+  est ouvert : le système de fichiers d'une carte ne rend pas la place d'un fichier sans nom après une coupure de courant. Ce
+  qu'a laissé une application arrêtée brusquement est effacé à la prochaine utilisation de la carte, ou à l'ouverture des Réglages.
+
 ## Ce qu'elle dit
 
-[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs` et `reserveMb` dans `stats`, `readAhead.cut` pour chaque coupure
+[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs`, `reserveMb` et les champs de la carte dans `stats`, `readAhead.cut` pour chaque coupure
 non vue, et `readAhead.low` quand il reste moins de 8 s, avec la raison : `SLOW` (quand il répond, le fournisseur envoie moins
 que ce que le film demande : aucune réserve ne tient) ou `CUTS` (il envoie assez, mais s'absente trop longtemps). Le rapport du
-lecteur dit la même chose.
+lecteur dit la même chose, et quand la carte commence à servir ou est abandonnée. Aucun des deux ne contient le nom, l'identifiant
+ni le chemin de la carte.
 
 ## Sur Apple
 

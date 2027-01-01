@@ -198,6 +198,13 @@ class DiagnosticsPrivacyTest {
         player.attach(exoPlayer)
         player.opened(request, 0, url, 1_000)
         player.statsLine(Player.STATE_READY, true, 1_000, 31_000, true)
+        for (loss in com.markedoe.ondo.player.ReadAhead.CardLoss.entries + null) {
+            player.reserve = com.markedoe.ondo.player.ReadAhead.State(
+                0, 0, 0, 1, 0, 0, 0, 0, 0, connected = true, complete = false, filmBytesPerSecond = null,
+                card = com.markedoe.ondo.player.ReadAhead.State.Card(loss == null, 64L shl 20, 128L shl 20, 180, loss),
+            )
+            player.statsLine(Player.STATE_READY, true, 1_000, 31_000, true)
+        }
         player.onPlaybackStateChanged(time, Player.STATE_BUFFERING)
         player.onIsLoadingChanged(time, true)
         player.onIsLoadingChanged(time, false)
@@ -253,6 +260,7 @@ class DiagnosticsPrivacyTest {
             fun moment(second: Long) = com.markedoe.ondo.player.ReadAhead.State(
                 aheadBytes = 0, aheadMs = 0, memoryBytes = 0, requests = 2, hiddenCuts = 1, shownCuts = 0, lastWaitMs = 900,
                 receivedBytes = second * 1_000, readingMs = second * 1_000, connected = true, complete = false, filmBytesPerSecond = 1_000_000,
+                card = com.markedoe.ondo.player.ReadAhead.State.Card(used = second < 9, 64L shl 20, 128L shl 20, 180, com.markedoe.ondo.player.ReadAhead.CardLoss.EJECTED.takeIf { second >= 9 }),
             )
             for (second in 0L..40) sample(second * 1_000, moment(second), 0)
         }

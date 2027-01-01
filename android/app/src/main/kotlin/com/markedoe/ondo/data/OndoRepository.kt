@@ -1794,6 +1794,8 @@ class OndoRepository(
 
     fun setMatchFrameRate(match: Boolean) = updateSettings { it.copy(matchFrameRate = match) }
 
+    fun setReserveOnCard(use: Boolean) = updateSettings { it.copy(reserveOnCard = use) }
+
     fun setAutoRefreshHours(hours: Int) = updateSettings { it.copy(autoRefreshHours = hours) }
 
     /** Older than the viewer's choice of automatic refresh (never, with "only when asked"). */
@@ -2945,6 +2947,7 @@ class OndoRepository(
             liveBuffer = state.settings.liveBuffer,
             vodBuffer = state.settings.vodBuffer,
             matchFrameRate = state.settings.matchFrameRate,
+            reserveOnCard = state.settings.reserveOnCard,
             channelId = channel.id,
             replayStart = start,
         )
@@ -3005,6 +3008,7 @@ class OndoRepository(
             liveBuffer = _state.value.settings.liveBuffer,
             vodBuffer = _state.value.settings.vodBuffer,
             matchFrameRate = _state.value.settings.matchFrameRate,
+            reserveOnCard = _state.value.settings.reserveOnCard,
         )
     }
 

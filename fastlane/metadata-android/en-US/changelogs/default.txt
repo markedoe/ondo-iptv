@@ -1,7 +1,9 @@
-• Subtitle sync: shift subtitles that come early or late, in the player
+• Films read much further ahead: a provider's cuts show less
+• Option on TV boxes up to Android 11: match the film's frame rate
+• Option: film reserve on a microSD card (wears it out)
+• Subtitle sync in the player
 • With TMDb, overviews in your language
-• A frozen film or channel starts again by itself. On a slow source, you choose: wait or change version
+• A frozen film or channel restarts by itself; on a slow source, you choose
 • Nothing refreshes while you watch
-• On TV, Home, Movies and Series scroll more smoothly
-• Home's carousel changes every day, titles not shown yet first
-• Home's carousel can be hidden (Settings, Row order)
+• On TV, smoother scrolling
+• Home's carousel changes every day and can be hidden (Settings, Row order)

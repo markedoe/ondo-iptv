@@ -1,7 +1,9 @@
-• Sincronização das legendas: ajuste no player as que chegam antes ou depois
+• Filmes lidos com muito mais antecedência: as interrupções aparecem menos
+• Opção em TVs até o Android 11: ajustar à taxa de quadros do filme
+• Opção: reserva dos filmes em um microSD (desgasta o cartão)
+• Ajuste das legendas no player
 • Com o TMDb, sinopses no seu idioma
-• Um filme ou canal congelado volta sozinho. Se a fonte está lenta, você escolhe: esperar ou trocar de versão
+• O que congela volta sozinho; fonte lenta: você escolhe
 • Nada é atualizado enquanto você assiste
-• Na TV, Início, Filmes e Séries rolam com mais fluidez
-• O carrossel muda todos os dias: primeiro, títulos ainda não mostrados
-• O carrossel pode ser ocultado (Configurações, Ordem das fileiras)
+• Na TV, mais fluidez
+• O carrossel muda todo dia e pode ser ocultado (Configurações, Ordem das fileiras)
