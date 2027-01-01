@@ -137,8 +137,8 @@ internal class SoundClock(
             check(saidUs, now)
         } else {
             val isAhead = saidUs - limitUs > AHEAD_US
-            // What came out while it paused; and what the limit gained before is not kept for ever.
-            if (isResumed && !isAhead) limitUs = limitUs.coerceIn(saidUs, saidUs + AHEAD_US)
+            // What came out while it paused.
+            if (isResumed && !isAhead) limitUs = maxOf(limitUs, saidUs)
             isResumed = false
             // At the end of the film, Media3 counts the time itself.
             if (isAhead && !isStopped) meet(saidUs, now) else heardUs = saidUs
@@ -183,6 +183,8 @@ internal class SoundClock(
         hasUsedStamp = false
         lastCountUs = NONE
         metUs = playedUs
+        // It may have gone ahead a little before it was known. Going back, the renderer holds its clock until then.
+        heardUs = minOf(heardUs, limitUs)
         poll(now)
         if (diagnostics().isOn) {
             met = arrayOf(
