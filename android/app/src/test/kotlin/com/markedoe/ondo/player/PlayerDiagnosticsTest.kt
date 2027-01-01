@@ -123,6 +123,20 @@ class PlayerDiagnosticsTest {
             assertTrue(it, it.contains("\"receivedBps\":0") && it.contains("\"loadingMs\":200") && it.contains("\"loads\":1"))
             assertTrue(it, it.contains("\"bandwidthBps\":24000000"))
         }
+        // A film's reserve, and the card of a viewer who turned it on: what it did, and nothing that names it.
+        val card = ReadAhead.State.Card(used = false, 0, 0, 0, null)
+        val reserve = ReadAhead.State(0, 0, 40L shl 20, 1, 0, 0, 0, 0, 0, connected = true, complete = false, filmBytesPerSecond = null)
+        for ((held, word) in listOf(
+            null to "OFF", card to "WAITING", card.copy(used = true, bytes = 64L shl 20, writtenBytes = 128L shl 20, slowestWriteMs = 180) to "USED",
+            card.copy(loss = ReadAhead.CardLoss.EJECTED) to "EJECTED",
+        )) {
+            diagnostics.reserve = reserve.copy(card = held)
+            line().let {
+                assertTrue(it, it.contains("\"card\":\"$word\""))
+                assertEquals(it, held != null, it.contains("cardMb"))
+                if (word == "USED") assertTrue(it, it.contains("\"cardMb\":64") && it.contains("\"cardWrittenMb\":128") && it.contains("\"cardSlowestWriteMs\":180"))
+            }
+        }
     }
 
     @Test

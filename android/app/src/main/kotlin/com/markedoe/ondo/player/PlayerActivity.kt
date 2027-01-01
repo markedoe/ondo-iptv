@@ -1608,6 +1608,25 @@ class PlayerActivity : ComponentActivity() {
 
     /** What is read of a film ahead of the player, so that a cut of its provider does not stop it (docs/READ-AHEAD.md). */
     private val readAhead by lazy { ReadAhead(DeviceReserve(applicationContext)) { FilmConnection(it, filmIdentity) } }
+
+    /** The storage [request] was made with, unless the viewer turned it off or chose another since (from a small window). */
+    private fun chosenStorage(): String? = request.reserveStorage?.takeIf {
+        val state = (application as OndoApplication).repository.state.value
+        !state.isReady || state.settings.reserveStorage == it
+    }
+
+    private var storageWatch: kotlinx.coroutines.Job? = null
+
+    /** The storage the reserve goes on on, for a viewer who chose one: left, and the file erased, as soon as it no longer is. */
+    private fun useChosenStorage() {
+        val chosen = chosenStorage()
+        readAhead.keepOnCard(chosen?.let { ExternalReserve(applicationContext, it) })
+        if (chosen == null || storageWatch != null) return
+        storageWatch = lifecycleScope.launch {
+            (application as OndoApplication).repository.state.collect { if (chosenStorage() == null) readAhead.keepOnCard(null) }
+        }
+    }
+
     private val readAheadWatch by lazy { ReadAheadWatch(diagnosticsSink) { reporter.note(it) } }
 
     private fun watchReserve(exoPlayer: ExoPlayer) {
@@ -1836,6 +1855,7 @@ class PlayerActivity : ComponentActivity() {
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
         // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
         val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
+        useChosenStorage()
         readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive }, keepReserve)
         player?.apply {
             if (request.isLive || startMs <= 0) setMediaItem(item) else setMediaItem(item, startMs)

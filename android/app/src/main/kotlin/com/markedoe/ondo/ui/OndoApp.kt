@@ -1237,7 +1237,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
     val television = isTelevision()
     val canRate = remember(context, television) { !television || context.canOpenStoreListing() }
     val ui = UiMappers.settings(state, appVersion(), syncDevices) { isXtream -> if (isXtream) xtream else m3u }
-        .copy(tips = tips, canRate = canRate, canMatchFrameRate = com.markedoe.ondo.player.FrameRateMatching.choosesMode(television))
+        .copy(tips = tips, canRate = canRate, canMatchFrameRate = com.markedoe.ondo.player.FrameRateMatching.choosesMode(television), cardStorage = rememberCardStorage(state.settings.reserveStorage))
     val actions = SettingsActions(
             onBack = { navController.leavePage() },
             onAddPlaylist = { navController.navigate(Routes.AddPlaylist) },
@@ -1254,6 +1254,7 @@ private fun SettingsDestination(viewModel: OndoViewModel, navController: NavHost
             onAutoRefresh = viewModel::setAutoRefreshHours,
             onVodBuffer = viewModel::setVodBuffer,
             onMatchFrameRate = viewModel::setMatchFrameRate,
+            onReserveStorage = viewModel::setReserveStorage,
             onAudioLanguage = viewModel::setAudioLanguage,
             onSubtitleLanguage = viewModel::setSubtitleLanguage,
             onCategories = { navController.navigate(Routes.Categories()) },

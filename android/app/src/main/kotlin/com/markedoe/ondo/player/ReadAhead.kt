@@ -142,7 +142,46 @@ internal class ReadAhead(
 
     private var worker: Thread? = null
 
-    private class Held(val piece: ReservePiece, val start: Long, val generation: Int) {
+    // The card, when the viewer asked for it ([keepOnCard]); all of this stays as it is otherwise.
+    private var card: ReserveCard? = null
+    private var cardThread: Thread? = null
+
+    /** The [cardRound] it serves: a card that no longer answers may hold it past its film. */
+    private var cardThreadRound = 0
+
+    /** Moves when the card's file must go: the film closes, the app is behind, the player rests. */
+    private var cardRound = 0
+    private var cardOpen = false
+    private var cardLoss: CardLoss? = null
+
+    /** The places of the file, each of a piece, taken in turn: a card is written in order. */
+    private var slots = BooleanArray(0)
+    private var nextSlot = 0
+
+    /** The pieces that are on the card only, all ahead of the player; and whether one is on its way back. */
+    private var onCard = 0
+    private var loading = 0
+
+    /** What was read past the card's pieces when the card was left: it joins the rest once those are read again. */
+    private val later = mutableListOf<Held>()
+
+    /** The server gives this film from the middle, or says it can: what a card loses is to be had again. */
+    private var takesUp = false
+    private var jumpedAt = 0L
+    private var cardSince = 0L
+    private var cardWritten = 0L
+    private var slowestWriteMs = 0L
+
+    /** Why the card was left: none there, no room on it, too slow, in error, taken out, or the device short of memory. */
+    enum class CardLoss { ABSENT, FULL, SLOW, FAILED, EJECTED, MEMORY }
+
+    /** [memory]: null while it is on the card only, in [slot]. */
+    private class Held(@Volatile var memory: ReservePiece?, val start: Long, val generation: Int) {
+        /** Counts its goings and comings: what was read of its memory meanwhile may be another piece's. */
+        @Volatile var moves = 0
+        var slot = NO_SLOT
+        var checksum = 0L
+
         @Volatile var size = 0
         val end: Long get() = start + size
     }
@@ -165,7 +204,25 @@ internal class ReadAhead(
         val connected: Boolean,
         val complete: Boolean,
         val filmBytesPerSecond: Long?,
-    )
+        /** Null when the viewer did not ask for it. */
+        val card: Card? = null,
+    ) {
+        data class Card(
+            /** A file is open on it. */
+            val used: Boolean,
+            val bytes: Long,
+            val writtenBytes: Long,
+            /** The longest it took to write a piece. */
+            val slowestWriteMs: Long,
+            val loss: CardLoss?,
+        )
+    }
+
+    /** What the next film may use once its memory is full; null, as at first: memory alone. */
+    fun keepOnCard(card: ReserveCard?) = lock.withLock {
+        if (card == null && this.card != null) loseCard(CardLoss.ABSENT)
+        this.card = card
+    }
 
     /**
      * What plays from now on: a film's address, or null for what has no reserve. The one before is let go of. The same film
@@ -181,6 +238,7 @@ internal class ReadAhead(
             room = UNKNOWN
             cuts = 0
             resumes = false
+            takesUp = false
             requests = 0
             hiddenCuts = 0
             shownCuts = 0
@@ -189,6 +247,10 @@ internal class ReadAhead(
             readingMs = 0
             filmRate = null
             bufferBytes = null
+            cardWritten = 0
+            slowestWriteMs = 0
+            // Each film tries it again, unless it failed.
+            if (cardLoss != CardLoss.FAILED) cardLoss = null
         }
         if (keep) openAgain() else stale = true
     }
@@ -211,7 +273,10 @@ internal class ReadAhead(
      */
     fun suspend(behind: Boolean) = lock.withLock {
         suspended = behind
-        if (behind) giveBack()
+        if (behind) {
+            cardRound++
+            giveBack()
+        }
         changed.signalAll()
     }
 
@@ -237,6 +302,11 @@ internal class ReadAhead(
         bufferBytes = filmRate?.let { it * bufferedMs / 1_000 }
         // A server that says nothing for long, mid-film: another connection does better than waiting for its time limit.
         if (readingSince > 0 && now() - readingSince > scaled(SILENT_MS) && end > wanted) abort()
+        if (card != null) {
+            leaveStuckCard()
+            // What may go to the card depends on the buffer.
+            changed.signalAll()
+        }
         state()
     }
 
@@ -255,6 +325,7 @@ internal class ReadAhead(
             connected = stream != null && streamGeneration == generation && fault == null,
             complete = ended,
             filmBytesPerSecond = filmRate,
+            card = if (card == null) null else State.Card(cardOpen, onCard.toLong() * ReservePiece.SIZE, cardWritten, slowestWriteMs, cardLoss),
         )
     }
 
@@ -294,11 +365,14 @@ internal class ReadAhead(
             while (true) {
                 val from = answered { held(this, position, last) } ?: return C.RESULT_END_OF_INPUT
                 last = from
+                val moves = from.moves
+                // On its way to the card since: it is waited for again.
+                val memory = from.memory ?: continue
                 val at = (position - from.start).toInt()
                 val count = minOf(length, from.size - at)
-                val error = runCatching { from.piece.read(at, buffer, offset, count) }.exceptionOrNull()
+                val error = runCatching { memory.read(at, buffer, offset, count) }.exceptionOrNull()
                 // Let go of meanwhile (the app left the screen): it is read again once it is back.
-                if (!played(this, from, position + count)) continue
+                if (!played(this, from, moves, position + count)) continue
                 if (error != null) throw error.asIo()
                 position += count
                 delivered(count)
@@ -336,6 +410,7 @@ internal class ReadAhead(
     private fun openAt(source: Source, dataSpec: DataSpec): Long {
         val position = dataSpec.position
         val start = pieces.firstOrNull()?.start ?: end
+        jumpedAt = now()
         source.spec = dataSpec
         source.opening = if (again && !stale && spec != null && !asked && total != UNKNOWN && position !in start..end) {
             openings.firstOrNull { position >= it.first().start && position < it.last().end }
@@ -393,6 +468,7 @@ internal class ReadAhead(
     /** The piece that has the byte at [position], waited for; null at the end of the film. */
     private fun held(source: Source, position: Long, last: Held?): Held? {
         val until = now() + scaled(OPENING_MS)
+        var waitedSince = 0L
         while (true) {
             if (owner !== source || closed) throw IOException("The reserve is gone")
             val opening = source.opening
@@ -416,8 +492,25 @@ internal class ReadAhead(
                 continue
             }
             if (position < end) {
-                last?.takeIf { it.generation == generation && position < it.end && position >= it.start }?.let { return it }
-                return pieces.firstOrNull { position < it.end && position >= it.start } ?: throw IOException("The reserve is gone")
+                last?.takeIf { it.generation == generation && it.memory != null && position < it.end && position >= it.start }?.let { return it }
+                val there = pieces.firstOrNull { position < it.end && position >= it.start } ?: throw IOException("The reserve is gone")
+                if (there.memory != null) return there
+                // On the card only: read back at once, or asked of the provider.
+                val now = now()
+                if (waitedSince == 0L) waitedSince = now
+                val jumped = now - jumpedAt < scaled(CARD_JUMP_MS)
+                val left = waitedSince + scaled(if (jumped) CARD_WAIT_MS else cardPatienceMs()) - now
+                when {
+                    left > 0 -> {
+                        trim()
+                        changed.signalAll()
+                        changed.await(minOf(left, CARD_WAIT_MS), TimeUnit.MILLISECONDS)
+                    }
+                    // Busy with what it is given to write, as a rule: it serves again from here.
+                    jumped -> leaveCard()
+                    else -> loseCard(CardLoss.SLOW)
+                }
+                continue
             }
             if (ended) return null
             fault?.takeUnless { suspended }?.let {
@@ -436,10 +529,10 @@ internal class ReadAhead(
     }
 
     /** What was just read is the film's only if it was not let go of meanwhile: false, it is to be read again. */
-    private fun played(source: Source, from: Held, position: Long): Boolean = lock.withLock {
+    private fun played(source: Source, from: Held, moves: Int, position: Long): Boolean = lock.withLock {
         if (owner !== source) throw IOException("The reserve is gone")
         source.opening?.let { return it in openings }
-        if (from.generation != generation) return false
+        if (from.generation != generation || from.moves != moves) return false
         if (again) {
             readSince += position - wanted
             if (readSince > OPENING_PIECES * ReservePiece.SIZE) again = false
@@ -456,6 +549,7 @@ internal class ReadAhead(
         owner = null
         spec = null
         stale = false
+        cardRound++
         reset()
     }
 
@@ -486,8 +580,9 @@ internal class ReadAhead(
 
     private fun letGo() {
         generation++
-        pieces.forEach { free.addLast(it.piece) }
+        pieces.forEach(::letGoOf)
         pieces.clear()
+        dropLater()
         dropOpenings()
         end = wanted
         nextRead = 0
@@ -496,8 +591,19 @@ internal class ReadAhead(
         changed.signalAll()
     }
 
+    /** A piece that is no longer of the reserve: its memory, or its place on the card, serves another. */
+    private fun letGoOf(held: Held) {
+        held.memory?.let(free::addLast) ?: onCard--
+        if (held.slot != NO_SLOT) slots[held.slot] = false
+    }
+
+    private fun dropLater() {
+        later.forEach(::letGoOf)
+        later.clear()
+    }
+
     private fun dropOpenings() {
-        openings.forEach { opening -> opening.forEach { free.addLast(it.piece) } }
+        openings.forEach { opening -> opening.forEach(::letGoOf) }
         openings.clear()
     }
 
@@ -513,21 +619,28 @@ internal class ReadAhead(
     }
 
     /** Short, not there yet, and small beside the reserve. */
-    private fun canSetAside(read: List<Held>): Boolean = read.size in 1..OPENING_PIECES && total != UNKNOWN &&
+    private fun canSetAside(read: List<Held>): Boolean = read.size in 1..OPENING_PIECES && total != UNKNOWN && read.all { it.memory != null } &&
         openings.none { it.first().start <= read.first().start && it.last().end > read.first().start } &&
         openings.sumOf { it.size } + read.size <= if (room == UNKNOWN) MAX_OPENING_PIECES else minOf(MAX_OPENING_PIECES, limit() / 8)
 
     /** Pieces the player is done with go back, but for the film's first; true when one did. */
     private fun trim(): Boolean {
-        val keep = ReadAheadRules.behindBytes(limit().toLong() * ReservePiece.SIZE, bufferBytes, filmRate)
         var went = false
+        // What the player jumped over on the card is not worth reading back.
+        while (onCard > 0 && hasCardBehind()) {
+            letGoOf(pieces.removeFirst())
+            went = true
+        }
+        // With a card, its pieces need some of the memory to come back through.
+        val capacity = limit().toLong() * ReservePiece.SIZE / if (onCard > 0) 2 else 1
+        val keep = ReadAheadRules.behindBytes(capacity, bufferBytes, filmRate)
         while (pieces.size > 1 && pieces.first().end <= wanted - keep) {
             val gone = pieces.removeFirst()
             if (gone.start == 0L && canSetAside(listOf(gone))) {
                 openings += listOf(gone)
                 openingsTotal = total
             } else {
-                free.addLast(gone.piece)
+                letGoOf(gone)
             }
             went = true
         }
@@ -537,6 +650,8 @@ internal class ReadAhead(
     private fun halve() {
         if (room == UNKNOWN) return
         lower(minOf(room, allocated.toLong() * ReservePiece.SIZE) / 2)
+        dropLater()
+        if (onCard > 0 && limit() < CARD_LEAST_MEMORY) loseCard(CardLoss.MEMORY)
         trim()
     }
 
@@ -549,8 +664,8 @@ internal class ReadAhead(
     /** What is furthest ahead goes at once: the film is asked again from there when there is room. */
     private fun cutShort() {
         val most = limit()
-        if (pieces.size <= most) return
-        while (pieces.size > most && pieces.last().start > wanted) free.addLast(pieces.removeLast().piece)
+        if (inMemory() <= most) return
+        while (inMemory() > most && pieces.last().start > wanted) letGoOf(pieces.removeLast())
         end = pieces.last().end
         ended = false
         abandon()
@@ -559,6 +674,8 @@ internal class ReadAhead(
 
     /** The pieces the reserve may have; never none: a few carry the film as it comes. */
     private fun limit(): Int = maxOf((room / ReservePiece.SIZE).toInt(), LEAST_PIECES)
+
+    private fun inMemory(): Int = pieces.size - onCard + loading + later.size
 
     private fun aheadSeconds(): Long? = filmRate?.let { (end - wanted) / it }
 
@@ -569,7 +686,9 @@ internal class ReadAhead(
         if (metered && (aheadSeconds()?.let { it >= ReadAheadRules.METERED_SECONDS } ?: (end - wanted >= METERED_BYTES))) return true
         if (room == UNKNOWN || (pieces.lastOrNull()?.size ?: ReservePiece.SIZE) < ReservePiece.SIZE) return false
         if (pieces.size < LEAST_PIECES) return false
-        return pieces.size + openings.sumOf { it.size } >= limit() || (free.isEmpty() && !mayGrow)
+        // Beyond the card's pieces, only those on their way to it: the others' memory is for the ones that come back.
+        if (onCard > 0 && pieces.size - 1 - pieces.indexOfLast { it.memory == null } >= staging()) return true
+        return inMemory() + openings.sumOf { it.size } >= limit() || (free.isEmpty() && !mayGrow)
     }
 
     /**
@@ -579,6 +698,8 @@ internal class ReadAhead(
      */
     private fun letsGo(): Boolean {
         val rate = filmRate ?: return false
+        // The card makes room.
+        if (toCard() != null) return false
         return resumes && cuts >= CUTS_TO_LEARN && (end - wanted) * 2 / 3 / rate >= scaled(WORTH_CLOSING_MS) / 1_000.0
     }
 
@@ -668,6 +789,7 @@ internal class ReadAhead(
             val now = now()
             val current = stream
             val spec = spec
+            if (card != null && cardThread == null && toCard() != null) startCard()
             when {
                 closed -> return Step.End
                 current != null && streamGeneration != generation -> return Step.Hang
@@ -726,6 +848,7 @@ internal class ReadAhead(
     /** The device as it is now: its memory, whoever took it, and its network. */
     private fun check() {
         lock.withLock { checkAt = now() + scaled(CHECK_MS) }
+        lock.withLock(::leaveStuckCard)
         val pressure = told(Pressure.SHORT) { store.pressure() }
         val counts = told(false) { store.isMetered() }
         measure()
@@ -787,7 +910,7 @@ internal class ReadAhead(
     private fun newPiece(generation: Int) {
         val kept = lock.withLock { free.removeLastOrNull() }
         // The player waits for these bytes: the device is measured after them, its memory asked for then.
-        val urgent = kept == null && lock.withLock { pieces.isEmpty() && openings.sumOf { it.count { held -> held.piece is HeapPiece } } < LEAST_PIECES }
+        val urgent = kept == null && lock.withLock { pieces.isEmpty() && openings.sumOf { it.count { held -> held.memory is HeapPiece } } < LEAST_PIECES }
         if (kept == null && !urgent) measure()
         val piece = kept ?: (if (room > 0 && !urgent) store.piece() else null) ?: if (lock.withLock { pieces.size < LEAST_PIECES }) HeapPiece() else null
         lock.withLock {
@@ -830,14 +953,17 @@ internal class ReadAhead(
             lock.withLock { answeredBy(opened, placed, step) }
         } catch (error: Throwable) {
             lock.withLock {
+                // Ended from here, when the card went with what came before: no failure of the provider.
+                val ours = streamGeneration == step.generation
                 abandon()
-                if (generation == step.generation) failed(error.asIo())
+                if (ours && generation == step.generation) failed(error.asIo())
             }
         }
     }
 
     private fun answeredBy(opened: FilmStream.Opened, placed: Boolean, step: Step.Ask) {
         if (generation != step.generation) return
+        takesUp = if (step.spec.position > 0) opened.ranged else takesUp || opened.resumable
         if (asked && placed) {
             // Asked by the player, or since: it takes what the server gives, as without a reserve.
             total = opened.total
@@ -846,6 +972,9 @@ internal class ReadAhead(
             answerHeaders = opened.headers
         } else if (asked) {
             // Asked for since: once more, with what comes before passed over.
+            return abandon()
+        } else if (step.spec.position != end) {
+            // Asked before the card went with what it held: once more, from there.
             return abandon()
         } else if (!opened.ranged || opened.total == UNKNOWN || opened.total != total) {
             // The film cannot be taken up where it was: the player asks for it itself, once the rest is played.
@@ -957,13 +1086,23 @@ internal class ReadAhead(
             }
         }
         received(count)
-        step.held.piece.write(step.held.size, scratch, count)
+        // Only a full piece goes to the card.
+        step.held.memory?.write(step.held.size, scratch, count)
         lock.withLock {
             // Also when its piece went while it was written.
             if (generation != step.generation || pieces.lastOrNull() !== step.held) return
             step.held.size += count
             end += count
             sinceConnected += count
+            if (later.firstOrNull()?.start == end) {
+                // What the card had is there again: the rest was never lost, and the film is asked for after it.
+                pieces += later
+                later.clear()
+                end = pieces.last().end
+                ended = total != UNKNOWN && end >= total
+                retryAt = 0
+                abandon()
+            }
             pace(count)
             changed.signalAll()
         }
@@ -979,6 +1118,251 @@ internal class ReadAhead(
     private fun doneReading() {
         if (readingSince > 0) readingMs += now() - readingSince
         readingSince = 0
+    }
+
+    // The card: a thread of its own, that nobody waits for but the player after a jump, and then for a moment only. The
+    // pieces next to play are always in memory; those further ahead go to the card, in order, and come back in time.
+
+    private sealed interface CardStep {
+        /** The card takes this one. */
+        class Write(val held: Held, val memory: ReservePiece, val slot: Int) : CardStep
+
+        /** [memory]: where it goes back to, null when it is still to be had. */
+        class Load(val held: Held, val memory: ReservePiece?) : CardStep
+
+        object End : CardStep
+    }
+
+    private fun hasCardBehind(): Boolean {
+        for (held in pieces) {
+            if (held.end > wanted) return false
+            if (held.memory == null) return true
+        }
+        return false
+    }
+
+    /** The pieces that stay in memory, from the first. */
+    private fun front(): Int = memoryPieces() - openings.sumOf { it.size } - later.size - staging()
+
+    /** The pieces on their way to the card; fewer where the memory is small, for those next to play. */
+    private fun staging(): Int = minOf(CARD_STAGING, memoryPieces() / 4)
+
+    /** What the memory comes to: what the film may take, or what it has when the device gives no more. */
+    private fun memoryPieces(): Int = if (mayGrow) limit() else minOf(limit(), allocated)
+
+    /** The next piece for the card: the first full one after those it has, or past the front; null when it can take none. */
+    private fun toCard(): Held? {
+        if (card == null || cardLoss != null || room == UNKNOWN || memoryPieces() < CARD_LEAST_MEMORY) return null
+        // Still held by the film before, on a card that does not answer.
+        if (cardThread != null && cardThreadRound != cardRound) return null
+        // What a card loses is asked of the provider again, which must give it, and before what is in memory is played.
+        if (!takesUp || total == UNKNOWN || !coversALoss()) return null
+        if (cardOpen && slots[nextSlot]) return null
+        // The memory comes first.
+        if (onCard == 0 && (inMemory() + openings.sumOf { it.size } < memoryPieces() || pieces.last().size < ReservePiece.SIZE)) return null
+        val at = if (onCard > 0) pieces.indexOfLast { it.memory == null } + 1 else front()
+        return pieces.getOrNull(at)?.takeIf { it.size == ReservePiece.SIZE && it.start > wanted }
+    }
+
+    /** The memory ahead of the card's pieces and the player's own buffer last long enough to see that a card is stuck. */
+    private fun coversALoss(): Boolean {
+        val rate = filmRate ?: return true
+        val ahead = (front() - pieces.takeWhile { it.end <= wanted }.size).toLong() * ReservePiece.SIZE
+        return ahead + (bufferBytes ?: 0) >= rate * CARD_COVER_SECONDS
+    }
+
+    /** How long a piece may take: half of what is left to play before the card's own pieces, so less and less. */
+    private fun cardStuckMs(): Long {
+        val rate = filmRate ?: return 2 * CARD_LEAST_STUCK_MS
+        val first = pieces.firstOrNull { it.memory == null }?.start ?: end
+        return ((first - wanted + (bufferBytes ?: 0)) * 500 / rate).coerceIn(CARD_LEAST_STUCK_MS, CARD_STUCK_MS)
+    }
+
+    private fun leaveStuckCard() {
+        if (cardSince > 0 && now() - cardSince > scaled(cardStuckMs())) loseCard(CardLoss.SLOW)
+    }
+
+    /** The next piece to read back. */
+    private fun fromCard(): Held? {
+        if (onCard == 0 || inMemory() + openings.sumOf { it.size } >= limit()) return null
+        val at = pieces.indexOfFirst { it.memory == null }
+        // A player that steps back keeps some behind: two ahead come first all the same.
+        val ahead = at - pieces.count { it.end <= wanted }
+        return pieces[at].takeIf { (at < front() || ahead < 2) && (free.isNotEmpty() || mayGrow || isCardAwaited()) }
+    }
+
+    private fun startCard() {
+        val round = cardRound
+        cardThreadRound = round
+        cardThread = runCatching { thread(name = "Ondo:Card", isDaemon = true) { workOnCard(round) } }.getOrNull()
+        if (cardThread == null) loseCard(CardLoss.MEMORY)
+    }
+
+    private fun workOnCard(round: Int) {
+        var file: CardFile? = null
+        try {
+            val scratch = ByteArray(CARD_BYTES)
+            val card = lock.withLock { card.takeUnless { isCardOver(round) } } ?: return
+            file = card.open { lock.withLock { if (cardRound == round) loseCard(CardLoss.EJECTED) } }
+            val places = ((file?.room ?: 0) / ReservePiece.SIZE).toInt()
+            lock.withLock {
+                if (isCardOver(round)) return
+                if (file == null) loseCard(CardLoss.ABSENT) else if (places == 0) loseCard(CardLoss.FULL)
+                slots = BooleanArray(places)
+                nextSlot = 0
+                cardOpen = places > 0
+            }
+            while (true) {
+                when (val step = lock.withLock { nextOnCard(round) }) {
+                    CardStep.End -> return
+                    is CardStep.Write -> writeToCard(checkNotNull(file), step, round, scratch)
+                    is CardStep.Load -> loadFromCard(checkNotNull(file), step, round, scratch)
+                }
+            }
+        } catch (error: Throwable) {
+            val why = if (error is CardGoneException) CardLoss.EJECTED else runCatching { file?.whyItFails() }.getOrNull() ?: CardLoss.FAILED
+            lock.withLock { if (cardRound == round) loseCard(why) }
+        } finally {
+            runCatching { file?.close() }
+            val last = lock.withLock {
+                cardSince = 0
+                // Nothing is on it: a film that closes, the app behind, and a card that is left see to it.
+                cardOpen = false
+                cardThread = null
+                changed.signalAll()
+                worker == null
+            }
+            if (last) runCatching(::release)
+        }
+    }
+
+    private fun nextOnCard(round: Int): CardStep {
+        while (true) {
+            cardSince = 0
+            if (isCardOver(round)) return CardStep.End
+            fromCard()?.let { held ->
+                val memory = free.removeLastOrNull()
+                if (memory == null) allocated++
+                loading = 1
+                cardSince = now()
+                return CardStep.Load(held, memory)
+            }
+            toCard()?.let { held ->
+                cardSince = now()
+                return CardStep.Write(held, checkNotNull(held.memory), nextSlot)
+            }
+            changed.await()
+        }
+    }
+
+    private fun isCardOver(round: Int): Boolean = closed || cardRound != round || cardLoss != null
+
+    /** Whether the player waits for a piece of the card, which comes before any writing. */
+    private fun isCardAwaited(): Boolean = onCard > 0 && pieces.firstOrNull { it.end > wanted }?.memory == null
+
+    private fun writeToCard(file: CardFile, step: CardStep.Write, round: Int, scratch: ByteArray) {
+        val checksum = java.util.zip.CRC32()
+        val began = now()
+        fun isOff() = isCardOver(round) || step.held.generation != generation || isCardAwaited()
+        for (at in 0 until ReservePiece.SIZE step CARD_BYTES) {
+            if (lock.withLock(::isOff)) return
+            val read = runCatching { step.memory.readBeside(at, scratch, CARD_BYTES) }
+            // Given back meanwhile: no fault of the card.
+            if (read.isFailure) return
+            checksum.update(scratch, 0, CARD_BYTES)
+            file.write(step.slot.toLong() * ReservePiece.SIZE + at, scratch, CARD_BYTES)
+            lock.withLock { cardWritten += CARD_BYTES }
+        }
+        lock.withLock {
+            slowestWriteMs = maxOf(slowestWriteMs, now() - began)
+            val held = step.held
+            if (isOff() || held.start <= wanted || held !in pieces) return
+            held.slot = step.slot
+            held.checksum = checksum.value
+            // In this order: a reader takes the count first, so it never trusts memory that serves another piece.
+            held.memory = null
+            held.moves++
+            slots[step.slot] = true
+            nextSlot = (step.slot + 1) % slots.size
+            onCard++
+            free.addLast(step.memory)
+            changed.signalAll()
+        }
+    }
+
+    private fun loadFromCard(file: CardFile, step: CardStep.Load, round: Int, scratch: ByteArray) {
+        val held = step.held
+        var memory = step.memory
+        var back = false
+        try {
+            if (memory == null) memory = store.piece()
+            if (memory == null) return lock.withLock { if (isCardAwaited()) loseCard(CardLoss.MEMORY) else mayGrow = false }
+            val checksum = java.util.zip.CRC32()
+            for (at in 0 until ReservePiece.SIZE step CARD_BYTES) {
+                if (lock.withLock { isCardOver(round) || held.generation != generation }) return
+                file.read(held.slot.toLong() * ReservePiece.SIZE + at, scratch, CARD_BYTES)
+                checksum.update(scratch, 0, CARD_BYTES)
+                memory.write(at, scratch, CARD_BYTES)
+            }
+            if (checksum.value != held.checksum) throw IOException("The card gave something else back")
+            back = true
+        } finally {
+            lock.withLock {
+                loading = 0
+                when {
+                    memory == null -> allocated--
+                    back && held.memory == null && held in pieces -> {
+                        slots[held.slot] = false
+                        held.slot = NO_SLOT
+                        held.moves++
+                        held.memory = memory
+                        onCard--
+                    }
+                    else -> free.addLast(memory)
+                }
+                changed.signalAll()
+            }
+        }
+    }
+
+    /** How long the player waits for a piece of the card: as long as its own buffer covers it, then hardly. */
+    private fun cardPatienceMs(): Long {
+        val buffered = bufferBytes ?: return CARD_WAIT_MS
+        return if (buffered >= (filmRate ?: 0) * CARD_LOW_SECONDS) CARD_STUCK_MS else CARD_LOW_WAIT_MS
+    }
+
+    /** The film goes on without the card. */
+    private fun loseCard(why: CardLoss) {
+        if (cardLoss != null) return
+        cardLoss = why
+        changed.signalAll()
+        leaveCard()
+    }
+
+    /** What is in memory before the card's pieces stays, and what comes after them if it is worth one more request; the rest is asked for again. */
+    private fun leaveCard() {
+        val first = pieces.indexOfFirst { it.memory == null }
+        if (first < 0) return
+        dropLater()
+        val lost = pieces.indexOfLast { it.memory == null } + 1 - first
+        val after = pieces.size - first - lost
+        // Pieces that follow one another: what is read again ends where these begin.
+        if (after in lost..CARD_STAGING + 1 && pieces[first].start >= wanted && cardLoss != CardLoss.MEMORY) {
+            repeat(after) { later.add(0, pieces.removeLast()) }
+        }
+        while (pieces.size > first) letGoOf(pieces.removeLast())
+        end = pieces.lastOrNull()?.end ?: wanted
+        if (end < wanted) {
+            pieces.forEach(::letGoOf)
+            pieces.clear()
+            end = wanted
+        }
+        ended = false
+        restFrom = 0
+        nextRead = 0
+        if (fault == null) retryAt = 0
+        if (streamGeneration == generation) abandon()
+        abort()
     }
 
     /** Closes the connection. */
@@ -1003,6 +1387,23 @@ internal class ReadAhead(
 
         const val UNKNOWN = -1L
         const val GONE = -1
+        const val NO_SLOT = -1
+
+        /** The memory a card needs: the pieces next to play, those on their way to it ([CARD_STAGING]) and from it. */
+        const val CARD_LEAST_MEMORY = 16
+        const val CARD_STAGING = 6
+        const val CARD_BYTES = 256 * 1024
+
+        /** After a jump to a piece on the card, the provider is asked instead if it takes longer. */
+        const val CARD_WAIT_MS = 500L
+        const val CARD_JUMP_MS = 3_000L
+        const val CARD_LOW_SECONDS = 5
+        const val CARD_LOW_WAIT_MS = 100L
+        const val CARD_STUCK_MS = 5_000L
+        const val CARD_LEAST_STUCK_MS = 1_000L
+
+        /** Less than this to play ahead of the card's pieces, and nothing goes to it: it would be found stuck too late. */
+        const val CARD_COVER_SECONDS = 4
         const val READ_BYTES = 64 * 1024
 
         /** The pieces the reserve has whatever the memory: the one read, the one written, one between. */

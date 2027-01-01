@@ -167,6 +167,11 @@ class PlayerDiagnostics(
             "loads" to loads,
             "reserveMs" to reserve?.aheadMs,
             "reserveMb" to reserve?.let { it.memoryBytes shr 20 },
+            // The card of a viewer who turned it on: OFF; WAITING, the memory is enough so far; USED; or why it was left.
+            "card" to reserve?.let { Word(it.card?.run { loss?.name ?: if (used) "USED" else "WAITING" } ?: "OFF") },
+            "cardMb" to reserve?.card?.let { it.bytes shr 20 },
+            "cardWrittenMb" to reserve?.card?.let { it.writtenBytes shr 20 },
+            "cardSlowestWriteMs" to reserve?.card?.slowestWriteMs,
         )
         receivedBefore = bytes
         statsAt = now

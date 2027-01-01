@@ -1,7 +1,9 @@
-• Sincronización de subtítulos: ajusta en el reproductor los que llegan antes o después
+• Las películas se leen con mucha más antelación: los cortes se notan menos
+• Opción en TV hasta Android 11: ajustar a la cadencia de la película
+• Opción: reserva de películas en microSD o memoria USB (la desgasta)
+• Ajuste de subtítulos en el reproductor
 • Con TMDb, resúmenes en tu idioma
-• Una película o un canal congelados se reinician solos. Si la fuente va lenta, tú eliges: esperar o cambiar de versión
+• Lo congelado se reinicia solo; si la fuente va lenta, tú eliges
 • Nada se actualiza mientras ves algo
-• En la TV, Inicio, Películas y Series se desplazan con más fluidez
-• El carrusel cambia cada día: primero, títulos aún no mostrados
-• El carrusel se puede ocultar (Ajustes, Orden de las filas)
+• En la TV, más fluidez
+• El carrusel cambia cada día y se puede ocultar (Ajustes, Orden de las filas)
