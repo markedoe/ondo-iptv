@@ -1,9 +1,8 @@
+• Versions in your language, suited to your screen; resume across equal lengths
 • Films read much further ahead: a provider's cuts show less
 • Option on TV boxes up to Android 11: match the film's frame rate
 • Option: film reserve on a microSD card or USB drive (wears it out)
 • Subtitle sync in the player
-• With TMDb, overviews in your language
 • A frozen film or channel restarts by itself; on a slow source, you choose
 • Nothing refreshes while you watch
-• On TV, smoother scrolling
 • Home's carousel changes every day and can be hidden (Settings, Row order)

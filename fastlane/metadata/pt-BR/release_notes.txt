@@ -1,3 +1,4 @@
+• Um filme ou série com várias versões abre por padrão no idioma do seu perfil, na qualidade adequada à sua tela. Um filme começado em uma versão pode continuar em outra de mesma duração, com um só cartão em Filmes em andamento
 • Legendas adiantadas ou atrasadas? A sincronização das legendas do player as ajusta durante o filme, e o Ondo a guarda para esse título (arquivos de legenda e streams reproduzidos pelo mecanismo VLC)
 • Com o TMDb, as sinopses aparecem no seu idioma quando o TMDb tem uma
 • Um filme, episódio, replay ou canal que congela é reiniciado sozinho. Se não puder continuar, uma mensagem clara diz o motivo, com Tentar novamente

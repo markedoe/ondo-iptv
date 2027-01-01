@@ -1,3 +1,4 @@
+• Un film ou une série en plusieurs versions s'ouvre par défaut dans la langue de votre profil, dans la qualité adaptée à votre écran. Un film commencé dans une version peut se poursuivre dans une autre de même durée, avec une seule carte dans Films en cours
 • Sous-titres en avance ou en retard ? La synchronisation des sous-titres du lecteur les décale pendant le film, et Ondo la retient pour ce titre (fichiers de sous-titres et flux lus par le moteur VLC)
 • Avec TMDb, les résumés s'affichent dans votre langue quand TMDb en a un
 • Un film, un épisode, un replay ou une chaîne qui se fige est relancé tout seul. S'il ne peut pas reprendre, un message clair dit pourquoi, avec Réessayer

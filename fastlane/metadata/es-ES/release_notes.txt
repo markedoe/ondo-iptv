@@ -1,3 +1,4 @@
+• Una película o serie con varias versiones se abre por defecto en el idioma de tu perfil, con la calidad que conviene a tu pantalla. Una película empezada en una versión puede seguir en otra de la misma duración, con una sola tarjeta en Películas en curso
 • ¿Subtítulos adelantados o atrasados? La sincronización de subtítulos del reproductor los ajusta durante la película, y Ondo la recuerda para ese título (archivos de subtítulos y transmisiones que reproduce el motor VLC)
 • Con TMDb, los resúmenes se muestran en tu idioma cuando TMDb tiene uno
 • Una película, un episodio, un programa en diferido o un canal que se congela se reinicia solo. Si no puede continuar, un mensaje claro dice por qué, con Reintentar
