@@ -16,9 +16,11 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
+import com.markedoe.ondo.core.model.Profile
 import com.markedoe.ondo.data.AppSettings
 import com.markedoe.ondo.data.AppStore
 import com.markedoe.ondo.data.SubtitleSize
@@ -142,6 +144,60 @@ class PlayerRemoteTest {
             activity.switchTo(film)
             assertEquals(0, activity.subtitleOffsetMs)
         }
+    }
+
+    private fun switchProfile(id: String) {
+        app.repository.switchProfile(id)
+        compose.waitForIdle()
+        assertEquals(id, app.repository.state.value.activeProfile.id)
+    }
+
+    private fun historyIn(profile: String): Set<String> {
+        switchProfile(profile)
+        return app.repository.state.value.library.history.mapTo(HashSet()) { it.itemId }
+    }
+
+    /** The channels zapped to while another profile is open stay with the profile the player was opened in. */
+    @Test
+    fun channelsZappedToStayWithTheProfileThePlayerWasOpenedIn() {
+        val main = app.repository.state.value.activeProfile.id
+        val sam = requireNotNull(app.repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null)).id
+        launchChannel()
+        switchProfile(sam)
+        press(KeyEvent.KEYCODE_CHANNEL_UP)
+        banner("2  World Report")
+        assertEquals(emptySet<String>(), historyIn(sam))
+        assertEquals(setOf("c1", "c2"), historyIn(main))
+    }
+
+    /**
+     * Another profile starts a film while the player is open (picture in picture): the film is that profile's, what the
+     * player still had to keep of the one it leaves goes to the first, and the channel before is no longer gone back to.
+     */
+    @Test
+    fun aFilmAnotherProfileStartsInTheOpenPlayerIsItsOwn() {
+        val main = app.repository.state.value.activeProfile.id
+        val sam = requireNotNull(app.repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null)).id
+        val movies = app.repository.state.value.content.movies
+        launchChannel()
+        press(KeyEvent.KEYCODE_CHANNEL_UP)
+        val first = requireNotNull(app.repository.playRequest(movies[0]))
+        scenario.onActivity {
+            it.switchTo(first)
+            it.moveSubtitles(700)
+        }
+        switchProfile(sam)
+        val second = requireNotNull(app.repository.playRequest(movies[1]))
+        scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, PlayerActivity.intent(app, second)) }
+        // The banner of the channel zapped to is gone by now.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        compose.waitForIdle()
+        press(KeyEvent.KEYCODE_LAST_CHANNEL)
+        compose.onNodeWithTag("channelBanner").assertDoesNotExist()
+        assertEquals(setOf(movies[1].id), historyIn(sam))
+        assertEquals(0, app.repository.state.value.library.subtitleOffsets.size)
+        assertEquals(setOf("c1", "c2", movies[0].id), historyIn(main))
+        assertEquals(listOf(700), app.repository.state.value.library.subtitleOffsets.map { it.ms })
     }
 
     /** Holding CH+ changes channel once: each change builds a new player. */

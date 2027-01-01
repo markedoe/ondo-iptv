@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -287,6 +288,28 @@ class SharedResumeEverySurfaceTest {
         viewModel.state.first { state -> state.library.history.none { it.itemId == small.id && it.isResumable } }
         testScheduler.advanceUntilIdle()
         assertEquals(listOf(watched to 700.0), viewModel.state.value.library.history.filter { it.isResumable }.map { it.key to it.position })
+    }
+
+    /** The same, another version watched to the end meanwhile on another device, before the long press: its mark stays. */
+    @Test
+    fun aVersionWatchedToTheEndMeanwhileStaysWatched() = runTest {
+        val (repository, ready) = opened()
+        val (uhd, hd, small) = ready.state.value.content.movies
+        for (movie in listOf(hd, small, uhd)) ready.watch(repository, movie, 600.0, 6_000.0)
+        fun entry(movie: Movie) = repository.state.value.library.history.firstOrNull { it.itemId == movie.id }
+        val before = requireNotNull(repository.syncSnapshot("phone"))
+        // The grouping waits for its thread, held here.
+        val held = TestCoroutineScheduler()
+        val viewModel = OndoViewModel(repository, Labels(), computation = StandardTestDispatcher(held), minutes = flowOf(1_760_000_000_000L)).also { models += it }
+        viewModel.state.first { it.isReady }
+        UiMappers.forgetCatalogue()
+        viewModel.removeFromContinueWatching(entry(uhd)!!.key)
+        val watched = before.progress.single { it.item == hd.id }.let { it.copy(position = it.duration, watchedAt = it.watchedAt + 500) }
+        repository.mergeSync(before.copy(device = "tv", progress = listOf(watched)), "phone")
+        assertEquals("watched, before the long press", true, entry(hd)?.isFinished)
+        held.advanceUntilIdle()
+        viewModel.state.first { state -> state.library.history.none { it.itemId == small.id } }
+        assertEquals("still watched", true, entry(hd)?.isFinished)
     }
 
     private fun place(state: OndoState) = UiMappers.movieDetail(state, hd, selected = hd.id).progress?.takeIf { !it.finished }?.fraction

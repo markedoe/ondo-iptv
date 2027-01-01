@@ -978,7 +978,7 @@ class OndoRepository(
         val wasActive = state.activeProfile.id == profile.id
         val library = if (wasActive) state.library else otherLibraries[profile.id] ?: LibraryState()
         if (!wasActive) otherLibraries = otherLibraries - profile.id + (to to library)
-        if (playbackProfileId == profile.id) playbackProfileId = to
+        renamedProfiles[profile.id] = to
         val profiles = state.profiles.map { if (it.id == profile.id) renamed else it }
         val settings = state.settings.let { current ->
             current.copy(
@@ -1075,7 +1075,7 @@ class OndoRepository(
 
     /** The progress left out of digests: the item playing, saved every few seconds (docs/SYNC.md, "Transport"). */
     private fun digestLeavingOut(state: OndoState): Set<String> =
-        playingKey?.let { state.library.progress(it) }?.let { setOf(SyncKeys.progress(it)) }.orEmpty()
+        playingKey?.let { playbackLibrary(playingProfileId).progress(it) }?.let { setOf(SyncKeys.progress(it)) }.orEmpty()
 
     /** This device's digest for [state] ([SyncSnapshot.contentDigest]), worked out on [syncMerging]. */
     private suspend fun syncDigest(state: OndoState, deviceName: String?): String {
@@ -1177,14 +1177,18 @@ class OndoRepository(
     private var contentBeforeSync: SavedPlaylist? = null
     private var contentFollowsSync = false
 
-    /** The player [by] started [key] (null: something not resumable, a channel). Main thread. */
-    fun playbackStarted(key: String?, by: Any = this) {
+    /**
+     * The player [by] started [key] (null: something not resumable, a channel) for [profileId] ([PlayRequest.profileId]; null:
+     * the one that plays already, else the open one). Main thread.
+     */
+    fun playbackStarted(key: String?, by: Any = this, profileId: String? = null) {
         playerOpened(by)
         playbackBy = by
-        if (inPlayback && key == playingKey) return
+        if (inPlayback && key == playingKey && playbackOwner(profileId) == playbackOwner(null)) return
         applyParked()
         inPlayback = true
         playingKey = key
+        playingProfileId = profileId ?: playingProfileId ?: openProfileId()
         guideForTheChannel()
     }
 
@@ -1480,6 +1484,7 @@ class OndoRepository(
         applyParked()
         inPlayback = false
         playingKey = null
+        playingProfileId = null
         playbackBy = null
     }
 
@@ -1493,7 +1498,7 @@ class OndoRepository(
         val key = playingKey ?: return
         val parked = parkedProgress.remove(key) ?: return
         // In the profile the item plays in (review S5), whichever is open now.
-        updatePlaybackLibrary { current ->
+        updatePlaybackLibrary(playingProfileId) { current ->
             val stored = current.progress(key)
             val removedAt = current.syncDeleted[SyncKeys.progress(parked)]
             if ((stored != null && stored.lastWatchedAt >= parked.lastWatchedAt) || (removedAt != null && removedAt >= parked.lastWatchedAt)) current
@@ -1501,20 +1506,29 @@ class OndoRepository(
         }
     }
 
-    /**
-     * The profile the item playing (or played last) was started in: its progress goes there, whichever profile is open
-     * when it is saved (a switch, a deletion by sync while it plays). Null: the open one. Main thread.
-     */
-    private var playbackProfileId: String? = null
+    /** The profile the item playing belongs to, whichever is open (a switch in picture in picture). Null: nothing plays. Main thread. */
+    private var playingProfileId: String? = null
+
+    /** The profiles sync gave another ID, by the one they had ([renameProfile]): what plays still names that one. */
+    private val renamedProfiles = HashMap<String, String>()
 
     /**
-     * Changes the library of the profile playback belongs to ([playbackProfileId]): the open one's, another's kept at
+     * The profile a playback belongs to, from its request's [PlayRequest.profileId]: each says its own, so that a title saved
+     * as another profile's takes its place stays in its own. Null: the one of the item playing, else the open one.
+     */
+    private fun playbackOwner(profileId: String?): String {
+        val id = profileId ?: playingProfileId ?: return _state.value.activeProfile.id
+        return renamedProfiles[id] ?: id
+    }
+
+    /**
+     * Changes the library of the profile a playback belongs to ([playbackOwner]): the open one's, another's kept at
      * hand, or nothing when that profile was deleted meanwhile (never the main one's in its place).
      */
-    private fun updatePlaybackLibrary(change: (LibraryState) -> LibraryState) {
+    private fun updatePlaybackLibrary(profileId: String?, change: (LibraryState) -> LibraryState) {
         val state = _state.value
-        val id = playbackProfileId
-        if (id == null || !state.isReady || id == state.activeProfile.id) return updateLibrary(change)
+        val id = playbackOwner(profileId)
+        if (!state.isReady || id == state.activeProfile.id) return updateLibrary(change)
         val profile = state.profiles.firstOrNull { it.id == id } ?: return
         val library = change(otherLibraries[id] ?: LibraryState())
         otherLibraries = otherLibraries + (id to library)
@@ -1566,7 +1580,7 @@ class OndoRepository(
         val activeId = if (activeRemoved) Profile.DEFAULT_ID else state.activeProfile.id
         val appliedActive = applied.library(activeId) ?: state.library
         // The item playing keeps its entry in the profile it plays in: what was received for it waits until playback ends.
-        val playbackId = playbackProfileId ?: state.activeProfile.id
+        val playbackId = playbackOwner(null)
         val library = if (activeRemoved || playbackId != activeId) appliedActive else keepingPlayback(state.library, appliedActive)
         // A profile the merge left as it was (not in it) keeps its library; one deleted elsewhere goes.
         val removedIds = applied.removedProfiles.mapTo(HashSet()) { it.id }
@@ -1829,12 +1843,12 @@ class OndoRepository(
 
     /**
      * What a stream of the title known by [keys] starts with (docs/TRACKS.md): the sound and subtitles chosen for it, and
-     * the languages of the profile playback belongs to. Main thread; a look through at most [TrackMemory.MAX_TITLES].
+     * the languages of the profile playback belongs to ([PlayRequest.profileId]). Main thread; a look through at most [TrackMemory.MAX_TITLES].
      */
-    fun titleTracks(keys: List<String>): Pair<TitleTracks?, TrackDefaults?> {
-        val library = playbackLibrary()
+    fun titleTracks(keys: List<String>, profileId: String? = null): Pair<TitleTracks?, TrackDefaults?> {
+        val library = playbackLibrary(profileId)
         val state = _state.value
-        val id = playbackProfileId ?: state.activeProfile.id
+        val id = playbackOwner(profileId)
         val isMain = state.profiles.firstOrNull { it.id == id }?.isMain ?: state.activeProfile.isMain
         return TrackMemory.remembered(library.titleTracks, keys) to profileTrackDefaults(library, isMain, state.settings)
     }
@@ -1845,22 +1859,22 @@ class OndoRepository(
     /**
      * A choice made in the player while the title known by [keys] plays (its own key first): [audio] a sound track,
      * [subtitles] a subtitle track, [subtitlesOff] subtitles turned off. Kept in the library of the profile playback
-     * belongs to, on this device.
+     * belongs to ([PlayRequest.profileId]), on this device.
      */
-    fun rememberTracks(keys: List<String>, audio: TrackPick? = null, subtitles: TrackPick? = null, subtitlesOff: Boolean = false) {
+    fun rememberTracks(keys: List<String>, audio: TrackPick? = null, subtitles: TrackPick? = null, subtitlesOff: Boolean = false, profileId: String? = null) {
         if (keys.isEmpty() || (audio == null && subtitles == null && !subtitlesOff)) return
         val at = now()
-        updatePlaybackLibrary { it.copy(titleTracks = TrackMemory.remember(it.titleTracks, keys, audio, subtitles, subtitlesOff, at)) }
+        updatePlaybackLibrary(profileId) { it.copy(titleTracks = TrackMemory.remember(it.titleTracks, keys, audio, subtitles, subtitlesOff, at)) }
     }
 
     /** How far the subtitles of the stream [key] (`SubtitleOffsets.key`) were moved, in milliseconds; 0: never. */
-    fun subtitleOffset(key: String?): Int = SubtitleOffsets.of(playbackLibrary().subtitleOffsets, key)
+    fun subtitleOffset(key: String?, profileId: String? = null): Int = SubtitleOffsets.of(playbackLibrary(profileId).subtitleOffsets, key)
 
     /** The subtitles of the stream [key] moved by [ms], kept in the library of the profile playback belongs to. */
-    fun rememberSubtitleOffset(key: String, ms: Int) {
-        if (subtitleOffset(key) == ms) return
+    fun rememberSubtitleOffset(key: String, ms: Int, profileId: String? = null) {
+        if (subtitleOffset(key, profileId) == ms) return
         val at = now()
-        updatePlaybackLibrary { it.copy(subtitleOffsets = SubtitleOffsets.remember(it.subtitleOffsets, key, ms, at)) }
+        updatePlaybackLibrary(profileId) { it.copy(subtitleOffsets = SubtitleOffsets.remember(it.subtitleOffsets, key, ms, at)) }
     }
 
     /** The open profile's languages for a title nothing was chosen for (Settings, Player). */
@@ -2315,21 +2329,24 @@ class OndoRepository(
     fun togglePersonInCollection(id: String, name: String, photoUrl: String?) =
         updateCollection(id) { library -> stamp().let { time -> library.togglingInCollection(id, Favorite.person(name, photoUrl, time), time) } }
 
-    /** The library of the profile playback belongs to ([playbackProfileId]). */
-    private fun playbackLibrary(): LibraryState {
-        val id = playbackProfileId
-        return if (id == null || id == _state.value.activeProfile.id) _state.value.library else otherLibraries[id] ?: LibraryState()
+    /** The library of the profile a playback belongs to ([playbackOwner]). */
+    private fun playbackLibrary(profileId: String?): LibraryState {
+        val id = playbackOwner(profileId)
+        return if (id == _state.value.activeProfile.id) _state.value.library else otherLibraries[id] ?: LibraryState()
     }
 
-    /** [creditsStart]: where the end credits start, when the player found them in the file's chapters. */
-    fun recordProgress(key: String, position: Double, duration: Double, creditsStart: Double? = null) {
-        val finishedBefore = playbackLibrary().progress(key)?.isFinished == true
-        updatePlaybackLibrary { it.updateProgress(key, position, duration, stamp(), creditsStart) }
+    /**
+     * [creditsStart]: where the end credits start, when the player found them in the file's chapters. [profileId]: the
+     * profile the playback belongs to ([PlayRequest.profileId]).
+     */
+    fun recordProgress(key: String, position: Double, duration: Double, creditsStart: Double? = null, profileId: String? = null) {
+        val finishedBefore = playbackLibrary(profileId).progress(key)?.isFinished == true
+        updatePlaybackLibrary(profileId) { it.updateProgress(key, position, duration, stamp(), creditsStart) }
         // A film or an episode just watched to the end, once (the saves after it find it finished): the rating prompt
         // counts it (docs/RATING.md), told whether the profile it played in is a Kids one.
-        if (!finishedBefore && playbackLibrary().progress(key)?.isFinished == true) {
+        if (!finishedBefore && playbackLibrary(profileId).progress(key)?.isFinished == true) {
             val state = _state.value
-            val kids = state.profiles.firstOrNull { it.id == playbackProfileId }?.isKids ?: state.activeProfile.isKids
+            val kids = state.profiles.firstOrNull { it.id == playbackOwner(profileId) }?.isKids ?: state.activeProfile.isKids
             onTitleFinished?.invoke(key, kids)
         }
     }
@@ -2730,14 +2747,15 @@ class OndoRepository(
         return request.copy(subtitleSearch = SubtitleSearchHint.of(movie.name, movie.year, tmdbId = tmdbId), trackKeys = (request.trackKeys + versionKeys).distinct())
     }
 
-    fun playRequest(series: Series, episode: Episode): PlayRequest? {
+    /** [profileId]: the profile of what plays already, when the player goes on with this episode ([PlayRequest.profileId]). */
+    fun playRequest(series: Series, episode: Episode, profileId: String? = null): PlayRequest? {
         val playlist = _state.value.activePlaylist ?: return null
         // The episodes of the provider's details are kept as they came: the history keeps the title shown.
         val shown = _state.value.shownEpisode(series, episode)
         val item = PlaybackFactory(playlist.toCorePlaylist()).item(shown, series)
         val entry = WatchEntry(playlist.id, ItemKind.SERIES, series.id, shown.id, series.name, "${shown.code} · ${shown.title}", shown.posterUrl ?: series.coverUrl, lastWatchedAt = 0)
         val hint = SubtitleSearchHint.of(series.name, series.year, episode.season, episode.number, _state.value.seriesDetails[series.id]?.info?.tmdbId?.toIntOrNull())
-        val request = start(item, entry, fromStart = false)
+        val request = start(item, entry, fromStart = false, profileId = profileId)
         // The tracks chosen for another version of the series are this one's too, as a film's (docs/TRACKS.md). The
         // versions grouped already, never grouped here.
         val versionKeys = UiMappers.showsIfReady(_state.value).versions(series).map { "${playlist.id}|${ItemKind.SERIES.name}|${it.id}" }
@@ -2925,18 +2943,18 @@ class OndoRepository(
         return PlayingSeries(series, parts[3], seasons.sortedBy { it.number }.filter { it.episodes.isNotEmpty() })
     }
 
-    /** Where the viewer left the episode [episodeId] of [series]: null before it was played. */
-    fun episodeProgress(series: Series, episodeId: String): WatchEntry? {
-        val state = _state.value
-        val playlistId = state.activePlaylistId ?: return null
-        return state.library.progress(WatchEntry(playlistId, ItemKind.SERIES, series.id, episodeId, title = "", lastWatchedAt = 0).key)
+    /** Where the viewer ([profileId]: the profile of what plays) left the episode [episodeId] of [series]: null before it was played. */
+    fun episodeProgress(series: Series, episodeId: String, profileId: String? = null): WatchEntry? {
+        val playlistId = _state.value.activePlaylistId ?: return null
+        return playbackLibrary(profileId).progress(WatchEntry(playlistId, ItemKind.SERIES, series.id, episodeId, title = "", lastWatchedAt = 0).key)
     }
 
-    fun playRequest(channel: Channel): PlayRequest? {
+    /** [profileId]: the profile of what plays already, when the player zaps to this channel ([PlayRequest.profileId]). */
+    fun playRequest(channel: Channel, profileId: String? = null): PlayRequest? {
         val playlist = _state.value.activePlaylist ?: return null
         val item = PlaybackFactory(playlist.toCorePlaylist()).item(channel)
         val entry = WatchEntry(playlist.id, ItemKind.CHANNEL, channel.id, null, channel.name, null, channel.logoUrl, lastWatchedAt = 0)
-        return start(item, entry, fromStart = true).copy(channelId = channel.id)
+        return start(item, entry, fromStart = true, profileId = profileId).copy(channelId = channel.id)
     }
 
     /**
@@ -2963,6 +2981,7 @@ class OndoRepository(
             reserveStorage = state.settings.reserveStorage,
             channelId = channel.id,
             replayStart = start,
+            profileId = openProfileId(),
         )
     }
 
@@ -2999,18 +3018,23 @@ class OndoRepository(
         return channel to programme
     }
 
-    /** [entry] starts now: dated by [stamp] when it is kept (after the sync clock is set up, at a launch). */
-    private fun start(item: PlaybackItem, entry: WatchEntry, fromStart: Boolean, sharedStart: Double? = null): PlayRequest {
-        // A title started from the screens belongs to the profile open; the next one started in the player (an episode,
-        // a channel) to the profile the playback began in.
-        if (!inPlayback || playbackProfileId == null) playbackProfileId = _state.value.activeProfile.id.takeIf { _state.value.isReady }
-        updatePlaybackLibrary { it.recordStart(entry.copy(lastWatchedAt = stamp())) }
+    /** The profile open, once it is known: what the screens start belongs to it. */
+    private fun openProfileId(): String? = _state.value.takeIf { it.isReady }?.activeProfile?.id
+
+    /**
+     * [entry] starts now: dated by [stamp] when it is kept (after the sync clock is set up, at a launch). Started from the
+     * screens, it belongs to the open profile, whatever still plays (picture in picture); in the player (the next episode,
+     * a channel), to the one the playback began in, [profileId].
+     */
+    private fun start(item: PlaybackItem, entry: WatchEntry, fromStart: Boolean, sharedStart: Double? = null, profileId: String? = null): PlayRequest {
+        val owner = profileId ?: openProfileId()
+        updatePlaybackLibrary(owner) { it.recordStart(entry.copy(lastWatchedAt = stamp())) }
         // From another version's place: this one's from now on, also if its stream never starts.
         if (sharedStart != null && !fromStart) {
-            val length = SharedResume.length(playbackLibrary().progress(entry.key)?.duration, _state.value.movieDetails[entry.itemId]?.durationSeconds)
-            updatePlaybackLibrary { it.updateProgress(entry.key, sharedStart, length ?: 0.0, stamp()) }
+            val length = SharedResume.length(playbackLibrary(owner).progress(entry.key)?.duration, _state.value.movieDetails[entry.itemId]?.durationSeconds)
+            updatePlaybackLibrary(owner) { it.updateProgress(entry.key, sharedStart, length ?: 0.0, stamp()) }
         }
-        val known = playbackLibrary().progress(entry.key)
+        val known = playbackLibrary(owner).progress(entry.key)
         val resumeAt = when {
             fromStart -> 0L
             sharedStart != null -> (sharedStart * 1000).toLong()
@@ -3032,6 +3056,7 @@ class OndoRepository(
             vodBuffer = _state.value.settings.vodBuffer,
             matchFrameRate = _state.value.settings.matchFrameRate,
             reserveStorage = _state.value.settings.reserveStorage,
+            profileId = owner,
         )
     }
 

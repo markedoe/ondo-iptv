@@ -974,7 +974,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** What was chosen for the title playing, and the languages of the profile playback belongs to (docs/TRACKS.md). */
-    private fun titleTracks(): Pair<TitleTracks?, TrackDefaults?> = repository.titleTracks(trackKeys())
+    private fun titleTracks(): Pair<TitleTracks?, TrackDefaults?> = repository.titleTracks(trackKeys(), request.profileId)
 
     /** Where the title's tracks are kept; a request saved before it carried them, from its progress key. */
     private fun trackKeys(): List<String> = request.trackKeys.ifEmpty { listOfNotNull(TrackMemory.titleKey(request.progressKey)) }
@@ -1004,7 +1004,7 @@ class PlayerActivity : ComponentActivity() {
         val chosen = trackLearner.changed(parameters)
         if (chosen.isEmpty) return
         viewerChoseTracks = true
-        repository.rememberTracks(trackKeys(), chosen.audio, chosen.subtitles, chosen.subtitlesOff)
+        repository.rememberTracks(trackKeys(), chosen.audio, chosen.subtitles, chosen.subtitlesOff, request.profileId)
     }
 
     /** Subtitles → Subtitle sync; not on a live channel, where nothing is kept of a stream. */
@@ -1031,7 +1031,7 @@ class PlayerActivity : ComponentActivity() {
     private fun keepSubtitleOffset() {
         subtitleOffsetJob ?: return
         subtitleOffsetJob = null
-        subtitleOffsetKey?.let { repository.rememberSubtitleOffset(it, subtitleOffsetMs) }
+        subtitleOffsetKey?.let { repository.rememberSubtitleOffset(it, subtitleOffsetMs, subtitleOffsetRequest?.profileId) }
         reporter.note("subtitles: moved by $subtitleOffsetMs ms")
         diagnostics?.subtitleSync(subtitleOffsetMs, kept = false, downloaded = subtitleDownloadedShows())
     }
@@ -1043,7 +1043,7 @@ class PlayerActivity : ComponentActivity() {
         settleSubtitleOffset()
         subtitleOffsetRequest = request
         subtitleOffsetKey = key
-        subtitleOffsetMs = repository.subtitleOffset(key)
+        subtitleOffsetMs = repository.subtitleOffset(key, request.profileId)
         subtitleShift.set(subtitleOffsetMs, player)
         if (subtitleOffsetMs != 0) diagnostics?.subtitleSync(subtitleOffsetMs, kept = true, downloaded = sideLoaded != null)
     }
@@ -1284,14 +1284,14 @@ class PlayerActivity : ComponentActivity() {
     /** The programme on now, from its start, from the provider's archive. */
     private fun restartProgramme() {
         val channelId = request.channelId?.takeIf { request.isLive } ?: return
-        repository.restartRequest(channelId)?.let(::switchTo)
+        repository.restartRequest(channelId)?.let { switchTo(it.copy(profileId = request.profileId)) }
     }
 
     /** From a replay, the channel live again. */
     private fun watchLive() {
         val channelId = request.channelId?.takeIf { request.isReplay } ?: return
         val channel = repository.state.value.content.channels.firstOrNull { it.id == channelId } ?: return
-        repository.playRequest(channel)?.let(::switchTo)
+        repository.playRequest(channel, request.profileId)?.let(::switchTo)
     }
 
     /**
@@ -1308,7 +1308,7 @@ class PlayerActivity : ComponentActivity() {
         val from = LivePause.resumeFrom(livePausedAt, System.currentTimeMillis())
         livePausedAt = null
         val channelId = request.channelId ?: return false
-        val replay = from?.let { repository.pausedLiveRequest(channelId, it) } ?: return false
+        val replay = from?.let { repository.pausedLiveRequest(channelId, it) }?.copy(profileId = request.profileId) ?: return false
         reporter.note("live pause: resumed from the archive")
         lifecycleScope.launch { switchTo(replay) }
         return true
@@ -1327,7 +1327,7 @@ class PlayerActivity : ComponentActivity() {
     private fun playNextEpisode() {
         val (series, episode) = nextEpisode ?: return
         saveProgress(ended = true)
-        val next = repository.playRequest(series, episode)
+        val next = repository.playRequest(series, episode, request.profileId)
         if (next == null) {
             finish()
             return
@@ -1351,7 +1351,7 @@ class PlayerActivity : ComponentActivity() {
                 season.episodes.map { provided ->
                     // The provider's episodes as they came: one it does not name reads in the app's words.
                     val episode = names.rename(provided)
-                    val progress = repository.episodeProgress(playing.series, episode.id)
+                    val progress = repository.episodeProgress(playing.series, episode.id, request.profileId)
                     EpisodeChoice(
                         id = episode.id,
                         code = episode.code,
@@ -1374,7 +1374,7 @@ class PlayerActivity : ComponentActivity() {
         if (id == playing.episodeId) return
         val episode = playing.seasons.flatMap { it.episodes }.firstOrNull { it.id == id } ?: return
         saveProgress()
-        repository.playRequest(playing.series, episode)?.let(::switchTo)
+        repository.playRequest(playing.series, episode, request.profileId)?.let(::switchTo)
     }
 
     /** Up next as it shows near the end of an episode, until the next check of where the video is (tests). */
@@ -1834,7 +1834,7 @@ class PlayerActivity : ComponentActivity() {
             pictureTimes?.again()
         }
         // Sync leaves this item's resume point alone while it plays (a live channel has none).
-        (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
+        (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder, request.profileId)
         // A stream that starts (another title, or another address after an error): an earlier error is over.
         (application as OndoApplication).ratePrompt.playbackStarted()
         reporter.attempt(index, url)
@@ -1872,6 +1872,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val next = intent.playRequest() ?: return
+        // Another profile's playback: the channel before is not its own to go back to.
+        if (next.profileId != request.profileId) lastChannel = null
         switchTo(next)
     }
 
@@ -1948,7 +1950,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         readAhead.suspend(false)
-        if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder)
+        if (player != null) (application as OndoApplication).repository.playbackStarted(request.progressKey.takeUnless { request.isLive }, holder, request.profileId)
         // What recovery was waiting to open when the app left the screen. Resting after a long pause, nothing is, and its
         // last picture went with the screen: the controls say what is there.
         if (restingAtMs == null) recovery?.resume() else controls.show()
@@ -2176,7 +2178,7 @@ class PlayerActivity : ComponentActivity() {
     private fun playChannel(channel: Channel) {
         // The channel on now: nothing to change. From its replay, it plays live again.
         if (channel.id == request.channelId && request.isLive) return
-        val next = repository.playRequest(channel) ?: return
+        val next = repository.playRequest(channel, request.profileId) ?: return
         // Last channel goes back into a replay where it was.
         lastChannel = if (request.isReplay) request.copy(startPositionMs = player?.currentPosition ?: 0) else request
         switchTo(next)
@@ -2727,7 +2729,7 @@ class PlayerActivity : ComponentActivity() {
         // Stopped for a long pause: said as it stopped, with the chapters its tracks had.
         if (!ended && position == restingAtMs) return
         val creditsStart = CreditsChapter.start(chapters(exoPlayer.currentTracks), duration / 1000.0)
-        (application as OndoApplication).repository.recordProgress(key, position / 1000.0, duration / 1000.0, creditsStart)
+        (application as OndoApplication).repository.recordProgress(key, position / 1000.0, duration / 1000.0, creditsStart, request.profileId)
     }
 
     /**

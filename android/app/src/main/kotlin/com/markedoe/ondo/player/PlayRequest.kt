@@ -47,6 +47,11 @@ data class PlayRequest(
     val replayStart: Long? = null,
     /** What the Subtitles panel's online search looks for: a film or an episode; null for a channel. */
     val subtitleSearch: SubtitleSearchHint? = null,
+    /**
+     * The profile the playback belongs to (docs/PROFILES.md): the one open as it started from the screens; what the player
+     * starts next keeps it. Null: a request saved before it carried one.
+     */
+    val profileId: String? = null,
 ) {
     /** A channel played from its archive: its programme from the start, a past one, a live pause resumed. */
     val isReplay: Boolean get() = replayStart != null && channelId != null

@@ -12,6 +12,7 @@ import com.markedoe.ondo.core.sync.SyncProfiles
 import com.markedoe.ondo.core.sync.SyncProgress
 import com.markedoe.ondo.core.sync.SyncRows
 import com.markedoe.ondo.core.sync.SyncSnapshot
+import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.ui.Labels
 import com.markedoe.ondo.ui.UiMappers
 import java.io.File
@@ -538,6 +539,109 @@ class ProfilesTest {
         assertEquals(600.0, disk().loadLibrary().progress(key("3"))!!.position, 0.0)
     }
 
+    private fun OndoRepository.place(movieId: String) = state.value.library.progress(key(movieId))?.position
+
+    /** Plays [movieId] from the screens, as the player opens it. */
+    private fun OndoRepository.open(movieId: String): PlayRequest =
+        requireNotNull(playRequest(state.value.content.movies.first { it.id == movieId })).also { playbackStarted(it.progressKey, profileId = it.profileId) }
+
+    private fun OndoRepository.save(request: PlayRequest, position: Double) =
+        recordProgress(requireNotNull(request.progressKey), position, 6_000.0, profileId = request.profileId)
+
+    /**
+     * A film of one profile in picture in picture, another profile opened, another film started from its screens: that one
+     * is the other profile's, and the first one, saved as the second takes its place, stays in its own.
+     */
+    @Test
+    fun aFilmStartedAfterASwitchIsTheOpenProfilesAndTheOneItReplacesStaysInItsOwn() = runTest {
+        val repository = started()
+        val main = repository.state.value.activeProfile
+        watch(repository, "4", 600.0)
+        val sam = requireNotNull(repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null))
+        val first = repository.open("3")
+        repository.save(first, 1_000.0)
+        switch(repository, sam)
+        val second = requireNotNull(repository.playRequest(repository.state.value.content.movies.first { it.id == "4" }))
+        assertEquals("not where the main profile left it", 0L, second.startPositionMs)
+        // The player saves the first film as it leaves it for the second.
+        repository.save(first, 1_200.0)
+        repository.playbackStarted(second.progressKey, profileId = second.profileId)
+        repository.save(second, 2_000.0)
+        assertEquals(listOf(null, 2_000.0), listOf(repository.place("3"), repository.place("4")))
+        switch(repository, main)
+        assertEquals(listOf(1_200.0, 600.0), listOf(repository.place("3"), repository.place("4")))
+        val disk = disk()
+        assertEquals(listOf(1_200.0, 600.0), listOf("3", "4").map { disk.loadLibrary().progress(key(it))?.position })
+        assertEquals(listOf(null, 2_000.0), listOf("3", "4").map { disk.loadLibrary(sam.libraryDocumentName).progress(key(it))?.position })
+    }
+
+    /** The same film in both profiles: each keeps its own place. */
+    @Test
+    fun theSameFilmStartedByAnotherProfileKeepsBothPlaces() = runTest {
+        val repository = started()
+        val main = repository.state.value.activeProfile
+        val sam = requireNotNull(repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null))
+        switch(repository, sam)
+        watch(repository, "3", 300.0)
+        switch(repository, main)
+        val first = repository.open("3")
+        switch(repository, sam)
+        val second = requireNotNull(repository.playRequest(repository.state.value.content.movies.first { it.id == "3" }))
+        assertEquals(300_000L, second.startPositionMs)
+        repository.save(first, 1_200.0)
+        repository.playbackStarted(second.progressKey, profileId = second.profileId)
+        assertEquals(300.0, repository.place("3"))
+        switch(repository, main)
+        assertEquals(1_200.0, repository.place("3"))
+    }
+
+    /** What the player starts itself (the next episode, a channel) stays with the profile the playback began in. */
+    @Test
+    fun theNextEpisodeAndAChannelStayWithTheProfileThePlaybackBeganIn() = runTest {
+        val repository = started()
+        val main = repository.state.value.activeProfile
+        val sam = requireNotNull(repository.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null))
+        val content = repository.state.value.content
+        val series = content.series.first()
+        val playing = requireNotNull(repository.playRequest(series, series.episodes.first()))
+        repository.playbackStarted(playing.progressKey, profileId = playing.profileId)
+        switch(repository, sam)
+        val (_, episode) = requireNotNull(repository.nextEpisode(playing))
+        val next = requireNotNull(repository.playRequest(series, episode, playing.profileId))
+        repository.playbackStarted(next.progressKey, profileId = next.profileId)
+        repository.save(next, 700.0)
+        val channel = requireNotNull(repository.playRequest(content.channels.first(), next.profileId))
+        assertEquals(listOf(main.id, main.id), listOf(next.profileId, channel.profileId))
+        assertEquals(700.0, repository.episodeProgress(series, episode.id, next.profileId)!!.position, 0.0)
+        assertEquals("nothing in the open profile", emptyList<WatchEntry>(), repository.state.value.library.history)
+        switch(repository, main)
+        assertEquals(setOf(playing.progressKey, next.progressKey, channel.progressKey), repository.state.value.library.history.mapTo(HashSet()) { it.key })
+        assertEquals(700.0, repository.state.value.library.progress(next.progressKey!!)!!.position, 0.0)
+    }
+
+    /** What another device sent for the film playing waits for its end in the profile it plays in, not in the open one. */
+    @Test
+    fun syncLeavesTheFilmPlayingAloneInItsOwnProfile() = runTest {
+        val phone = device("phone")
+        val main = phone.state.value.activeProfile
+        val sam = requireNotNull(phone.addProfile("Sam", 1, Profile.INITIAL, isKids = false, pin = null))
+        val film = phone.open("3")
+        phone.save(film, 600.0)
+        val before = requireNotNull(phone.syncSnapshot("B"))
+        switch(phone, sam)
+        // Asked by Sam, its stream not open yet: the film in picture in picture still plays.
+        val second = requireNotNull(phone.playRequest(phone.state.value.content.movies.first { it.id == "4" }))
+        val later = before.progress.map { it.copy(position = 3_000.0, watchedAt = clock + 60_000) }
+        phone.mergeSync(before.copy(device = "tv", progress = later), "TV")
+        switch(phone, main)
+        assertEquals("it waits", 600.0, phone.place("3"))
+        switch(phone, sam)
+        phone.playbackStarted(second.progressKey, profileId = second.profileId)
+        assertNull("in no other profile", phone.place("3"))
+        switch(phone, main)
+        assertEquals("the film over", 3_000.0, phone.place("3"))
+    }
+
     /** S2: a profile deleted on one device while another kept watching in it later stays, with that watch. */
     @Test
     fun aProfileDeletedWhileAnotherDeviceKeptWatchingInItStays() = runTest {
@@ -606,6 +710,21 @@ class ProfilesTest {
         }
         // The phone's PIN stays on the phone.
         assertTrue(phone.state.value.profiles.single { it.id.lowercase() == kept }.isProtected)
+    }
+
+    /** The same while a film plays in the profile that takes the other device's ID: its saves follow it. */
+    @Test
+    fun aFilmPlayingInAProfileThatTakesAnotherIdKeepsSavingInIt() = runTest {
+        val made = listOf("aaaa", "bbbb").map { Profile("$it-0000", "Sam", 1, Profile.INITIAL, updatedAt = clock) }
+        val tv = device("tv", profiles = made.take(1))
+        val phone = device("phone", profiles = made.drop(1))
+        switch(phone, made[1])
+        val film = phone.open("3")
+        phone.save(film, 600.0)
+        session(tv, phone)
+        assertEquals(made[0].id, phone.state.value.activeProfile.id)
+        phone.save(film, 1_500.0)
+        assertEquals(1_500.0, phone.place("3"))
     }
 
     /** S6: a deletion in a profile learned from another device is dated when it was learned, as the main profile's. */

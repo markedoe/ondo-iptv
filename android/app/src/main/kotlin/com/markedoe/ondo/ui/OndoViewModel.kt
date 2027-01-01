@@ -1305,14 +1305,14 @@ class OndoViewModel(
             return
         }
         // The catalogue not read or not grouped yet (Home kept from the last start): the others once it is, in the background,
-        // but for one watched since, or another profile's.
+        // but for one watched since or no longer in progress (a sync brought its watched mark), or another profile's.
         val pressed = repository.removeFromContinueWatching(key)
         viewModelScope.launch {
             val read = state.first { !it.isRestoring }
             val behind = withContext(computation) { UiMappers.behindCard(read, entry) }
             val now = state.value
             if (now.activeProfile.id != current.activeProfile.id) return@launch
-            behind.filter { other -> now.library.progress(other)?.let { it.lastWatchedAt <= pressed } == true }
+            behind.filter { other -> now.library.progress(other)?.let { it.isResumable && it.lastWatchedAt <= pressed } == true }
                 .forEach { repository.removeFromContinueWatching(it) }
         }
     }
