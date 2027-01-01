@@ -134,6 +134,7 @@ internal class ReadAhead(
     /** How much was ahead when the connection was let go of, the reserve full: none opens before a third of it is left. */
     private var restFrom = 0L
     private var requests = 0
+    private var jumps = 0
     private var hiddenCuts = 0
     private var shownCuts = 0
     private var lastWaitMs = 0L
@@ -209,6 +210,8 @@ internal class ReadAhead(
         val filmBytesPerSecond: Long?,
         /** Null when the viewer did not ask for it. */
         val card: Card? = null,
+        /** The times it started from little or nothing with no fault of the provider: the film's start, a jump, a return to the app. */
+        val jumps: Int = 0,
     ) {
         data class Card(
             /** A file is open on it. */
@@ -329,6 +332,7 @@ internal class ReadAhead(
             complete = ended,
             filmBytesPerSecond = filmRate,
             card = if (card == null) null else State.Card(cardOpen, onCard.toLong() * ReservePiece.SIZE, cardWritten, slowestWriteMs, cardLoss),
+            jumps = jumps,
         )
     }
 
@@ -431,6 +435,7 @@ internal class ReadAhead(
         val connected = stream != null && streamGeneration == generation && fault == null && !asked
         val first = spec == null
         if (!first) soughtAt = jumpedAt
+        if (first || position != wanted) jumps++
         owner = source
         spec = dataSpec
         if (kept && (position < end || ended || connected)) {
@@ -578,6 +583,7 @@ internal class ReadAhead(
     private fun giveBack() {
         // All of it was there and played: that is still its end.
         val over = ended && wanted == end
+        jumps++
         letGo()
         ended = over
     }

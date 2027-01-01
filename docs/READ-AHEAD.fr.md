@@ -94,7 +94,7 @@ des transferts d'Android.
 - **Seulement avec un serveur qui donne un film à partir du milieu** : il l'a dit (`Accept-Ranges: bytes`, `Content-Range`) ou
   l'a fait. Sinon, ce que contenait une carte perdue ne pourrait pas être redemandé, et le film s'arrêterait là où il continue sans carte.
 - **Personne n'attend la carte.** Elle a son propre fil d'exécution. Après un saut vers un morceau qui est sur la carte, le
-  fournisseur est demandé à sa place au bout d'une demi-seconde. Une carte qui met pour un morceau la moitié du temps qui reste à jouer avant les siens (1 à 5 s), qui ne le rend pas
+  fournisseur est demandé à sa place au bout d'une demi-seconde. Une carte qui met pour un morceau la moitié du temps qui reste à jouer avant les siens (1 à 5 s, au moins 2 s juste après un saut), qui ne le rend pas
   avant que le tampon du lecteur soit presque vide, qui échoue, qui est pleine ou qui rend autre chose que ce qui a été écrit (chaque
   morceau a une somme de contrôle) est abandonnée pour le reste du film ; ce qu'elle contenait est redemandé au fournisseur
   pendant que la mémoire se joue ; les quelques morceaux déjà lus au-delà sont gardés s'ils sont au moins aussi nombreux. Après un échec, elle n'est pas réessayée avant la fermeture du lecteur.
@@ -106,11 +106,13 @@ des transferts d'Android.
 
 ## Ce qu'elle dit
 
-[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs`, `reserveMb` et les champs de la carte dans `stats`, `readAhead.cut` pour chaque coupure
-non vue, et `readAhead.low` quand il reste moins de 8 s, avec la raison : `SLOW` (quand il répond, le fournisseur envoie moins
-que ce que le film demande : aucune réserve ne tient) ou `CUTS` (il envoie assez, mais s'absente trop longtemps). Le rapport du
-lecteur dit la même chose, et quand la carte commence à servir ou est abandonnée. Aucun des deux ne contient le nom, l'identifiant
-ni le chemin de la carte.
+[Diagnostic en direct](DIAGNOSTICS.fr.md) : `reserveMs`, `reserveMb` et les champs de la carte dans `stats`, `readAhead.cut`
+pour chaque coupure non vue, et `readAhead.low` quand il reste moins de 8 s, avec la raison : `SLOW` (quand il répond, le
+fournisseur envoie moins que ce que le film demande : aucune réserve ne tient) ou `CUTS` (il envoie assez, mais s'absente
+trop longtemps). Après un départ ou un saut, qui vident la réserve par nature, ce n'est dit qu'une fois la réserve remplie
+de nouveau ou au bout de 20 s ; et `CUTS` seulement avec une coupure, ou du temps sans connexion, depuis ce moment et dans
+la dernière minute. Le rapport du lecteur dit la même chose, et quand la carte commence à servir ou est abandonnée. Aucun
+des deux ne contient le nom, l'identifiant ni le chemin de la carte.
 
 ## Sur Apple
 
