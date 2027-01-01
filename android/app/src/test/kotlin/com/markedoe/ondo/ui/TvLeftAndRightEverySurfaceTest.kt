@@ -391,6 +391,34 @@ class TvLeftAndRightEverySurfaceTest {
         walk("a movie's page", downs = 6)
     }
 
+    /**
+     * Up from any version's chip goes to Play (Resume), on a film's page and a series': from the last chip it went to the
+     * trailer's button, the one nearest above it. The rest of the buttons stay within reach, Left and Right.
+     */
+    @Test
+    fun upFromTheVersionsGoesToPlay() {
+        fun chips(ids: List<String>) = ids.mapIndexed { i, id -> com.markedoe.ondo.ui.screens.VersionChip(id, "Example version number $i", plays = id, members = listOf(id)) }
+        val chips = chips(listOf(Fixtures.glassCity.id, "v2", "v3", "v4"))
+        val film = UiMappers.movieDetail(Fixtures.state(), Fixtures.glassCity).copy(trailer = "dQw4w9WgXcQ", versions = chips)
+        val series = UiMappers.seriesDetail(Fixtures.state(), Fixtures.harborLights, null, null).let { it.copy(trailer = "dQw4w9WgXcQ", versions = chips(listOf(it.item.series.id, "v2", "v3", "v4"))) }
+        val shown = androidx.compose.runtime.mutableStateOf(0)
+        show(bar = false) { if (shown.value == 0) TvMovieDetailScreen(film, DetailActions()) else TvSeriesDetailScreen(series, DetailActions()) }
+        for (page in 0..1) {
+            shown.value = page
+            advance(1_000)
+            for (rights in 0..3) {
+                repeat(6) { if (!focusedIn(hasTestTag("detailPlay"))) press(Key.DirectionUp) }
+                repeat(3) { if (!focusedIn(within("versions"))) press(Key.DirectionDown) }
+                repeat(rights) { press(Key.DirectionRight) }
+                assertTrue("page $page, $rights to the right: ${name(focused("the chips"))}", focusedIn(within("versions")))
+                press(Key.DirectionUp)
+                assertTrue("page $page, Up from chip $rights: ${name(focused("the buttons"))}", focusedIn(hasTestTag("detailPlay")))
+            }
+            repeat(6) { press(Key.DirectionRight) }
+            assertTrue("page $page, the trailer's button by Right", focusedIn(hasTestTag("detailTrailer")))
+        }
+    }
+
     /** Lines of unequal lengths in one group: the end of the short one does not lead to the long one's. */
     @Test
     fun aGroupOnSeveralLines() {

@@ -514,7 +514,11 @@ private fun LazyListScope.player(
             SwitchRow(stringResource(R.string.match_frame_rate), stringResource(R.string.match_frame_rate_hint), Icons.Rounded.Movie, state.matchFrameRate, actions.onMatchFrameRate, Modifier.focusMemory("settings-matchFrameRate").testTag("matchFrameRateSwitch"))
         }
     }
-    // This profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md).
+    // This profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md). Said above the two rows: a
+    // line under the last one would stay below the screen.
+    item(key = "trackLanguagesHint") {
+        Text(stringResource(R.string.track_languages_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 640.dp).padding(vertical = 8.dp).testTag("trackLanguagesHint"))
+    }
     item(key = "audioLanguage") {
         val title = stringResource(R.string.audio_language)
         val none = stringResource(R.string.automatic)

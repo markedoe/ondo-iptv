@@ -298,6 +298,7 @@ object PictureSupportProbe {
         if (known == null) {
             background.execute {
                 // A short wait first: the first Home is drawn before the decoder list is read.
+                if (decoders != null) return@execute
                 runCatching { Thread.sleep(DECODERS_DELAY_MS) }
                 if (decoders != null) return@execute
                 val (dolbyVision, main10, uhd) = runCatching { listDecoders() }.getOrNull() ?: return@execute

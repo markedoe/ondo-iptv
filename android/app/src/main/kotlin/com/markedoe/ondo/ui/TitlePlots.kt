@@ -4,6 +4,7 @@ import com.markedoe.ondo.core.library.ShownPlot
 import com.markedoe.ondo.core.library.SteadyPlot
 import com.markedoe.ondo.core.library.TitleOverview
 import com.markedoe.ondo.core.library.TmdbLanguage
+import com.markedoe.ondo.core.model.Movie
 import com.markedoe.ondo.data.OndoState
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import java.util.Locale
@@ -18,15 +19,15 @@ import java.util.concurrent.ConcurrentHashMap
 class TitlePlots(private val kept: (OndoState, ShowcaseItem) -> TitleOverview? = { _, _ -> null }) {
     private val shown = ConcurrentHashMap<String, SteadyPlot>()
 
-    /** The text to show of [item] now. */
-    fun of(state: OndoState, item: ShowcaseItem, locale: Locale): String? =
+    /** The text to show of [item] now; the provider's is [told]'s, the version of a film its page tells of. */
+    fun of(state: OndoState, item: ShowcaseItem, locale: Locale, told: Movie? = null): String? =
         // Another playlist's title can have the same key; the text in another language is another text.
-        shown.getOrPut("${state.activePlaylistId}|${locale.toLanguageTag()}|${item.key}") { SteadyPlot() }.next(best(state, item, locale))
+        shown.getOrPut("${state.activePlaylistId}|${locale.toLanguageTag()}|${item.key}") { SteadyPlot() }.next(best(state, item, locale, told))
 
     /** The best text known of [item], whatever the screen shows now. */
-    fun best(state: OndoState, item: ShowcaseItem, locale: Locale): ShownPlot? {
+    fun best(state: OndoState, item: ShowcaseItem, locale: Locale, told: Movie? = null): ShownPlot? {
         val (details, listed) = when (item) {
-            is ShowcaseItem.MovieItem -> state.movieDetails[item.movie.id] to item.movie.plot
+            is ShowcaseItem.MovieItem -> (told ?: item.movie).let { state.movieDetails[it.id] to it.plot }
             is ShowcaseItem.SeriesItem -> state.seriesDetails[item.series.id]?.info to item.series.plot
         }
         val language = TmdbLanguage.of(locale.toLanguageTag())

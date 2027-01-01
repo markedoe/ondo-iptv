@@ -681,6 +681,7 @@ class ScreensTest {
             .copy(trackDefaults = com.markedoe.ondo.core.playback.TrackDefaults(subtitles = "en"))
         compose.setContent { OndoTheme { SettingsScreen(state, SettingsActions(onAudioLanguage = { audio += it }, onSubtitleLanguage = { subtitles += it })) } }
         compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("audioLanguageRow"))
+        compose.onNodeWithText("which version of a title plays first", substring = true).assertExists()
         compose.onNodeWithTag("audioLanguageRow").assert(hasText("Automatic")).performClick()
         compose.onNodeWithTag("languageChoice-fr").assert(hasText("French")).performClick()
         compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("subtitleLanguageRow"))

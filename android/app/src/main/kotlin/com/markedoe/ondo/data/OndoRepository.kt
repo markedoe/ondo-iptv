@@ -32,7 +32,6 @@ import com.markedoe.ondo.core.library.PlaceholderNames
 import com.markedoe.ondo.core.library.FilmVersions
 import com.markedoe.ondo.core.library.PlaybackFactory
 import com.markedoe.ondo.core.library.SeriesVersions
-import com.markedoe.ondo.core.library.VersionAspect
 import com.markedoe.ondo.core.library.VersionTag
 import com.markedoe.ondo.core.library.VersionWords
 import com.markedoe.ondo.core.library.PlaylistLoader
@@ -2804,10 +2803,10 @@ class OndoRepository(
         }
     }
 
-    private fun sourceCandidate(id: String, chip: String, tags: List<VersionTag>, sameHeaders: Boolean) = SourceCandidate(
+    private fun sourceCandidate(id: String, chip: String, tags: List<VersionTag>, language: String, sameHeaders: Boolean) = SourceCandidate(
         id = id,
         chip = chip,
-        language = tags.filter { it.aspect == VersionAspect.LANGUAGE || it.aspect == VersionAspect.SUBTITLES }.joinToString("+") { it.name },
+        language = language,
         quality = when {
             VersionTag.UHD in tags -> 4
             VersionTag.FHD in tags -> 3
@@ -2832,8 +2831,11 @@ class OndoRepository(
                 val choice = chip(id) ?: return words.standard
                 return if (choice.members.size > 1) numbered(choice.label, choice.members.indexOfFirst { it.id == id } + 1) else choice.label
             }
-            fun candidate(version: Movie) =
-                sourceCandidate(version.id, chip(version.id)?.label ?: words.standard, FilmVersions.tags(version.name, categoryName(version.categoryId)), version.headers == movie.headers)
+            val languages = versions.map { it.id }.zip(FilmVersions.languageKeys(versions, categoryName)).toMap()
+            fun candidate(version: Movie) = sourceCandidate(
+                version.id, chip(version.id)?.label ?: words.standard, FilmVersions.tags(version.name, categoryName(version.categoryId)),
+                languages[version.id].orEmpty(), version.headers == movie.headers,
+            )
             val byId = versions.associateBy { it.id }
             val others = PlaybackAlternates.of(candidate(movie), versions.map(::candidate), failing).mapNotNull { found ->
                 byId[found.id]?.let { PlaySource(it.id, label(it.id), factory.item(it).urls, found.kind) }
@@ -2860,8 +2862,11 @@ class OndoRepository(
             val choice = chip(id) ?: return words.standard
             return if (choice.members.size > 1) numbered(choice.label, choice.members.indexOfFirst { it.id == id } + 1) else choice.label
         }
-        fun candidate(show: Series, id: String, same: Episode) =
-            sourceCandidate(id, chip(show.id)?.label ?: words.standard, FilmVersions.tags(show.name, categoryName(show.categoryId)), same.headers == episode.headers)
+        val languages = versions.map { it.id }.zip(SeriesVersions.languageKeys(versions, categoryName)).toMap()
+        fun candidate(show: Series, id: String, same: Episode) = sourceCandidate(
+            id, chip(show.id)?.label ?: words.standard, FilmVersions.tags(show.name, categoryName(show.categoryId)), languages[show.id].orEmpty(),
+            same.headers == episode.headers,
+        )
         // The same season and number only, in a version that has it: an episode without a number has no twin.
         val found = LinkedHashMap<String, Pair<Series, Episode>>()
         if (episode.number > 0) {

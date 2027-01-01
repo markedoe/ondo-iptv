@@ -64,6 +64,12 @@ data class StreamSpecs(
     val dolbyVisionProfile: Int? = null,
     /** Its base layer's compatibility (`dv_bl_signal_compatibility_id`: 1 HDR10, 2 SDR, 4 HLG, 0 none); null when unknown. */
     val dolbyVisionCompatibility: Int? = null,
+    /**
+     * The languages of its sounds and of its subtitles the player read ("en", "fr"; "und" for a track that says none:
+     * `VersionLanguages.measured`); null when it did not. Never shown: what the version played first is chosen by.
+     */
+    val audioLanguages: List<String>? = null,
+    val subtitleLanguages: List<String>? = null,
 ) {
     /** Whether anything at all is known. */
     val isEmpty: Boolean
@@ -108,6 +114,8 @@ data class StreamSpecs(
             bitrate = bitrate ?: other.bitrate,
             dolbyVisionProfile = dolbyVisionProfile ?: other.dolbyVisionProfile,
             dolbyVisionCompatibility = dolbyVisionCompatibility ?: other.dolbyVisionCompatibility,
+            audioLanguages = audioLanguages ?: other.audioLanguages,
+            subtitleLanguages = subtitleLanguages ?: other.subtitleLanguages,
         )
     }
 

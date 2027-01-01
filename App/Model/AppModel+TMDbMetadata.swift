@@ -141,11 +141,11 @@ extension AppModel {
     // MARK: - What a title is about
 
     /// What `item` is about: TMDb's overview in the app's language, else the provider's text, else TMDb's English one.
-    /// Every screen that says it asks here, through `TitlePlot`.
-    func plot(of item: ShowcaseItem, details: MediaDetails?) -> ShownPlot? {
+    /// Every screen that says it asks here, through `TitlePlot`. `told`: the version of a film its page tells of.
+    func plot(of item: ShowcaseItem, details: MediaDetails?, told: Movie? = nil) -> ShownPlot? {
         let listed: String?
         switch item {
-        case .movie(let movie): listed = movie.plot
+        case .movie(let movie): listed = (told ?? movie).plot
         case .series(let series): listed = series.plot
         }
         let provider = [details?.plot, listed].compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

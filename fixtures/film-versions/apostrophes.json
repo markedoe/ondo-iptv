@@ -1,0 +1,38 @@
+{
+ "about": "Titles with their apostrophes in every form, dropped, or a space in their place (Apostrophes, docs/VERSIONS.md): each list of `same` has one title key (FilmVersions.titleKey) and makes one film of one chip; the two of each of `apart` have two keys. Invented titles only. Both cores read this file.",
+ "same": [
+  ["Don't Wake the Harbor", "Don’t Wake the Harbor", "Don‘t Wake the Harbor", "DonʼT Wake the Harbor", "Don`t Wake the Harbor", "Don´t Wake the Harbor", "Don′t Wake the Harbor", "Don＇t Wake the Harbor", "Dont Wake the Harbor", "Don t Wake the Harbor", "DON'T WAKE THE HARBOR", "FR - Dont Wake the Harbor (4K)"],
+  ["The Keeper's Lantern", "The Keeper’s Lantern", "The Keepers Lantern", "The Keeper s Lantern", "THE KEEPER'S LANTERN", "THE KEEPERS LANTERN"],
+  ["The Keepers' Lantern", "The Keepers Lantern"],
+  ["You're the Harbor", "Youre the Harbor", "You re the Harbor"],
+  ["I'm the Harbor", "Im the Harbor", "I m the Harbor"],
+  ["They'll Cross the Valley", "Theyll Cross the Valley", "They ll Cross the Valley"],
+  ["It's a Long Valley", "Its a Long Valley", "It s a Long Valley"],
+  ["L'Amour du Phare", "L’Amour du Phare", "L Amour du Phare", "LAmour du Phare", "Lamour du Phare", "L' Amour du Phare"],
+  ["L'Étoile du Phare", "L Étoile du Phare", "LÉtoile du Phare", "L'Etoile du Phare", "LEtoile du Phare"],
+  ["C'est le Phare", "Cest le Phare", "C est le Phare", "CEST LE PHARE"],
+  ["Aujourd'hui le Phare", "Aujourdhui le Phare", "Aujourd hui le Phare"],
+  ["Le Secret d'Aurélie", "Le Secret dAurélie", "Le Secret d Aurélie", "Le Secret D'Aurélie"],
+  ["Le Phare de l'Homme Gris", "Le Phare de lHomme Gris", "Le Phare de l Homme Gris"],
+  ["Ils s'aiment au Phare", "Ils s aiment au Phare"],
+  ["Le Phare d'O'Brien", "Le Phare d OBrien"],
+  ["Rock 'n' Harbor", "Rock n Harbor"]
+ ],
+ "apart": [
+  ["We'll", "Well"],
+  ["He'll Rise", "Hell Rise"],
+  ["She'll", "Shell"],
+  ["We're Here", "Were Here"],
+  ["L'Ion", "Lion"],
+  ["L'Une", "Lune"],
+  ["D'Une Rive", "Dune Rive"],
+  ["Plan S", "Plans"],
+  ["Plan T", "Plant"],
+  ["I'll", "Ill"],
+  ["L'Or Noir", "Lor Noir"],
+  ["Vitamin C", "Vitamin"],
+  ["Don Harbor", "Dont Harbor"],
+  ["The Keeper", "The Keeper's"],
+  ["Can Harbor", "Can't Harbor"]
+ ]
+}

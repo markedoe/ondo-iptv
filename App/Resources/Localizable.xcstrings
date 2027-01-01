@@ -8237,42 +8237,42 @@
         }
       }
     },
-    "For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose in the player are kept for that film or series: its next episodes start with them.": {
+    "For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose in the player are kept for that film or series: its next episodes start with them. These languages also choose which version of a title plays first.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour ce profil, quand rien n’a encore été choisi pour un film ou une série. Le son et les sous-titres choisis dans le lecteur sont gardés pour ce film ou cette série : ses épisodes suivants démarrent avec."
+            "value": "Pour ce profil, quand rien n’a encore été choisi pour un film ou une série. Le son et les sous-titres choisis dans le lecteur sont gardés pour ce film ou cette série : ses épisodes suivants démarrent avec. Ces langues choisissent aussi la version d’un titre lue en premier."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para este perfil, cuando aún no se eligió nada para una película o una serie. El audio y los subtítulos que eliges en el reproductor se guardan para esa película o serie: sus siguientes episodios empiezan con ellos."
+            "value": "Para este perfil, cuando aún no se eligió nada para una película o una serie. El audio y los subtítulos que eliges en el reproductor se guardan para esa película o serie: sus siguientes episodios empiezan con ellos. Estos idiomas también eligen qué versión de un título se reproduce primero."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para este perfil, quando nada foi escolhido ainda para um filme ou uma série. O áudio e as legendas que você escolhe no player ficam guardados para esse filme ou série: os próximos episódios começam com eles."
+            "value": "Para este perfil, quando nada foi escolhido ainda para um filme ou uma série. O áudio e as legendas que você escolhe no player ficam guardados para esse filme ou série: os próximos episódios começam com eles. Esses idiomas também escolhem qual versão de um título é reproduzida primeiro."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用于此个人资料中尚未选择过的电影或剧集。你在播放器中选择的音轨和字幕会为该电影或剧集保留：之后的剧集会沿用。"
+            "value": "用于此个人资料中尚未选择过的电影或剧集。你在播放器中选择的音轨和字幕会为该电影或剧集保留：之后的剧集会沿用。这些语言还决定一部影片先播放哪个版本。"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لهذا الملف الشخصي، عندما لم يُختر شيء بعد لفيلم أو مسلسل. يُحتفظ بالصوت والترجمة اللذين تختارهما في المشغّل لذلك الفيلم أو المسلسل: تبدأ حلقاته التالية بهما."
+            "value": "لهذا الملف الشخصي، عندما لم يُختر شيء بعد لفيلم أو مسلسل. يُحتفظ بالصوت والترجمة اللذين تختارهما في المشغّل لذلك الفيلم أو المسلسل: تبدأ حلقاته التالية بهما. تحدد هاتان اللغتان أيضًا النسخة التي تُشغَّل أولًا من العنوان."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "इस प्रोफ़ाइल के लिए, जब किसी फ़िल्म या सीरीज़ के लिए अभी कुछ नहीं चुना गया हो। प्लेयर में चुनी गई आवाज़ और सबटाइटल उस फ़िल्म या सीरीज़ के लिए रखे जाते हैं: उसके अगले एपिसोड उन्हीं से शुरू होते हैं।"
+            "value": "इस प्रोफ़ाइल के लिए, जब किसी फ़िल्म या सीरीज़ के लिए अभी कुछ नहीं चुना गया हो। प्लेयर में चुनी गई आवाज़ और सबटाइटल उस फ़िल्म या सीरीज़ के लिए रखे जाते हैं: उसके अगले एपिसोड उन्हीं से शुरू होते हैं। ये भाषाएँ यह भी तय करती हैं कि किसी टाइटल का कौन-सा संस्करण पहले चलेगा।"
           }
         }
       }
@@ -30519,6 +30519,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "पहले चलता है, क्योंकि यह देखा जा रहा है।"
+          }
+        }
+      }
+    },
+    "Plays first because it is the closest to your language.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lue en premier, car la plus proche de votre langue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se reproduce primero porque es la más cercana a tu idioma."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduzida primeiro porque é a mais próxima do seu idioma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优先播放，因为它最接近你的语言。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُشغَّل أولًا لأنها الأقرب إلى لغتك."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पहले चलता है, क्योंकि यह आपकी भाषा के सबसे करीब है।"
           }
         }
       }

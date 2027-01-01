@@ -2,7 +2,10 @@ package com.markedoe.ondo
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
@@ -74,10 +77,30 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Back in front: a playlist older than the viewer's choice is downloaded again.
         (application as OndoApplication).repository.refreshIfStale()
+        getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, Handler(Looper.getMainLooper()))
+        // Another screen may have been plugged in meanwhile; the first time, `onCreate` just read it.
+        if (left) readScreen()
+    }
+
+    /** Whether the activity was in the background since it was made. */
+    private var left = false
+
+    /** What the screen shows, for the version a title plays first ([UiMappers.pictureSupport]). */
+    private fun readScreen() {
+        UiMappers.pictureSupport = PictureSupportProbe.of(this) { UiMappers.pictureSupport = it.pictureSupport() }.pictureSupport()
+    }
+
+    /** Another screen plugged in, or its mode changed, while the app shows: read again. */
+    private val displays = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = readScreen()
+        override fun onDisplayRemoved(displayId: Int) = readScreen()
+        override fun onDisplayChanged(displayId: Int) = readScreen()
     }
 
     override fun onStop() {
         super.onStop()
+        left = true
+        getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays)
         uiRecorder?.left()
     }
 
@@ -92,7 +115,7 @@ class MainActivity : ComponentActivity() {
         repository.bootstrap()
         // The version of a film shown first suits this screen (4K by its largest mode, HDR, Dolby Vision the screen shows);
         // the decoders are read in the background.
-        UiMappers.pictureSupport = PictureSupportProbe.of(this) { UiMappers.pictureSupport = it.pictureSupport() }.pictureSupport()
+        readScreen()
         (application as OndoApplication).localSync.start()
         // The splash screen stays until the saved playlists are read (no welcome screen flash), and the saved
         // catalogue too for a moment (Home appears with its content, see keepsSplash).

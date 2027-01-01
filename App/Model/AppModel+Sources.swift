@@ -76,7 +76,7 @@ extension AppModel {
         return failing
     }
 
-    private static func sourceCandidate(id: String, chip: String, tags: [VersionTag], sameHeaders: Bool) -> SourceCandidate {
+    private static func sourceCandidate(id: String, chip: String, tags: [VersionTag], language: String, sameHeaders: Bool) -> SourceCandidate {
         let quality: Int
         if tags.contains(.uhd) {
             quality = 4
@@ -89,7 +89,6 @@ extension AppModel {
         } else {
             quality = 0
         }
-        let language = tags.filter { $0.aspect == .language || $0.aspect == .subtitles }.map { String($0.rawValue) }.joined(separator: "+")
         return SourceCandidate(id: id, chip: chip, language: language, quality: quality, sameHeaders: sameHeaders)
     }
 
@@ -111,9 +110,12 @@ extension AppModel {
             guard let choice = chip(id) else { return standard }
             return Self.sourceLabel(choice.label, place: choice.members.firstIndex { $0.id == id }, of: choice.members.count)
         }
+        let languages = Dictionary(
+            zip(versions.map(\.id), FilmVersions.languageKeys(versions, categoryName: { names[$0] })), uniquingKeysWith: { first, _ in first }
+        )
         func candidate(_ version: Movie) -> SourceCandidate {
             Self.sourceCandidate(id: version.id, chip: chip(version.id)?.label ?? standard,
-                                 tags: FilmVersions.tags(name: version.name, categoryName: names[version.categoryID]),
+                                 tags: FilmVersions.tags(name: version.name, categoryName: names[version.categoryID]), language: languages[version.id] ?? "",
                                  sameHeaders: version.headers == movie.headers)
         }
         let byID = Dictionary(versions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -141,9 +143,12 @@ extension AppModel {
             guard let choice = chip(id) else { return standard }
             return Self.sourceLabel(choice.label, place: choice.members.firstIndex { $0.id == id }, of: choice.members.count)
         }
+        let languages = Dictionary(
+            zip(versions.map(\.id), SeriesVersions.languageKeys(versions, categoryName: { names[$0] })), uniquingKeysWith: { first, _ in first }
+        )
         func candidate(_ show: Series, id: String, same: Episode) -> SourceCandidate {
             Self.sourceCandidate(id: id, chip: chip(show.id)?.label ?? standard,
-                                 tags: FilmVersions.tags(name: show.name, categoryName: names[show.categoryID]),
+                                 tags: FilmVersions.tags(name: show.name, categoryName: names[show.categoryID]), language: languages[show.id] ?? "",
                                  sameHeaders: same.headers == episode.headers)
         }
         // The same season and number only, in a version that has it: an episode without a number has no twin.

@@ -6,6 +6,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import com.markedoe.ondo.core.library.FilmVersions
+import com.markedoe.ondo.core.library.VersionLanguages
 import com.markedoe.ondo.core.library.VersionTag
 import com.markedoe.ondo.core.model.PictureRange
 import com.markedoe.ondo.core.model.StreamSpecs
@@ -125,7 +126,7 @@ internal object PlaybackMatch {
         if (shown?.atmos == true && found != null && !found.atmos) add("atmos")
         if (audio.isNotEmpty()) {
             val spoken = languages(audio)
-            val said = tags.mapNotNullTo(HashSet()) { LANGUAGES[it] }
+            val said = tags.mapNotNullTo(HashSet()) { VersionLanguages.OF_TAG[it] }
             if (said.isNotEmpty() && spoken.isEmpty()) add("languageUnknown")
             if (said.isNotEmpty() && spoken.isNotEmpty() && said.none { it in spoken }) add("language")
             if (VersionTag.MULTI in tags && audio.size < 2) add("multi")
@@ -136,11 +137,6 @@ internal object PlaybackMatch {
 
     private fun languages(tracks: List<String?>): Set<String> =
         tracks.mapNotNullTo(HashSet()) { language -> language?.substringBefore('-')?.lowercase()?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED } }
-
-    private val LANGUAGES = mapOf(
-        VersionTag.VF to "fr", VersionTag.VFF to "fr", VersionTag.VFQ to "fr", VersionTag.VFI to "fr", VersionTag.ENGLISH to "en", VersionTag.SPANISH to "es",
-        VersionTag.GERMAN to "de", VersionTag.ITALIAN to "it", VersionTag.PORTUGUESE to "pt", VersionTag.ARABIC to "ar",
-    )
 
     /** The tracks of a type that are listed, and how much of a track's name: an event holds 4 KiB. */
     private const val LISTED = 10

@@ -46,6 +46,8 @@ enum class DefaultReason {
     IN_PROGRESS,
     /** The viewer chose it last on this device. */
     CHOSEN,
+    /** It is in the viewer's language, or the nearest to it ([VersionLanguages]). */
+    LANGUAGE,
     /** It suits the screen best (4K on a 4K screen, no Dolby Vision where the screen cannot show it). */
     BEST_FOR_SCREEN,
     /** Nothing sets one apart: the first in the catalogue. */
@@ -352,8 +354,11 @@ class FilmVersions private constructor(
 
         private fun validId(movie: Movie): Int = movie.tmdbId?.takeIf { it > 0 } ?: 0
 
-        /** The title the rules compare: the provider's tags left out ([CatalogueMatcher.displayTitle]), case and accents too. */
-        fun titleKey(name: String): String = TextNormalizer.normalize(CatalogueMatcher.displayTitle(name))
+        /**
+         * The title the rules compare: the provider's tags left out ([CatalogueMatcher.displayTitle]), case, accents and
+         * the form of its apostrophes too ([Apostrophes]).
+         */
+        fun titleKey(name: String): String = Apostrophes.key(CatalogueMatcher.displayTitle(name))
 
         /** What rule A makes of two titles of one TMDb id. */
         enum class Agreement {
@@ -379,7 +384,7 @@ class FilmVersions private constructor(
             val first = a.split(' ')
             val second = b.split(' ')
             if (first.filter { isNumber(it) }.sorted() != second.filter { isNumber(it) }.sorted()) return Agreement.DIFFERENT
-            if (contentWords(a) == contentWords(b)) return Agreement.SAME
+            if (contentWords(a) == contentWords(b) || sameLetters(a, b)) return Agreement.SAME
             val (short, long) = if (first.size <= second.size) first to second else second to first
             if (long.size > short.size && long.subList(0, short.size) == short) {
                 if (long.drop(short.size).any { it in SEQUEL_WORDS }) return Agreement.DIFFERENT
@@ -465,6 +470,21 @@ class FilmVersions private constructor(
         private fun contentWords(key: String): Set<String> {
             val all = key.split(' ').toHashSet()
             return all.filterTo(HashSet()) { it !in STOP_WORDS }.ifEmpty { all }
+        }
+
+        /**
+         * The same letters, the spaces elsewhere: an apostrophe ("we ll", "well") or a hyphen one of them dropped. Only
+         * between titles of one TMDb id ([agreement]).
+         */
+        private fun sameLetters(a: String, b: String): Boolean {
+            var i = 0
+            var j = 0
+            while (true) {
+                while (i < a.length && a[i] == ' ') i++
+                while (j < b.length && b[j] == ' ') j++
+                if (i == a.length || j == b.length) return i == a.length && j == b.length
+                if (a[i++] != b[j++]) return false
+            }
         }
 
         val LATEST_YEAR = java.time.Year.now().value + 1
@@ -869,16 +889,16 @@ class FilmVersions private constructor(
          * Orchard MULTI" differ by Multilingual only).
          */
         fun labelTags(versions: List<Movie>, categoryName: (String) -> String?): List<List<VersionTag>> {
-            val shared: Set<String> = if (versions.size < 2) emptySet() else
-                versions.map { TextNormalizer.normalize(it.name).split(' ').toHashSet() }.reduce { a, b -> a.apply { retainAll(b) } }
+            val shared = sharedWords(versions)
             return versions.map { labelTags(it.name, categoryName(it.categoryId), shared) }
         }
 
+        /** The words every version's name has: its title's. */
+        private fun sharedWords(versions: List<Movie>): Set<String> = if (versions.size < 2) emptySet() else
+            versions.map { TextNormalizer.normalize(it.name).split(' ').toHashSet() }.reduce { a, b -> a.apply { retainAll(b) } }
+
         /** A copy filmed or leaked before the film's release (CAM, TS, TC, SCR, R5, WORKPRINT). */
         fun isEarlyCopy(tags: List<VersionTag>): Boolean = tags.any { it.aspect == VersionAspect.SOURCE }
-
-        /** Apostrophes as providers write them: "Director's", "Director’s" and "Directors" are one name. */
-        private const val APOSTROPHES = "'’‘ʼ`´"
 
         /**
          * A version's name as [choices] compares it: case, accents, apostrophes and punctuation left out, and the words
@@ -887,7 +907,7 @@ class FilmVersions private constructor(
          */
         fun nameKey(name: String): String {
             // A copy's marker ("CAM") is its tag, not a word of its name.
-            val written = writtenWords(name.filterNot { it in APOSTROPHES }).filter { sourceTag(it) == null }.joinToString(" ")
+            val written = writtenWords(name.filterNot(Apostrophes::isMark)).filter { sourceTag(it) == null }.joinToString(" ")
             val words = TextNormalizer.normalize(written).split(' ').filter { it.isNotEmpty() }
             // A language's code at an end only where a provider's delimiter sets it apart, as [labelTags] reads it.
             val prefix = PREFIX_CODE.containsMatchIn(name)
@@ -942,7 +962,7 @@ class FilmVersions private constructor(
             val tags = labelTags(versions, categoryName)
             val known = versions.mapIndexed { i, movie -> specs(movie.id)?.takeUnless { it.isEmpty }?.labelled(tags[i]) }
             val groups = LinkedHashMap<Triple<List<VersionTag>, String?, String>, MutableList<Int>>()
-            for (i in versions.indices) groups.getOrPut(Triple(tags[i], container(versions[i]), nameKey(versions[i].name))) { ArrayList() }.add(i)
+            for (i in versions.indices) groups.getOrPut(Triple(tags[i], container(versions[i]), nameKey(versions[i].name).replace(" ", ""))) { ArrayList() }.add(i)
             // Versions whose known specs differ (4K measured, 1080p measured) are two chips, whatever their names.
             val split = groups.values.flatMap { group -> splitBySpecs(group, known) }.sortedBy { it.first() }
             // A proper copy's chips before those of a copy filmed or leaked before release, each in catalogue order.
@@ -1107,16 +1127,35 @@ class FilmVersions private constructor(
          */
         private fun differingWords(texts: List<String>, tagsOnly: Boolean = false): List<String> {
             val split = texts.map { text -> text.split(NAME_SEPARATORS).map { it.trim('-', '.', '*', '+', '"') }.filter { it.isNotEmpty() } }
-            val common = split.map { words -> words.flatMapTo(HashSet()) { TextNormalizer.normalize(it).split(' ') } }
-                .reduceOrNull { a, b -> a.apply { retainAll(b) } } ?: emptySet()
+            val common = commonWords(split)
             return split.map { words ->
-                words.filter { word ->
+                words.filterIndexed { index, word ->
                     val parts = TextNormalizer.normalize(word).split(' ').filter { it.isNotEmpty() }
-                    parts.isNotEmpty() && !parts.all { it in common || isYear(it) || (!tagsOnly && isNoise(it)) } &&
+                    parts.isNotEmpty() && !isSplitWord(words, index, common) && !parts.all { it in common || isYear(it) || (!tagsOnly && isNoise(it)) } &&
                         (!tagsOnly || parts.all { it in common || isNoise(it) })
                 }.joinToString(" ")
             }
         }
+
+        /** The words every one of these texts has, each word's parts put together ("Don't" and "Don t" have "dont") among them. */
+        private fun commonWords(texts: List<List<String>>): Set<String> = texts.map { words ->
+            val found = HashSet<String>()
+            for ((index, word) in words.withIndex()) {
+                found.addAll(TextNormalizer.normalize(word).split(' '))
+                found.add(letters(word))
+                if (index > 0) found.add(letters(words[index - 1]) + letters(word))
+            }
+            found
+        }.reduceOrNull { a, b -> a.apply { retainAll(b) } } ?: emptySet()
+
+        /** Whether the word at [index] is one every text has, written with an apostrophe, a space or neither ("Don't", "Don t", "Dont"). */
+        private fun isSplitWord(words: List<String>, index: Int, common: Set<String>): Boolean {
+            val word = letters(words[index])
+            return word in common || index > 0 && letters(words[index - 1]) + word in common ||
+                index + 1 < words.size && word + letters(words[index + 1]) in common
+        }
+
+        private fun letters(word: String): String = TextNormalizer.normalize(word).replace(" ", "")
 
         /** A version's container in capitals ("MKV", "MP4", "HLS"): the provider's extension, else its address's. */
         fun container(movie: Movie): String? =
@@ -1127,12 +1166,11 @@ class FilmVersions private constructor(
         /** The words of each version's name that are not in every other one's, tags and years left out ("Extended Cut"). */
         private fun extraWords(versions: List<Movie>): List<String> {
             val split = versions.map { movie -> movie.name.split(NAME_SEPARATORS).map { it.trim('-', '.', '*', '+', '"') }.filter { it.isNotEmpty() } }
-            val common = split.map { words -> words.flatMapTo(HashSet()) { TextNormalizer.normalize(it).split(' ') } }
-                .reduceOrNull { a, b -> a.apply { retainAll(b) } } ?: emptySet()
+            val common = commonWords(split)
             return split.map { words ->
-                words.filter { word ->
+                words.filterIndexed { index, word ->
                     val parts = TextNormalizer.normalize(word).split(' ').filter { it.isNotEmpty() }
-                    parts.isNotEmpty() && !parts.all { it in common || isNoise(it) }
+                    parts.isNotEmpty() && !isSplitWord(words, index, common) && !parts.all { it in common || isNoise(it) }
                 }.joinToString(" ")
             }
         }
@@ -1150,34 +1188,48 @@ class FilmVersions private constructor(
         }
 
         /**
-         * How well a version suits the screen: 4K on a 4K screen, HD; Dolby Vision or HDR only where the screen shows
-         * it. Its [specs] (measured, else the provider's) before the tags of its name where they know. A Dolby Vision
-         * stream on a screen without it: its base layer where its profile has one the screen shows (8, 9: HDR10 on an
-         * HDR screen), else below the others (profile 5, or unknown: wrong colours). A copy filmed or leaked before
-         * release ([isEarlyCopy]) below every other.
+         * How well a version suits the screen. First its resolution ([resolutionFit]), which no range makes up for; of one
+         * resolution, Dolby Vision (4) or HDR (2) where the screen shows it. Below every resolution, HDR on a screen
+         * without it (-100: washed-out colours), then a Dolby Vision stream on a screen without it (-200, wrong colours:
+         * profile 5, or unknown), unless its profile has a base layer the screen shows (8, 9: HDR10 on an HDR screen), then
+         * a copy filmed or leaked before release ([isEarlyCopy]). Its [specs] (measured, else the provider's) go before the
+         * tags of its name where they know.
          */
         fun score(tags: List<VersionTag>, support: PictureSupport, specs: StreamSpecs? = null): Int {
-            var score = if (isEarlyCopy(tags)) -1_000 else 0
+            val known = specs?.takeUnless { it.isEmpty }
+            var score = resolutionFit(tags, known?.resolution, support.uhd) * 10
+            if (isEarlyCopy(tags)) score -= 1_000
             val fallback = dolbyVisionFallback(tags, specs)
             if (fallback != DolbyVisionFallback.NONE) {
                 score += when {
                     support.dolbyVision -> 4
-                    fallback != DolbyVisionFallback.BASE_LAYER -> -40
+                    fallback != DolbyVisionFallback.BASE_LAYER -> -200
                     // Profile 8.2: an SDR base layer.
                     specs?.dolbyVisionCompatibility == 2 -> 0
-                    else -> if (support.hdr) 2 else -20
+                    else -> if (support.hdr) 2 else -100
                 }
             }
-            val known = specs?.takeUnless { it.isEmpty }
             val range = known?.range
             val hdr = if (range != null) range in HDR_RANGES else VersionTag.HDR in tags
-            if (hdr) score += if (support.hdr) 2 else -20
-            val resolution = known?.resolution
-            val uhd = if (resolution != null) resolution == "4K" else VersionTag.UHD in tags
-            if (uhd) score += if (support.uhd) 8 else 1
-            val hd = if (resolution != null) resolution == "1080p" || resolution == "720p" else VersionTag.HD in tags || VersionTag.FHD in tags
-            if (hd) score += 4
+            if (hdr) score += if (support.hdr) 2 else -100
             return score
+        }
+
+        /**
+         * The place of a version's resolution, the best highest: the screen's own, then the next one down. A version that
+         * says none is most often 1080p: after one that says so, before 720p. 4K on a screen that is not ([uhd] false)
+         * comes after 720p: it brings nothing there, asks four times the network, and may not decode at all on such a
+         * device. [resolution]: the picture's known size, which no label overrules.
+         */
+        private fun resolutionFit(tags: List<VersionTag>, resolution: String?, uhd: Boolean): Int {
+            fun says(size: String, tag: VersionTag) = if (resolution != null) resolution == size else tag in tags
+            return when {
+                says("4K", VersionTag.UHD) -> if (uhd) 5 else 1
+                says("1080p", VersionTag.FHD) -> 4
+                says("720p", VersionTag.HD) -> 2
+                says("SD", VersionTag.SD) -> 0
+                else -> 3
+            }
         }
 
         private val HDR_RANGES = setOf(PictureRange.HDR10, PictureRange.HDR10_PLUS, PictureRange.HLG)
@@ -1221,8 +1273,8 @@ class FilmVersions private constructor(
 
         /**
          * The version a film's card plays and its page selects first: the one in progress ([inProgress]); else the one
-         * the viewer chose last ([chosen], most recent first); else the one that suits the screen best ([score]); else
-         * the first.
+         * the viewer chose last ([chosen], most recent first); else, of those the [viewer] understands best
+         * ([VersionLanguages]), the one that suits the screen best ([score]); else the first.
          */
         fun defaultVersion(
             versions: List<Movie>,
@@ -1230,8 +1282,9 @@ class FilmVersions private constructor(
             chosen: List<String>,
             support: PictureSupport,
             categoryName: (String) -> String?,
+            viewer: ViewerLanguage? = null,
             specs: (String) -> StreamSpecs? = { null },
-        ): Movie? = defaultChoice(versions, inProgress, chosen, support, categoryName, specs)?.first
+        ): Movie? = defaultChoice(versions, inProgress, chosen, support, categoryName, viewer, specs)?.first
 
         /** [defaultVersion] and why it is that one; null without versions. [specs]: what is known of a stream, by id. */
         fun defaultChoice(
@@ -1240,6 +1293,7 @@ class FilmVersions private constructor(
             chosen: List<String>,
             support: PictureSupport,
             categoryName: (String) -> String?,
+            viewer: ViewerLanguage? = null,
             specs: (String) -> StreamSpecs? = { null },
         ): Pair<Movie, DefaultReason>? {
             if (versions.size < 2) return versions.firstOrNull()?.let { it to DefaultReason.ONLY }
@@ -1248,18 +1302,73 @@ class FilmVersions private constructor(
                 val ids = versions.mapTo(HashSet()) { it.id }
                 chosen.firstOrNull { it in ids }?.let { id -> return versions.first { it.id == id } to DefaultReason.CHOSEN }
             }
-            var best = versions.first()
-            var bestScore = Int.MIN_VALUE
-            val scores = HashSet<Int>()
-            for (movie in versions) {
-                val score = score(tags(movie.name, categoryName(movie.categoryId)), support, specs(movie.id))
-                scores.add(score)
-                if (score > bestScore) {
-                    best = movie
-                    bestScore = score
+            val scores = versions.map { score(tags(it.name, categoryName(it.categoryId)), support, specs(it.id)) }
+            val forScreen = scores.indices.maxBy { scores[it] }
+            val reason = if (scores.toHashSet().size > 1) DefaultReason.BEST_FOR_SCREEN else DefaultReason.FIRST
+            if (viewer == null) return versions[forScreen] to reason
+            val ranks = languageRanks(versions, categoryName, specs, viewer)
+            // Whatever its language, a stream in wrong colours then a copy filmed in a cinema stay below every other.
+            val order = versions.indices.map { i ->
+                val tags = tags(versions[i].name, categoryName(versions[i].categoryId))
+                val unfit = when {
+                    isEarlyCopy(tags) -> 2
+                    !support.dolbyVision && dolbyVisionFallback(tags, specs(versions[i].id)) == DolbyVisionFallback.WRONG_COLOURS -> 1
+                    else -> 0
                 }
+                unfit * UNFIT_RANKS + ranks[i]
             }
-            return best to if (scores.size > 1) DefaultReason.BEST_FOR_SCREEN else DefaultReason.FIRST
+            val best = order.indices.minWith(compareBy<Int> { order[it] }.thenByDescending { scores[it] })
+            val byLanguage = best != forScreen || reason == DefaultReason.FIRST && ranks.toHashSet().size > 1
+            return versions[best] to if (byLanguage) DefaultReason.LANGUAGE else reason
+        }
+
+        /**
+         * What the sound and the subtitles of each of a film's [versions] are, in their order, for the sources the player
+         * offers ([com.markedoe.ondo.core.playback.SourceCandidate.language]): the languages its chip says, and the codes
+         * of those that have no chip ("NL"). Two that differ are never offered as another picture of one version.
+         */
+        fun languageKeys(versions: List<Movie>, categoryName: (String) -> String?): List<String> =
+            labelTags(versions, categoryName).mapIndexed { i, tags ->
+                val said = tags.filter { it.aspect == VersionAspect.LANGUAGE || it.aspect == VersionAspect.SUBTITLES }.map { it.name }
+                val codes = codes(versions[i].name).ifEmpty { listOfNotNull(categoryName(versions[i].categoryId)?.let(CategoryTags::tagOf)) }
+                    .filter { it.lowercase() !in EDGE_CODES && it.lowercase() !in TAG_WORDS }.mapNotNull(PlotLanguage::languageOf)
+                (said + codes).joinToString("+")
+            }
+
+        /** The tags a name starts and ends with ([CategoryTags]). */
+        private fun codes(name: String): List<String> = listOfNotNull(CategoryTags.titleTag(name), CategoryTags.trailingTag(name)).distinct()
+
+        /** More than the ranks of [VersionLanguages]. */
+        private const val UNFIT_RANKS = 10
+
+        /** How well [viewer] understands each of a film's [versions], in their order ([VersionLanguages]): the least is the best. */
+        fun languageRanks(versions: List<Movie>, categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage): List<Int> {
+            val shared = sharedWords(versions)
+            return versions.map { movie ->
+                val category = categoryName(movie.categoryId)
+                VersionLanguages.rank(
+                    name = labelTags(movie.name, null, shared),
+                    category = category?.let { labelTags("", it) }.orEmpty(),
+                    both = labelTags(movie.name, category, shared),
+                    codes = codes(movie.name).mapNotNull(PlotLanguage::languageOf),
+                    categoryCode = category?.let(CategoryTags::tagOf)?.let(PlotLanguage::languageOf),
+                    specs = specs(movie.id),
+                    viewer = viewer,
+                )
+            }
+        }
+
+        /**
+         * The version whose name, poster and description from the provider a film's page shows: [listed], unless another
+         * is in the [viewer]'s language and [listed] is not; then the first of those. The same whichever chip is picked.
+         */
+        fun told(listed: Movie, versions: List<Movie>, categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage?): Movie {
+            if (viewer == null || versions.size < 2) return listed
+            // Subtitled for the viewer, it is described in the viewer's language too.
+            val ranks = languageRanks(versions, categoryName, specs, viewer).map { maxOf(it, VersionLanguages.READABLE) }
+            val best = ranks.min()
+            val own = versions.indexOfFirst { it.id == listed.id }
+            return if (own >= 0 && ranks[own] == best) listed else versions[ranks.indexOf(best)]
         }
     }
 

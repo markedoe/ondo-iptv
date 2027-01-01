@@ -334,7 +334,7 @@ class FilmVersionsTest {
         assertEquals(vostfr, FilmVersions.defaultVersion(list, "elsewhere", listOf("gone", vostfr.id, dv.id), everything, names), "then the one chosen last")
         assertEquals(dv, FilmVersions.defaultVersion(list, null, emptyList(), everything, names), "then the best for the screen")
         assertEquals(uhd, FilmVersions.defaultVersion(list, null, emptyList(), PictureSupport(uhd = true), names), "no Dolby Vision without the screen for it")
-        assertEquals(hd, FilmVersions.defaultVersion(list, null, emptyList(), PictureSupport(), names), "HD on an HD screen")
+        assertEquals(vostfr, FilmVersions.defaultVersion(list, null, emptyList(), PictureSupport(), names), "no 4K on a screen that is not: the unlabelled one, most often 1080p, before HD")
         assertEquals(vostfr, FilmVersions.defaultVersion(listOf(vostfr, movie("Sandstorm VFF", 2021)), null, emptyList(), everything, names), "else the first")
         assertEquals(dv, FilmVersions.defaultVersion(listOf(dv), null, emptyList(), PictureSupport(), names))
         assertNull(FilmVersions.defaultVersion(emptyList(), null, emptyList(), everything, names))

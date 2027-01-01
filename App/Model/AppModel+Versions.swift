@@ -50,14 +50,15 @@ extension AppModel {
     }
 
     /// The version a series' card opens and its page shows first (`SeriesVersions.defaultVersion`, the films' rules): the
-    /// one watched last, else the one chosen last on this device, else the best for the screen, else the first.
+    /// one watched last, else the one chosen last on this device, else, of those in the viewer's language, the best for the
+    /// screen, else the first.
     func defaultVersion(of series: Series, among known: [Series]? = nil) -> Series {
         let versions = known ?? visibleVersions(of: series)
         guard versions.count > 1 else { return series }
         let names = seriesCategoryNames
         return SeriesVersions.defaultVersion(
             versions, inProgress: seriesInProgress(among: versions).first, chosen: settings.chosenSeriesVersions,
-            support: Self.pictureSupport, categoryName: { names[$0] }
+            support: pictureSupport, categoryName: { names[$0] }, viewer: viewerLanguage(.series, versions: versions.map(\.id))
         ) ?? series
     }
 
@@ -100,11 +101,13 @@ extension AppModel {
         visibleVersions(of: series).contains { isFavorite(.series, id: $0.id) }
     }
 
-    /// My List for a series: out of it, every version kept goes; into it, `series` (the version its page shows).
-    func toggleFavoriteSeries(_ series: Series) {
-        let kept = visibleVersions(of: series).filter { isFavorite(.series, id: $0.id) }
+    /// My List for a series: out of it, every version kept goes; into it, `version` (the one its page shows), else its
+    /// default version.
+    func toggleFavoriteSeries(_ series: Series, version: Series? = nil) {
+        let versions = visibleVersions(of: series)
+        let kept = versions.filter { isFavorite(.series, id: $0.id) }
         if kept.isEmpty {
-            toggleFavorite(series)
+            toggleFavorite(version ?? defaultVersion(of: series, among: versions))
         } else {
             for version in kept { toggleFavorite(version) }
         }
@@ -125,7 +128,8 @@ extension AppModel {
     }
 
     /// The version a film's card plays and its page selects first (`FilmVersions.defaultVersion`): the one in progress,
-    /// else the one chosen last on this device, else the best for the screen, else the first.
+    /// else the one chosen last on this device, else, of those in the viewer's language, the best for the screen, else the
+    /// first.
     func defaultVersion(of movie: Movie, among known: [Movie]? = nil) -> Movie {
         defaultChoice(of: movie, among: known).movie
     }
@@ -139,9 +143,65 @@ extension AppModel {
         var specs: [String: StreamSpecs] = [:]
         for version in versions { if let known = streamSpecs(for: version.id) { specs[version.id] = known } }
         return FilmVersions.defaultChoice(
-            versions, inProgress: inProgress(among: versions).first, chosen: settings.chosenVersions, support: Self.pictureSupport,
-            categoryName: { names[$0] }, specs: { specs[$0] }
+            versions, inProgress: inProgress(among: versions).first, chosen: settings.chosenVersions, support: pictureSupport,
+            categoryName: { names[$0] }, ranks: languageRanks(versions), specs: { specs[$0] }
         ) ?? (movie, .only)
+    }
+
+    /// The languages a title's `versions` (their ids) are chosen by: the sound and the subtitles chosen for it, else the
+    /// open profile's (Settings, Player), else the app's (docs/TRACKS.md). Read at each choice, never kept with the groups,
+    /// which every profile shares.
+    func viewerLanguage(_ type: ContentType, versions: [String]) -> ViewerLanguage? {
+        var memory: TitleTracks?
+        if !library.titleTracks.isEmpty, let playlist = activePlaylist {
+            let keys = versions.map { MediaReference(playlistID: playlist.id, type: type, itemID: $0).itemKey }
+            memory = TrackMemory.remembered(library.titleTracks, keys: keys)
+        }
+        return ViewerLanguage(defaults: profileTrackDefaults, app: Locale.preferredLanguages.first, memory: memory)
+    }
+
+    /// How well the viewer understands each of a film's `versions` (`FilmVersions.languageRanks`), worked out once per
+    /// catalogue, language and tracks read (`versionRanksCache`): a film's page asks on every pass of its body.
+    private func languageRanks(_ versions: [Movie]) -> [Int]? {
+        guard let viewer = viewerLanguage(.movie, versions: versions.map(\.id)) else { return nil }
+        var key = viewer.audio + "|" + (viewer.subtitles ?? "")
+        for version in versions {
+            let specs = streamSpecs(for: version.id)
+            key += "\u{1F}" + version.id
+            if let audio = specs?.audioLanguages { key += "\u{1E}" + audio.joined(separator: ",") }
+            if let subtitles = specs?.subtitleLanguages { key += "\u{1D}" + subtitles.joined(separator: ",") }
+        }
+        if let known = versionRanksCache[key] { return known }
+        let names = categoryNames
+        let ranks = FilmVersions.languageRanks(versions, categoryName: { names[$0] }, specs: { self.streamSpecs(for: $0) }, viewer: viewer)
+        versionRanksCache[key] = ranks
+        return ranks
+    }
+
+    /// The version whose name, poster and description from the provider `movie`'s page shows (`FilmVersions.told`).
+    func toldMovie(of movie: Movie, among versions: [Movie]) -> Movie {
+        guard versions.count > 1, let ranks = languageRanks(versions) else { return movie }
+        return FilmVersions.told(movie, versions: versions, ranks: ranks)
+    }
+
+    /// The details a film's page shows when another version than the one opened tells of it: `told`'s; what they lack, and
+    /// everything until they are loaded, from `own`, but for what is written in its language (genre, description, poster).
+    static func toldDetails(own: MediaDetails?, told: MediaDetails?) -> MediaDetails? {
+        guard var details = told else {
+            var waiting = own
+            waiting?.plot = nil
+            waiting?.genre = nil
+            waiting?.posterURL = nil
+            return waiting
+        }
+        details.cast = details.cast ?? own?.cast
+        details.director = details.director ?? own?.director
+        details.releaseDate = details.releaseDate ?? own?.releaseDate
+        details.rating = details.rating ?? own?.rating
+        details.durationSeconds = details.durationSeconds ?? own?.durationSeconds
+        details.backdropURL = details.backdropURL ?? own?.backdropURL
+        details.trailerYouTubeID = details.trailerYouTubeID ?? own?.trailerYouTubeID
+        return details
     }
 
     /// The ids of `versions` that can be resumed, the one watched last first.
@@ -259,24 +319,38 @@ extension AppModel {
         }
     }
 
-    /// What the screen shows, for the version of a film that plays best: HDR (AVFoundation), Dolby Vision (a hardware
-    /// decoder for it on an HDR screen), and a 4K screen.
-    static let pictureSupport: PictureSupport = {
-        let hdr = AVPlayer.eligibleForHDRPlayback
-        let dolbyVision = hdr && VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC)
-        #if canImport(UIKit)
-        let size = UIScreen.main.nativeBounds.size
-        #elseif canImport(AppKit)
-        let size = NSScreen.main.map { $0.convertRectToBacking($0.frame).size } ?? .zero
-        #else
-        let size = CGSize.zero
-        #endif
-        return PictureSupport(hdr: hdr, dolbyVision: dolbyVision, uhd: max(size.width, size.height) >= 3840)
-    }()
+    /// What the screen shows, for the version of a title that plays first: HDR (AVFoundation), Dolby Vision (a hardware
+    /// decoder for it on an HDR screen), and a 4K screen (its native size: a Mac's 4K or 5K display; no iPhone nor iPad is).
+    /// Read once, and again when the screen changes (`screenChanged`).
+    var pictureSupport: PictureSupport {
+        _ = screenRevision  // redraw the page when it changes
+        if let readSupport { return readSupport }
+        let read = Self.support(of: Self.screen)
+        readSupport = read
+        return read
+    }
 
-    /// What the title data panel shows of this screen (`pictureSupport`'s readings): its size, HDR (HDR10 and HLG on
-    /// Apple's screens), Dolby Vision and a decoder for it; HDR10+ is not read.
-    static let screen: TitleData.Screen = {
+    /// A display plugged in or out, or the window on another one (Mac): the screen is read again, and a page open follows.
+    func screenChanged() {
+        // Not read yet: nothing chosen by it.
+        guard let before = readSupport else { return }
+        Self.screen = Self.readScreen()
+        let now = Self.support(of: Self.screen)
+        guard now != before else { return }
+        readSupport = now
+        screenRevision &+= 1
+    }
+
+    /// What the versions are chosen for on a screen.
+    static func support(of screen: TitleData.Screen) -> PictureSupport {
+        PictureSupport(hdr: screen.hdr10 == true, dolbyVision: screen.dolbyVision == true, uhd: max(screen.width, screen.height) >= 3840)
+    }
+
+    /// What the title data panel shows of this screen: its size, HDR (HDR10 and HLG on Apple's screens), Dolby Vision and a
+    /// decoder for it; HDR10+ is not read.
+    private(set) static var screen: TitleData.Screen = readScreen()
+
+    private static func readScreen() -> TitleData.Screen {
         let hdr = AVPlayer.eligibleForHDRPlayback
         let decoder = VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC)
         #if canImport(UIKit)
@@ -289,7 +363,7 @@ extension AppModel {
         let long = Int(max(size.width, size.height))
         let short = Int(min(size.width, size.height))
         return TitleData.Screen(width: long, height: short, hdr10: hdr, hdr10Plus: nil, hlg: hdr, dolbyVision: hdr && decoder, dolbyVisionDecoder: decoder)
-    }()
+    }
 
     /// `screen` with the sound output of the moment (headphones, AirPlay, a receiver over HDMI): its channels at most
     /// and Spatial Audio, read from `AVAudioSession` (cheap property reads) on iPhone and iPad; the Mac has none.

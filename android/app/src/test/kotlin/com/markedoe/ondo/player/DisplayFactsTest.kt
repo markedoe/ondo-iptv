@@ -54,6 +54,9 @@ class DisplayFactsTest {
 
         assertEquals(PictureSupport(hdr = false, dolbyVision = false, uhd = false), hd.pictureSupport())
         assertEquals(PictureSupport(hdr = true, dolbyVision = true, uhd = true), dolbyVision4k.pictureSupport())
+        // A 4K projector without HDR whose menus are drawn in 1080p: 4K by its modes.
+        val projector = DisplayFacts.of(current = 1920 to 1080, modes = listOf(1920 to 1080, 3840 to 2160), hdrTypes = emptyList())
+        assertEquals(PictureSupport(hdr = false, dolbyVision = false, uhd = true), projector.pictureSupport())
         // A screen that says Dolby Vision without a decoder for it.
         assertFalse(dolbyVision4k.copy(dolbyVisionDecoder = false).pictureSupport().dolbyVision)
         // The decoders not read yet: the display's word.

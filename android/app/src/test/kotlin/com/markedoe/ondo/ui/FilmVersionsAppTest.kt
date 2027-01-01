@@ -193,7 +193,9 @@ class FilmVersionsAppTest {
         val page = UiMappers.movieDetail(state(), hd)
         assertEquals(listOf(hd.id, dv.id, uhd.id, vostfr.id), page.versions.map { it.id })
         assertEquals(listOf("Standard", "4K Dolby Vision", "4K", "Original, French subtitles"), page.versions.map { it.label })
-        assertEquals("an HD screen: 4K, not Dolby Vision", uhd, page.version)
+        assertEquals("a screen that is not 4K: the unlabelled one before 4K", hd, page.version)
+        UiMappers.pictureSupport = PictureSupport(uhd = true)
+        assertEquals("a 4K screen without HDR: 4K, not Dolby Vision", uhd, UiMappers.movieDetail(state(), hd).version)
         UiMappers.pictureSupport = PictureSupport(hdr = true, dolbyVision = true, uhd = true)
         assertEquals("a Dolby Vision screen", dv, UiMappers.movieDetail(state(), hd).version)
         assertEquals("the one chosen last", vostfr, UiMappers.movieDetail(state(chosen = listOf(vostfr.id)), hd).version)
@@ -279,5 +281,31 @@ class FilmVersionsAppTest {
         val adult = version("g-adult", "Glass City MULTI", Fixtures.adultMovies, 77)
         val withAdult = Fixtures.state(content = content.copy(movies = content.movies + adult))
         assertFalse(UiMappers.movieDetail(withAdult, hd).versions.any { it.id == adult.id })
+    }
+
+    /**
+     * A film's page opened from the German version listed first, for a French viewer: its name, poster, genre and
+     * description are the French version's, before and after its details are loaded, whichever chip is picked. They were
+     * the German one's. The page stays the listed film's (its key, its place in My List, TMDb's data).
+     */
+    @Test
+    fun aFilmsPageTellsOfTheVersionInTheViewersLanguage() {
+        val german = Movie("c-de", "DE - Copper Valley: Das Tal", categoryId = "c", streamUrl = "http://example.com/movie/de.mkv", year = 2024, tmdbId = 78, plot = "Ein erfundener Film.", posterUrl = "http://example.com/de.jpg")
+        val french = german.copy(id = "c-fr", name = "FR - Copper Valley", streamUrl = "http://example.com/movie/fr.mkv", plot = "Un film inventé.", posterUrl = "http://example.com/fr.jpg")
+        fun details(title: String, genre: String, plot: String, poster: String) = com.markedoe.ondo.core.model.MediaDetails(title, plot = plot, genre = genre, posterUrl = poster)
+        val before = Fixtures.state(content = content.copy(movies = listOf(german, french)), settings = AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID, preferredAudioLanguage = "fr"))
+            .copy(movieDetails = mapOf(german.id to details("Copper Valley", "Komödie", "Ein erfundener Film.", "http://example.com/de-big.jpg").copy(director = "Ann Example")))
+        val after = before.copy(movieDetails = before.movieDetails + (french.id to details("Copper Valley", "Comédie", "Un film inventé.", "http://example.com/fr-big.jpg")))
+        for (picked in listOf(null, german.id, french.id)) {
+            val waiting = UiMappers.movieDetail(before, german, selected = picked)
+            assertEquals(french.name, waiting.told.name)
+            assertEquals(listOf(null, null, "Un film inventé.", "Ann Example"), listOf(waiting.details?.genre, waiting.details?.posterUrl, waiting.plot, waiting.details?.director))
+            val page = UiMappers.movieDetail(after, german, selected = picked)
+            assertEquals(listOf("Comédie", "http://example.com/fr-big.jpg", "Un film inventé.", "Ann Example"), listOf(page.details?.genre, page.details?.posterUrl, page.plot, page.details?.director))
+            assertEquals("the page is still the listed film's", "m-c-de", page.item.key)
+        }
+        // A German viewer's page is as it was.
+        val own = UiMappers.movieDetail(after.copy(settings = after.settings.copy(preferredAudioLanguage = "de")), german)
+        assertEquals(listOf(german.name, "Komödie"), listOf(own.told.name, own.details?.genre))
     }
 }

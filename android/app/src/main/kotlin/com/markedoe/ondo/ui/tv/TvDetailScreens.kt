@@ -138,7 +138,7 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
         movie.year?.toString() ?: details?.releaseDate?.take(4),
         firstGenre(details?.genre),
         details?.durationSeconds?.takeIf { it > 0 }?.let { durationText(it, LocalConfiguration.current.locales[0]) },
-        UiMappers.ratingFact(details?.rating ?: movie.rating, state.votes, LocalConfiguration.current.locales[0]),
+        UiMappers.ratingFact(details?.rating ?: state.told.rating, state.votes, LocalConfiguration.current.locales[0]),
     )
     val resumable = state.progress?.finished == false
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -146,9 +146,9 @@ fun TvMovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
     TvDetailPage {
         item(key = "header") {
             TvDetailHeader(
-                title = movie.name,
+                title = state.told.name,
                 logoUrl = state.logoUrl,
-                posterUrl = details?.posterUrl ?: movie.posterUrl,
+                posterUrl = details?.posterUrl ?: state.told.posterUrl,
                 backdropUrl = state.backdropUrl,
                 onBackdropFailed = actions.onBackdropFailed,
                 award = state.awards.firstOrNull(),
@@ -221,6 +221,7 @@ fun TvSeriesDetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                 director = details?.director ?: series.director,
                 progress = state.nextProgress?.takeIf { resumable && it.fraction > 0f },
                 watched = state.watched,
+                plays = state.next != null,
             ) {
                 state.next?.let { next ->
                     TvActionButton(onClick = actions.onPlay, prominent = true, modifier = Modifier.onAWrappedLine().focusMemory("detail-play", initial = true).testTag("detailPlay")) {
@@ -334,6 +335,8 @@ private fun TvDetailHeader(
     /** What the version Play plays is made of ("4K", "Dolby Vision", "5.1 AAC"), after [badges]; and in words. */
     specBadges: List<String> = emptyList(),
     specDescription: String = "",
+    /** Whether the first of [buttons] is Play (or Resume): a series has none before its episodes are known. */
+    plays: Boolean = true,
     buttons: @Composable () -> Unit,
 ) {
     val ink = TvTokens.Ink
@@ -380,7 +383,8 @@ private fun TvDetailHeader(
             }
             // Four buttons in a long language go on two lines rather than squeezing the last one.
             TvWrappedLines(
-                Modifier.padding(top = 10.dp),
+                // Up from anything below: Play, not the button nearest on screen (the trailer's, above the last chips).
+                Modifier.entersAt(FocusDirection.Up) { if (plays) "detail-play" else null }.padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = buttons,

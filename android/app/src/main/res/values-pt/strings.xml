@@ -387,7 +387,7 @@
     <string name="match_frame_rate_hint">Movimento mais suave em filmes e episódios; a tela fica preta por um ou dois segundos logo depois que o filme começa e quando termina.</string>
     <string name="audio_language">Idioma do áudio</string>
     <string name="subtitle_language">Idioma das legendas</string>
-    <string name="track_languages_hint">Para este perfil, quando nada foi escolhido ainda para um filme ou uma série. O áudio e as legendas que você escolhe no player ficam guardados para esse filme ou série: os próximos episódios começam com eles.</string>
+    <string name="track_languages_hint">Para este perfil, quando nada foi escolhido ainda para um filme ou uma série. O áudio e as legendas que você escolhe no player ficam guardados para esse filme ou série: os próximos episódios começam com eles. Esses idiomas também escolhem qual versão de um título é reproduzida primeiro.</string>
     <plurals name="buffer_seconds">
         <item quantity="one">%d segundo</item>
         <item quantity="many">%d de segundos</item>
@@ -413,6 +413,7 @@
     <string name="title_data_more">Mais versões: %1$d</string>
     <string name="title_data_first_in_progress">Reproduzida primeiro porque está em andamento.</string>
     <string name="title_data_first_chosen">Reproduzida primeiro porque foi a última escolhida neste dispositivo.</string>
+    <string name="title_data_first_language">Reproduzida primeiro porque é a mais próxima do seu idioma.</string>
     <string name="title_data_first_best">Reproduzida primeiro porque é a mais adequada a esta tela.</string>
     <string name="title_data_first_first">Reproduzida primeiro porque nada diferencia as versões: é a primeira do catálogo.</string>
     <string name="title_data_specs_measured">Medido pelo player</string>

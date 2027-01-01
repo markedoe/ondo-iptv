@@ -27,6 +27,10 @@ grouped).
   so do letters of titles ("DC - Titans"). `IT -` stays too ("IT - Chapter Two"); only two streams of one TMDb id are
   compared without it ("IT - Dune" and "FR - Dune").
   `fixtures/film-versions/title-tags.json` lists them, with words of titles that only look like tags.
+  Apostrophes count in no form (`Apostrophes`): "Don't Wake the Harbor", "Don’t…", "Dont…" and "Don t…" are one title,
+  and so are "L'Amour du Phare", "L Amour…" and "LAmour…". A form without its apostrophe that is another word ("Well"
+  for "We'll", "Lion" for "L'Ion") stays another title, unless both have the same TMDb id.
+  `fixtures/film-versions/apostrophes.json` lists both kinds.
 - **Rule A, the provider's TMDb id.** The Xtream list's `tmdb` (or `tmdb_id`) field counts only when it is a whole
   number above zero (`0`, empty, `true`, `12.5` or text are no id). A provider's id can be wrong (a sequel matched to
   the first film, a saga's id on every film), so two streams of the same id are grouped only when everything agrees:
@@ -117,8 +121,40 @@ grouped).
   appear, as are addresses, `user:password@`, query values, IP addresses and `host:port` (`Redaction`, the same rules
   and table on both apps: `fixtures/title-data/redaction.json`). It is not in the problem report.
 - **The version shown first** (and played from a card): the one in progress; else the one chosen last on this device;
-  else the one the screen suits best (a cinema copy last); else the first. What the screen suits is read from what is
-  known of each version (measured, else the provider's, else the name's tags) and from the screen:
+  else the one the viewer understands best; of those, the one the screen suits best; else the first. A cinema copy and a
+  Dolby Vision stream this screen shows in wrong colours come last whatever their language.
+  - **The viewer's languages** are the open profile's (Settings, Player: Audio language, Subtitle language); what the
+    viewer picked in the player for this film or series goes before them ([TRACKS.md](TRACKS.md)), and "Automatic" is the
+    app's language. Another profile, or another language set, chooses anew at once; the groups, shared by the profiles,
+    stay as they are. The order (`VersionLanguages`, `fixtures/film-versions/language.json`): sound in the audio
+    language, or several sounds of which none is named (MULTI, DUAL); then subtitles in the subtitle language; then
+    subtitles in the audio language; then nothing said, or several sounds with another language named; then the original
+    language, or other subtitles; then sound in another language, the subtitles' first. So for English sound and French
+    subtitles a VOSTFR goes before the French dub. With subtitles off, only the audio language counts.
+  - A VOSTFR says the language of its subtitles, not of its sound: it counts by its subtitles alone, after a version
+    whose sound is the viewer's, unless its name gives the sound too ("EN - … VOSTFR") or the player has read its tracks.
+  - A version's language is that of its tracks once the player has read them; else what its name says; else what its
+    category says ("FR | Films"). The apps have no setting for "the original language first": a viewer who wants it picks
+    that version, which is remembered, or sets that audio language.
+  - Everything that picks a version by itself asks this one rule: a card's and the carousel's Play, the page, the title
+    data, My List. The next episode stays in the version playing, and the player changes to no other source by itself
+    ([PLAYBACK-RECOVERY.md](PLAYBACK-RECOVERY.md)).
+- **What the page says of the film** (name, poster, description, genre and rating from the provider): those of the version
+  opened, unless it is not in the viewer's language (sound or subtitles) and another is: then that one's, whichever chip
+  is picked. Cards and the carousel keep the first version's name and poster: they stay what they were from one
+  refresh to the next, and no language is read for a whole catalogue.
+- **What the screen suits** is read from what is known of each version (measured, else the provider's, else the name's
+  tags) and from the screen (`FilmVersions.score`, `fixtures/film-versions/screen.json`), with no setting:
+  - **The resolution first.** On a 4K screen: 4K, 1080p, a version that says none, 720p (or "HD"), SD. On another one
+    (a 1080p TV or projector, a phone, a tablet): 1080p, a version that says none, 720p, 4K, SD. A version that says none
+    is most often 1080p. 4K comes after 720p there: it shows no more, asks several times the network, and such a device
+    may not decode it. A known size always goes before a label, or the lack of one. Of one resolution, Dolby Vision then
+    HDR come first where the screen shows them. Where it does not, an HDR version comes after every other one (its
+    colours are washed out): a 4K screen without HDR plays a 4K version in SDR, else the 1080p one.
+  - **The screen is read again** when it changes: on Android when a display is plugged in or changes mode while the app
+    shows, and each time it comes back in front; on a Mac when a display is plugged in or the window moves to another. A
+    film's or a series' page open then selects the version that suits it, without moving the remote's focus. The same
+    goes for what is read a moment after launch: until then, a screen not known to be 4K counts as not 4K.
   - **4K** on a 4K screen, whatever its mode of the moment. On Android, in this order: the largest of
     `Display.supportedModes` by physical size (a box drawing a 1080p interface, or reading 1080p in "auto" until a film
     plays, is still a 4K screen); else the size Media3 reads of a TV's display (`Util.getCurrentDisplayModeSize`: the
@@ -130,7 +166,8 @@ grouped).
     TV, whose decoder may still take 2160p). A 1080p HDR TV behind a 4K box in "auto" still reads as 4K: its 4K
     versions play, downscaled. Never a phone or a tablet on that last rule, never a software decoder. The display size
     is read in the background at once, each time a screen opens; the decoders once, a few seconds after launch; a film
-    started then plays the version chosen with what is known by then. On Apple the screen's native size.
+    started then plays the version chosen with what is known by then. On Apple the screen's
+    native size: a Mac's 4K or 5K display; no iPhone nor iPad has 3840 pixels.
   - **HDR** (HDR10, HDR10+, HLG) only where the display reports it (`Display.getHdrCapabilities`, without the types
     the viewer turned off; AVFoundation on Apple).
   - **Dolby Vision** first only where the display itself reports Dolby Vision and a decoder for it exists (on Android
@@ -178,8 +215,9 @@ films' (`SeriesVersions` in both cores runs `FilmVersions` over the series, the 
   a series of the provider's own (its id, its seasons, its episodes): the chip picked shows its seasons, episodes and
   progress, and Play, My List and Mark as Watched act on it. No stream specs: a series' chips say its name's tags only.
 - **The version shown first** (and opened from a card): the one watched last; else the one chosen last on this device
-  (kept apart from the films', a series and a movie can share an id); else the one the screen suits best by its name's
-  tags; else the first.
+  (kept apart from the films', a series and a movie can share an id); else, of those the viewer understands best (as a
+  film's, by their names and categories), the one the screen suits best by its name's tags; else the first. Its page is
+  that version's own: name, poster and description.
 - **Stored data stays per series id**: favourites, history, progress, track memory and sync are unchanged, and nothing
   new is synced. A series is watched (its check mark on every version's card, out of the carousel) once its version
   watched last is watched to its last episode: the version its card opens, among those the viewer can see. Another version's episodes are not these
@@ -265,6 +303,9 @@ same rules and words on both apps: `fixtures/stream-specs/specs.json`). Three so
 - A same-size reading of a stream measured before adds what the first did not know (its Dolby Vision profile); a
   smaller one or another sound changes nothing. A film VLC plays (an MKV on a Mac, a stream AVPlayer refused) is
   measured too, its picture's size only.
+
+- The player also reads the languages of a film's sounds and subtitles (forced ones left out), for the version shown
+  first only: no chip says them. A track without a language leaves the name's word; VLC and a remuxed MKV tell none.
 
 ## Known limits
 

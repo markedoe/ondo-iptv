@@ -62,9 +62,26 @@ extension PlayerController {
             specs.audioCodec = sounds[chosen].codec
             specs.channels = sounds[chosen].channels
         }
+        // A remuxed film holds the one sound chosen for it: what else the file has is not known here.
+        if playsItsOwnStream {
+            let audible = try? await asset.loadMediaSelectionGroup(for: .audible)
+            let legible = try? await asset.loadMediaSelectionGroup(for: .legible)
+            specs.audioLanguages = VersionLanguages.measured(Self.streamTracks(in: audible).map(\.language))
+            // Forced ones say the foreign lines only.
+            specs.subtitleLanguages = VersionLanguages.measured(Self.streamTracks(in: legible).filter { !$0.forced }.map(\.language))
+        }
         guard playerItem == player.currentItem, !specs.isEmpty else { return }
         // Read once per stream: the item is ready once; another sound picked later does not read it again.
         onSpecs?(item, specs)
+    }
+
+    /// Whether AVPlayer plays the stream itself, not its remux.
+    private var playsItsOwnStream: Bool {
+        #if os(iOS)
+        remuxServer == nil
+        #else
+        true
+        #endif
     }
 
     /// Whether the player keeps what it reads of `item`'s stream played from its address `candidateIndex`: a film's own

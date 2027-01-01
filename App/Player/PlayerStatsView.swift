@@ -271,6 +271,7 @@ struct TitleDataView: View {
         case .only: EmptyView()
         case .inProgress: Text("Plays first because it is in progress.")
         case .chosen: Text("Plays first because it was chosen last on this device.")
+        case .language: Text("Plays first because it is the closest to your language.")
         case .bestForScreen: Text("Plays first because it suits this screen best.")
         case .first: Text("Plays first because nothing sets the versions apart: it comes first in the catalogue.")
         }

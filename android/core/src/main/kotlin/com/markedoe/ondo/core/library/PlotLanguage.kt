@@ -101,6 +101,9 @@ zh|tags|ZH|CN|CHI
     /** Whether a category tag stands for a language of the table ("LAT", "VF"), not for a label ("VIP", "HBO"). */
     fun isLanguageTag(tag: String): Boolean = tag in languageOfTag
 
+    /** The language a tag stands for ("LAT" is "es"), or null for a label. */
+    fun languageOf(tag: String): String? = languageOfTag[tag]
+
     /** Languages a description never hides: providers often describe their titles in English whatever their audio. */
     val neverHidden: Set<String> = setOf("en")
 

@@ -460,6 +460,7 @@ fun TitleDataReason(reason: DefaultReason, style: TextStyle) {
         DefaultReason.ONLY -> return
         DefaultReason.IN_PROGRESS -> R.string.title_data_first_in_progress
         DefaultReason.CHOSEN -> R.string.title_data_first_chosen
+        DefaultReason.LANGUAGE -> R.string.title_data_first_language
         DefaultReason.BEST_FOR_SCREEN -> R.string.title_data_first_best
         DefaultReason.FIRST -> R.string.title_data_first_first
     }

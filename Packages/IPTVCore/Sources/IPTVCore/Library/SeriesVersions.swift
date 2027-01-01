@@ -144,6 +144,11 @@ public struct SeriesVersions: Sendable {
         }
     }
 
+    /// `FilmVersions.languageKeys` of a series' `versions`.
+    public static func languageKeys(_ versions: [Series], categoryName: (String) -> String?) -> [String] {
+        FilmVersions.languageKeys(standIns(versions), categoryName: categoryName)
+    }
+
     /// The member a chip shows: the one in progress, else the one chosen last, else the first.
     private static func preferred(_ members: [Series], inProgress: [String], chosen: [String]) -> Series {
         for id in inProgress { if let member = members.first(where: { $0.id == id }) { return member } }
@@ -152,17 +157,19 @@ public struct SeriesVersions: Sendable {
     }
 
     /// The version a series' card opens and its page selects first, as a film's (`FilmVersions.defaultChoice`): the one
-    /// in progress (`inProgress`); else the one the viewer chose last (`chosen`, most recent first); else the one that
-    /// suits the screen best (its name's tags: a 4K version on a 4K screen); else the first.
+    /// in progress (`inProgress`); else the one the viewer chose last (`chosen`, most recent first); else, of those the
+    /// `viewer` understands best, the one that suits the screen best (its name's tags: a 4K version on a 4K screen); else
+    /// the first.
     public static func defaultVersion(
         _ versions: [Series],
         inProgress: String?,
         chosen: [String],
         support: PictureSupport,
-        categoryName: (String) -> String?
+        categoryName: (String) -> String?,
+        viewer: ViewerLanguage? = nil
     ) -> Series? {
         guard let standIn = FilmVersions.defaultChoice(
-            standIns(versions), inProgress: inProgress, chosen: chosen, support: support, categoryName: categoryName
+            standIns(versions), inProgress: inProgress, chosen: chosen, support: support, categoryName: categoryName, viewer: viewer
         )?.movie else { return nil }
         return versions[standIn.xtreamStreamID!]
     }

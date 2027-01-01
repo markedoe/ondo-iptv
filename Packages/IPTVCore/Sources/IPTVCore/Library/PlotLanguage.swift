@@ -113,6 +113,9 @@ zh|tags|ZH|CN|CHI
     /// Whether a category tag stands for a language of the table ("LAT", "VF"), not for a label ("VIP", "HBO").
     public static func isLanguageTag(_ tag: String) -> Bool { parsed.languageOfTag[tag] != nil }
 
+    /// The language a tag stands for ("LAT" is "es"), or nil for a label.
+    public static func language(ofTag tag: String) -> String? { parsed.languageOfTag[tag] }
+
     /// The languages whose descriptions are hidden: one of their tags is hidden (`hiddenTags`, "LAT": "es") and none of
     /// their tags the catalogue has (`catalogueTags`, `CategoryTags.detect`) is kept: a viewer who keeps PT and hides
     /// BR keeps the descriptions in Portuguese. English never (`neverHidden`). Same rule as the Kotlin

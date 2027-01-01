@@ -55,6 +55,10 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
     public var dolbyVisionProfile: Int?
     /// Its base layer's compatibility (`dv_bl_signal_compatibility_id`: 1 HDR10, 2 SDR, 4 HLG, 0 none); nil when unknown.
     public var dolbyVisionCompatibility: Int?
+    /// The languages of its sounds and of its subtitles the player read ("en", "fr"; "und" for a track that says none:
+    /// `VersionLanguages.measured`); nil when it did not. Never shown: what the version played first is chosen by.
+    public var audioLanguages: [String]?
+    public var subtitleLanguages: [String]?
 
     public init(
         width: Int? = nil,
@@ -68,8 +72,12 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
         bitrate: Int? = nil,
         source: SpecSource = .provider,
         dolbyVisionProfile: Int? = nil,
-        dolbyVisionCompatibility: Int? = nil
+        dolbyVisionCompatibility: Int? = nil,
+        audioLanguages: [String]? = nil,
+        subtitleLanguages: [String]? = nil
     ) {
+        self.audioLanguages = audioLanguages
+        self.subtitleLanguages = subtitleLanguages
         self.dolbyVisionProfile = dolbyVisionProfile
         self.dolbyVisionCompatibility = dolbyVisionCompatibility
         self.width = width
@@ -86,7 +94,7 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case width, height, range, videoCodec, audioCodec, channels, channelLayout, atmos, bitrate, source
-        case dolbyVisionProfile, dolbyVisionCompatibility
+        case dolbyVisionProfile, dolbyVisionCompatibility, audioLanguages, subtitleLanguages
     }
 
     /// Every field may be missing (Android writes them all; a field it left out is unknown).
@@ -104,6 +112,8 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
         source = (try? c.decodeIfPresent(SpecSource.self, forKey: .source)) ?? .provider
         dolbyVisionProfile = try? c.decodeIfPresent(Int.self, forKey: .dolbyVisionProfile)
         dolbyVisionCompatibility = try? c.decodeIfPresent(Int.self, forKey: .dolbyVisionCompatibility)
+        audioLanguages = try? c.decodeIfPresent([String].self, forKey: .audioLanguages)
+        subtitleLanguages = try? c.decodeIfPresent([String].self, forKey: .subtitleLanguages)
     }
 
     /// Whether anything at all is known.
@@ -162,6 +172,8 @@ public struct StreamSpecs: Codable, Hashable, Sendable {
         merged.bitrate = bitrate ?? other.bitrate
         merged.dolbyVisionProfile = dolbyVisionProfile ?? other.dolbyVisionProfile
         merged.dolbyVisionCompatibility = dolbyVisionCompatibility ?? other.dolbyVisionCompatibility
+        merged.audioLanguages = audioLanguages ?? other.audioLanguages
+        merged.subtitleLanguages = subtitleLanguages ?? other.subtitleLanguages
         return merged
     }
 

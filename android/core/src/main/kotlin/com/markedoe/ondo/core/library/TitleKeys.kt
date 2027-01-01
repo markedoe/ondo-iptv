@@ -41,10 +41,10 @@ class TitleKeys private constructor(
     companion object {
         /**
          * Changes with any rule that reads a name or groups titles (this file, [CatalogueMatcher], [FilmVersions],
-         * [SeriesVersions], [TextNormalizer], the year of a title): what an app with other rules kept is not read back.
+         * [SeriesVersions], [Apostrophes], [TextNormalizer], the year of a title): what an app with other rules kept is not read back.
          * `TitleRulesTest` fails when one of them changes without it.
          */
-        const val RULES = 2
+        const val RULES = 3
 
         private val readCount = AtomicLong()
 
@@ -65,7 +65,7 @@ class TitleKeys private constructor(
                     read++
                     val shown = CatalogueMatcher.displayTitle(title)
                     matches[row] = hash(CatalogueMatcher.keyOfShown(shown))
-                    TextNormalizer.normalize(shown)
+                    Apostrophes.key(shown)
                 }
             }
             readCount.addAndGet(read)

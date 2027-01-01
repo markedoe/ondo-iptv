@@ -127,9 +127,11 @@ data class WatchProgress(val fraction: Float, val minutesLeft: Int, val finished
 
 data class MovieDetailUiState(
     val item: ShowcaseItem.MovieItem,
+    /** The version whose name, poster, rating and [details] show: [item]'s, or the one in the viewer's language. */
+    val told: Movie = item.movie,
     val details: MediaDetails? = null,
     /** What it is about, as shown ([com.markedoe.ondo.ui.TitlePlots]). */
-    val plot: String? = details?.plot ?: item.movie.plot,
+    val plot: String? = details?.plot ?: told.plot,
     /** The provider's backdrop, else TMDb's (see `UiMappers.backdrop`). */
     val backdropUrl: String? = null,
     /** TMDb's picture of the title (its logo), shown in place of its name on a TV. */
@@ -280,7 +282,7 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
     val facts = listOfNotNull(
         movie.year?.toString() ?: state.details?.releaseDate?.take(4),
         state.details?.durationSeconds?.takeIf { it > 0 }?.let { durationText(it, LocalConfiguration.current.locales[0]) },
-        UiMappers.ratingFact(state.details?.rating ?: movie.rating, state.votes, LocalConfiguration.current.locales[0]),
+        UiMappers.ratingFact(state.details?.rating ?: state.told.rating, state.votes, LocalConfiguration.current.locales[0]),
         state.details?.genre,
     )
     // MKV, MP4…: the format the provider sends (of the version Play plays), as a badge.
@@ -288,8 +290,8 @@ fun MovieDetailScreen(state: MovieDetailUiState, actions: DetailActions) {
     val resumable = state.progress?.finished == false
     var picking by rememberSaveable { mutableStateOf(false) }
     DetailScaffold(
-        title = CatalogueMatcher.displayTitle(movie.name),
-        posterUrl = state.details?.posterUrl ?: movie.posterUrl,
+        title = CatalogueMatcher.displayTitle(state.told.name),
+        posterUrl = state.details?.posterUrl ?: state.told.posterUrl,
         backdropUrl = state.backdropUrl,
         facts = facts,
         badges = badges,
