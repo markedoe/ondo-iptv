@@ -859,7 +859,6 @@ fun TvConfirmDialog(title: String, text: String, confirm: String, onConfirm: () 
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(text, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
                 Spacer(Modifier.height(4.dp))
-                FocusOnOpen(cancel)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     TvActionButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancel).testTag("confirmCancel")) {
                         Text(stringResource(R.string.cancel), maxLines = 1)
@@ -879,6 +878,8 @@ fun TvConfirmDialog(title: String, text: String, confirm: String, onConfirm: () 
                         Text(confirm, maxLines = 1)
                     }
                 }
+                // After the buttons: they listen by then, and show the focus they are given.
+                FocusOnOpen(cancel)
             }
         }
     }

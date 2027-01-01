@@ -134,6 +134,7 @@ internal class ReadAhead(
     /** How much was ahead when the connection was let go of, the reserve full: none opens before a third of it is left. */
     private var restFrom = 0L
     private var requests = 0
+    private var jumps = 0
     private var hiddenCuts = 0
     private var shownCuts = 0
     private var lastWaitMs = 0L
@@ -168,6 +169,9 @@ internal class ReadAhead(
     /** The server gives this film from the middle, or says it can: what a card loses is to be had again. */
     private var takesUp = false
     private var jumpedAt = 0L
+
+    /** As [jumpedAt], but for the film's first opening, which is no jump. */
+    private var soughtAt = 0L
     private var cardSince = 0L
     private var cardWritten = 0L
     private var slowestWriteMs = 0L
@@ -206,6 +210,8 @@ internal class ReadAhead(
         val filmBytesPerSecond: Long?,
         /** Null when the viewer did not ask for it. */
         val card: Card? = null,
+        /** The times it started from little or nothing with no fault of the provider: the film's start, a jump, a return to the app. */
+        val jumps: Int = 0,
     ) {
         data class Card(
             /** A file is open on it. */
@@ -326,6 +332,7 @@ internal class ReadAhead(
             complete = ended,
             filmBytesPerSecond = filmRate,
             card = if (card == null) null else State.Card(cardOpen, onCard.toLong() * ReservePiece.SIZE, cardWritten, slowestWriteMs, cardLoss),
+            jumps = jumps,
         )
     }
 
@@ -427,6 +434,8 @@ internal class ReadAhead(
         val kept = !stale && spec != null && position in start..end && !told
         val connected = stream != null && streamGeneration == generation && fault == null && !asked
         val first = spec == null
+        if (!first) soughtAt = jumpedAt
+        if (first || position != wanted) jumps++
         owner = source
         spec = dataSpec
         if (kept && (position < end || ended || connected)) {
@@ -574,6 +583,7 @@ internal class ReadAhead(
     private fun giveBack() {
         // All of it was there and played: that is still its end.
         val over = ended && wanted == end
+        jumps++
         letGo()
         ended = over
     }
@@ -1171,11 +1181,15 @@ internal class ReadAhead(
         return ahead + (bufferBytes ?: 0) >= rate * CARD_COVER_SECONDS
     }
 
-    /** How long a piece may take: half of what is left to play before the card's own pieces, so less and less. */
+    /**
+     * How long a piece may take: half of what is left to play before the card's own pieces, so less and less. Just after a
+     * jump little is left whatever the card does: an ordinary pause of it is no reason to leave it for the whole film.
+     */
     private fun cardStuckMs(): Long {
         val rate = filmRate ?: return 2 * CARD_LEAST_STUCK_MS
         val first = pieces.firstOrNull { it.memory == null }?.start ?: end
-        return ((first - wanted + (bufferBytes ?: 0)) * 500 / rate).coerceIn(CARD_LEAST_STUCK_MS, CARD_STUCK_MS)
+        return ((first - wanted + (bufferBytes ?: 0)) * 500 / rate)
+            .coerceIn(if (cardSince - soughtAt < scaled(CARD_SETTLE_MS)) 2 * CARD_LEAST_STUCK_MS else CARD_LEAST_STUCK_MS, CARD_STUCK_MS)
     }
 
     private fun leaveStuckCard() {
@@ -1401,6 +1415,7 @@ internal class ReadAhead(
         const val CARD_LOW_WAIT_MS = 100L
         const val CARD_STUCK_MS = 5_000L
         const val CARD_LEAST_STUCK_MS = 1_000L
+        const val CARD_SETTLE_MS = 5_000L
 
         /** Less than this to play ahead of the card's pieces, and nothing goes to it: it would be found stuck too late. */
         const val CARD_COVER_SECONDS = 4

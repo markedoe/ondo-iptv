@@ -90,7 +90,7 @@ no setting, and Ondo's data is left out of Android's backups and transfers.
 - **Only for a server that gives a film from the middle**: it said so (`Accept-Ranges: bytes`, `Content-Range`) or did. What a
   lost card held could not be asked again otherwise, and the film would end where it plays on without a card.
 - **Nobody waits for the card.** It has a thread of its own. After a jump to a piece that is on the card, the provider is asked
-  instead after half a second. A card that takes over a piece half of the time left to play before its own (1 to 5 s), that does not bring one back before the player's own
+  instead after half a second. A card that takes over a piece half of the time left to play before its own (1 to 5 s, 2 s at least just after a jump), that does not bring one back before the player's own
   buffer runs low, that fails, fills up, or gives back something else than what was written (each piece has a checksum) is left for the rest
   of the film; what it held is asked of the provider again, while the memory plays; the few
   pieces already read past it are kept when they are at least as many. One that failed is not tried again
@@ -103,10 +103,12 @@ no setting, and Ondo's data is left out of Android's backups and transfers.
 
 ## What it tells
 
-[Live diagnostics](DIAGNOSTICS.md): `reserveMs`, `reserveMb` and the card's fields in `stats`, `readAhead.cut` for each cut not seen, and
-`readAhead.low` when less than 8 s are left, with the reason: `SLOW` (while it answers, the provider sends less than the
-film needs: no reserve lasts) or `CUTS` (it sends enough, but is away too long). The player's own report says the same, and
-when the card starts to be used or is left. Neither ever holds the card's name, identifier or path.
+[Live diagnostics](DIAGNOSTICS.md): `reserveMs`, `reserveMb` and the card's fields in `stats`, `readAhead.cut` for each cut
+not seen, and `readAhead.low` when less than 8 s are left, with the reason: `SLOW` (while it answers, the provider sends
+less than the film needs: no reserve lasts) or `CUTS` (it sends enough, but is away too long). After a start or a jump,
+which empty the reserve by nature, it is said only once the reserve was filled again or 20 s have passed; and `CUTS` only
+with a cut, or time without a connection, since then and in the last minute. The player's own report says the same, and when
+the card starts to be used or is left. Neither ever holds the card's name, identifier or path.
 
 ## On Apple
 

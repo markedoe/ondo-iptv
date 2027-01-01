@@ -389,7 +389,7 @@
     <string name="reserve_on_card_hint">Um cartão microSD ou pendrive, usado quando a memória está cheia. Gravar cada filme nele pode desgastá-lo cedo.</string>
     <string name="reserve_on_card_ready">Em %1$s, quando a memória está cheia. Gravar cada filme nele pode desgastá-lo cedo.</string>
     <string name="reserve_on_card_none">Conecte um cartão microSD ou um pendrive para usar. Gravar cada filme nele pode desgastá-lo cedo.</string>
-    <string name="reserve_on_card_gone">O armazenamento escolhido não está conectado: os filmes usam só a memória. Para usar outro, desative e ative de novo. Gravar cada filme nele pode desgastá-lo cedo.</string>
+    <string name="reserve_on_card_gone">Gravar filmes nele pode desgastá-lo cedo. O armazenamento escolhido não está conectado: só memória. Para trocar, desative e reative.</string>
     <string name="reserve_on_card_no_room">%1$s: são necessários 2 GB livres. Gravar cada filme nele pode desgastá-lo cedo.</string>
     <string name="reserve_on_card_title">Isso pode desgastar o armazenamento externo</string>
     <string name="reserve_on_card_text">Os filmes serão gravados em: %1$s\n\nEnquanto um filme é reproduzido, ele é gravado ali sem parar: dezenas de GB para um filme em 4K. Um cartão microSD ou um pendrive se desgasta com a gravação, então pode falhar cedo e perder tudo o que contém.\n\nUse um que não contenha nada importante.</string>

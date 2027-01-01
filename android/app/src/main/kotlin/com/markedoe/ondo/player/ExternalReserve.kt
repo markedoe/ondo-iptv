@@ -109,7 +109,7 @@ internal class ExternalReserve(private val context: Context, private val storage
         val cache = folders(context).firstOrNull { it.first == storageId }?.second ?: return null
         val folder = cache.resolve(FOLDER)
         val path = folder.resolve("film-${System.nanoTime()}")
-        LIVE += path.path
+        LIVE += path.name
         var file: NamedFile? = null
         return try {
             folder.mkdirs()
@@ -120,7 +120,7 @@ internal class ExternalReserve(private val context: Context, private val storage
         } catch (error: Throwable) {
             file?.close()
             path.delete()
-            LIVE -= path.path
+            LIVE -= path.name
             throw if (isOurs(cache)) error else CardGoneException()
         }
     }
@@ -130,7 +130,7 @@ internal class ExternalReserve(private val context: Context, private val storage
         private val called = CalledFile {
             runCatching(file::close)
             runCatching(path::delete)
-            LIVE -= path.path
+            LIVE -= path.name
         }
 
         @Volatile private var unwatch: () -> Unit = {}
@@ -149,8 +149,8 @@ internal class ExternalReserve(private val context: Context, private val storage
                 listOf(Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL).forEach(::addAction)
                 addDataScheme("file")
             }
-            ContextCompat.registerReceiver(context, receiver, goes, ContextCompat.RECEIVER_NOT_EXPORTED)
             unwatch = { runCatching { context.unregisterReceiver(receiver) } }
+            ContextCompat.registerReceiver(context, receiver, goes, ContextCompat.RECEIVER_NOT_EXPORTED)
             if (!isOurs(cache)) throw CardGoneException()
         }
 
@@ -171,7 +171,9 @@ internal class ExternalReserve(private val context: Context, private val storage
         }
 
         override fun close() {
-            if (called.close()) unwatch()
+            called.close()
+            // Each time: the card may go, and close it, while [watch] is still under way.
+            unwatch()
         }
     }
 
@@ -179,7 +181,7 @@ internal class ExternalReserve(private val context: Context, private val storage
     companion object {
         const val FOLDER = "read-ahead"
 
-        /** The files open now: another screen of the app may have one. */
+        /** The names of the files open now: another screen of the app may have one. Not their paths: Android may give two for one storage. */
         private val LIVE: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
         /** The app's cache folders on a storage of this kind, each with what its storage is known by. Android makes the folders. */
@@ -228,7 +230,7 @@ internal class ExternalReserve(private val context: Context, private val storage
         /** Erases what an app stopped in the middle of a film left, and makes nothing. */
         fun sweep(context: Context) {
             for ((_, root) in volumes(context)) {
-                root.resolve("Android/data/${context.packageName}/cache/$FOLDER").listFiles()?.filter { it.path !in LIVE }?.forEach { runCatching(it::delete) }
+                root.resolve("Android/data/${context.packageName}/cache/$FOLDER").listFiles()?.filter { it.name !in LIVE }?.forEach { runCatching(it::delete) }
             }
         }
     }
