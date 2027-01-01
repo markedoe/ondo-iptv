@@ -293,7 +293,11 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("subtitleLanguagePicker")
             } footer: {
-                Text("For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose in the player are kept for that film or series: its next episodes start with them. These languages also choose which version of a title plays first.")
+                Text("""
+                For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose \
+                in the player are kept for that film or series: its next episodes start with them. These languages also \
+                choose which version of a title plays first.
+                """)
             }
 
             Section {

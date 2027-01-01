@@ -16,16 +16,18 @@ import com.markedoe.ondo.core.playback.RebufferPolicy
  * The automatic buffer: Media3's own [DefaultLoadControl], with a longer wait after each rebuffering once the
  * provider has stopped twice ([RebufferPolicy]). Media3 keeps deciding: it is asked as if the longer wait were its
  * own, so its rule for a buffer already full still lets playback start. Never more than [room] either way, and then
- * playback starts with what there is. [policy] is null for a length chosen in Settings. Called on the player's thread.
+ * playback starts with what there is. Loading goes on past Media3's durations, up to that, while a late sound waits for a
+ * picture that has nothing left to read ([LateSound.isStarved]). [policy] is null for a length chosen in Settings. Called on the player's thread.
  *
  * Every method the player calls is forwarded by hand: Kotlin's `by` delegation skips Java default methods, and
  * `LoadControl`'s defaults throw.
  */
 @UnstableApi
-class AdaptiveLoadControl(
+internal class AdaptiveLoadControl(
     private val base: DefaultLoadControl,
     private val policy: RebufferPolicy?,
     private val room: BufferRoom? = null,
+    private val lateSound: LateSound? = null,
     private val onRaised: () -> Unit = {},
 ) : LoadControl {
     override fun onPrepared(playerId: PlayerId) {
@@ -52,7 +54,13 @@ class AdaptiveLoadControl(
 
     override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = base.retainBackBufferFromKeyframe(playerId)
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = base.shouldContinueLoading(parameters) && !isFull
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+        val wanted = base.shouldContinueLoading(parameters)
+        val isStarved = lateSound?.isStarved == true
+        if (!isFull) return wanted || isStarved
+        if (isStarved) lateSound?.tellNoRoom()
+        return false
+    }
 
     override fun shouldContinuePreloading(playerId: PlayerId, timeline: Timeline, mediaPeriodId: MediaSource.MediaPeriodId, bufferedDurationUs: Long): Boolean =
         base.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)

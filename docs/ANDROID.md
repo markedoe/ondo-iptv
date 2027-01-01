@@ -27,7 +27,7 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   again where it was; another version is asked, shown and can be undone.
   Channels and replays are unchanged there. No refresh runs while the player is open, whoever asks for it.
 - **A reserve for films** ([READ-AHEAD.md](READ-AHEAD.md)): read ahead of the player outside the app's own memory, so that a
-  provider's cut does not stop the film.
+  provider's cut does not stop the film; on external storage too, for a viewer who turns it on.
 - **Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)): off unless turned on in Settings → Diagnostics with a
   six-digit code (once, 10 minutes), or by the player's *Report a playback problem* without one (30 minutes at most); while Ondo is on screen, the player's states, buffering, errors and recovery steps
   the app's speed, the titles and categories and what is watched go to Ondo's diagnostics relay on Cloudflare
@@ -258,6 +258,9 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   a 4K film does not fill a TV box's memory (`player/BufferRoom.kt`, `player/PlayerLoadControl.kt`, `core/playback/PlaybackBuffer.kt`), back to the live edge on its own when
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
   size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),
+  a film whose sound starts late or has a hole plays on in silence until it is due, where Media3 alone jumps to it
+  (`player/LateSound.kt`; not when the picture has the same gap, nor for a silence longer than the buffer, whose next
+  sound has to be loaded first),
   Subtitles → Subtitle sync (by 0.1 s, kept per film version and episode: `player/SubtitleShift.kt`, docs/TRACKS.md), More → Sleep
   timer (Off, 15, 30, 45, 60, 90, 120 min; the player pauses when it is up: `player/SleepTimer.kt`), More → Stream
   Statistics (format, video and received bitrates, smoothness, freezes and lost pictures, and whether they come from the

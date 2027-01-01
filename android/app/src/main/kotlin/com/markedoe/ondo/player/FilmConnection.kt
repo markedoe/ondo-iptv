@@ -34,8 +34,11 @@ internal interface FilmStream {
     /** Ends a call in progress, from any thread: it fails at once. */
     fun abort()
 
-    /** [total] is the whole file's length, -1 when the server does not say; [ranged]: it starts at the byte asked for. */
-    class Opened(val total: Long, val ranged: Boolean, val uri: Uri, val headers: Map<String, List<String>>)
+    /**
+     * [total] is the whole file's length, -1 when the server does not say; [ranged]: it starts at the byte asked for;
+     * [resumable]: the server gives the film from any byte, or says it does.
+     */
+    class Opened(val total: Long, val ranged: Boolean, val uri: Uri, val headers: Map<String, List<String>>, val resumable: Boolean = false)
 }
 
 /** How a film is asked for: the player's identity and the playlist's headers. */
@@ -105,7 +108,8 @@ internal class FilmConnection(private val spec: DataSpec, private val identity: 
             left == UNKNOWN -> UNKNOWN
             else -> maxOf(first + left, HttpUtil.getDocumentSize(contentRange))
         }
-        return FilmStream.Opened(total, ranged, uri, headers)
+        val resumable = contentRange != null || "bytes".equals(answer.getHeaderField("Accept-Ranges")?.trim(), ignoreCase = true)
+        return FilmStream.Opened(total, ranged, uri, headers, resumable && !packed)
     }
 
     private fun follow(): HttpURLConnection {

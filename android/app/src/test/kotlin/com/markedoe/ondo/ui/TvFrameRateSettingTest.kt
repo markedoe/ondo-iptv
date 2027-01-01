@@ -112,12 +112,14 @@ class TvFrameRateSettingTest {
         press(Key.DirectionDown)
         assertEquals("vodBufferRow", focusedTag())
         press(Key.DirectionDown)
+        assertEquals("reserveOnCardSwitch", focusedTag())
+        press(Key.DirectionDown)
         assertEquals("audioLanguageRow", focusedTag())
         compose.onNodeWithTag("trackLanguagesHint").assert(hasText("which version of a title plays first", substring = true)).assertIsDisplayed()
         press(Key.DirectionDown)
         assertEquals("subtitleLanguageRow", focusedTag())
         press(Key.DirectionUp)
         press(Key.DirectionUp)
-        assertEquals("vodBufferRow", focusedTag())
+        assertEquals("reserveOnCardSwitch", focusedTag())
     }
 }

@@ -14,6 +14,10 @@ class ReadAheadRulesTest {
     private val mb = 1024L * 1024
 
     @Test fun `the memory follows what the device has available`() {
+        assertEquals(0, ReadAheadRules.cardBytes(2_047 * mb), "a card with little left")
+        assertEquals(512 * mb, ReadAheadRules.cardBytes(2_048 * mb))
+        assertEquals(1_500 * mb, ReadAheadRules.cardBytes(6_000 * mb))
+        assertEquals(2_048 * mb, ReadAheadRules.cardBytes(500_000 * mb), "never more")
         assertEquals(384 * mb, ReadAheadRules.memoryBytes(1_900 * mb, 300 * mb))
         assertEquals(150 * mb, ReadAheadRules.memoryBytes(800 * mb, 200 * mb))
         assertEquals(0, ReadAheadRules.memoryBytes(300 * mb, 200 * mb))

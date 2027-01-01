@@ -22,6 +22,10 @@ internal abstract class ReservePiece {
     @Throws(IOException::class)
     abstract fun read(at: Int, into: ByteArray, offset: Int, count: Int)
 
+    /** [read], by a third thread while the two others are at it. */
+    @Throws(IOException::class)
+    open fun readBeside(at: Int, into: ByteArray, count: Int) = read(at, into, 0, count)
+
     /** Gives its room back; a call still under way ends first, a later one fails. */
     abstract fun release()
 
@@ -99,6 +103,12 @@ private class SharedPiece : ReservePiece() {
         if (released) throw IOException("Released")
         reading.position(at)
         reading.get(into, offset, count)
+        Unit
+    }
+
+    override fun readBeside(at: Int, into: ByteArray, count: Int) = lock.read {
+        if (released) throw IOException("Released")
+        writing.duplicate().apply { position(at) }.get(into, 0, count)
         Unit
     }
 

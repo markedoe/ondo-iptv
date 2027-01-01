@@ -14,6 +14,22 @@ version Android : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
 
 > Vos retours et signalements de bugs sont les bienvenus dans les [issues](https://github.com/markedoe/ondo-iptv/issues).
 
+## Tester Ondo sur Android
+
+Les testeurs sont les bienvenus, sur téléphone, tablette ou TV. Cela prend deux minutes, avec le même compte Google à
+chaque étape :
+
+1. Connectez-vous à Google, puis rejoignez le groupe (*Rejoindre le groupe*) :
+   <https://groups.google.com/g/ondo-beta-testers/about>
+2. Acceptez le test : <https://play.google.com/apps/testing/com.markedoe.ondo>
+3. Installez l'app : <https://play.google.com/store/apps/details?id=com.markedoe.ondo> (la page s'ouvre une fois le test
+   accepté)
+
+Restez inscrit au moins 14 jours, ouvrez Ondo de temps en temps et dites-nous ce qui va ou non dans les
+[issues](https://github.com/markedoe/ondo-iptv/issues). Elles sont publiques : n'y écrivez jamais l'adresse, l'identifiant
+ou le mot de passe de votre fournisseur. Ondo ne contient aucune chaîne ; pour l'essayer sans abonnement, ajoutez cette
+playlist de test : `https://markedoe.github.io/ondo-iptv/review/ondo-review.m3u`
+
 ## Captures
 
 Un catalogue de captures fait de films libres et de chaînes fictives (`fixtures/showcase`), capturé par la CI à

@@ -87,9 +87,9 @@ class DiagnosticsPrivacyTest {
 
     /** A title in which the provider put what it must not say. */
     private val badTitle = "$title ($username) $host $password $url"
-    private val forbidden = listOf(url, host, username, password, query, "/live/")
+    private val forbidden = listOf(url, host, username, password, query, "/live/", "STORAGE-ID")
 
-    private val request = PlayRequest(title = badTitle, subtitle = badTitle, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title")
+    private val request = PlayRequest(title = badTitle, subtitle = badTitle, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title", reserveStorage = "STORAGE-ID")
 
     private fun eventTime() = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
 
@@ -131,7 +131,7 @@ class DiagnosticsPrivacyTest {
             memory = DeviceFacts::memory,
         ).start()
         val state = OndoState(
-            settings = AppSettings(activePlaylistId = "p"),
+            settings = AppSettings(activePlaylistId = "p", reserveStorage = "STORAGE-ID"),
             playlists = listOf(SavedPlaylist("p", "$title of $username", "http://$host:8080", username, password)),
             content = PlaylistContent(
                 movies = listOf("(2019) MULTI $badTitle", "(2019)", "(2019) 4K", "", "S01E02").mapIndexed { index, end ->
@@ -198,6 +198,13 @@ class DiagnosticsPrivacyTest {
         player.attach(exoPlayer)
         player.opened(request, 0, url, 1_000)
         player.statsLine(Player.STATE_READY, true, 1_000, 31_000, true)
+        for (loss in com.markedoe.ondo.player.ReadAhead.CardLoss.entries + null) {
+            player.reserve = com.markedoe.ondo.player.ReadAhead.State(
+                0, 0, 0, 1, 0, 0, 0, 0, 0, connected = true, complete = false, filmBytesPerSecond = null,
+                card = com.markedoe.ondo.player.ReadAhead.State.Card(loss == null, 64L shl 20, 128L shl 20, 180, loss),
+            )
+            player.statsLine(Player.STATE_READY, true, 1_000, 31_000, true)
+        }
         player.onPlaybackStateChanged(time, Player.STATE_BUFFERING)
         player.onIsLoadingChanged(time, true)
         player.onIsLoadingChanged(time, false)
@@ -253,6 +260,7 @@ class DiagnosticsPrivacyTest {
             fun moment(second: Long) = com.markedoe.ondo.player.ReadAhead.State(
                 aheadBytes = 0, aheadMs = 0, memoryBytes = 0, requests = 2, hiddenCuts = 1, shownCuts = 0, lastWaitMs = 900,
                 receivedBytes = second * 1_000, readingMs = second * 1_000, connected = true, complete = false, filmBytesPerSecond = 1_000_000,
+                card = com.markedoe.ondo.player.ReadAhead.State.Card(used = second < 9, 64L shl 20, 128L shl 20, 180, com.markedoe.ondo.player.ReadAhead.CardLoss.EJECTED.takeIf { second >= 9 }),
             )
             for (second in 0L..40) sample(second * 1_000, moment(second), 0)
         }
@@ -264,6 +272,9 @@ class DiagnosticsPrivacyTest {
             com.markedoe.ondo.player.BufferDiagnostics.full(session, this, com.markedoe.ondo.player.HeapReading(370L shl 20, 384L shl 20), com.markedoe.ondo.player.BufferRoom())
             release()
         }
+
+        // A film whose sound starts late.
+        com.markedoe.ondo.player.LateSound { session }.tell(10_800_000, atStart = true, silentUs = 10_800_000, jumpedUs = 0)
 
         // Recovery's decisions, steps, retries and watchdog, on its own scope.
         val recoveryScope = TestScope(dispatcher)

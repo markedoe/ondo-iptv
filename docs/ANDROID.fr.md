@@ -31,7 +31,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Les chaînes et le replay n'y changent pas. Aucune actualisation ne tourne tant que le lecteur est ouvert, quelle que
   soit son origine.
 - **Une réserve pour les films** ([READ-AHEAD.fr.md](READ-AHEAD.fr.md)) : lue en avance du lecteur, hors de la mémoire de
-  l'application, pour qu'une coupure du fournisseur n'arrête pas le film.
+  l'application, pour qu'une coupure du fournisseur n'arrête pas le film ; sur un stockage externe aussi, si le spectateur l'active.
 - **Diagnostic en direct** ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md)) : désactivé sauf si on l'active dans Réglages →
   Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
@@ -296,7 +296,10 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   chaîne prend du retard, Plus → Format d'image (Ajuster, Remplir (rogner), Étirer, gardé pour les vidéos
   suivantes), Plus → Taille des sous-titres (de 75 % à 160 % de la taille donnée par les réglages de sous-titres
   d'Android, gardée aussi : `player/SubtitleSizing.kt`), Sous-titres → Synchronisation des sous-titres (par 0,1 s,
-  gardée par version de film et par épisode : `player/SubtitleShift.kt`, docs/TRACKS.fr.md), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
+  gardée par version de film et par épisode : `player/SubtitleShift.kt`, docs/TRACKS.fr.md), un film dont le son
+  commence tard ou a un trou continue en silence jusqu'à son heure, là où Media3 seul y saute
+  (`player/LateSound.kt` ; pas quand l'image a le même trou, ni pour un silence plus long que le tampon, dont le son
+  suivant doit d'abord être chargé), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
   quand elle arrive à son terme : `player/SleepTimer.kt`), Plus → Statistiques du flux (format, débits de la
   vidéo et reçu, fluidité, gels et images perdues, et s'ils viennent du réseau ou du lecteur : `core/playback/PlaybackHealth.kt`, les règles d'Apple), Plus → Signaler un
   problème… (un rapport de lecture sans adresse, identifiant ni titre). Les fiches des films et séries indiquent

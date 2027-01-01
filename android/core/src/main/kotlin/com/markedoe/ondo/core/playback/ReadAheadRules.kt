@@ -10,6 +10,9 @@ object ReadAheadRules {
     const val MAX_MEMORY_BYTES = 384 * MB
     const val MIN_MEMORY_BYTES = 32 * MB
 
+    const val MAX_CARD_BYTES = 2_048 * MB
+    const val MIN_CARD_FREE_BYTES = 2_048 * MB
+
     /** Up to this far ahead, as fast as it comes; beyond, at most [FASTER] times the film's own speed. */
     const val FREE_SPEED_SECONDS = 60
     const val FASTER = 2
@@ -32,6 +35,9 @@ object ReadAheadRules {
      */
     fun memoryBytes(availableBytes: Long, lowLevelBytes: Long): Long =
         ((availableBytes - lowLevelBytes) / 4).coerceAtMost(MAX_MEMORY_BYTES).takeIf { it >= MIN_MEMORY_BYTES } ?: 0
+
+    /** The room on a memory card: a quarter of what it has free, [MAX_CARD_BYTES] at most; 0 under [MIN_CARD_FREE_BYTES] free. */
+    fun cardBytes(freeBytes: Long): Long = if (freeBytes < MIN_CARD_FREE_BYTES) 0 else (freeBytes / 4).coerceAtMost(MAX_CARD_BYTES)
 
     /** The device's memory while the reserve holds a part of it. */
     enum class Pressure {

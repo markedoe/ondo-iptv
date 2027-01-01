@@ -1542,6 +1542,8 @@ class OndoViewModel(
 
     fun setMatchFrameRate(match: Boolean) = repository.setMatchFrameRate(match)
 
+    fun setReserveStorage(id: String?) = repository.setReserveStorage(id)
+
     /** The open profile's sound language for a title nothing was chosen for; null: automatic (docs/TRACKS.md). */
     fun setAudioLanguage(code: String?) = repository.setTrackDefaults(repository.trackDefaults().copy(audio = code))
 

@@ -18,10 +18,15 @@ import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.text.TextRenderer
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
  * How far the subtitles are moved, read by the player's text renderer at each of its turns: nothing is loaded or opened
@@ -44,9 +49,47 @@ class SubtitleShift {
     }
 }
 
-/** Media3's renderers, its text one moved by [shift]. */
+/** Media3's renderers, its text one moved by [shift], its audio one waiting in silence for a sound that is late ([LateSoundRenderer]). */
 @OptIn(UnstableApi::class)
-internal class ShiftedSubtitlesRenderersFactory(context: Context, private val shift: SubtitleShift) : DefaultRenderersFactory(context) {
+internal open class PlayerRenderersFactory(context: Context, private val shift: SubtitleShift, private val lateSound: LateSound) : DefaultRenderersFactory(context) {
+    /**
+     * Media3's own, built as its factory does with its own settings. Only those copied here: another setter called on this
+     * factory for the picture (dynamic scheduling, late inputs dropped...) would be ignored, without a word.
+     */
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val builder = MediaCodecVideoRenderer.Builder(context)
+            .setCodecAdapterFactory(codecAdapterFactory)
+            .setMediaCodecSelector(mediaCodecSelector)
+            .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+            .setEnableDecoderFallback(enableDecoderFallback)
+            .setEventHandler(eventHandler)
+            .setEventListener(eventListener)
+            .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+        out.add(WatchedVideoRenderer(builder, lateSound.picture))
+    }
+
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>,
+    ) {
+        out.add(LateSoundRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink, lateSound))
+    }
+
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: Looper, extensionRendererMode: Int, out: ArrayList<Renderer>) {
         out.add(ShiftedTextRenderer.create(output, outputLooper, shift))
     }

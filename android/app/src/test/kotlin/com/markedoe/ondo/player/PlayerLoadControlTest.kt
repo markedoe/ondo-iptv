@@ -57,6 +57,13 @@ class PlayerLoadControlTest {
         assertTrue("and the picture starts without the 10 s, which would not fit", full.shouldStartPlayback(parameters(3_000)))
     }
 
+    /** Nothing waits for its time: minutes loaded are enough, as ever. */
+    @Test
+    fun minutesLoadedAreEnough() {
+        val control = playerLoadControl(bufferSeconds = 0, isLive = false, room = room(), lateSound = LateSound()) {}.filledWith(targetBytes / 2)
+        assertFalse(control.shouldContinueLoading(parameters(300_000)))
+    }
+
     @Test
     fun automaticStopsLoadingAtTheMemoryLimit() {
         val full = playerLoadControl(bufferSeconds = 0, isLive = false, room = room()) {}.filledWith(targetBytes)

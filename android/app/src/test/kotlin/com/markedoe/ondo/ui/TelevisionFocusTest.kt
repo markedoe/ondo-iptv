@@ -134,7 +134,7 @@ class TelevisionFocusTest {
         if (stored != null) {
             store.savePlaylists(listOf(Fixtures.playlist))
             store.saveSettings(AppSettings(activePlaylistId = Fixtures.PLAYLIST_ID))
-            store.saveContent(Fixtures.PLAYLIST_ID, stored.copy(fetchedAt = System.currentTimeMillis()))
+            store.saveContent(Fixtures.PLAYLIST_ID, Fixtures.asOfThisYear(stored).copy(fetchedAt = System.currentTimeMillis()))
         }
         http = SlowHttp(answers)
         repository = OndoRepository(

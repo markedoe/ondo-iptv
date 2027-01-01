@@ -88,4 +88,25 @@ class ReadAheadPlayerTest {
             controller.pause().stop().destroy()
         }
     }
+
+    /** The external storage only for a viewer who chose one, and no longer once it is turned off, the film still in a small window. */
+    @Test
+    fun theExternalStorageIsForAViewerWhoChoseIt() {
+        val repository = app.repository
+        repository.bootstrap()
+        eventually("the settings are read") { repository.state.value.isReady }
+        for (chosen in listOf(null, "0000-0001")) {
+            asked.clear()
+            repository.setReserveStorage(chosen)
+            val controller = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, request("film.mkv", live = false).copy(reserveStorage = chosen))).setup()
+            eventually("asked") { asked.isNotEmpty() }
+            val reserve = org.robolectric.util.ReflectionHelpers.callInstanceMethod<ReadAhead>(controller.get(), "getReadAhead")
+            fun used() = checkNotNull(reserve.playing(null, 0)).card != null
+            assertEquals(chosen != null, used())
+            repository.setReserveStorage(null)
+            eventually("turned off") { !used() }
+            controller.get().finish()
+            controller.pause().stop().destroy()
+        }
+    }
 }

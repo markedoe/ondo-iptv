@@ -221,7 +221,7 @@ class PlayerActivity : ComponentActivity() {
      * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only in a build with diagnostics, which keeps
      * the last minutes of playback; null in an ordinary one, and then nothing listens.
      */
-    private var diagnostics: PlayerDiagnostics? = null
+    @Volatile private var diagnostics: PlayerDiagnostics? = null
     private var uiRecorder: UiRecorder? = null
     private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
 
@@ -489,6 +489,10 @@ class PlayerActivity : ComponentActivity() {
 
     /** Subtitles → Subtitle sync: how far the subtitles of the stream playing are moved, and the key it is kept under. */
     private val subtitleShift = SubtitleShift()
+
+    /** A film whose sound starts late plays its beginning in silence. */
+    @VisibleForTesting
+    internal val lateSound = LateSound { diagnosticsSink }
     @VisibleForTesting
     internal var subtitleOffsetMs by mutableIntStateOf(0)
         private set
@@ -1434,7 +1438,7 @@ class PlayerActivity : ComponentActivity() {
         val delivered = playerBytes
         readAhead.delivered = { delivered.addAndGet(it.toLong()) }
         // A decoder that fails to start (a 4K stream beyond the TV's first one, a codec it has twice) gives way to the next.
-        val renderers = renderersForTests ?: ShiftedSubtitlesRenderersFactory(this, subtitleShift).setEnableDecoderFallback(true)
+        val renderers = renderersForTests ?: PlayerRenderersFactory(this, subtitleShift, lateSound).setEnableDecoderFallback(true)
         val times = if (choosesMode) pictureTimesReader() else null
         pictureTimes = times
         val tracks = DefaultTrackSelector(this)
@@ -1593,7 +1597,7 @@ class PlayerActivity : ComponentActivity() {
         val heap = bufferRoom.open()
         reporter.note("buffer up to ${bufferRoom.limitBytes / MEGABYTE} MB (app memory ${heap.usedBytes / MEGABYTE} of ${heap.maxBytes / MEGABYTE} MB used)")
         val main = Handler(Looper.getMainLooper())
-        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom) { raisedMs ->
+        return playerLoadControl(request.bufferSeconds, request.isLive, bufferRoom, lateSound) { raisedMs ->
             // From the player's thread: the reporter lives on the main one.
             main.post { reporter.note("second rebuffering: waits ${raisedMs / 1_000} s of video before playing again") }
         }
@@ -1608,6 +1612,25 @@ class PlayerActivity : ComponentActivity() {
 
     /** What is read of a film ahead of the player, so that a cut of its provider does not stop it (docs/READ-AHEAD.md). */
     private val readAhead by lazy { ReadAhead(DeviceReserve(applicationContext)) { FilmConnection(it, filmIdentity) } }
+
+    /** The storage [request] was made with, unless the viewer turned it off or chose another since (from a small window). */
+    private fun chosenStorage(): String? = request.reserveStorage?.takeIf {
+        val state = (application as OndoApplication).repository.state.value
+        !state.isReady || state.settings.reserveStorage == it
+    }
+
+    private var storageWatch: kotlinx.coroutines.Job? = null
+
+    /** The storage the reserve goes on on, for a viewer who chose one: left, and the file erased, as soon as it no longer is. */
+    private fun useChosenStorage() {
+        val chosen = chosenStorage()
+        readAhead.keepOnCard(chosen?.let { ExternalReserve(applicationContext, it) })
+        if (chosen == null || storageWatch != null) return
+        storageWatch = lifecycleScope.launch {
+            (application as OndoApplication).repository.state.collect { if (chosenStorage() == null) readAhead.keepOnCard(null) }
+        }
+    }
+
     private val readAheadWatch by lazy { ReadAheadWatch(diagnosticsSink) { reporter.note(it) } }
 
     private fun watchReserve(exoPlayer: ExoPlayer) {
@@ -1836,6 +1859,8 @@ class PlayerActivity : ComponentActivity() {
         sideLoadPending = sideLoaded != null && (sideLoadFresh || player?.let { SideLoadedSubtitle.isChosen(it.trackSelectionParameters) } == true)
         // A film's own file only: a channel stays at its edge, a playlist's segments are asked for one by one.
         val file = item.localConfiguration?.let { Util.inferContentTypeForUriAndMimeType(it.uri, it.mimeType) } == C.CONTENT_TYPE_OTHER
+        lateSound.film = file && !request.isLive && !request.isReplay
+        useChosenStorage()
         readAhead.film(item.localConfiguration?.uri?.takeIf { file && !request.isLive }, keepReserve)
         player?.apply {
             if (request.isLive || startMs <= 0) setMediaItem(item) else setMediaItem(item, startMs)
