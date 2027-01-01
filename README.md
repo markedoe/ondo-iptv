@@ -14,6 +14,20 @@ platform (Swift / SwiftUI, Kotlin / Jetpack Compose). It runs on iOS / iPadOS 17
 
 > Feedback and bug reports are welcome in the [issues](https://github.com/markedoe/ondo-iptv/issues).
 
+## Test Ondo on Android
+
+Testers are welcome, on a phone, a tablet or a TV. It takes two minutes, with the same Google account at each step:
+
+1. Sign in to Google, then join the group (*Join group*): <https://groups.google.com/g/ondo-beta-testers/about>
+2. Accept the test: <https://play.google.com/apps/testing/com.markedoe.ondo>
+3. Install the app: <https://play.google.com/store/apps/details?id=com.markedoe.ondo> (the page opens once the test is
+   accepted)
+
+Please stay in the test for at least 14 days, open Ondo now and then, and tell us what works and what does not in the
+[issues](https://github.com/markedoe/ondo-iptv/issues). They are public: never write your provider's address, username or
+password there. Ondo comes with no channels; to try it without a subscription, add this test playlist:
+`https://markedoe.github.io/ondo-iptv/review/ondo-review.m3u`
+
 ## Screenshots
 
 A screenshot catalogue of open films and fictional channels (`fixtures/showcase`), taken by CI each time the

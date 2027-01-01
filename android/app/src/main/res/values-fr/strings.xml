@@ -389,7 +389,7 @@
     <string name="reserve_on_card_hint">Une carte microSD ou une clé USB, utilisée une fois la mémoire pleine. Y écrire chaque film peut l’user rapidement.</string>
     <string name="reserve_on_card_ready">Sur %1$s, une fois la mémoire pleine. Y écrire chaque film peut l’user rapidement.</string>
     <string name="reserve_on_card_none">Branchez une carte microSD ou une clé USB pour l’utiliser. Y écrire chaque film peut l’user rapidement.</string>
-    <string name="reserve_on_card_gone">Le stockage choisi n’est pas là : les films se lisent avec la mémoire seule. Pour en utiliser un autre, désactivez puis réactivez. Y écrire chaque film peut l’user rapidement.</string>
+    <string name="reserve_on_card_gone">Y écrire les films peut l’user rapidement. Le stockage choisi n’est pas là : mémoire seule. Pour en changer, désactivez puis réactivez.</string>
     <string name="reserve_on_card_no_room">%1$s : il faut 2 Go libres. Y écrire chaque film peut l’user rapidement.</string>
     <string name="reserve_on_card_title">Le stockage externe peut s’user rapidement</string>
     <string name="reserve_on_card_text">Les films seront écrits sur : %1$s\n\nPendant la lecture, le film y est écrit en continu : des dizaines de Go pour un film en 4K. Une carte microSD ou une clé USB s’use à l’écriture : elle peut tomber en panne plus tôt et perdre tout ce qu’elle contient.\n\nUtilisez-en une qui ne contient rien d’important.</string>

@@ -438,6 +438,73 @@ class ReadAheadTest {
         assertTrue("$notes", notes.single().startsWith("the provider's cuts outlast the reserve"))
     }
 
+    /** A start and a jump empty the reserve by nature: that says nothing of the provider, unless it lasts. */
+    @Test
+    fun aReserveEmptiedByAJumpIsNotLow() {
+        val notes = mutableListOf<String>()
+        val watch = ReadAheadWatch(com.markedoe.ondo.diagnostics.DiagnosticsSink.None, notes::add)
+        fun moment(second: Double, received: Double, reading: Double, ahead: Double, jumps: Int, hidden: Int = 0, connected: Boolean = true) = watch.sample(
+            (second * 1_000).toLong(),
+            ReadAhead.State(
+                (ahead * 2_000_000).toLong(), (ahead * 1_000).toLong(), 0, 1, hidden, 0, 900, (received * 1_000_000).toLong(), (reading * 1_000).toLong(),
+                connected, false, 2_000_000, jumps = jumps,
+            ),
+            0,
+        )
+        // A minute with the reserve full, then a jump out of it: half a second later it fills, five times faster than the film.
+        for (i in 0..120) moment(i / 2.0, 100.0 + i, i / 20.0, 50.0, jumps = 1)
+        for (i in 1..40) moment(60 + i / 2.0, 220.0 + i * 5, 6 + i / 2.0, (i - 2.0).coerceIn(0.0, 50.0), jumps = 2)
+        assertEquals(emptyList<String>(), notes)
+        // Another jump, and the provider gives half of what the film needs from then on: said, once it has had its time.
+        for (i in 1..38) moment(80 + i / 2.0, 420.0 + i / 2.0, 26 + i / 2.0, 1.0, jumps = 3)
+        assertEquals(emptyList<String>(), notes)
+        for (i in 39..50) moment(80 + i / 2.0, 420.0 + i / 2.0, 26 + i / 2.0, 1.0, jumps = 3)
+        assertTrue("$notes", notes.single().startsWith("the provider is slower than the film: 8000 kbit/s received"))
+        notes.clear()
+        // A jump, and a provider that is away most of the time.
+        for (i in 1..50) moment(200 + i / 2.0, 500.0 + i, 60 + i / 20.0, 1.0, jumps = 4, connected = i % 4 == 0)
+        assertTrue("$notes", notes.single().startsWith("the provider's cuts outlast the reserve"))
+    }
+
+    /** It answers all the time, fast enough, and was never away: whatever is left, no cut is to blame. */
+    @Test
+    fun noCutIsNamedWhereThereWasNone() {
+        val notes = mutableListOf<String>()
+        val watch = ReadAheadWatch(com.markedoe.ondo.diagnostics.DiagnosticsSink.None, notes::add)
+        for (second in 0L..100) {
+            watch.sample(
+                second * 1_000,
+                // The cuts of long before are not these.
+                ReadAhead.State(0, if (second < 30) 30_000 else 2_000, 0, 1, 0, 3, 0, second * 2_400_000, second * 1_000, true, false, 2_000_000),
+                0,
+            )
+        }
+        assertEquals(emptyList<String>(), notes)
+    }
+
+    /** What the watch is told: a start, a jump in the reserve or out of it and a return to the app count, a cut does not. */
+    @Test
+    fun onlyTheViewersMovesCountAsJumps() {
+        server.lifeBytes = 10L * MB
+        ahead.film(address)
+        val source = opened()
+        eventually("cut, and read on") { state().requests >= 2 }
+        plays(source, 0, 2L * MB)
+        assertEquals("the start", 1, state().jumps)
+        source.close()
+        opened(at = 5L * MB, from = source)
+        assertEquals("in the reserve", 2, state().jumps)
+        source.close()
+        opened(at = 20L * MB, from = source)
+        assertEquals("out of it", 3, state().jumps)
+        plays(source, 20L * MB, MB.toLong())
+        ahead.suspend(true)
+        ahead.suspend(false)
+        plays(source, 21L * MB, MB.toLong())
+        assertEquals("back in the app", 4, state().jumps)
+        source.close()
+    }
+
     @Test
     fun aSlowProviderIsPlayedFromTheReserveUntilItIsOver() {
         store.memory = 24L * MB

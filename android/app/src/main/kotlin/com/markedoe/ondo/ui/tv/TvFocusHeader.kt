@@ -9,10 +9,14 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.markedoe.ondo.core.library.CatalogueMatcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +64,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.markedoe.ondo.R
 import com.markedoe.ondo.ui.components.BlurredPoster
+import com.markedoe.ondo.ui.components.TitleLogoCheck
+import com.markedoe.ondo.ui.components.TitleLogoInk
+import com.markedoe.ondo.ui.components.TitleLogos
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.ui.model.TitleHeader
 import java.time.Instant
@@ -558,6 +565,7 @@ private fun TitleSlot(header: TitleHeader, titleStyle: TextStyle) {
  * its height): nothing moves when the logo arrives. [title] is the provider's name, as stored; only its display is cleaned.
  * [fillsSlot]: the logo takes the whole slot (a slot as wide as the page's words, its height the name's); otherwise it
  * takes the slot's set height, as wide as it needs up to [LOGO_WIDTH_SHARE] of the screen.
+ * A logo too dark for the page is drawn in white, or left out for the name when it has colours ([TitleLogos]).
  */
 @Composable
 internal fun TvTitleOrLogo(
@@ -570,8 +578,12 @@ internal fun TvTitleOrLogo(
     textTag: String,
     logoTag: String,
 ) {
-    var logoLoaded by remember(logoUrl) { mutableStateOf(false) }
-    val logoAlpha by animateFloatAsState(if (logoUrl != null && logoLoaded) 1f else 0f, label = "titleLogo")
+    // How the logo that has loaded is shown; null while it has not.
+    var loaded by remember(logoUrl) { mutableStateOf<TitleLogoInk?>(null) }
+    // Known before it loads for a logo seen earlier: never drawn dark, and not asked for again when its name stands for it.
+    val ink = loaded ?: logoUrl?.let(TitleLogos::ink)
+    val logo = logoUrl?.takeIf { ink != TitleLogoInk.NAME }
+    val logoAlpha by animateFloatAsState(if (logo != null && loaded != null) 1f else 0f, label = "titleLogo")
     val name = remember(title) { CatalogueMatcher.displayTitle(title) }
     val widest = LocalWindowInfo.current.containerDpSize.width * LOGO_WIDTH_SHARE
     Box(modifier, contentAlignment = Alignment.CenterStart) {
@@ -583,14 +595,17 @@ internal fun TvTitleOrLogo(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer { alpha = 1f - logoAlpha }.testTag(textTag),
         )
-        if (logoUrl != null) {
+        if (logo != null) {
+            val context = LocalPlatformContext.current
+            val request = remember(context, logo) { ImageRequest.Builder(context).data(logo).transformations(TitleLogoCheck(logo)).build() }
             AsyncImage(
-                model = logoUrl,
+                model = request,
                 // The name says it: TalkBack reads it once.
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.CenterStart,
-                onSuccess = { logoLoaded = true },
+                colorFilter = if (ink == TitleLogoInk.WHITE) WHITE_LOGO else null,
+                onSuccess = { loaded = TitleLogos.ink(logo) ?: TitleLogoInk.AS_IS },
                 modifier = (if (fillsSlot) Modifier.matchParentSize() else Modifier.fillMaxHeight().widthIn(max = widest))
                     .graphicsLayer { alpha = logoAlpha }
                     .testTag(logoTag),
@@ -598,6 +613,9 @@ internal fun TvTitleOrLogo(
         }
     }
 }
+
+/** A dark logo drawn in white, its shape (its transparency) kept. */
+private val WHITE_LOGO = ColorFilter.tint(Color.White)
 
 /** TMDb's colour, for its rating's badge. */
 private val TmdbBlue = Color(0xFF01B4E4)

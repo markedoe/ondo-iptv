@@ -123,6 +123,16 @@ class ReserveOnCardSettingTest {
         assertEquals("audioLanguageRow", focusedTag())
     }
 
+    /** A TV gives the hint three lines: in no language is the end of one cut. */
+    @Test
+    fun theLongestHintFits() {
+        for (language in listOf("en", "fr", "es", "pt", "zh-CN", "ar", "hi")) {
+            val texts = compose.activity.createConfigurationContext(android.content.res.Configuration(compose.activity.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(language)) })
+            val hint = texts.getString(R.string.reserve_on_card_gone)
+            assertTrue("$language: ${hint.length}", hint.length <= 140)
+        }
+    }
+
     /** Another storage takes its place while the warning is read: the one named in it is the one kept. */
     @Test
     fun theStorageOfTheWarningIsTheOneKept() {

@@ -165,6 +165,56 @@ class ExternalReserveTest {
         assertEquals(ReadAhead.CardLoss.EJECTED, file.whyItFails())
     }
 
+    /** Android gives the app's folder under one path and the storage under another: the file in use is known all the same. */
+    @Test
+    fun theFileInUseIsNotErasedUnderAnotherPath() {
+        volume("card")
+        val other = folder.root.resolve("other-name")
+        java.nio.file.Files.createSymbolicLink(other.toPath(), folder.root.resolve("card").toPath())
+        val cache = other.resolve("Android/data/${context.packageName}/cache")
+        ShadowEnvironment.setExternalStorageRemovable(cache, true)
+        ShadowEnvironment.setExternalStorageEmulated(cache, false)
+        ShadowEnvironment.setExternalStorageState(cache, Environment.MEDIA_MOUNTED)
+        volumes[0] = cache
+        val file = checkNotNull(ExternalReserve(context, other.path).open {}).also(files::add)
+        fun here() = folder.root.resolve("card").walk().count(File::isFile)
+        file.write(0, ByteArray(10), 10)
+        ExternalReserve.sweep(context)
+        assertEquals("still there", 1, here())
+        file.close()
+        assertEquals(0, here())
+    }
+
+    /** The card goes, and its file is closed, before the one who opens it knows. */
+    @Test
+    fun nobodyListensOnceTheCardWentAtTheOpening() {
+        val card = volume("card")
+        val listening = ArrayList<android.content.BroadcastReceiver>()
+        fun goes(receiver: android.content.BroadcastReceiver) {
+            listening += receiver
+            ShadowEnvironment.setExternalStorageState(card, Environment.MEDIA_UNMOUNTED)
+            receiver.onReceive(context, Intent(Intent.ACTION_MEDIA_EJECT, Uri.fromFile(folder.root.resolve("card"))))
+            eventually("closed") { written().isEmpty() }
+            Thread.sleep(50)
+        }
+        val going = object : ContextWrapper(context) {
+            override fun registerReceiver(receiver: android.content.BroadcastReceiver?, filter: android.content.IntentFilter?, flags: Int): Intent? =
+                super.registerReceiver(receiver, filter, flags).also { goes(checkNotNull(receiver)) }
+
+            override fun registerReceiver(receiver: android.content.BroadcastReceiver?, filter: android.content.IntentFilter?, permission: String?, handler: android.os.Handler?, flags: Int): Intent? =
+                super.registerReceiver(receiver, filter, permission, handler, flags).also { goes(checkNotNull(receiver)) }
+
+            override fun unregisterReceiver(receiver: android.content.BroadcastReceiver) {
+                super.unregisterReceiver(receiver)
+                listening -= receiver
+            }
+        }
+        var told = 0
+        assertTrue(runCatching { ExternalReserve(going, "id-card").open { told++ } }.exceptionOrNull() is CardGoneException)
+        assertEquals(1, told)
+        assertEquals("no longer listened to", 0, listening.size)
+    }
+
     /** Closed during a call: nobody waits, and the file closes as the call ends, never under it. */
     @Test
     fun aFileIsNotClosedUnderACall() {
