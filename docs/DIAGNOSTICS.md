@@ -232,11 +232,20 @@ no Live diagnostics in Settings**: that is the case of a local build, of CI and 
 `https://relay.example.com`.
 
 **Internal testers always get one.** Once internal testing has received an ordinary build (a push's or Ship's) and its
-closed testing step has run, *Release Android* starts itself again, from `main`, for the same Android app with diagnostics:
+closed testing step has run, *Release Android* starts itself again, from `main`, for the same commit with diagnostics:
 its version code is higher, so it takes the ordinary build's place in internal testing, and only there. Between the two,
-about 6 minutes, internal testers may get the ordinary build. The second run is not started, and a warning on the first
-says why, when `main` already carries another Android app (no other commit is built in its place: the next Android
-delivery brings one) or when another run waits in the release queue (GitHub would cancel it).
+about 6 minutes, internal testers may get the ordinary build.
+
+The second run is `main`'s: its workflow, `.github/scripts`, fastlane and gems are those of `main`'s last commit. Only
+`android/` is taken from the commit asked for, so that commit's Gradle files build the bundle, with its own version
+name, and read the relay's address and the signing key; the Google Play key goes to `main`'s fastlane only. Before anything is
+built, the run refuses, with the reason, a commit that is not on `main`'s history, one older than the newest ordinary build
+internal testing received (a late run would put internal testing back), and one whose `build.gradle.kts` does not read
+the relay's address or the version code.
+
+It is not started while another run waits or runs in the release queue, and a warning on the first run says so. *Play
+catch-up* (every hour) then starts it, when nothing waits for closed testing: once per ordinary build, never again after a
+failed one (by hand then: from `main`, with *diagnostics* and the full *commit*).
 
 By hand, for a branch's code: *GitHub → Actions → Release Android → Run workflow*, on that branch, track `internal`,
 *diagnostics* ticked. Only a run with *diagnostics* takes the address, from the GitHub secret of the same name

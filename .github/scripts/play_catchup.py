@@ -10,7 +10,8 @@ of the ordinary build of the same commit (Release Android): that one is then fou
 When the run that made a build cannot be read, nothing older is promoted in its place.
 
   play_catchup.py decide           reads the tracks inside an edit that is deleted, never committed, and writes
-                                   version_code=<code> to GITHUB_OUTPUT when an ordinary build is ahead of closed testing
+                                   version_code=<code> to GITHUB_OUTPUT when an ordinary build is ahead of closed testing,
+                                   else diagnostics_commit=<sha> when internal testing misses its diagnostics build
   play_catchup.py outcome LOG      after a refused promotion: a notice and exit 0 when Google Play refused it because
                                    changes are in review, an error and exit 1 for anything else
 
@@ -117,6 +118,12 @@ def main_decide() -> int:
     code, kind = waiting(tracks, bundles)
     if code is None:
         print("Closed testing has the newest ordinary build: nothing to do.")
+        internal = newest(tracks, "internal", DELIVERED)
+        if internal is not None and diagnostics_build.kind(internal) == diagnostics_build.ORDINARY:
+            commit = diagnostics_build.missing(internal)
+            if commit:
+                print(f"Internal testing holds the ordinary build {internal}, and its diagnostics build was never tried.")
+                write_output(f"diagnostics_commit={commit}")
         return 0
     if kind != diagnostics_build.ORDINARY:
         print(f"Version code {code} is not promoted: {diagnostics_build.REASONS[kind]}. Nothing to do.")

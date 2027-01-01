@@ -168,105 +168,194 @@ class FollowTests(unittest.TestCase):
         self.assertIn("concurrency:\n  group: release-android\n  cancel-in-progress: false\n", RELEASE)
         # Play catch-up's waiting run costs nothing (deliver.yml).
         self.assertEqual({*build.QUEUE, "play-catchup.yml"}, set(ship.QUEUES["android"]))
-        self.assertEqual(build.WAITING | {"in_progress"}, ship.BUSY)
-        self.assertEqual(build.ANDROID_PATHS, ship.DELIVER_PATHS["android"])
 
-    def test_the_run_builds_the_commit_asked_for_or_stops(self):
-        script = step("The commit asked for").split("run: |\n", 1)[1]
-        for sha, status in (("a" * 40, 0), ("b" * 40, 1)):
-            result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, env={
-                **os.environ, "GITHUB_SHA": sha, "COMMIT": "a" * 40, "GITHUB_REF_NAME": "main"})
-            self.assertEqual(result.returncode, status, result.stdout)
-        self.assertLess(RELEASE.index("name: The commit asked for"), RELEASE.index("actions/checkout@"))
+    def test_a_commit_is_asked_for_with_diagnostics_from_main_only(self):
+        condition = value(step("A commit is asked for with diagnostics, from main"), "if")
+        for commit, diagnostics, ref, refused in (("", "false", "refs/tags/v1", False), ("a", "true", "refs/heads/main", False),
+                                                  ("a", "false", "refs/heads/main", True), ("a", "true", "refs/heads/work", True)):
+            context = {"github.event.inputs.commit": commit, "env.DIAGNOSTICS": diagnostics, "github.ref": ref}
+            self.assertEqual(bool(evaluate(condition, context)), refused, context)
+
+    def test_the_commit_is_checked_by_mains_scripts_before_anything_is_built(self):
+        names = re.findall(r"^      - (?:name|uses): (\S.*)$", RELEASE, re.MULTILINE)
+        order = [next(i for i, name in enumerate(names) if name.startswith(start)) for start in
+                 ("A commit is asked for", "actions/checkout@", "The commit asked for", "Check secrets", "Signed release bundle")]
+        self.assertEqual(order, sorted(order))
+        # The checkout names no other commit: it is the run's own, main's.
+        checkout = RELEASE.split("      - uses: actions/checkout@", 1)[1].split("      - ", 1)[0]
+        self.assertNotIn(" ref:", checkout)
+        self.assertIn("fetch-depth: ${{ github.event.inputs.commit != '' && '0' || '1' }}", checkout)
+
+    def test_play_catch_up_starts_the_missing_one_apart_from_the_secrets(self):
+        catchup = (WORKFLOWS / "play-catchup.yml").read_text(encoding="utf-8")
+        before, job = catchup.split("\n  diagnostics:\n", 1)
+        self.assertNotIn("actions: write", before)
+        self.assertNotIn("secrets.", job)
+        self.assertIn("if: needs.catchup.outputs.diagnostics_commit != '' && github.event.inputs.dry_run != 'yes'", job)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is needed")
 class FollowCommitTests(unittest.TestCase):
-    """diagnostics_build.py follow, in a real repository checked out at main; gh is not called."""
+    """diagnostics_build.py follow and take, in a real repository checked out at main; gh is not called."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.git("init", "-q", "-b", "main")
+        self.old = self.commit("android/app/build.gradle.kts", "ANDROID_VERSION_CODE")
+        self.first = self.commit("android/app/build.gradle.kts", "ONDO_DIAGNOSTICS_RELAY")
         self.delivered = self.commit("android/app/src/main/Main.kt")
+        # Release Android's runs, newest first: number, title, commit, whether it went on to closed testing.
+        self.releases = [(62, "Release Android", self.delivered, True), (61, build.DIAGNOSTICS_RUN, self.first, False),
+                         (60, "Release Android", self.first, True)]
 
     def git(self, *args: str) -> str:
         return subprocess.run(["git", "-c", "user.name=ci", "-c", "user.email=ci@users.noreply.github.com", *args],
                               cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
 
-    def commit(self, path: str) -> str:
+    def commit(self, path: str, line="line") -> str:
         file = self.root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         with file.open("a", encoding="utf-8") as text:
-            text.write("line\n")
+            text.write(line + "\n")
         self.git("add", path)
         self.git("commit", "-q", "-m", path)
         return self.git("rev-parse", "HEAD")
 
-    def follow(self, runs=None, refused=False, commit=None) -> tuple:
-        """What it starts and prints, always with status 0. [runs]: workflow to the statuses of its runs, None unreadable."""
-        started, output = [], StringIO()
+    def call(self, command, commit, runs=None, refused=False) -> tuple:
+        """Its status, the runs it starts and what it prints. [runs]: workflow to the status of a run more, None unreadable."""
+        started, output, real = [], StringIO(), subprocess.run
 
         def api(path):
-            statuses = (runs or {}).get(path.split("/workflows/", 1)[1].split("/", 1)[0], ["completed"])
-            if statuses is None:
-                raise subprocess.CalledProcessError(1, ["gh", "api", path])
-            return {"workflow_runs": [{"status": status} for status in statuses]}
+            if "/jobs" in path:
+                number = int(path.split("/runs/", 1)[1].split("/", 1)[0])
+                offered = next(offered for release, _, _, offered in self.releases if release == number)
+                return {"jobs": [{"steps": [{"name": build.CLOSED_TESTING_STEP, "conclusion": "success" if offered else "skipped"}]}]}
+            workflow = path.split("/workflows/", 1)[1].split("/", 1)[0]
+            listed = [{"run_number": number, "id": number, "display_title": title, "head_sha": sha,
+                       "status": "in_progress" if number == 62 else "completed"}
+                      for number, title, sha, _ in self.releases] if workflow == "release-android.yml" else []
+            if workflow in (runs or {}):
+                if runs[workflow] is None:
+                    raise subprocess.CalledProcessError(1, ["gh", "api", path])
+                listed = [*listed, {"id": 1, "run_number": 1, "display_title": "", "status": runs[workflow]}]
+            return {"workflow_runs": listed}
 
-        def dispatch(command, **_):
+        def run(command, **options):
+            if command[0] != "gh":
+                return real(command, **options)
             if refused:
                 raise subprocess.CalledProcessError(1, command, stderr="HTTP 403")
             started.append(command)
+        # Run 62 is the one that follows its own build.
         with mock.patch.object(build, "git", self.git), mock.patch.object(build, "gh_api", api), \
-                mock.patch.object(build.subprocess, "run", self.only_gh(dispatch)), \
-                mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}), redirect_stdout(output):
-            self.assertEqual(build.follow(commit or self.delivered), 0)
-        return started, output.getvalue()
+                mock.patch.object(build.subprocess, "run", run), redirect_stdout(output), \
+                mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "62"}):
+            status = command(commit)
+        return status, started, output.getvalue()
 
-    @staticmethod
-    def only_gh(dispatch):
-        real = subprocess.run
-        return lambda command, **options: dispatch(command, **options) if command[0] == "gh" else real(command, **options)
+    def test_the_delivered_commit_is_built_wherever_main_is(self):
+        for path in (None, "README.md", "android/core/src/main/Core.kt"):
+            if path:
+                self.commit(path)
+            with self.subTest(path):
+                status, started, output = self.call(build.follow, self.delivered)
+                self.assertEqual((status, started), (0, [build.follow_command(self.delivered, "o/r")]))
+                self.assertNotIn("::", output)
 
-    def test_main_at_the_same_commit_is_built(self):
-        started, output = self.follow({"release-android.yml": ["in_progress", "completed"]})
-        self.assertEqual(started, [build.follow_command(self.delivered, "o/r")])
-        self.assertNotIn("::", output)
+    def test_only_android_becomes_the_commits(self):
+        self.commit("android/app/src/main/Later.kt")
+        self.commit("android/app/src/main/Main.kt")
+        self.commit("fastlane/Fastfile")
+        self.assertEqual(self.call(build.take, self.delivered)[0], 0)
+        self.assertEqual(self.git("diff", "--cached", "--name-only", self.delivered), "fastlane/Fastfile")
+        self.assertEqual(self.git("diff", "--name-only"), "")
+        self.assertFalse((self.root / "android/app/src/main/Later.kt").exists())
+        self.assertTrue((self.root / "fastlane/Fastfile").exists())
 
-    def test_main_with_the_same_android_app_is_built_and_said(self):
-        self.commit("App/OndoApp.swift")
-        main = self.commit("android/app/src/test/MainTest.kt")
-        started, output = self.follow()
-        self.assertEqual(started, [build.follow_command(main, "o/r")])
-        self.assertIn(f"a build of {self.delivered} with live diagnostics, from main at {main}, which ships the same Android app", output)
-
-    def test_another_android_app_on_main_is_never_built_in_its_place(self):
-        main = self.commit("android/core/src/main/Core.kt")
-        # A tag on an older commit, and a tag main's history does not hold.
-        self.git("checkout", "-q", "-b", "side", self.delivered)
+    def test_any_other_commit_is_refused_and_nothing_changes(self):
+        self.git("checkout", "-q", "-b", "side")
         side = self.commit("android/app/src/main/Side.kt")
         self.git("checkout", "-q", "main")
-        for commit in (self.delivered, side):
-            started, output = self.follow(commit=commit)
-            self.assertEqual(started, [])
-            self.assertIn(f"::warning::Internal testing keeps the ordinary build of {commit}, without live diagnostics: main is now at {main}", output)
+        self.commit("README.md")
+        for commit, reason in ((side, "is not on main's history"), (self.first, f"a newer ordinary build, of {self.delivered} (run 62)"),
+                               (self.delivered[:12], "is not a commit, in full"), ("f" * 40, "could not be checked"),
+                               ("--help", "could not be checked")):
+            with self.subTest(reason):
+                status, started, output = self.call(build.follow, commit)
+                self.assertEqual((status, started), (0, []))
+                self.assertIn(f"::warning::Internal testing keeps the ordinary build of {commit}, without live diagnostics: ", output)
+                self.assertIn(reason, output)
+                status, _, output = self.call(build.take, commit)
+                self.assertEqual(status, 1)
+                self.assertIn("::error::", output)
+                self.assertIn(reason, output)
+                self.assertEqual(self.git("status", "--porcelain"), "")
 
-    def test_a_waiting_run_is_never_pushed_out(self):
+    def test_a_tag_on_an_earlier_commit_than_mains_last_delivery_is_followed(self):
+        # Ship tags the night's commit after a push's delivery of a newer one: the tag's build is the newest.
+        self.releases = [(62, "Release Android", self.first, True), (60, "Release Android", self.delivered, True)]
+        self.assertEqual(self.call(build.follow, self.first)[1], [build.follow_command(self.first, "o/r")])
+
+    def test_a_build_that_never_reached_internal_testing_does_not_count(self):
+        newer = self.commit("android/app/src/main/Newer.kt")
+        self.releases.insert(0, (63, "Release Android", newer, False))
+        self.assertEqual(self.call(build.take, self.delivered)[0], 0)
+        self.releases = [(61, build.DIAGNOSTICS_RUN, self.first, False)]
+        self.assertIn("no ordinary build", self.call(build.take, self.delivered)[2])
+
+    def test_a_commit_too_old_for_diagnostics_fails_clearly(self):
+        self.releases = [(60, "Release Android", self.old, True)]
+        status, _, output = self.call(build.take, self.old)
+        self.assertEqual(status, 1)
+        self.assertIn("android/app/build.gradle.kts does not read ONDO_DIAGNOSTICS_RELAY: the commit is too old", output)
+        gradle = (ROOT / build.GRADLE).read_text(encoding="utf-8")
+        for name in build.GRADLE_READS:
+            self.assertIn(f'System.getenv("{name}")', gradle)
+
+    def test_another_run_waiting_or_running_is_left_alone(self):
         for workflow in build.QUEUE:
-            for status in build.WAITING:
+            for status in ship.BUSY:
                 with self.subTest(workflow=workflow, status=status):
-                    started, output = self.follow({workflow: [status]})
+                    _, started, output = self.call(build.follow, self.delivered, {workflow: status})
                     self.assertEqual(started, [])
                     self.assertIn(f"::warning::Internal testing keeps the ordinary build of {self.delivered}", output)
-                    self.assertIn(f"a {workflow} run is waiting", output)
+                    self.assertIn(f"a {workflow} run is waiting or running", output)
 
     def test_what_fails_is_said_and_turns_nothing_red(self):
-        for case in ({"runs": {"play-tips.yml": None}}, {"refused": True}, {"commit": "f" * 40}):
+        for case in ({"runs": {"play-tips.yml": None}}, {"refused": True}):
             with self.subTest(case):
-                started, output = self.follow(**case)
-                self.assertEqual(started, [])
+                status, started, output = self.call(build.follow, self.delivered, **case)
+                self.assertEqual((status, started), (0, []))
                 self.assertIn("its run could not be started", output)
+
+
+class MissingTests(unittest.TestCase):
+    """Play catch-up starts the diagnostics build internal testing misses, once per ordinary build."""
+
+    def missing(self, *later) -> str:
+        runs = [{"run_number": 61 + i, "display_title": title, "conclusion": conclusion}
+                for i, (title, conclusion) in enumerate(later)][::-1]
+        runs += [{"run_number": 60, "display_title": "Release Android", "conclusion": "success", "head_sha": "s60"},
+                 {"run_number": 59, "display_title": build.DIAGNOSTICS_RUN, "conclusion": "success"}]
+        with mock.patch.object(build, "gh_api", return_value={"workflow_runs": runs}), \
+                mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}):
+            return build.missing(1060)
+
+    def test_one_try_per_ordinary_build(self):
+        tried = build.DIAGNOSTICS_RUN
+        self.assertEqual(self.missing(), "s60")
+        self.assertEqual(self.missing(("Release Android", "failure")), "s60")
+        for conclusion in ("failure", "success", "timed_out", None):
+            self.assertIsNone(self.missing((tried, conclusion)), conclusion)
+        # GitHub pushed it out of the queue: once more, and no more.
+        self.assertEqual(self.missing((tried, "cancelled")), "s60")
+        self.assertIsNone(self.missing((tried, "cancelled"), (tried, "cancelled")))
+
+    def test_any_doubt_starts_nothing(self):
+        with mock.patch.object(build, "gh_api", side_effect=OSError), mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}):
+            self.assertIsNone(build.missing(1060))
 
 
 def pages(title="A commit", number: int = 60) -> dict:
@@ -324,10 +413,10 @@ class KindTests(unittest.TestCase):
 
 
 class PromotionTests(unittest.TestCase):
-    def catch_up(self, kind: str) -> tuple:
+    def catch_up(self, kind: str, alpha="1054") -> tuple:
         """main_decide with version code 1060 waiting in internal testing: status, log, outputs."""
         tracks = [{"track": name, "releases": [{"versionCodes": [code], "status": "completed"}]}
-                  for name, code in (("internal", "1060"), ("alpha", "1054"))]
+                  for name, code in (("internal", "1060"), ("alpha", alpha))]
         output = StringIO()
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "output"
@@ -347,6 +436,15 @@ class PromotionTests(unittest.TestCase):
                 self.assertEqual((status, written), (0, ""))
                 self.assertNotIn("::", output)
                 self.assertIn(said, output)
+
+    def test_play_catch_up_asks_for_the_missing_build_only_when_nothing_is_to_be_promoted(self):
+        with mock.patch.object(build, "missing", return_value="sha"):
+            self.assertEqual(self.catch_up(build.ORDINARY)[2], "version_code=1060\n")
+            self.assertEqual(self.catch_up(build.ORDINARY, alpha="1060")[2], "diagnostics_commit=sha\n")
+            for kind in (build.DIAGNOSTICS, build.UNKNOWN):
+                self.assertEqual(self.catch_up(kind, alpha="1060")[2], "")
+        with mock.patch.object(build, "missing", return_value=None):
+            self.assertEqual(self.catch_up(build.ORDINARY, alpha="1060")[2], "")
 
     def test_every_promotion_goes_through_the_lane_that_checks_first(self):
         fastfile = (ROOT / "fastlane/Fastfile").read_text(encoding="utf-8")

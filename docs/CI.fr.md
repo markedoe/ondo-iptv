@@ -22,7 +22,7 @@ avec ses catalogues plus grands et plus de parcours) reste un run à la main, ho
 - **Les builds des testeurs partent après les jobs courts.** Un push sur `main` ne lance que les jobs courts ; une fois
   ce run vert, *Deliver* envoie le push sur TestFlight (testeurs internes et externes) et en test interne puis fermé
   sur Google Play, une fois par push. Les jobs longs ne le retiennent pas. Le test interne de Google Play reçoit ensuite un second build
-  de la même app, avec le diagnostic en direct, qui ne va nulle part ailleurs : *Release Android* le lance, environ
+  du même commit, avec le diagnostic en direct, qui ne va nulle part ailleurs : *Release Android* le lance, environ
   6 minutes de plus sous Linux par livraison Android ([DIAGNOSTICS.fr.md](DIAGNOSTICS.fr.md#ladresse-du-relais)).
 - **La nuit** (`schedule`, 01:47 UTC : 02:47 à Paris en hiver) lance les jobs longs sur le dernier commit de `main`, sauf
   si ce commit précis a déjà réussi le même workflow avec ses jobs longs (une nuit précédente ou un run à la main) : *What to run* les saute alors en quelques secondes. Une nuit en échec ne compte pas : la nuit

@@ -20,7 +20,7 @@ emulator, with its larger catalogues and more paths) stays a run by hand, outsid
 
 - **The testers' builds leave after the short jobs.** A push to `main` runs the short jobs only; once that run is green,
   *Deliver* sends the push to TestFlight (internal and external testers) and to Google Play internal then closed
-  testing, once per push. The long jobs do not hold it back. Internal testing on Google Play then gets a second build of the same app, with
+  testing, once per push. The long jobs do not hold it back. Internal testing on Google Play then gets a second build of the same commit, with
   live diagnostics, which goes nowhere else: *Release Android* starts it, about 6 minutes more on Linux per Android
   delivery ([DIAGNOSTICS.md](DIAGNOSTICS.md#the-relays-address)).
 - **The night** (`schedule`, 01:47 UTC: 02:47 in Paris in winter) runs the long jobs on `main`'s last commit, unless that

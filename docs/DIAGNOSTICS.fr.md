@@ -252,11 +252,20 @@ de diagnostic en direct dans les Réglages** : c'est le cas d'un build local, de
 
 **Les testeurs internes en reçoivent toujours un.** Une fois qu'un build ordinaire (celui d'un push ou de *Ship*) est
 arrivé en test interne et que son étape du test fermé est passée, *Release Android* se relance lui-même, depuis `main`,
-pour la même app Android avec le diagnostic : son version code est plus élevé, il prend donc la place du build ordinaire en
+pour le même commit avec le diagnostic : son version code est plus élevé, il prend donc la place du build ordinaire en
 test interne, et seulement là. Entre les deux, environ 6 minutes, les testeurs internes peuvent recevoir le build ordinaire.
-La seconde exécution n'est pas lancée, et un avertissement sur la première dit pourquoi, quand `main` porte déjà une autre
-app Android (aucun autre commit n'est construit à sa place : la prochaine livraison Android en apporte un) ou quand une autre
-exécution attend dans la file de publication (GitHub l'annulerait).
+
+La seconde exécution est celle de `main` : son workflow, `.github/scripts`, fastlane et ses gems sont ceux du dernier
+commit de `main`. Seul `android/` vient du commit demandé : les fichiers Gradle de ce commit construisent donc le
+bundle, avec son propre nom de version, et lisent l'adresse du relais et la clé de signature ; la clé Google Play ne va
+qu'au fastlane de `main`. Avant toute construction, elle refuse, en disant pourquoi, un commit qui n'est pas dans l'historique de `main`, un
+commit plus ancien que le dernier build ordinaire reçu en test interne (une exécution tardive ferait reculer le test
+interne), et un commit dont le `build.gradle.kts` ne lit pas l'adresse du relais ou le version code.
+
+Elle n'est pas lancée tant qu'une autre exécution attend ou tourne dans la file de publication, et un avertissement sur la
+première le dit. *Play catch-up* (toutes les heures) la lance alors, quand rien n'attend le test fermé : une fois par build
+ordinaire, jamais de nouveau après un échec (à la main dans ce cas : depuis `main`, avec *diagnostics* et le *commit*
+complet).
 
 À la main, pour le code d'une branche : *GitHub → Actions → Release Android → Run workflow*, sur cette branche, piste
 `internal`, *diagnostics* coché. Seule une exécution avec *diagnostics* prend l'adresse, dans le secret GitHub du même nom

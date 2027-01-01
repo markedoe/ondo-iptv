@@ -12,7 +12,7 @@ run-name: ${{ github.event.inputs.diagnostics == 'true' && 'Release Android with
 # closed testing, Play catch-up (play-catchup.yml) sends it there once the review is over. Production gets only a commit
 # whose long Android tests passed (android.yml at night or by hand: step "Long tests passed on this commit").
 # Internal testers keep live diagnostics: after an ordinary build, the job "Diagnostics for internal testing" starts this
-# workflow again, from main, for the same Android app with diagnostics, which takes its place in internal testing only.
+# workflow again, from main, for the same commit with diagnostics, which takes its place in internal testing only.
 on:
   push:
     tags: ["v*"]
@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       commit:
-        description: "Optional: the commit this run must build, in full; it stops if the branch has moved (Release Android fills it in)"
+        description: "With diagnostics, from main: the commit of main's history to build, in full (Release Android fills it in; empty: the branch's last)"
         type: string
         default: ""
 
@@ -79,15 +79,11 @@ jobs:
         run: |
           echo "::error::A build with live diagnostics is made from a branch, for the internal track only (this run: track $TRACK, on the $GITHUB_REF_TYPE $GITHUB_REF_NAME)."
           exit 1
-      - name: The commit asked for
-        if: github.event.inputs.commit != ''
-        env:
-          COMMIT: ${{ github.event.inputs.commit }}
+      - name: A commit is asked for with diagnostics, from main
+        if: github.event.inputs.commit != '' && (env.DIAGNOSTICS != 'true' || github.ref != 'refs/heads/main')
         run: |
-          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
-            echo "::error::$GITHUB_REF_NAME has moved to $GITHUB_SHA: $COMMIT was asked for, and no other commit is built in its place."
-            exit 1
-          fi
+          echo "::error::The commit input is for a build with live diagnostics, in a run from main (this run: $GITHUB_REF_TYPE $GITHUB_REF_NAME, diagnostics $DIAGNOSTICS)."
+          exit 1
       - name: Production comes from a version tag
         # From a branch, or another tag, the bundle would keep the default versionName of
         # android/app/build.gradle.kts.
@@ -99,7 +95,18 @@ jobs:
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # main's whole history when it builds one of its earlier commits.
+          fetch-depth: ${{ github.event.inputs.commit != '' && '0' || '1' }}
           persist-credentials: false
+      - name: The commit asked for
+        # The run stays main's: this workflow, .github/scripts, fastlane and the gems. Only android/, what Gradle builds,
+        # becomes the commit's, once it is known to be on main's history and not older than internal testing's newest
+        # ordinary build. No tag names it: its version name is its own build.gradle.kts's.
+        if: github.event.inputs.commit != ''
+        env:
+          COMMIT: ${{ github.event.inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/diagnostics_build.py take "$COMMIT"
       - name: Long tests passed on this commit
         # Production (the testers' tracks leave after the short checks): android.yml's unit, Compose and screenshot
         # tests must have passed on this very commit, at night or by hand (docs/CI.md). Any doubt refuses.
@@ -260,7 +267,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # main as it is now, and every commit and tag: the run started builds main.
+          # main as it is now, with its whole history: the run started is main's.
           ref: main
           fetch-depth: 0
           persist-credentials: false
