@@ -1,11 +1,7 @@
 package com.markedoe.ondo.player
 
-import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioTimestamp
 import android.media.AudioTrack
-import android.media.PlaybackParams
-import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
@@ -21,6 +17,7 @@ import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
 import com.markedoe.ondo.diagnostics.Word
+import com.markedoe.ondo.player.SoundDevice.Stamp
 import java.nio.ByteBuffer
 import java.time.Duration
 import kotlin.math.abs
@@ -40,94 +37,6 @@ import org.robolectric.shadows.ShadowSystemClock
 class SoundClockTest {
     @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
 
-    private enum class Stamp { NONE, RIGHT, STALE, FROZEN }
-
-    /** Plays what it is given in the test's time, [LATENCY_MS] after it is asked to, [pace] times as fast; its count never goes under [staleFrames]. */
-    private class Device(private val staleFrames: Long, private val stamp: Stamp, private val pace: Double) : AudioTrack(
-        AudioAttributes.Builder().build(), AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build(),
-        64_000, MODE_STREAM, 1,
-    ) {
-        private var state = PLAYSTATE_STOPPED
-        private var writtenFrames = 0L
-        private var playedFrames = 0.0
-        private var atMs = 0L
-        private var speed = 1f
-        var reads = 0
-
-        val heardUs: Long get() {
-            tick()
-            return (playedFrames * 1_000_000 / RATE).toLong()
-        }
-
-        private fun tick() {
-            val now = SystemClock.elapsedRealtime()
-            if (state == PLAYSTATE_PLAYING || isEnding) {
-                if (now > atMs) playedFrames = minOf(writtenFrames.toDouble(), playedFrames + (now - atMs) * RATE / 1_000.0 * pace * speed)
-                atMs = maxOf(now, atMs)
-            }
-        }
-
-        private var isEnding = false
-
-        override fun play() {
-            tick()
-            if (state != PLAYSTATE_PLAYING) atMs = SystemClock.elapsedRealtime() + LATENCY_MS
-            state = PLAYSTATE_PLAYING
-        }
-
-        override fun pause() {
-            tick()
-            state = PLAYSTATE_PAUSED
-        }
-
-        override fun stop() {
-            tick()
-            isEnding = true
-            state = PLAYSTATE_STOPPED
-        }
-
-        override fun getPlayState() = state
-        override fun flush() = Unit
-        override fun release() = Unit
-        override fun getSampleRate() = RATE
-        override fun getUnderrunCount() = 0
-        override fun isOffloadedPlayback() = false
-
-        override fun write(audioData: ByteBuffer, sizeInBytes: Int, writeMode: Int): Int {
-            tick()
-            if (writtenFrames + FRAMES - playedFrames > ROOM_FRAMES) return 0
-            writtenFrames += FRAMES
-            audioData.position(audioData.limit())
-            return sizeInBytes
-        }
-
-        override fun getPlaybackHeadPosition(): Int {
-            reads++
-            tick()
-            return maxOf(staleFrames, playedFrames.toLong()).toInt()
-        }
-
-        override fun getTimestamp(timestamp: AudioTimestamp): Boolean {
-            reads++
-            tick()
-            if (stamp == Stamp.NONE || state != PLAYSTATE_PLAYING || playedFrames == 0.0) return false
-            timestamp.nanoTime = TestClock.nanoTime()
-            timestamp.framePosition = when (stamp) {
-                Stamp.STALE -> staleFrames + playedFrames.toLong()
-                Stamp.FROZEN -> 1_000
-                else -> playedFrames.toLong()
-            }
-            return true
-        }
-
-        override fun setPlaybackParams(params: PlaybackParams) {
-            tick()
-            speed = params.speed
-        }
-
-        override fun getPlaybackParams(): PlaybackParams = PlaybackParams().setSpeed(speed).setPitch(1f)
-    }
-
     private class Told(private val on: Boolean = true) {
         val events = mutableListOf<Pair<DiagEvent, Map<String, Any?>>>()
         val sink = object : DiagnosticsSink {
@@ -140,20 +49,20 @@ class SoundClockTest {
         fun of(type: DiagEvent) = events.filter { it.first == type }.map { it.second }
     }
 
-    private fun config(encoding: Int) = AudioOutputProvider.OutputConfig.Builder().setEncoding(encoding).setSampleRate(RATE).setChannelMask(12).setBufferSize(64_000).build()
+    private fun config(encoding: Int) = AudioOutputProvider.OutputConfig.Builder().setEncoding(encoding).setSampleRate(SoundDevice.RATE).setChannelMask(12).setBufferSize(64_000).build()
 
     /** One output for each jump, as Media3's sink asks for them: [ours], or Media3's alone. */
-    private inner class Sound(private val ours: Boolean, private val encoding: Int = C.ENCODING_AC3, told: Told = Told(false), private val stamp: Stamp = Stamp.RIGHT, private val pace: Double = 1.0) {
-        lateinit var device: Device
+    private inner class Sound(private val ours: Boolean, private val encoding: Int = C.ENCODING_AC3, told: Told = Told(false), private val stamp: Stamp = Stamp.RIGHT, private val pace: Double = 1.0, private val fault: SoundDevice.Fault = SoundDevice.Fault()) {
+        lateinit var device: SoundDevice
         lateinit var output: AudioOutput
-        private var next: Device? = null
+        private var next: SoundDevice? = null
         private val media3 = object : AudioOutputProvider by AudioTrackAudioOutputProvider.Builder(ApplicationProvider.getApplicationContext()).build() {
-            override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = AudioTrackAudioOutput(requireNotNull(next), config, null, TestClock)
+            override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = AudioTrackAudioOutput(requireNotNull(next), config, null, SoundTestClock)
         }
         private val provider = if (ours) SoundClockProvider(media3) { told.sink } else media3
 
         init {
-            provider.setClock(TestClock)
+            provider.setClock(SoundTestClock)
         }
 
         private val frame = ByteBuffer.allocate(64).apply {
@@ -166,7 +75,7 @@ class SoundClockTest {
         val reads = mutableListOf<Pair<Long, Long>>()
 
         fun jump(staleUs: Long = 0) {
-            next = Device(staleUs * RATE / 1_000_000, stamp, pace).also { device = it }
+            next = SoundDevice(staleUs, stamp, pace, fault).also { device = it }
             output = provider.getAudioOutput(config(encoding))
             written = 0
         }
@@ -190,6 +99,9 @@ class SoundClockTest {
         }
 
         fun offMs() = reads.maxOf { abs(it.first - it.second) } / 1_000
+        /** How far from what is heard at the end. */
+        fun endsOffMs() = abs(output.positionUs - device.heardUs) / 1_000
+
         fun assertHolds(what: String) {
             assertTrue("$what: ${offMs()} ms from what is heard", offMs() <= 100)
             reads.zipWithNext { a, b -> assertTrue("$what: $a then $b", b.first >= a.first - 20_000) }
@@ -259,6 +171,93 @@ class SoundClockTest {
             both { output.release() }
             assertEquals("$stamp, $pace", sounds[0].reads, sounds[1].reads)
             assertEquals("$stamp, $pace: questions", sounds[0].device.reads, sounds[1].device.reads)
+        }
+    }
+
+    /** A right count that is late for a while: Media3 comes back to it, and is left to. */
+    @Test
+    fun aRightCountThatIsLateIsGivenAsItIs() {
+        val faults = mapOf(
+            "0 for 600 ms" to SoundDevice.Fault(count = { ms, us -> if (ms < 600) 0 else us }),
+            "held for 1.5 s" to SoundDevice.Fault(count = { ms, us -> if (ms in 2_000..3_500) 1_950_000 else us }),
+            "in steps of 300 ms" to SoundDevice.Fault(count = { _, us -> us / 300_000 * 300_000 }),
+        )
+        val wrong = faults.flatMap { (what, fault) ->
+            listOf(Stamp.NONE, Stamp.RIGHT).mapNotNull { stamp ->
+                val (media3, ours) = listOf(false, true).map { Sound(ours = it, stamp = stamp, fault = fault).apply { jump(); fill() } }
+                media3.output.play()
+                ours.output.play()
+                repeat(3_000) {
+                    for (sound in listOf(media3, ours)) {
+                        sound.fill()
+                        sound.read()
+                    }
+                    ShadowSystemClock.advanceBy(Duration.ofMillis(10))
+                }
+                "$what, $stamp: ends ${ours.endsOffMs()} ms off, Media3 ${media3.endsOffMs()}".takeIf { ours.reads != media3.reads }
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A count ahead for a while, late before: taken for wrong, then believed again, and nothing stays of it. */
+    @Test
+    fun aCountTakenForWrongByMistakeIsBelievedAgain() {
+        for (stamp in listOf(Stamp.NONE, Stamp.RIGHT)) {
+            val fault = SoundDevice.Fault(count = { ms, us -> if (ms < 600) 0 else maxOf(us, 1_400_000) })
+            val sound = Sound(ours = true, stamp = stamp, fault = fault).apply { jump(); fill(); output.play(); run(30_000) }
+            assertTrue("$stamp: ends ${sound.endsOffMs()} ms off", sound.endsOffMs() <= 60)
+            // At the most a picture, and the time since the last read.
+            assertTrue("$stamp: leaps", sound.reads.zipWithNext { a, b -> b.first - a.first }.drop(60).max() <= 55_000)
+        }
+    }
+
+    /** A count that goes back a little: without timestamps, Media3 alone takes it for one that went all the way round, and the clock for what is written. */
+    @Test
+    fun aCountThatGoesBackALittle() {
+        val fault = SoundDevice.Fault(count = { ms, us -> if (ms in 2_000..2_100) us - 50_000 else us })
+        for (stamp in listOf(Stamp.NONE, Stamp.RIGHT)) {
+            val (media3, ours) = listOf(false, true).map {
+                Sound(ours = it, stamp = stamp, fault = fault).apply { jump(); fill(); output.play(); run(10_000) }.endsOffMs()
+            }
+            if (stamp == Stamp.NONE) assertTrue("Media3 ends $media3 ms off", media3 > 800)
+            assertTrue("$stamp: ends $ours ms off", ours <= 60)
+        }
+    }
+
+    /** The sound falls behind the time played on a device whose count is held: its timestamp tells. */
+    @Test
+    fun aSoundThatFallsBehindIsFollowed() {
+        val faults = mapOf(
+            "awake 1 s late" to SoundDevice.Fault(latencyMs = 1_000),
+            "stopped for 2 s" to SoundDevice.Fault(silentMs = 3_000L..5_000L),
+            "stopped for 2 s, twice" to SoundDevice.Fault(silentMs = 3_000L..5_000L, againMs = 20_000L..22_000L),
+        )
+        val wrong = faults.mapNotNull { (what, fault) ->
+            val sound = Sound(ours = true, fault = fault).apply { jump(staleUs = 600_000_000); fill(); output.play(); run(40_000) }
+            "$what: ends ${sound.endsOffMs()} ms off".takeIf { sound.endsOffMs() > 60 }
+        }
+        assertEquals(emptyList<String>(), wrong)
+        for (fillsFirst in listOf(true, false)) {
+            val sound = Sound(ours = true).apply { jump(staleUs = 600_000_000); fill(); output.play(); run(3_000) }
+            // The playback thread does nothing: the output runs dry.
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+            if (fillsFirst) sound.fill()
+            sound.read()
+            sound.run(20_000)
+            assertTrue("the thread stalled, $fillsFirst: ends ${sound.endsOffMs()} ms off", sound.endsOffMs() <= 60)
+        }
+    }
+
+    /** What watches over a player that is stuck looks at its clock. */
+    @Test
+    fun theClockOfASoundThatStopsStops() {
+        for (stale in listOf(0L, 600_000_000L)) for (stamp in Stamp.entries) {
+            val sound = Sound(ours = true, stamp = stamp, fault = SoundDevice.Fault(silentMs = 3_000L..Long.MAX_VALUE)).apply { jump(stale); fill(); output.play(); run(60_000) }
+            val (given, heard) = sound.reads.last()
+            assertTrue("$stale, $stamp: ${(given - heard) / 1_000} ms past the last sound", given - heard <= SoundDevice.ROOM_US)
+            // Media3's own goes to and fro by a few frames.
+            assertEquals("$stale, $stamp: still", given.toDouble(), sound.reads[sound.reads.size - 5_000].first.toDouble(), 50_000.0)
         }
     }
 
@@ -356,20 +355,6 @@ class SoundClockTest {
         val told = Told(on = false)
         Sound(ours = true, told = told).apply { jump(staleUs = 60_000_000); fill(); output.play(); run(3_000); output.release() }
         assertEquals(emptyList<Any>(), told.events)
-    }
-
-    /** The test's time. Media3 also reads the real one, and wants no timestamp older than that. */
-    private object TestClock : Clock by Clock.DEFAULT {
-        private val startNs = System.nanoTime() + Duration.ofDays(1).toNanos()
-        override fun elapsedRealtime() = SystemClock.elapsedRealtime()
-        override fun nanoTime() = startNs + elapsedRealtime() * 1_000_000
-    }
-
-    private companion object {
-        const val RATE = 48_000
-        const val FRAMES = 1_536
-        const val ROOM_FRAMES = RATE * 9L / 10
-        const val LATENCY_MS = 50L
     }
 }
 

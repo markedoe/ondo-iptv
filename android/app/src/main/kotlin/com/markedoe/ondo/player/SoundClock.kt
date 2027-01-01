@@ -77,7 +77,10 @@ internal class SoundClock(
     private var atUs = 0L
     private var playedUs = 0L
 
-    /** What can have been heard at the most while the count is right, and the position given while it is not. */
+    /** What can have been heard at the most. A right count may be late for a while and come back to it: it never goes down for that. */
+    private var limitUs = 0L
+
+    /** The last position given, and the time played since. */
     private var heardUs = 0L
     private var isStale = false
 
@@ -129,16 +132,16 @@ internal class SoundClock(
         if (!isPlaying) return if (isStale) minOf(heardUs, saidUs) else saidUs
         val now = nowUs()
         advance(now)
-        heardUs = minOf(heardUs, saidUs)
         if (isStale) {
+            heardUs = minOf(heardUs, saidUs)
             check(saidUs, now)
         } else {
-            val isAhead = saidUs - heardUs > AHEAD_US
-            // What came out while it paused.
-            if (isResumed && !isAhead) heardUs = saidUs
+            val isAhead = saidUs - limitUs > AHEAD_US
+            // What came out while it paused; and what the limit gained before is not kept for ever.
+            if (isResumed && !isAhead) limitUs = limitUs.coerceIn(saidUs, saidUs + AHEAD_US)
             isResumed = false
             // At the end of the film, Media3 counts the time itself.
-            if (isAhead && !isStopped) meet(saidUs, now)
+            if (isAhead && !isStopped) meet(saidUs, now) else heardUs = saidUs
         }
         val givenUs = if (isStale) heardUs else saidUs
         if (!isSummed && playedUs >= SUMMED_US) sum(saidUs, givenUs, now)
@@ -151,14 +154,11 @@ internal class SoundClock(
         val stepUs = ((now - atUs) * speed.toDouble()).toLong()
         atUs = now
         playedUs += stepUs
-        if (isStale) {
-            val caughtUpUs = behindUs.coerceIn(-stepUs / SLEW, stepUs / SLEW)
-            behindUs -= caughtUpUs
-            heardUs += stepUs + caughtUpUs
-        } else {
-            // Two clocks are never quite at the same pace.
-            heardUs += stepUs + stepUs / PACE
-        }
+        // Two clocks are never quite at the same pace.
+        limitUs += stepUs + stepUs / PACE
+        val caughtUpUs = behindUs.coerceIn(-stepUs / SLEW, stepUs / SLEW)
+        behindUs -= caughtUpUs
+        heardUs += stepUs + caughtUpUs
     }
 
     override fun flush() {
@@ -166,6 +166,8 @@ internal class SoundClock(
         super.flush()
         playedUs = 0
         heardUs = 0
+        limitUs = 0
+        behindUs = 0
         atUs = nowUs()
         isStopped = false
         isSummed = false
@@ -185,42 +187,52 @@ internal class SoundClock(
         if (diagnostics().isOn) {
             met = arrayOf(
                 "countMs" to countUs()?.ms(), "beforeMs" to before.countUs?.ms(), "timestampMs" to stampedUs()?.ms(),
-                "writtenMs" to saidUs.ms(), "elapsedMs" to playedUs.ms(), "leadMs" to (saidUs - heardUs).ms(),
+                "writtenMs" to saidUs.ms(), "elapsedMs" to playedUs.ms(), "leadMs" to (saidUs - limitUs).ms(),
             )
         }
     }
 
     private fun check(saidUs: Long, now: Long) {
         if (now - polledUs < POLL_US) return
-        poll(now)
-        if (saidUs - heardUs > RIGHT_US) {
+        val isStamped = poll(now)
+        // What the position has to be no further from than a picture to be right: the sound, or all it can be.
+        val rightUs = if (isStamped) heardUs else maxOf(heardUs, limitUs)
+        if (saidUs - rightUs > RIGHT_US) {
             lastCountUs = NONE
             return
         }
         // Everything written is played, a stale count goes by, or it is right again: only the last one moves, and not past what was written.
         val countUs = countUs()
-        if (countUs == null || (lastCountUs != NONE && countUs > lastCountUs && countUs <= saidUs + AHEAD_US)) end(Until.RIGHT)
+        val isRight = countUs == null || (lastCountUs != NONE && countUs > lastCountUs && countUs <= saidUs + AHEAD_US)
         lastCountUs = countUs ?: NONE
+        if (!isRight) return
+        if (saidUs - heardUs <= RIGHT_US) end(Until.RIGHT) else behindUs = saidUs - heardUs
     }
 
-    /** The timestamp is sane when it goes on at the pace of time since the last one, close to the time played. */
-    private fun poll(now: Long) {
+    /**
+     * Whether the output has a sane timestamp, which the position then goes to: it goes on at the pace of time since the last
+     * one, and is neither past what can have been heard nor further behind than an output can hold.
+     */
+    private fun poll(now: Long): Boolean {
         polledUs = now
         val lastUs = stampUs
         val lastFramesUs = stampFramesUs
         behindUs = 0
         if (track == null || !track.getTimestamp(timestamp)) {
             stampUs = NONE
-            return
+            return false
         }
         stampUs = timestamp.nanoTime / 1_000
         stampFramesUs = timestamp.framePosition.framesUs()
-        if (lastUs == NONE || stampUs <= lastUs || stampNowUs() - stampUs !in 0..FRESH_US) return
-        if (abs(stampFramesUs - lastFramesUs - (stampUs - lastUs) * speed.toDouble()) > UNEVEN_US) return
-        val offUs = (stampedUs() ?: return) - heardUs
-        if (offUs !in -LATE_US..AHEAD_US) return
-        behindUs = offUs
+        if (lastUs == NONE || stampUs <= lastUs || stampNowUs() - stampUs !in 0..FRESH_US) return false
+        if (abs(stampFramesUs - lastFramesUs - (stampUs - lastUs) * speed.toDouble()) > UNEVEN_US) return false
+        val stampedUs = stampedUs() ?: return false
+        if (stampedUs > limitUs + AHEAD_US || stampedUs < heardUs - LATE_US) return false
+        // What came out while it paused.
+        limitUs = maxOf(limitUs, stampedUs)
+        behindUs = stampedUs - heardUs
         hasUsedStamp = true
+        return true
     }
 
     /** Where the last timestamp says the sound is. */
@@ -277,10 +289,13 @@ internal class SoundClock(
         /** This close (a picture of a film), it is right again: Media3's own comes back to it little by little. */
         private const val RIGHT_US = 40_000L
 
-        /** A device may take this long to start; a timestamp further behind is not about this sound. */
-        private const val LATE_US = 500_000L
+        /**
+         * The sound may have started late, or stopped for a while: the position given is then ahead of it by all the output
+         * holds, which is over 2 s for a sound of a low bitrate. A timestamp further behind is not about this sound.
+         */
+        private const val LATE_US = 3_000_000L
 
-        /** A thousandth: a whole film without a pause adds up to less than [AHEAD_US] of false alarm. */
+        /** A thousandth, more than two clocks ever differ by: no film is long enough for a right count to look ahead. */
         private const val PACE = 1_000
 
         /** A tenth faster or slower at the most, as Media3 does. */
