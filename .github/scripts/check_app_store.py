@@ -100,6 +100,10 @@ RELAY_NAME = re.compile(r"OndoDiagnosticsRelay|ONDO_DIAGNOSTICS_RELAY")
 RELAY_ADDRESS = re.compile(r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.workers\.dev\b")
 # The only way release.yml may hand the secret to a step: to the TestFlight edition's build.
 RELAY_ENV = "ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}"
+# The Android app's, in release-android.yml.
+ANDROID_RELAY_ENV = "ONDO_DIAGNOSTICS_RELAY: ${{ env.DIAGNOSTICS == 'true' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}"
+ANDROID_DIAGNOSTICS = ("DIAGNOSTICS: ${{ github.event.inputs.diagnostics == 'true' && github.event.inputs.track == 'internal' && "
+                       "github.ref_type == 'branch' }}")
 # Names looked up at run time (`Selector("…")`, `Selector(("…"))`, `Selector(name)`: `#selector` is checked by the
 # compiler), the Objective-C runtime's class, method and protocol functions (method swapping by
 # `method_setImplementation` or `class_replaceMethod` included), and scripts.
@@ -591,9 +595,18 @@ def check_diagnostics_relay(problems: list) -> None:
                 problems.append(f"fastlane/Fastfile: {line.strip()}…) must run in with_diagnostics_relay, or the App Store "
                                 "edition could keep the relay's key of the build before it")
     for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
-        if path.name == "release-android.yml":
-            continue  # the Android app's own (docs/DIAGNOSTICS.md)
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"^[^#\n]*\bdiagnostics=", text, re.M):
+            problems.append(f".github/workflows/{path.name} asks for an Android build with Live diagnostics: only "
+                            "diagnostics_build.py does, for internal testing")
+        if path.name == "release-android.yml":  # the Android app's own (docs/DIAGNOSTICS.md): internal testing only
+            lines = [line.strip() for line in text.splitlines()]
+            if any("secrets.ONDO_DIAGNOSTICS_RELAY" in line and line != ANDROID_RELAY_ENV for line in lines) or \
+                    (ANDROID_RELAY_ENV in lines and [line for line in lines if line.startswith("DIAGNOSTICS:")] != [ANDROID_DIAGNOSTICS]):
+                problems.append(f".github/workflows/{path.name}: the relay of Live diagnostics goes only to a branch's build for "
+                                f"internal testing (`{ANDROID_RELAY_ENV}`, with `{ANDROID_DIAGNOSTICS}`)")
+            continue
+        for number, line in enumerate(text.splitlines(), start=1):
             if "secrets.ONDO_DIAGNOSTICS_RELAY" in line and (path.name != "release.yml" or line.strip() != RELAY_ENV):
                 problems.append(f".github/workflows/{path.name}:{number} gives the relay of Live diagnostics to more than the "
                                 f"TestFlight edition's build: {line.strip()} (only release.yml, as `{RELAY_ENV}`)")

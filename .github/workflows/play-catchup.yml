@@ -1,8 +1,9 @@
 name: Play catch-up
 
-# Closed testing receives the latest internal build once any review in progress is over (CLAUDE.md). Every hour: when
-# internal testing holds a newer version code than closed testing, that version code goes to closed testing, completed
-# (sent for review) with the release notes, like Release Android's Closed testing step. The commit uses
+# Closed testing receives the latest ordinary build once any review in progress is over (CLAUDE.md). Every hour: when
+# internal testing received a newer ordinary build than closed testing's, that version code goes to closed testing,
+# completed (sent for review) with the release notes, like Release Android's Closed testing step. Internal testing itself
+# mostly holds the build with live diagnostics that followed: never promoted, never counted. The commit uses
 # ERROR_IF_IN_REVIEW: while Google reviews something, Google Play refuses it, the run ends with a notice and the next
 # hour tries again; the review is never cancelled or restarted. Once promoted, closed testing holds that version code and
 # the next runs do nothing, so one update at a time waits for review. No API shows the review itself
@@ -73,8 +74,7 @@ jobs:
           persist-credentials: false
       - name: Closed testing behind internal testing
         id: decide
-        # Reads the tracks inside an edit that is deleted, never committed. A build with live diagnostics stays in
-        # internal testing: nothing to do until a newer ordinary build.
+        # Reads the tracks and the bundles inside an edit that is deleted, never committed.
         env:
           GH_TOKEN: ${{ github.token }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}

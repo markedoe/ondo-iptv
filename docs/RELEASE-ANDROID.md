@@ -72,7 +72,7 @@ the Play Console (*App integrity*), without republishing the app.
 | `ANDROID_KEY_ALIAS` | `upload` (the alias chosen in C1) |
 | `ANDROID_KEY_PASSWORD` | key password (often the same) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | the whole content of the service account's JSON file |
-| `ONDO_DIAGNOSTICS_RELAY` (optional) | the diagnostics relay's `https://` address ([DIAGNOSTICS.md](DIAGNOSTICS.md)), a secret so that the logs mask it; only a run of *Release Android* by hand with *diagnostics* takes it |
+| `ONDO_DIAGNOSTICS_RELAY` (optional) | the diagnostics relay's `https://` address ([DIAGNOSTICS.md](DIAGNOSTICS.md)), a secret so that the logs mask it; only a run of *Release Android* with *diagnostics* takes it: the one that follows each ordinary build of internal testing, which fails without it, or one by hand |
 
 Never put the `.jks` or the JSON in the repository: `*.jks`, `*.keystore` and `secrets/` are ignored by git
 and rejected by the leak guard (`.claude/hooks/leak_guard.py`).
@@ -144,7 +144,7 @@ people and their credits: like the user's own servers, a service the user set up
 - The form then only asks you to confirm. (No Google Cast on Android, unlike the iPhone: nothing to
   declare on that front.)
 
-**Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)) is only in builds made on purpose for internal testing, and the
+**Live diagnostics** ([DIAGNOSTICS.md](DIAGNOSTICS.md)) is only in builds that stay in internal testing, and the
 form stays as above while no such build leaves internal testing. **If one ever has to** (closed testing included), the
 form changes first, with the answers below.
 
@@ -224,15 +224,19 @@ support (public on the store listing). Website: `https://markedoe.github.io/ondo
      [CI.md](CI.md#short-checks-on-every-push-long-tests-at-night)), *Deliver* sends the build alone (not the
      listing) to **internal testing**, rolled out at once, when `android/` changed (tests left out). Then the same
      job releases the same version code on **closed testing** (`alpha`), status `completed` with the release notes,
-     so Google reviews it: closed testing receives the latest internal build once any review in progress is over.
+     so Google reviews it: closed testing receives the latest ordinary build once any review in progress is over.
      Every commit a push to `main` makes uses `ERROR_IF_IN_REVIEW`: by default a commit cancels the changes in review and
      sends them again, which would restart that review. So, while Google reviews something (closed testing, the
      listing, the Android TV opt-in), Google Play refuses the closed testing release and the *Closed testing* step
      ends with a notice, "closed testing will catch up after Google's review"; *Play catch-up* (every hour) sends
-     the newest internal build there once the review is over, one update at a time. Any other refusal (a language
+     the newest ordinary build there once the review is over, one update at a time. Any other refusal (a language
      the listing lacks) turns that step red with an error; the internal build stays delivered either way. If Google
      Play also refuses the internal build itself during a review, the run says "internal paused while Google
-     reviews closed testing; it resumes automatically": the next push after the review sends one;
+     reviews closed testing; it resumes automatically": the next push after the review sends one.
+     Last, whatever closed testing answered, the run starts a second one of the same Android app **with live
+     diagnostics**, for internal testing only ([DIAGNOSTICS.md](DIAGNOSTICS.md#the-relays-address)): it has a higher
+     version code and takes the ordinary build's place there. About 6 minutes of Linux runner more per build (4 to 7 in
+     December 2026), plus under a minute to start it;
    - **a version tag** (`git tag v1.2.0 && git push origin v1.2.0`, the same tag as the App Store, equal to
      `versionName` in `android/app/build.gradle.kts` and `MARKETING_VERSION` in `project.yml`, or the run stops):
      the build **with the listing** goes to **closed testing**, status `completed`, so Google Play sends it for
@@ -246,11 +250,13 @@ support (public on the store listing). Website: `https://markedoe.github.io/ondo
      or *Play catch-up* does once the review is over. If Google Play refuses even the internal upload during a review,
      the run ends green with a warning and that tag's build stays out: a later Ship run sees that Google Play holds
      no bundle of the run's version code (1000 + run number) and starts this workflow on the tag again, once at most,
-     only while closed testing is not behind internal testing (the sign of a review going on); a second green run
+     only while closed testing is not behind internal testing's newest ordinary build (the sign of a review going on); a second green run
      without delivery, or a failed run, turns Ship red for a human. Ship also holds Android back when closed testing is
      behind internal testing or Google Play cannot be read. (A tag made by a workflow fires no push, so Ship starts
      the run; a tag you push starts it through its push, on `alpha`, and Ship then only catches up if that run
-     delivered nothing.) It ships only
+     delivered nothing.) The build with diagnostics follows Ship's too, but always from `main`: when `main` already
+     carries another Android app than the tag, the run says so and internal testing keeps the tag's ordinary build until
+     the next delivery. A tag you push goes to closed testing alone, and internal testing keeps the build it has. Ship ships only
      when the long *CI* and *Android* tests passed on that very commit, the version (equal in both apps) is above the
      last tag, the release notes changed in every App Store and Google Play language (`changelogs/default.txt` here),
      something the apps ship changed, and no release queue is busy; App Store Connect blocking Apple does not hold
@@ -272,8 +278,8 @@ own playlists). Then: *Dashboard → Apply for production* and answer the questi
 A version tag publishes to this track by itself (above). By hand: *Run workflow* with the `alpha` track (`alpha`
 = closed testing, `beta` = open testing); status `completed` (the default) sends it for review at once, `draft`
 leaves it to review and roll out in the Play Console. A push to `main` sends each internal build there too (E1). To
-send testers the very bundle already checked in internal testing at once, without a new build, run *Promote Android* with
-its version code and the track: it lands there with the release notes, status `completed` (sent for review at once)
+send testers the very bundle internal testing received at once, without a new build, run *Promote Android* with
+the ordinary build's version code (the build with diagnostics has taken its place in internal testing, but Google Play still holds it) and the track: it lands there with the release notes, status `completed` (sent for review at once)
 by default, or `draft` (*release_status*) to review and roll out in the Play Console. A build with Live diagnostics is
 refused ([DIAGNOSTICS.md](DIAGNOSTICS.md#the-relays-address)); the Play Console would not refuse it, so never promote one
 there.
@@ -338,8 +344,8 @@ and the description names Android TV, as Google asks.
 | *TV release check* (`tv-release-check.yml`) | manual | the release APK (shrunk by R8, signed with the debug key) on an Android TV emulator, driven with the remote's keys (`.github/scripts/tv_drive.py`): first launch, an Xtream playlist added from a made-up panel (small, large or huge catalogue; a wrong password first if asked), every tab, then the paths chosen, each from a fresh start, on streams made with ffmpeg (rows: the remote along the Movies tab's rows of posters, filmed; settings, search, details, player, guide, mylist, playlists, restore, browse, sync, keyboard, bitrate: a movie at a 4K film's bitrate beside the catalogue, crash). A crash, an ANR or Android ending the app fails the run, and so do a path the remote cannot finish and Back from a page of Settings that does not land on the row that opened it. It asks for a TV box's memory limit (`heap-size`), applied only when the emulator lets adb run as root, which the Android TV image usually does not: the limit in force is printed (`.github/scripts/tv_heap_limit.sh`). Screenshots, logcat, exit reasons, memory use and R8's mapping are kept as an artifact |
 | *TV audio switch check* (`tv-audio-switch.yml`) | manual | the release APK on an Android TV emulator: films with two audio languages made with ffmpeg (`.github/scripts/audio_switch_films.sh`: AAC + AC-3 5.1, AAC + AAC, AAC + AAC 5.1, 48 + 44.1 kHz), the language changed with the remote's audio key (path `audioswitch` of `tv_drive.py`), after a run that only opens and closes the panel. Before and twice after the switch: the pictures the app counts lost, the video frames SurfaceFlinger presented and their gaps, UI jank (gfxinfo), the CPU of each of the app's threads and the log's skipped frames; how late the film ends tells the speed. Many more of them after the switch, or a later end, fail the run. The table is in the run's summary; screenshots, the app's problem reports, AudioFlinger and logcat are kept as an artifact |
 | *Release Android* | `v*` tag (closed testing, listing, sent for review), *Deliver* after a green push (internal testing, build alone, then closed testing) or manual | refuses `production` outside a `v*` tag or without the *Android* long job passed on the commit, checks that the tag equals the apps' version, checks that the five secrets are set and that the demo playlist answers, tests, screenshots copied into the store listing, bundle signed with the upload key (the same app on every track: no beta badge in any edition), **ondo-release-bundle** artifact (not with *diagnostics*), upload to Google Play with R8's mapping file (crashes in Android vitals show the app's own names and lines), the store listing and release notes (`listing: skip`: the build and its release notes alone, the listing under review untouched); after an internal build Google Play took, the same version code on closed testing, `completed` with the release notes (a review in progress gives a notice and *Play catch-up* follows up, any other refusal turns that step red; the internal build stays delivered) |
-| *Promote Android* | manual | releases a version code of internal testing on closed (`alpha`) or open (`beta`) testing with the release notes, `completed` (sent for review) or `draft` (*release_status*), without a new build (a build with Live diagnostics is refused); a push to `main` does this for closed testing by itself, and a `vX.Y.Z` tag sends a new build there |
-| *Play catch-up* (`play-catchup.yml`) | every hour, manual (*dry_run*: says what it would do) | waits when a run of the `release-android` group is waiting (never pushes it out), reads the internal and closed testing tracks inside an edit it deletes, and when internal testing holds a newer version code, checks the review playlist and releases it on closed testing, `completed` with the release notes, committed with `ERROR_IF_IN_REVIEW`: a review in progress gives a notice and the next hour tries again; any other refusal fails the run |
+| *Promote Android* | manual | releases an ordinary build internal testing received on closed (`alpha`) or open (`beta`) testing with the release notes, `completed` (sent for review) or `draft` (*release_status*), without a new build (a build with Live diagnostics is refused); a push to `main` does this for closed testing by itself, and a `vX.Y.Z` tag sends a new build there |
+| *Play catch-up* (`play-catchup.yml`) | every hour, manual (*dry_run*: says what it would do) | waits when a run of the `release-android` group is waiting (never pushes it out), reads the internal and closed testing tracks and the bundles Google Play holds inside an edit it deletes, and when internal testing received a newer ordinary build (the one with diagnostics that holds its place since is passed over), checks the review playlist and releases it on closed testing, `completed` with the release notes, committed with `ERROR_IF_IN_REVIEW`: a review in progress gives a notice and the next hour tries again; any other refusal fails the run |
 | *Google Play images* (`play-images.yml`) | manual (*languages*: listing languages or `all`, default the six beyond English and French; *upload*: `no` by default) | renders the listing screenshots (`PlayStoreScreenshots`) in each language asked for, puts them with the feature graphic, TV banner and icon of `fastlane/metadata-android/<language>/images` (no metadata in the PNGs), **google-play-images** artifact; with `upload: yes`, in the `release-android` group, sends those images alone (`fastlane android listing_images`: no build, no track, no text, no release notes; an image already on Google Play is not sent again), committed with `ERROR_IF_IN_REVIEW`: during a review in progress, Google Play refuses it, nothing changes and the run fails saying so; otherwise the images go to Google's review of the listing |
 | *Google Play status* | manual | read only: tracks and releases, bundles Play holds, store listing (lengths, number of images of each kind, TV screenshots and banner included), testers' Google Groups, countries, in-app products (the tips `tip_small`, `tip_medium`, `tip_large` of `Tips.kt`, read from the one-time products API and the legacy in-app products API: each product's state, purchase options, prices, listing title per language, and the tips Play lacks), the last week's reviews (count and stars), APKs generated from the latest bundle, crashes and ANRs (Reporting API, to be enabled in the service account's Google Cloud project). Opens an edit and deletes it, never commits it; the log holds no address, e-mail or review text. The review of changes and the Android TV review are in no API |
 | *Google Play tips* (`play-tips.yml`) | manual (*action*: `status` by default, or `create`) | `status`: read only, the in-app products as *Google Play status* shows them and what each tip still lacks. `create`: creates or completes the tips `tip_small`, `tip_medium`, `tip_large` from `fastlane/tips.json` with the one-time products API: one purchase option `buy` (legacy compatible, the app reads a single offer), a listing in every Play listing language (the apps' own names and a description), 1.99, 4.99 or 9.99 EUR (tax included) in every euro region and Play's conversion elsewhere and in the new regions (`convertRegionPrices` takes a price without tax: the French price without its 20 % VAT, so other regions follow it as Apple equalizes from its France base), then activates the option. Idempotent: a tip already right is left alone, nothing is deleted, and an update keeps what Play Console set on the `buy` option (tax and compliance settings, offer tags). Needs the developer account's **payments profile** (Play Console → Settings → Payments profile), which no API can set or read: without it the run says so and stops. Same `release-android` queue |

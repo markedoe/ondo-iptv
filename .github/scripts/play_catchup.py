@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Closed testing catches up with internal testing (.github/workflows/play-catchup.yml, release-android.yml).
 
-Every build of internal testing also goes to closed testing (CLAUDE.md). While Google reviews a closed testing release,
-the next one waits: promoting commits with changesInReviewBehavior ERROR_IF_IN_REVIEW (Fastfile, KEEP_PLAY_REVIEW), so
-Google Play refuses it rather than cancel and restart that review. No API shows whether a review is pending; that
-refusal is how it shows. Once the review is over, the newest internal build is promoted, once: alpha then holds it.
-A build with live diagnostics, or one whose run cannot be read, is not (diagnostics_build.py): a newer one is waited for.
+Every ordinary build of internal testing also goes to closed testing (CLAUDE.md). While Google reviews a closed testing
+release, the next one waits: promoting commits with changesInReviewBehavior ERROR_IF_IN_REVIEW (Fastfile,
+KEEP_PLAY_REVIEW), so Google Play refuses it rather than cancel and restart that review. No API shows whether a review is
+pending; that refusal is how it shows. Once the review is over, the newest ordinary build is promoted, once: alpha then
+holds it. A build with live diagnostics never is (diagnostics_build.py). It usually holds internal testing, in the place
+of the ordinary build of the same commit (Release Android): that one is then found among the bundles Google Play holds.
+When the run that made a build cannot be read, nothing older is promoted in its place.
 
   play_catchup.py decide           reads the tracks inside an edit that is deleted, never committed, and writes
-                                   version_code=<code> to GITHUB_OUTPUT when internal testing is ahead of closed testing
+                                   version_code=<code> to GITHUB_OUTPUT when an ordinary build is ahead of closed testing
   play_catchup.py outcome LOG      after a refused promotion: a notice and exit 0 when Google Play refused it because
                                    changes are in review, an error and exit 1 for anything else
 
@@ -50,28 +52,43 @@ def newest(tracks: list, name: str, statuses=None):
     return max(codes) if codes else None
 
 
-def decide(tracks: list):
-    """The version code to promote to closed testing: the newest delivered internal build when closed testing holds
-    an older one (any status: a draft put there by hand counts as taken), else None."""
-    internal = newest(tracks, "internal", DELIVERED)
-    alpha = newest(tracks, "alpha")
-    if internal is None or (alpha is not None and internal <= alpha):
-        return None
-    return internal
+def waiting(tracks: list, bundles: list) -> tuple:
+    """(version code, ORDINARY) of the build closed testing waits for: the newest ordinary one internal testing received
+    after the one closed testing holds (any status: a draft put there by hand counts as taken). (version code, UNKNOWN)
+    when a newer build's origin cannot be read, and (None, None) when closed testing is up to date. [bundles]: the
+    version codes Google Play holds, since a track lists only its active release."""
+    internal, alpha = newest(tracks, "internal", DELIVERED), newest(tracks, "alpha") or 0
+    if internal is None:
+        return None, None
+    for code in sorted({internal, *(code for code in bundles if code < internal)}, reverse=True):
+        if code <= alpha:
+            break
+        kind = diagnostics_build.kind(code)
+        if kind == diagnostics_build.ORDINARY and code != internal:
+            # Another track's build, or one that reached no one, is not internal testing's.
+            reached = diagnostics_build.reached_internal(code)
+            if reached is False:
+                continue
+            kind = diagnostics_build.ORDINARY if reached else diagnostics_build.UNKNOWN
+        if kind != diagnostics_build.DIAGNOSTICS:
+            return code, kind
+    return None, None
 
 
 def refused_for_review(log: str) -> bool:
     return bool(IN_REVIEW.search(log))
 
 
-def read_tracks(client, package: str = play_status.PACKAGE) -> list:
-    """The tracks, read inside an edit that is always deleted, never committed."""
+def read_play(client, package: str = play_status.PACKAGE) -> tuple:
+    """(tracks, version codes of the bundles), read inside an edit that is always deleted, never committed."""
     base = f"{play_status.PUBLISHER}{package}/edits"
     edit = client.call("POST", base, body={})
     try:
-        return client.call("GET", f"{base}/{edit['id']}/tracks").get("tracks", [])
+        tracks = client.call("GET", f"{base}/{edit['id']}/tracks").get("tracks", [])
+        bundles = client.call("GET", f"{base}/{edit['id']}/bundles").get("bundles", [])
     finally:
         client.call("DELETE", f"{base}/{edit['id']}")
+    return tracks, [int(bundle["versionCode"]) for bundle in bundles if str(bundle.get("versionCode", "")).isdigit()]
 
 
 def write_output(line: str) -> None:
@@ -88,7 +105,7 @@ def main_decide() -> int:
         return 1
     try:
         client = play_status.Client(play_status.access_token(json.loads(raw)))
-        tracks = read_tracks(client)
+        tracks, bundles = read_play(client)
     except (ValueError, KeyError):
         print("::error::PLAY_SERVICE_ACCOUNT_JSON is not a service account key (JSON with client_email and private_key)")
         return 1
@@ -97,13 +114,12 @@ def main_decide() -> int:
         return 1
     internal, alpha = newest(tracks, "internal", DELIVERED), newest(tracks, "alpha")
     print(f"Internal testing: {internal or 'nothing'}; closed testing: {alpha or 'nothing'}")
-    code = decide(tracks)
+    code, kind = waiting(tracks, bundles)
     if code is None:
-        print("Closed testing is up to date: nothing to do.")
+        print("Closed testing has the newest ordinary build: nothing to do.")
         return 0
-    kind = diagnostics_build.kind(code)
     if kind != diagnostics_build.ORDINARY:
-        print(f"Version code {code} stays in internal testing: {diagnostics_build.REASONS[kind]}. Nothing to do.")
+        print(f"Version code {code} is not promoted: {diagnostics_build.REASONS[kind]}. Nothing to do.")
         return 0
     print(f"Closed testing is behind: version code {code} goes there, unless a review is in progress.")
     write_output(f"version_code={code}")

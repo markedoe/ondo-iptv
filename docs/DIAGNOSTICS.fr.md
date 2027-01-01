@@ -9,7 +9,7 @@ envoie aussi sa vitesse, ses pages et le contenu : titres, catégories, noms des
 regardé. L'app iPhone, iPad et Mac n'envoie que des événements de lecture, jamais un titre. Aucune n'envoie jamais un
 identifiant de connexion, un mot de passe ou une adresse.
 
-**Seules deux sortes de build l'ont**, toutes deux pour les testeurs internes : un build Android fait exprès, et l'édition
+**Seules deux sortes de build l'ont**, toutes deux pour les testeurs internes : un build Android qui reste en test interne sur Google Play, et l'édition
 TestFlight interne d'Apple. Tous les autres builds, ceux des stores compris, sont faits sans lui : ni réglage, ni écran de code, ni adresse. Les groupes externes de
 TestFlight reçoivent l'édition App Store et ne l'ont donc pas non plus. Cette page décrit les deux apps ; ce qui diffère
 sur les appareils Apple est [plus bas](#iphone-ipad-et-mac).
@@ -250,14 +250,23 @@ build (`https://` et un hôte, rien d'autre) vers `BuildConfig.DIAGNOSTICS_RELAY
 de diagnostic en direct dans les Réglages** : c'est le cas d'un build local, de la CI et des tests, qui utilisent
 `https://relay.example.com`.
 
-Pour envoyer un build qui l'a aux testeurs internes : *GitHub → Actions → Release Android → Run workflow*, sur une
-branche, piste `internal`, *diagnostics* coché. Seule cette exécution prend l'adresse, dans le secret GitHub du même nom
-(ses journaux la masquent donc) ; *diagnostics* avec un tag ou une autre piste arrête l'exécution, et le build d'un push
-ou d'un tag ne l'a jamais. Le build part sans la fiche, son bundle n'est pas gardé en artefact public, et il reste en
+**Les testeurs internes en reçoivent toujours un.** Une fois qu'un build ordinaire (celui d'un push ou de *Ship*) est
+arrivé en test interne et que son étape du test fermé est passée, *Release Android* se relance lui-même, depuis `main`,
+pour la même app Android avec le diagnostic : son version code est plus élevé, il prend donc la place du build ordinaire en
+test interne, et seulement là. Entre les deux, environ 6 minutes, les testeurs internes peuvent recevoir le build ordinaire.
+La seconde exécution n'est pas lancée, et un avertissement sur la première dit pourquoi, quand `main` porte déjà une autre
+app Android (aucun autre commit n'est construit à sa place : la prochaine livraison Android en apporte un) ou quand une autre
+exécution attend dans la file de publication (GitHub l'annulerait).
+
+À la main, pour le code d'une branche : *GitHub → Actions → Release Android → Run workflow*, sur cette branche, piste
+`internal`, *diagnostics* coché. Seule une exécution avec *diagnostics* prend l'adresse, dans le secret GitHub du même nom
+(ses journaux la masquent donc) ; *diagnostics* avec un tag ou une autre piste arrête l'exécution, et un build ordinaire
+ne l'a jamais. Le build part sans la fiche, son bundle n'est pas gardé en artefact public, et il reste en
 test interne : l'exécution a pour titre « Release Android with diagnostics », et l'étape du test fermé, *Play catch-up*
 et *Promote Android* retrouvent l'exécution d'après le version code (son numéro est le code moins 1000) et refusent un
 tel build, ou un build dont ils ne peuvent pas lire l'exécution (`.github/scripts/diagnostics_build.py`). Le build
-ordinaire suivant le remplace en test interne et va en test fermé comme d'habitude. La Play Console n'a pas ce
+ordinaire qu'il a remplacé va quand même en test fermé si Google examinait quelque chose : *Play catch-up* le retrouve
+parmi les bundles que Google Play détient. La Play Console n'a pas ce
 contrôle : n'y promouvez jamais ce build à la main.
 
 Sur les appareils Apple, chaque push sur `main` construit l'édition TestFlight interne avec elle : `release.yml` ne donne

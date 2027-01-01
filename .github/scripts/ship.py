@@ -32,7 +32,8 @@ Google Play: Release Android runs on internal testing with the listing, as a pus
 (Fastfile): every commit asks ERROR_IF_IN_REVIEW, so a review in progress is never cancelled or restarted; its Closed
 testing step then sends the build to closed testing for review, or Play catch-up does once the review is over. No API
 shows a review in progress (play_status.py): the sign Ship reads, as play_catchup.py does, is closed testing behind
-internal testing (a promotion waiting for a review to end); then, or when Google Play cannot be read, Android waits.
+internal testing's newest ordinary build (a promotion waiting for a review to end; a build with live diagnostics does not
+count); then, or when Google Play cannot be read, Android waits.
 
 Catch-up, when the version at S is exactly the highest tag (tagged, but a platform did not get it): the tag is on S's
 history and its commit carries that version, the tag passed gates c and d against the tag before it (a baseline tag,
@@ -337,14 +338,15 @@ def baseline_problems(tag: str, version, on_main: bool, exists: bool) -> list:
     return problems
 
 
-def play_blockers(tracks) -> list:
-    """Why Google Play should not get a new release now ([tracks]: the tracks, None when unread). No API shows a
-    review; closed testing behind internal testing is the sign one is going on (play_catchup.py waits for it), except
-    for a build with live diagnostics, which stays in internal testing on purpose."""
-    if tracks is None:
+def play_blockers(tracks, bundles) -> list:
+    """Why Google Play should not get a new release now ([tracks], and [bundles]: the version codes it holds; None when
+    unread). No API shows a review; closed testing behind internal testing is the sign one is going on (play_catchup.py
+    waits for it). A build with live diagnostics, which stays in internal testing on purpose, does not count; the
+    ordinary build it replaced there does."""
+    if tracks is None or bundles is None:
         return ["Google Play could not be read"]
-    waiting = play_catchup.decide(tracks)
-    if waiting is not None and play_catchup.diagnostics_build.kind(waiting) != play_catchup.diagnostics_build.DIAGNOSTICS:
+    waiting, _ = play_catchup.waiting(tracks, bundles)
+    if waiting is not None:
         return [f"closed testing is behind internal testing (version code {waiting} waits): a Google Play review is "
                 "most likely in progress, and Play catch-up follows it"]
     return []
@@ -386,10 +388,16 @@ def android_catchup(state: str, numbers: list, bundles, tracks, tag: str) -> tup
     codes = {VERSION_CODE_BASE + number for number in numbers if isinstance(number, int)}
     if codes & set(bundles):
         return False, [f"Android catch-up: Google Play holds {tag}'s bundle ({', '.join(map(str, sorted(codes & set(bundles))))})"], False
+    # Google Play stops listing bundles no track serves, and one with live diagnostics soon takes a build's place.
+    reached = [play_catchup.diagnostics_build.reached_internal(code) for code in codes]
+    if any(reached):
+        return False, [f"Android catch-up: internal testing received {tag}'s bundle"], False
+    if None in reached:
+        return False, [f"Android catch-up: the Release Android runs on {tag} could not be read"], False
     if len(numbers) >= ANDROID_ATTEMPTS:
         return False, [f"Android catch-up: {len(numbers)} green Release Android runs on {tag} delivered nothing to Google "
                        "Play: a human looks"], True
-    blockers = play_blockers(tracks)
+    blockers = play_blockers(tracks, bundles)
     if blockers:
         return False, [f"Android catch-up waits: {reason}" for reason in blockers], False
     return True, [f"Android catch-up: Release Android starts on {tag} (internal testing, listing)"], False
@@ -628,15 +636,7 @@ def read_play():
         print("Google Play: the service account secret is not set")
         return None, None
     try:
-        client = play_status.Client(play_status.access_token(json.loads(raw)))
-        base = f"{play_status.PUBLISHER}{play_status.PACKAGE}/edits"
-        edit = client.call("POST", base, body={})
-        try:
-            tracks = client.call("GET", f"{base}/{edit['id']}/tracks").get("tracks", [])
-            bundles = client.call("GET", f"{base}/{edit['id']}/bundles").get("bundles", [])
-        finally:
-            client.call("DELETE", f"{base}/{edit['id']}")
-        return tracks, [int(bundle["versionCode"]) for bundle in bundles if str(bundle.get("versionCode", "")).isdigit()]
+        return play_catchup.read_play(play_status.Client(play_status.access_token(json.loads(raw))))
     except (Exception, SystemExit) as error:  # noqa: BLE001 - any doubt holds Android back
         print(play_status.safe(f"Google Play could not be read ({type(error).__name__})"))
         return None, None
@@ -821,8 +821,7 @@ def catchup(decision, stop, repository, run_git, api, apple, play, production, t
             if platform == "apple":
                 blockers = apple_catchup_blockers(versions, submissions, version)
             else:
-                tracks, _ = play()
-                blockers = play_blockers(tracks)
+                blockers = play_blockers(*play())
             if blockers:
                 lines += [f"{name} catch-up waits to start run {failed[0].get('id')} again: {reason}" for reason in blockers]
                 # That version went to App Review some other way, or was rejected or withdrawn: a human decides.
@@ -945,8 +944,7 @@ def evaluate(repository: str, run_git=git, api=gh_api, apple=read_apple, product
     if busy:
         return stop(f"a release queue is busy ({', '.join(busy)}): nothing waiting is pushed out; the next Ship tries again")
 
-    tracks, _ = play()
-    platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(tracks))
+    platforms, more = platforms_to_ship([], apple_blockers(versions, submissions, version), play_blockers(*play()))
     decision["platforms"] = platforms
     lines.extend(more)
     if platforms:

@@ -36,7 +36,7 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   Diagnostic avec un code de six chiffres (une fois, 10 minutes), ou par *Signaler un problème de lecture* dans le lecteur, sans code (30 minutes au plus) ; tant qu'Ondo est à l'écran, les états du lecteur, la
   mise en mémoire tampon, les erreurs, les étapes de reprise, la vitesse de l'app, les titres et catégories et ce qui est regardé partent vers le relais de diagnostic d'Ondo chez
   Cloudflare (`tools/diagnostics-relay`), gardés 24 heures, jamais une adresse ni un identifiant de connexion.
-  Seulement dans un build fait exprès pour le test interne, jamais dans celui d'un push ou d'un tag.
+  Seulement dans les builds avec diagnostic, qui restent en test interne, jamais dans ceux du test fermé ou du store.
 - **Note** ([RATING.fr.md](RATING.fr.md)) : la carte de Google Play, rarement, sur téléphones et tablettes ; Noter
   Ondo dans les Réglages.
 - **Recherche** : un mot est trouvé n'importe où dans un titre (« dust » trouve « Stardust ») : le titre exact

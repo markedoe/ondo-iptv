@@ -881,13 +881,26 @@ class AppStoreTests(CheckTestCase):
         gated = "          ONDO_DIAGNOSTICS_RELAY: ${{ env.EDITION == 'testflight' && secrets.ONDO_DIAGNOSTICS_RELAY || '' }}\n"
         open_to_all = "          ONDO_DIAGNOSTICS_RELAY: ${{ secrets.ONDO_DIAGNOSTICS_RELAY }}\n"
         self.write(".github/workflows/release.yml", release + gated)
-        self.write(".github/workflows/release-android.yml", open_to_all)
         self.assertPasses("app_store")
         self.write(".github/workflows/release.yml", release + open_to_all)
         self.assertFails("app_store", ".github/workflows/release.yml:2 gives the relay of Live diagnostics")
         self.write(".github/workflows/release.yml", release)
         self.write(".github/workflows/ci.yml", gated)
         self.assertFails("app_store", ".github/workflows/ci.yml:1 gives the relay of Live diagnostics")
+
+    def test_the_android_relay_goes_to_internal_testing_only(self):
+        android = (REPOSITORY / ".github/workflows/release-android.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/release-android.yml", android)
+        self.assertPasses("app_store")
+        for old, new in (("env.DIAGNOSTICS == 'true' && secrets.", "secrets."), (" && github.event.inputs.track == 'internal'", ""),
+                         ("internal' && github.ref_type == 'branch'", "internal'")):
+            with self.subTest(old):
+                self.assertIn(old, android)
+                self.write(".github/workflows/release-android.yml", android.replace(old, new))
+                self.assertFails("app_store", "goes only to a branch's build for internal testing")
+        self.write(".github/workflows/release-android.yml", android)
+        self.write(".github/workflows/deliver.yml", "  run: gh workflow run release-android.yml -f track=alpha -f diagnostics=true\n")
+        self.assertFails("app_store", "deliver.yml asks for an Android build with Live diagnostics")
 
     def test_a_tag_must_build_the_app_store_edition(self):
         self.write(".github/workflows/release.yml", "      EDITION: ${{ github.event.inputs.edition || 'testflight' }}\n")

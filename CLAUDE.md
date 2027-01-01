@@ -42,8 +42,10 @@ screenshots.
     edition for internal testers and, built before it, the App Store edition for the external groups, submitted for
     Beta App Review only, every push), Google Play
     internal testing and Google Play closed testing, where Google reviews the release: closed testing receives the
-    latest internal build once any review in progress is over, and a push never cancels or restarts a review
-    (`.github/workflows/deliver.yml`, `release-android.yml`, `play-catchup.yml`). The user has given a standing go for
+    latest ordinary build once any review in progress is over, and a push never cancels or restarts a review
+    (`.github/workflows/deliver.yml`, `release-android.yml`, `play-catchup.yml`). After each ordinary build, internal
+    testing gets a second one of the same app with live diagnostics (`docs/DIAGNOSTICS.md`): it stays there, is never
+    promoted to any other track, and no gate counts it. The user has given a standing go for
     that: once the short checks are green, push to `main` without asking first; the testers' builds leave after them.
     The long tests (macOS CI, Android app tests) run at night (`docs/CI.md`): nothing is submitted for App Review or
     published on Google Play production without a green night (or manual) run of them on that commit.

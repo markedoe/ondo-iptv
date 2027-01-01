@@ -11,6 +11,8 @@ run-name: ${{ github.event.inputs.diagnostics == 'true' && 'Release Android with
 # testing, except one with live diagnostics, then goes to closed testing too, with its release notes, sent for review (CLAUDE.md); while Google reviews
 # closed testing, Play catch-up (play-catchup.yml) sends it there once the review is over. Production gets only a commit
 # whose long Android tests passed (android.yml at night or by hand: step "Long tests passed on this commit").
+# Internal testers keep live diagnostics: after an ordinary build, the job "Diagnostics for internal testing" starts this
+# workflow again, from main, for the same Android app with diagnostics, which takes its place in internal testing only.
 on:
   push:
     tags: ["v*"]
@@ -35,6 +37,10 @@ on:
         description: "Live diagnostics (docs/DIAGNOSTICS.md), from a branch to internal testing only: the build stays there, without the listing"
         type: boolean
         default: false
+      commit:
+        description: "Optional: the commit this run must build, in full; it stops if the branch has moved (Release Android fills it in)"
+        type: string
+        default: ""
 
 # One release at a time, whatever the tag: two uploads at once would race on the same Google Play app.
 concurrency:
@@ -54,6 +60,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      delivered: ${{ steps.upload.outputs.delivered }}
     # Each secret is given only to the step that uses it, not to the tools installed before (gems, Gradle
     # plugins download their own code).
     env:
@@ -71,6 +79,15 @@ jobs:
         run: |
           echo "::error::A build with live diagnostics is made from a branch, for the internal track only (this run: track $TRACK, on the $GITHUB_REF_TYPE $GITHUB_REF_NAME)."
           exit 1
+      - name: The commit asked for
+        if: github.event.inputs.commit != ''
+        env:
+          COMMIT: ${{ github.event.inputs.commit }}
+        run: |
+          if [ "$GITHUB_SHA" != "$COMMIT" ]; then
+            echo "::error::$GITHUB_REF_NAME has moved to $GITHUB_SHA: $COMMIT was asked for, and no other commit is built in its place."
+            exit 1
+          fi
       - name: Production comes from a version tag
         # From a branch, or another tag, the bundle would keep the default versionName of
         # android/app/build.gradle.kts.
@@ -225,3 +242,30 @@ jobs:
             # A notice when changes are in review, else an error and a red step.
             python3 -I .github/scripts/play_catchup.py outcome "$RUNNER_TEMP/promote.log"
           fi
+
+  diagnostics:
+    name: Diagnostics for internal testing
+    # After an ordinary build that internal testing received and its Closed testing step, whatever Google Play answered
+    # there. Never after a build with diagnostics (no loop), a draft, another track or a failed or refused upload.
+    needs: deliver
+    if: needs.deliver.outputs.delivered == 'true' && github.event.inputs.track == 'internal' && github.event.inputs.status != 'draft' && github.event.inputs.diagnostics != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The release itself is done: nothing here turns its run red.
+    continue-on-error: true
+    # actions: write starts the run. A job of its own: no secret, no gem, no Gradle plugin beside that token.
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main as it is now, and every commit and tag: the run started builds main.
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Start the build with diagnostics
+        # It waits in the release-android group until this run ends.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/diagnostics_build.py follow "$(git rev-parse "$GITHUB_SHA^{commit}")"
