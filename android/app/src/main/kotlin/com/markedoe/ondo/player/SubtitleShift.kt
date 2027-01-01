@@ -25,6 +25,8 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.text.TextRenderer
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /**
  * How far the subtitles are moved, read by the player's text renderer at each of its turns: nothing is loaded or opened
@@ -50,6 +52,28 @@ class SubtitleShift {
 /** Media3's renderers, its text one moved by [shift], its audio one waiting in silence for a sound that is late ([LateSoundRenderer]). */
 @OptIn(UnstableApi::class)
 internal open class PlayerRenderersFactory(context: Context, private val shift: SubtitleShift, private val lateSound: LateSound) : DefaultRenderersFactory(context) {
+    /** Media3's own, built as its factory does with its own settings. */
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val builder = MediaCodecVideoRenderer.Builder(context)
+            .setCodecAdapterFactory(codecAdapterFactory)
+            .setMediaCodecSelector(mediaCodecSelector)
+            .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+            .setEnableDecoderFallback(enableDecoderFallback)
+            .setEventHandler(eventHandler)
+            .setEventListener(eventListener)
+            .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+        out.add(WatchedVideoRenderer(builder, lateSound.picture))
+    }
+
     override fun buildAudioRenderers(
         context: Context,
         extensionRendererMode: Int,

@@ -298,7 +298,8 @@ L'app est dans `android/` et se publie avec [RELEASE-ANDROID.fr.md](RELEASE-ANDR
   d'Android, gardée aussi : `player/SubtitleSizing.kt`), Sous-titres → Synchronisation des sous-titres (par 0,1 s,
   gardée par version de film et par épisode : `player/SubtitleShift.kt`, docs/TRACKS.fr.md), un film dont le son
   commence tard ou a un trou continue en silence jusqu'à son heure, là où Media3 seul y saute
-  (`player/LateSound.kt`), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
+  (`player/LateSound.kt` ; pas quand l'image a le même trou, ni pour un silence plus long que le tampon, dont le son
+  suivant doit d'abord être chargé), Plus → Minuterie de sommeil (Désactivé, 15, 30, 45, 60, 90, 120 min ; le lecteur se met en pause
   quand elle arrive à son terme : `player/SleepTimer.kt`), Plus → Statistiques du flux (format, débits de la
   vidéo et reçu, fluidité, gels et images perdues, et s'ils viennent du réseau ou du lecteur : `core/playback/PlaybackHealth.kt`, les règles d'Apple), Plus → Signaler un
   problème… (un rapport de lecture sans adresse, identifiant ni titre). Les fiches des films et séries indiquent

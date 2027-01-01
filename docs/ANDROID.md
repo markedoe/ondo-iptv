@@ -259,7 +259,8 @@ The app lives in `android/` and is released following [RELEASE-ANDROID.md](RELEA
   a channel falls behind, More → Aspect ratio (Fit, Fill (crop), Stretch, kept for the next videos), More → Subtitle
   size (75 % to 160 % of the size Android's caption settings give, kept too: `player/SubtitleSizing.kt`),
   a film whose sound starts late or has a hole plays on in silence until it is due, where Media3 alone jumps to it
-  (`player/LateSound.kt`),
+  (`player/LateSound.kt`; not when the picture has the same gap, nor for a silence longer than the buffer, whose next
+  sound has to be loaded first),
   Subtitles → Subtitle sync (by 0.1 s, kept per film version and episode: `player/SubtitleShift.kt`, docs/TRACKS.md), More → Sleep
   timer (Off, 15, 30, 45, 60, 90, 120 min; the player pauses when it is up: `player/SleepTimer.kt`), More → Stream
   Statistics (format, video and received bitrates, smoothness, freezes and lost pictures, and whether they come from the

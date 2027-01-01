@@ -1,11 +1,16 @@
 package com.markedoe.ondo.player
 
 import android.content.Context
+import android.graphics.SurfaceTexture
 import android.media.AudioDeviceInfo
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaCrypto
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
@@ -16,6 +21,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.ByteArrayDataSource
@@ -30,6 +36,7 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -39,6 +46,7 @@ import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.OndoApplication
 import com.markedoe.ondo.diagnostics.DiagEvent
 import com.markedoe.ondo.diagnostics.DiagnosticsSink
+import com.markedoe.ondo.diagnostics.Word
 import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.Collections
@@ -55,11 +63,17 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodec
+import org.robolectric.shadows.ShadowMediaCodecList
 
 /**
  * Films whose sound starts late, or has a hole, played by the real player, its real audio renderer and audio sink, over
  * an audio output that plays in the test's time. Made for this test with ffmpeg (a test pattern at 23.976, a tone):
- * `sound-late.*` from 10 s (E-AC-3 5.1, DTS, TrueHD, PCM), `sound-hole.mkv` without sound from 2 to 12 s, `sound-whole.mkv`.
+ * - `sound-late*` from 10 s (E-AC-3 5.1, AC-3, DTS, TrueHD, AAC, PCM), `long-late.mkv` from 73 s;
+ * - `sound-hole.mkv` without sound from 2 to 12 s, `long-hole.mkv` from 3 to 73 s, `sound-whole.mkv` with all of it;
+ * - `gap-both*`, whose times jump by 5 minutes at 4 s in the picture and the sound (one of them by 3 s more), `late-both.mkv`;
+ * - `stray-*`, one sound stamped too far; `sound-past-end.mkv`, 8 s long, its sound stamped 504 s from 4 s on.
  */
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -150,12 +164,16 @@ class LateSoundTest {
         override fun setPreferredDevice(preferredDevice: AudioDeviceInfo?) = Unit
     }
 
-    /** An amplifier that takes everything as it is. */
-    private class Amplifier(val sounds: MutableList<Sound>, val calls: MutableList<String>) : AudioOutputProvider {
+    /** An amplifier that takes everything as it is, or a screen that takes decoded sound only. */
+    private class Amplifier(val sounds: MutableList<Sound>, val calls: MutableList<String>, private val decoded: Boolean) : AudioOutputProvider {
         private var pcmFrameBytes = 0
 
         override fun getFormatSupport(formatConfig: AudioOutputProvider.FormatConfig): AudioOutputProvider.FormatSupport =
-            AudioOutputProvider.FormatSupport.Builder().setFormatSupportLevel(AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY).build()
+            if (decoded && formatConfig.format.sampleMimeType != MimeTypes.AUDIO_RAW) {
+                AudioOutputProvider.FormatSupport.UNSUPPORTED
+            } else {
+                AudioOutputProvider.FormatSupport.Builder().setFormatSupportLevel(AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY).build()
+            }
 
         override fun getOutputConfig(formatConfig: AudioOutputProvider.FormatConfig): AudioOutputProvider.OutputConfig {
             val format = formatConfig.format
@@ -176,7 +194,7 @@ class LateSoundTest {
     private class Picture(val timeUs: Long, val atMs: Long, val late: Boolean)
 
     /** Shows each picture when it is due, and throws away those over 30 ms late, as Media3's. */
-    private class Screen(val pictures: MutableList<Picture>, val turns: MutableList<Pair<Long, Long>>) : BaseRenderer(C.TRACK_TYPE_VIDEO) {
+    private class Screen(val pictures: MutableList<Picture>, val turns: MutableList<Pair<Long, Long>>, private val next: NextPicture) : BaseRenderer(C.TRACK_TYPE_VIDEO) {
         private val buffer = DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL)
         private var held = false
         private var first = true
@@ -193,6 +211,8 @@ class LateSoundTest {
         override fun onPositionReset(positionUs: Long, joining: Boolean, sampleStreamIsResetToKeyFrame: Boolean) {
             order.clear()
             first = true
+            next.renderer = this
+            next.dueUs = NextPicture.UNKNOWN
         }
 
         override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
@@ -208,8 +228,10 @@ class LateSoundTest {
                 }
                 if (order.size <= REORDER && !hasReadStreamToEnd()) return
                 val next = order.firstOrNull() ?: return
+                this.next.dueUs = next
                 if (!first && (state != STATE_STARTED || next > positionUs)) return
                 order.remove(next)
+                this.next.dueUs = NextPicture.UNKNOWN
                 pictures += Picture(next - streamOffsetUs, now, !first && positionUs - next > 30_000)
                 first = false
             }
@@ -221,15 +243,61 @@ class LateSoundTest {
     private val opened = mutableListOf<AutoCloseable>()
 
     @After
-    fun close() = opened.asReversed().forEach(AutoCloseable::close)
+    fun close() {
+        opened.asReversed().forEach(AutoCloseable::close)
+        ShadowMediaCodec.clearCodecs()
+        ShadowMediaCodecList.reset()
+    }
 
-    private inner class Playing(name: String, media3Alone: Boolean = false, film: Boolean = true) {
+    /** A decoder for each kind, which gives as much sound as there is in what it takes, silent, and pictures as they come. */
+    private fun decoders(mime: String, secure: Boolean, tunneling: Boolean): List<MediaCodecInfo> {
+        val name = "decoder.$mime"
+        val size = 256 * 1024
+        val frames = if (mime == MimeTypes.AUDIO_AAC) 1_024 else 1_536
+        var channels = 0
+        ShadowMediaCodec.addDecoder(
+            name,
+            ShadowMediaCodec.CodecConfig(
+                size, size,
+                object : ShadowMediaCodec.CodecConfig.Codec {
+                    override fun process(given: ByteBuffer, out: ByteBuffer) {
+                        out.put(ByteArray(frames * 2 * channels))
+                    }
+
+                    override fun onConfigured(format: MediaFormat, surface: Surface?, crypto: MediaCrypto?, flags: Int) {
+                        channels = if (MimeTypes.isAudio(mime)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 0
+                    }
+                },
+            ),
+        )
+        val format = if (MimeTypes.isAudio(mime)) MediaFormat.createAudioFormat(mime, 48_000, 6) else MediaFormat.createVideoFormat(mime, 1_920, 1_080)
+        val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
+            .setProfileLevels(arrayOf(CodecProfileLevel().apply { profile = CodecProfileLevel.AVCProfileHigh; level = CodecProfileLevel.AVCLevel51 }))
+            .apply { if (!MimeTypes.isAudio(mime)) setColorFormats(intArrayOf(android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) }
+            .build()
+        // Android's own loudness control looks for it there.
+        ShadowMediaCodecList.reset()
+        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(name).setCapabilities(capabilities).build())
+        return listOf(MediaCodecInfo.newInstance(name, mime, mime, capabilities, false, true, false, false, false))
+    }
+
+    private inner class Playing(
+        name: String,
+        private val media3Alone: Boolean = false,
+        film: Boolean = true,
+        private val decoded: Boolean = false,
+        private val decodedPicture: Boolean = false,
+        vararg next: String,
+    ) {
         val sounds: MutableList<Sound> = Collections.synchronizedList(mutableListOf())
         val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val pictures: MutableList<Picture> = Collections.synchronizedList(mutableListOf())
         val turns: MutableList<Pair<Long, Long>> = Collections.synchronizedList(mutableListOf())
         val told: MutableList<Told> = Collections.synchronizedList(mutableListOf())
         val states = mutableListOf<Int>()
+
+        /** When it plays: its first picture shows before, as soon as it is loaded. */
+        val startedAtMs get() = turns.first().first
         private val late = LateSound {
             object : DiagnosticsSink {
                 override val isOn = true
@@ -240,32 +308,38 @@ class LateSoundTest {
             }
         }.also { it.film = film }
         private val context: Context = ApplicationProvider.getApplicationContext()
-        private fun sink(): AudioSink = DefaultAudioSink.Builder(context).setAudioOutputProvider(Amplifier(sounds, calls)).build()
+        private fun sink(): AudioSink = DefaultAudioSink.Builder(context).setAudioOutputProvider(Amplifier(sounds, calls, decoded)).build()
         private val factory: DefaultRenderersFactory = if (media3Alone) {
             object : DefaultRenderersFactory(context) {
                 override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean) = sink()
                 override fun buildVideoRenderers(context: Context, mode: Int, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: VideoRendererEventListener, joiningMs: Long, out: ArrayList<Renderer>) {
-                    out += Screen(pictures, turns)
+                    out += Screen(pictures, turns, late.picture)
                 }
             }
         } else {
             object : PlayerRenderersFactory(context, SubtitleShift(), late) {
                 override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean) = sink()
                 override fun buildVideoRenderers(context: Context, mode: Int, selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: VideoRendererEventListener, joiningMs: Long, out: ArrayList<Renderer>) {
-                    out += Screen(pictures, turns)
+                    if (decodedPicture) super.buildVideoRenderers(context, mode, selector, fallback, handler, listener, joiningMs, out) else out += Screen(pictures, turns, late.picture)
                 }
             }
         }
-        val player: ExoPlayer = ExoPlayer.Builder(context, factory).build().also { opened += AutoCloseable(it::release) }
+        val player: ExoPlayer = ExoPlayer.Builder(context, factory.setMediaCodecSelector(::decoders).forceDisableMediaCodecAsynchronousQueueing()).build().also { opened += AutoCloseable(it::release) }
 
         init {
-            val bytes = requireNotNull(LateSoundTest::class.java.getResourceAsStream("/media/$name")).readBytes()
+            if (decodedPicture) {
+                player.setVideoSurface(Surface(SurfaceTexture(0)).also { opened += AutoCloseable(it::release) })
+                player.setVideoFrameMetadataListener { timeUs, releaseNs, _, _ -> pictures += Picture(timeUs, SystemClock.elapsedRealtime() + (releaseNs - Clock.DEFAULT.nanoTime()) / 1_000_000, late = false) }
+            }
             player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     states += playbackState
                 }
             })
-            player.setMediaSource(ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(bytes) }).createMediaSource(MediaItem.fromUri(Uri.parse("file:///$name"))))
+            for (file in listOf(name, *next)) {
+                val bytes = requireNotNull(LateSoundTest::class.java.getResourceAsStream("/media/$file")).readBytes()
+                player.addMediaSource(ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(bytes) }).createMediaSource(MediaItem.fromUri(Uri.parse("file:///$file"))))
+            }
         }
 
         fun run(ms: Long) = until("$ms ms", SystemClock.elapsedRealtime() + ms) { false }
@@ -274,7 +348,7 @@ class LateSoundTest {
             val limit = System.currentTimeMillis() + 60_000
             while (!holds() && SystemClock.elapsedRealtime() < endMs) {
                 assertNull("$what: ${player.playerError?.cause}", player.playerError)
-                assertTrue("never: $what, at ${player.currentPosition}, ${player.playbackState}, ${sounds.size} sounds, ${pictures.size} pictures", System.currentTimeMillis() < limit)
+                assertTrue("never: $what, media3Alone $media3Alone, at ${player.currentPosition}, $states, loading ${player.isLoading}, next picture ${late.picture.dueUs}, ${sounds.size} sounds, ${pictures.size} pictures", System.currentTimeMillis() < limit)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5))
                 // The player's turn at this time is over before the next.
                 shadowOf(player.playbackLooper).idle()
@@ -298,26 +372,25 @@ class LateSoundTest {
 
         fun toTheEnd() = until("the end") { player.playbackState == Player.STATE_ENDED }
 
-        val dropped get() = pictures.count(Picture::late)
+        val dropped get() = if (decodedPicture) requireNotNull(player.videoDecoderCounters).droppedBufferCount else pictures.count(Picture::late)
 
         /** The longest step of the player's clock from a turn to the next, beyond the time that went by. */
         fun jumpMs(speed: Float = 1f) = turns.zipWithNext { a, b -> (b.second - a.second) / 1_000 - ((b.first - a.first) * speed).toLong() }.max()
 
         /** How far each sound was heard from the picture of its time, at the most. */
         fun apartMs(): Long {
-            val shown = pictures.sortedBy(Picture::timeUs)
+            val shown = pictures.toList()
             return sounds.filter { it.heardAtMs >= 0 }.maxOf { sound ->
                 val timeUs = sound.timeUs - OFFSET_US
-                val before = shown.last { it.timeUs <= timeUs + 1_000 || it === shown.first() }
-                // Between two pictures, the clock is somewhere in them.
-                abs(sound.heardAtMs - before.atMs - (timeUs - before.timeUs) / 1_000)
+                val nearest = shown.minBy { abs(it.timeUs - timeUs) }
+                abs(sound.heardAtMs - maxOf(nearest.atMs, startedAtMs) - (timeUs - nearest.timeUs) / 1_000)
             }
         }
     }
 
     private fun assertRunsAndIsInSync(name: String, playing: Playing) {
         assertEquals("$name: pictures thrown away", 0, playing.dropped)
-        assertTrue("$name: the clock jumped ${playing.jumpMs()} ms", playing.jumpMs() <= 20)
+        assertTrue("$name: the clock jumped ${playing.jumpMs()} ms, ${playing.turns.zipWithNext().maxBy { (a, b) -> b.second - a.second - (b.first - a.first) * 1_000 }}", playing.jumpMs() <= 20)
         assertTrue("$name: sound and picture ${playing.apartMs()} ms apart", playing.apartMs() <= 60)
     }
 
@@ -334,12 +407,12 @@ class LateSoundTest {
 
     @Test
     fun aFilmWhoseSoundStartsLatePlaysItsBeginningInSilence() {
-        for (name in listOf("sound-late.mkv", "sound-late.mp4", "sound-late-dts.mkv", "sound-late-truehd.mkv", "sound-late-pcm.mkv")) {
+        for (name in listOf("sound-late.mkv", "sound-late.mp4", "sound-late-ac3.mkv", "sound-late-dts.mkv", "sound-late-truehd.mkv", "sound-late-pcm.mkv")) {
             val playing = Playing(name).whole()
             assertRunsAndIsInSync(name, playing)
             assertEquals("$name: never waits once it plays", listOf(Player.STATE_BUFFERING, Player.STATE_READY, Player.STATE_ENDED), playing.states)
             val told = playing.told.single().fields
-            assertTrue("$name: $told", told["lateMs"] as Long in 9_950..10_000 && told["atStart"] == true && told["silence"] == true)
+            assertTrue("$name: $told", told["lateMs"] as Long in 9_950..10_000 && told["atStart"] == true && told["did"] == Word("WAITED"))
             assertEquals(name, told["lateMs"], told["silentMs"])
         }
     }
@@ -350,7 +423,7 @@ class LateSoundTest {
         assertRunsAndIsInSync("hole", playing)
         assertEquals(listOf(Player.STATE_BUFFERING, Player.STATE_READY, Player.STATE_ENDED), playing.states)
         val told = playing.told.single().fields
-        assertTrue("$told", told["lateMs"] as Long in 9_950..10_050 && told["atStart"] == false && told["silentMs"] as Long in 9_950..10_300)
+        assertTrue("$told", told["lateMs"] as Long in 9_950..10_050 && told["did"] == Word("WAITED") && told["atStart"] == false && told["silentMs"] as Long in 9_950..10_300)
     }
 
     @Test
@@ -450,9 +523,7 @@ class LateSoundTest {
     /** The same film follows: each has its own silence, without a jump or a stop between them. */
     @Test
     fun theNextEpisodeHasItsOwnSilence() {
-        val playing = Playing("sound-late.mkv")
-        val bytes = requireNotNull(javaClass.getResourceAsStream("/media/sound-late.mkv")).readBytes()
-        playing.player.addMediaSource(ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(bytes) }).createMediaSource(MediaItem.fromUri("file:///next.mkv")))
+        val playing = Playing("sound-late.mkv", next = arrayOf("sound-late.mkv"))
         playing.load()
         playing.player.play()
         playing.until("the next") { playing.player.currentMediaItemIndex == 1 }
@@ -493,7 +564,157 @@ class LateSoundTest {
         val ours = Playing("sound-late.mkv", film = false).whole()
         assertSameClock(media3, ours, 200L..2_700L)
         val told = ours.told.single().fields
-        assertTrue("$told", told["lateMs"] as Long in 9_950..10_000 && told["silence"] == false && told["silentMs"] == 0L)
+        assertTrue("$told", told["lateMs"] as Long in 9_950..10_000 && told["did"] == Word("JUMPED") && told["silentMs"] == 0L)
+    }
+
+    /** The same through a decoder, whose sound waits in it: the sound heard is what it gave. */
+    @Test
+    fun decodedSoundWaitsToo() {
+        for (name in listOf("sound-late-aac.mkv", "sound-late.mov", "sound-late.mkv", "sound-hole.mkv")) {
+            val media3 = Playing(name, media3Alone = true, decoded = true).whole()
+            assertTrue("$name: ${media3.jumpMs()} ms", media3.jumpMs() > 9_500)
+            val playing = Playing(name, decoded = true).whole()
+            assertRunsAndIsInSync(name, playing)
+            assertEquals(name, Word("WAITED"), playing.told.single().fields["did"])
+            assertEquals("$name: all of it is heard", media3.sounds.size, playing.sounds.size)
+        }
+    }
+
+    /** An MP4 with edit lists, and an MKV. */
+    @Test
+    fun anOrdinaryDecodedFilmIsUnchanged() {
+        for (name in listOf("film.mp4", "film.mkv", "sound-whole.mkv")) {
+            val media3 = Playing(name, media3Alone = true, decoded = true).whole()
+            val ours = Playing(name, decoded = true).whole()
+            assertTrue(name, media3.sounds.size > 400)
+            assertEquals(name, media3.sounds.map { it.timeUs to it.hash }, ours.sounds.map { it.timeUs to it.hash })
+            assertEquals(name, media3.calls, ours.calls)
+            assertSameClock(media3, ours, 0L..13_500L)
+            assertEquals(name, 0, ours.told.size)
+        }
+    }
+
+    /** With Media3's own video renderer, which says itself what it waits to show. */
+    @Test
+    fun theRealPictureRendererSaysItsNextPicture() {
+        for ((name, stillMs) in listOf("sound-late-ac3.mkv" to 200L, "gap-both.mkv" to 400L, "gap-both-sound-longer.mkv" to 400L, "late-both.mkv" to 200L)) {
+            val playing = Playing(name, decoded = true, decodedPicture = true).whole()
+            assertTrue("$name: ${playing.pictures.size} pictures", playing.pictures.size > 110)
+            assertTrue("$name: ${playing.stillMs()} ms", playing.stillMs() < stillMs)
+            assertEquals(name, 0, playing.dropped)
+            assertTrue("$name: ${playing.apartMs()}", playing.apartMs() <= 60)
+            assertEquals(name, 1, playing.told.size)
+        }
+    }
+
+    /** One sound stamped 30 s or 5 min too far: played where it comes, like the others. */
+    @Test
+    fun aSoundWithAWrongTimeIsNotWaitedFor() {
+        for (name in listOf("stray-30s.mkv", "stray-5min.mkv")) for (decoded in listOf(false, true)) {
+            val playing = Playing(name, decoded = decoded).whole()
+            assertRunsAndIsInSync("$name $decoded", playing)
+            assertTrue("$name: ${playing.stillMs()} ms", playing.stillMs() < 200)
+            assertEquals(name, 250, playing.sounds.size)
+            val told = playing.told.single().fields
+            assertTrue("$told", told["did"] == Word("WRONG_TIME") && (told["silentMs"] as Long) < 200)
+        }
+    }
+
+    /** An 8 s film whose sound says 504 s after 4 s: it goes on to its end, ends there, and the next one comes. */
+    @Test
+    fun aFilmDoesNotRunPastItsEnd() {
+        for (decoded in listOf(false, true)) {
+            val playing = Playing("sound-past-end.mkv", decoded = decoded).whole()
+            val lasted = playing.turns.last().first - playing.turns.first().first
+            assertTrue("$lasted ms", lasted in 7_900..8_300)
+            // Its last turns, where the clock goes back to the player's own.
+            playing.turns.removeAll { it.second > 7_950_000 }
+            assertRunsAndIsInSync("past the end", playing)
+            assertEquals(192, playing.pictures.size)
+            assertEquals(Word("WRONG_TIME"), playing.told.single().fields["did"])
+
+            val followed = Playing("sound-past-end.mkv", decoded = decoded, next = arrayOf("sound-whole.mkv")).load()
+            val startedAt = SystemClock.elapsedRealtime()
+            followed.player.play()
+            followed.until("the next") { followed.player.currentMediaItemIndex == 1 }
+            assertTrue("${SystemClock.elapsedRealtime() - startedAt} ms", SystemClock.elapsedRealtime() - startedAt in 7_900..8_400)
+            val before = followed.sounds.size
+            followed.toTheEnd()
+            assertEquals(0, followed.dropped)
+            assertTrue("its sound is heard", followed.sounds.size - before > 300)
+        }
+    }
+
+    /** A hole of over a minute with its pictures is a damaged track's: on to the sound, as with Media3. */
+    @Test
+    fun theLongestSilences() {
+        assertEquals(60_000_000L, LateSoundRenderer.LONGEST_HOLE_US)
+        assertEquals(600_000_000L, LateSoundRenderer.LONGEST_START_US)
+        val playing = Playing("long-hole.mkv").whole()
+        val told = playing.told.single().fields
+        assertTrue("$told", told["did"] == Word("JUMPED") && told["jumpedMs"] as Long > 69_000)
+        val late = Playing("long-late.mkv").whole()
+        assertEquals(0, late.dropped)
+        assertEquals(Word("WAITED"), late.told.single().fields["did"])
+    }
+
+    /** The last picture never stays for long: how long at most from one to the next, in the time that goes by. */
+    private fun Playing.stillMs() = pictures.zipWithNext { a, b -> b.atMs - maxOf(a.atMs, startedAtMs) }.max()
+
+    /** Times that jump in the sound and the picture alike, by 5 minutes: nothing to wait for, as with Media3 alone. */
+    @Test
+    fun aGapInSoundAndPictureIsPassedOverAtOnce() {
+        for (media3Alone in listOf(true, false)) {
+            val playing = Playing("gap-both.mkv", media3Alone).whole()
+            assertTrue("$media3Alone: ${playing.stillMs()} ms", playing.stillMs() < 400)
+            assertEquals("$media3Alone", 0, playing.dropped)
+            assertTrue("$media3Alone: ${playing.apartMs()}", playing.apartMs() <= 60)
+            if (media3Alone) continue
+            val told = playing.told.single().fields
+            assertTrue("$told", told["lateMs"] as Long in 299_900..300_100 && told["jumpedMs"] as Long > 299_000 && told["did"] != Word("WAITED"))
+        }
+    }
+
+    /** The picture comes back 3 s before the sound: on to it at once, then 3 s in silence, none thrown away. */
+    @Test
+    fun aLongerGapInTheSoundGoesToThePicture() {
+        val playing = Playing("gap-both-sound-longer.mkv").whole()
+        assertTrue("${playing.stillMs()} ms", playing.stillMs() < 400)
+        assertEquals(0, playing.dropped)
+        assertTrue("${playing.apartMs()}", playing.apartMs() <= 60)
+        val told = playing.told.single().fields
+        assertTrue("$told", told["did"] == Word("WAITED_AND_JUMPED") && told["silentMs"] as Long in 2_900..3_300)
+    }
+
+    /** The sound comes back 3 s before the picture: on to it, as with Media3, and the picture waits for its time. */
+    @Test
+    fun aLongerGapInThePictureGoesToTheSound() {
+        val playing = Playing("gap-both-picture-longer.mkv").whole()
+        assertTrue("${playing.stillMs()} ms", playing.stillMs() in 2_900..3_400)
+        assertEquals(0, playing.dropped)
+        assertTrue("${playing.apartMs()}", playing.sounds.last().heardAtMs >= 0)
+    }
+
+    /** The picture starts at 10 s and the sound at 13: the film starts at 10, its first 3 s in silence. */
+    @Test
+    fun aLateStartOfBothStartsWithThePicture() {
+        val playing = Playing("late-both.mkv").whole()
+        assertTrue("${playing.stillMs()} ms", playing.stillMs() < 200)
+        assertEquals(0, playing.dropped)
+        assertTrue("${playing.apartMs()}", playing.apartMs() <= 60)
+        val told = playing.told.single().fields
+        assertTrue("$told", told["jumpedMs"] as Long in 9_900..10_100 && told["silentMs"] as Long in 2_900..3_050)
+    }
+
+    /** Without a picture (turned off, or none in the file), silence would be all there is. */
+    @Test
+    fun withoutAPictureItGoesToTheSound() {
+        val playing = Playing("sound-late.mkv")
+        playing.player.trackSelectionParameters = playing.player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        playing.load()
+        playing.player.play()
+        playing.run(500)
+        assertTrue("${playing.player.currentPosition}", playing.player.currentPosition > 9_900)
     }
 
     /** An ordinary offset, under what Media3's output takes for a break: 145 ms here. */

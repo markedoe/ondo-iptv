@@ -221,7 +221,7 @@ class PlayerActivity : ComponentActivity() {
      * Live diagnostics' listener and stats line (docs/DIAGNOSTICS.md): made only in a build with diagnostics, which keeps
      * the last minutes of playback; null in an ordinary one, and then nothing listens.
      */
-    private var diagnostics: PlayerDiagnostics? = null
+    @Volatile private var diagnostics: PlayerDiagnostics? = null
     private var uiRecorder: UiRecorder? = null
     private val diagnosticsSink: DiagnosticsSink get() = diagnostics ?: DiagnosticsSink.None
 
