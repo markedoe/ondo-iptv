@@ -298,6 +298,7 @@ object PictureSupportProbe {
         if (known == null) {
             background.execute {
                 // A short wait first: the first Home is drawn before the decoder list is read.
+                if (decoders != null) return@execute
                 runCatching { Thread.sleep(DECODERS_DELAY_MS) }
                 if (decoders != null) return@execute
                 val (dolbyVision, main10, uhd) = runCatching { listDecoders() }.getOrNull() ?: return@execute
@@ -311,6 +312,32 @@ object PictureSupportProbe {
         return facts
     }
 
+    /** What [read] reads of a display: its size of the moment, the sizes it lists and its HDR types; never a refresh rate. */
+    private data class Seen(val size: Pair<Int, Int>, val sizes: Set<Pair<Int, Int>>, val hdrTypes: Set<Int>)
+
+    private fun seen(display: Display): Seen {
+        val mode = display.mode
+        // The display's capabilities, which leave out the HDR types the viewer turned off (Android 14 and later); never
+        // each mode's own list, which does not.
+        val types = HashSet<Int>()
+        display.hdrCapabilities?.supportedHdrTypes?.forEach { types.add(it) }
+        return Seen(
+            mode.physicalWidth to mode.physicalHeight,
+            display.supportedModes.orEmpty().mapTo(HashSet()) { it.physicalWidth to it.physicalHeight },
+            types,
+        )
+    }
+
+    /** The display as read last. */
+    @Volatile private var last: Seen? = null
+
+    /** Times a screen was read (tests: a change of refresh rate alone reads nothing). */
+    val reads = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Whether the display [displayId] is [activity]'s and its sizes or HDR types are no longer those read last. Cheap. */
+    fun hasChanged(activity: Activity, displayId: Int): Boolean =
+        runCatching { display(activity).let { it.displayId == displayId && seen(it) != last } }.getOrDefault(false)
+
     private fun merged(read: DisplayFacts, screen: DisplayFacts.Screen?, decoders: DisplayFacts.Decoders?): DisplayFacts {
         var facts = read
         if (screen != null) facts = facts.with(screen)
@@ -322,20 +349,11 @@ object PictureSupportProbe {
     private fun display(activity: Activity): Display =
         (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.display else null) ?: activity.windowManager.defaultDisplay
 
-    @Suppress("DEPRECATION")
     private fun read(activity: Activity): DisplayFacts {
-        val display = display(activity)
-        val mode = display.mode
-        val modes = display.supportedModes.orEmpty()
-        // The display's capabilities, which leave out the HDR types the viewer turned off (Android 14 and later); never
-        // each mode's own list, which does not.
-        val types = HashSet<Int>()
-        display.hdrCapabilities?.supportedHdrTypes?.forEach { types.add(it) }
-        return DisplayFacts.of(
-            current = mode.physicalWidth to mode.physicalHeight,
-            modes = modes.map { it.physicalWidth to it.physicalHeight },
-            hdrTypes = types,
-        )
+        reads.incrementAndGet()
+        val seen = seen(display(activity))
+        last = seen
+        return DisplayFacts.of(current = seen.size, modes = seen.sizes.toList(), hdrTypes = seen.hdrTypes)
     }
 
     /**

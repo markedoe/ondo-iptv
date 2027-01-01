@@ -230,7 +230,7 @@ struct MyListAction: View {
             switch item {
             case .movie(let movie): model.toggleFavoriteFilm(movie, version: version)
             // A series' page: the version it shows goes into My List, every version kept comes out.
-            case .series(let series): model.toggleFavoriteSeries(series)
+            case .series(let series): model.toggleFavoriteSeries(series, version: series)
             }
         } label: {
             CircleAction("My List", systemImage: MyListSymbol.name(inList: inList))
@@ -311,6 +311,8 @@ struct TitlePlot<Content: View>: View {
     @Environment(AppModel.self) private var model
     let item: ShowcaseItem
     let details: MediaDetails?
+    /// The version of a film its page tells of (`AppModel.toldMovie`), when it is not the item's.
+    var told: Movie?
     /// On screen to be read: not a page of the carousel beside the one shown.
     var isRead = true
     @ViewBuilder let content: (String) -> Content
@@ -326,7 +328,7 @@ struct TitlePlot<Content: View>: View {
     }
 
     private func shownText(ready: Bool) -> String? {
-        let best = model.plot(of: item, details: details)
+        let best = model.plot(of: item, details: details, told: told)
         if ready && isRead { return steady.next(best) }
         steady.reset()
         return best?.text

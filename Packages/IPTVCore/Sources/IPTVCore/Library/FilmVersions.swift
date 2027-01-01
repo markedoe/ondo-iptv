@@ -37,6 +37,8 @@ public enum DefaultReason: String, Hashable, Sendable {
     case inProgress
     /// The viewer chose it last on this device.
     case chosen
+    /// It is in the viewer's language, or the nearest to it (`VersionLanguages`).
+    case language
     /// It suits the screen best (4K on a 4K screen, no Dolby Vision where the screen cannot show it).
     case bestForScreen
     /// Nothing sets one apart: the first in the catalogue.
@@ -313,9 +315,10 @@ public struct FilmVersions: Sendable {
         return id
     }
 
-    /// The title the rules compare: the provider's tags left out (`CatalogueMatcher.displayTitle`), case and accents too.
+    /// The title the rules compare: the provider's tags left out (`CatalogueMatcher.displayTitle`), case, accents and the
+    /// form of its apostrophes too (`Apostrophes`).
     public static func titleKey(_ name: String) -> String {
-        TextNormalizer.normalize(CatalogueMatcher.displayTitle(name))
+        Apostrophes.key(CatalogueMatcher.displayTitle(name))
     }
 
     /// What rule A makes of two titles of one TMDb id.
@@ -339,7 +342,7 @@ public struct FilmVersions: Sendable {
         let first = a.spaceSplit().map(String.init)
         let second = b.spaceSplit().map(String.init)
         guard first.filter(isNumber).sorted() == second.filter(isNumber).sorted() else { return .different }
-        if a == b || contentWords(a) == contentWords(b) { return .same }
+        if a == b || contentWords(a) == contentWords(b) || sameLetters(a, b) { return .same }
         let (short, long) = first.count <= second.count ? (first, second) : (second, first)
         if long.count > short.count && Array(long.prefix(short.count)) == short {
             if long.dropFirst(short.count).contains(where: sequelWords.contains) { return .different }
@@ -436,6 +439,12 @@ public struct FilmVersions: Sendable {
         let all = Set(key.spaceSplit().map(String.init))
         let content = all.subtracting(stopWords)
         return content.isEmpty ? all : content
+    }
+
+    /// The same letters, the spaces elsewhere: an apostrophe ("we ll", "well") or a hyphen one of them dropped. Only
+    /// between titles of one TMDb id (`agreement`).
+    private static func sameLetters(_ a: String, _ b: String) -> Bool {
+        a.utf8.lazy.filter { $0 != 0x20 }.elementsEqual(b.utf8.lazy.filter { $0 != 0x20 })
     }
 
     private struct TitleYear: Hashable {
@@ -700,8 +709,9 @@ public struct FilmVersions: Sendable {
             let words = TextNormalizer.normalize(text).split(separator: " ").map(String.init)
             for (index, word) in words.enumerated() {
                 if which == 0 && titleWords.contains(word) && titleLike.contains(word) { continue }
-                if let tag = tagWords[word] { found.insert(tag) }
                 let next = index + 1 < words.count ? words[index + 1] : nil
+                let severalSubtitles = word == "multi" && isSubtitles(next, index + 2 < words.count ? words[index + 2] : nil)
+                if let tag = tagWords[word], !severalSubtitles { found.insert(tag) }
                 if word == "dolby" && next == "vision" { found.insert(.dolbyVision) }
                 if word == "h" && next == "265" { found.insert(.hevc) }
                 // French subtitles in two words: "ST FR", "SUB FR", "FR SUB".
@@ -712,6 +722,16 @@ public struct FilmVersions: Sendable {
         }
         return tidy(found)
     }
+
+    /// "MULTI SUB", "Multi-Subs", "multi subtitles": several subtitles, not several sounds. Not "MULTI SUB FR": several
+    /// sounds, and French subtitles.
+    private static func isSubtitles(_ next: String?, _ after: String?) -> Bool {
+        guard let next else { return false }
+        if next == "sous" { return after == "titre" || after == "titres" }
+        return subtitleWords.contains(next) && !(next == "sub" && after == "fr")
+    }
+
+    private static let subtitleWords: Set<String> = ["sub", "subs", "subbed", "subtitle", "subtitles", "subtitled"]
 
     /// A copy filmed or leaked before the film's release, in any letter case ("HDCAM", "Telesync", "DVDScr").
     static let sourceWords: [String: VersionTag] = [
@@ -758,15 +778,18 @@ public struct FilmVersions: Sendable {
     }
 
     /// `tags`, with a language's code in capitals at either end of the name or the category, set apart by a provider's
-    /// delimiter (`prefixCode`, `suffixCode`, `edgeCodes`): a chip's tags. `titleWords`: see `tags`.
-    public static func labelTags(name: String, categoryName: String?, titleWords: Set<String> = []) -> [VersionTag] {
+    /// delimiter (`prefixCode`, `suffixCode`, `edgeCodes`): a chip's tags. `titleWords`: see `tags`;
+    /// `titleCodes`: the codes that are words of the title (`titleCodes(of:)`), not read in the name.
+    public static func labelTags(name: String, categoryName: String?, titleWords: Set<String> = [], titleCodes: Set<String> = []) -> [VersionTag] {
         var found = Set(tags(name: name, categoryName: categoryName, titleWords: titleWords))
-        for text in [name, categoryName].compactMap({ $0 }) {
+        for (which, text) in [name, categoryName].enumerated() {
+            guard let text else { continue }
             for pattern in [prefixCode, suffixCode] {
                 guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                      let range = Range(match.range(at: 1), in: text),
-                      let tag = edgeCodes[text[range].lowercased()] else { continue }
-                found.insert(tag)
+                      let range = Range(match.range(at: 1), in: text) else { continue }
+                let code = text[range].lowercased()
+                if which == 0 && titleCodes.contains(code) { continue }
+                if let tag = edgeCodes[code] { found.insert(tag) }
             }
         }
         return tidy(found)
@@ -776,21 +799,82 @@ public struct FilmVersions: Sendable {
     /// "Dual") counts only outside the words every version's name shares ("The English Orchard" and "The English
     /// Orchard MULTI" differ by Multilingual only).
     public static func labelTags(_ versions: [Movie], categoryName: (String) -> String?) -> [[VersionTag]] {
-        let shared: Set<String> = versions.count < 2 ? [] : versions
-            .map { Set(TextNormalizer.normalize($0.name).split(separator: " ").map(String.init)) }
-            .reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
+        let shared = sharedWords(versions)
         return versions.map { labelTags(name: $0.name, categoryName: categoryName($0.categoryID), titleWords: shared) }
     }
 
-    /// Apostrophes as providers write them: "Director's", "Director’s" and "Directors" are one name.
-    private static let apostrophes: Set<Character> = ["'", "’", "‘", "ʼ", "`", "´"]
+    /// The words every version's name has: its title's.
+    private static func sharedWords(_ versions: [Movie]) -> Set<String> {
+        guard versions.count > 1 else { return [] }
+        return versions
+            .map { Set(TextNormalizer.normalize($0.name).split(separator: " ").map(String.init)) }
+            .reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
+    }
+
+    /// Codes that are also words titles start with: "IT: Chapter Two", "NO - The Harbor", "US".
+    private static let titleLikeCodes: Set<String> = ["it", "no", "us", "is", "in", "am", "id", "my"]
+
+    /// The codes of `shared` (the words every version's name has) that are likely the title's: "IT - Chapter Two" is no
+    /// Italian version when they all start so. Where it is a code after all, it says the same of each version.
+    private static func titleCodes(of shared: Set<String>) -> Set<String> { titleLikeCodes.intersection(shared) }
+
+    /// How well `viewer` understands each of a film's `versions`, in their order (`VersionLanguages`): the least is the best.
+    public static func languageRanks(
+        _ versions: [Movie], categoryName: (String) -> String?, specs: (String) -> StreamSpecs?, viewer: ViewerLanguage
+    ) -> [Int] {
+        let shared = sharedWords(versions)
+        let ownCodes = titleCodes(of: shared)
+        return versions.map { movie in
+            let category = categoryName(movie.categoryID)
+            return VersionLanguages.rank(
+                name: labelTags(name: movie.name, categoryName: nil, titleWords: shared, titleCodes: ownCodes),
+                category: category.map { labelTags(name: "", categoryName: $0) } ?? [],
+                codes: codes(movie.name).filter { !ownCodes.contains($0.lowercased()) }.flatMap(VersionLanguages.languages(ofCode:)),
+                categoryCodes: category.flatMap(CategoryTags.tag(of:)).map(VersionLanguages.languages(ofCode:)) ?? [],
+                specs: specs(movie.id),
+                viewer: viewer
+            )
+        }
+    }
+
+    /// The tags a name starts and ends with (`CategoryTags`).
+    private static func codes(_ name: String) -> [String] {
+        let first = CategoryTags.titleTag(of: name)
+        let last = CategoryTags.trailingTag(of: name)
+        return [first, last == first ? nil : last].compactMap { $0 }
+    }
+
+    /// The version whose name, poster and description from the provider a film's page shows: `listed`, unless another is in
+    /// the viewer's language and `listed` is not; then the first of those. The same whichever chip is picked. `ranks`: the
+    /// versions' `languageRanks`.
+    public static func told(_ listed: Movie, versions: [Movie], ranks: [Int]) -> Movie {
+        // Subtitled for the viewer, it is described in the viewer's language too.
+        let ranks = ranks.map { VersionLanguages.isReadable($0) ? VersionLanguages.spoken : $0 }
+        guard ranks.count == versions.count, versions.count > 1, let best = ranks.min(), let first = ranks.firstIndex(of: best) else { return listed }
+        if let own = versions.firstIndex(where: { $0.id == listed.id }), ranks[own] == best { return listed }
+        return versions[first]
+    }
+
+    /// What the sound and the subtitles of each of a film's `versions` are, in their order, for the sources the player
+    /// offers (`SourceCandidate.language`): the languages its chip says, and the codes of those that have no chip ("NL").
+    /// Two that differ are never offered as another picture of one version.
+    public static func languageKeys(_ versions: [Movie], categoryName: (String) -> String?) -> [String] {
+        zip(versions, labelTags(versions, categoryName: categoryName)).map { movie, tags in
+            let said = tags.filter { $0.aspect == .language || $0.aspect == .subtitles }.map { String($0.rawValue) }
+            var found = codes(movie.name)
+            if found.isEmpty { found = [categoryName(movie.categoryID).flatMap(CategoryTags.tag(of:))].compactMap { $0 } }
+            let others = found.filter { edgeCodes[$0.lowercased()] == nil && tagWords[$0.lowercased()] == nil }
+                .flatMap(VersionLanguages.languages(ofCode:))
+            return (said + others).joined(separator: "+")
+        }
+    }
 
     /// A version's name as `choices` compares it: case, accents, apostrophes and punctuation left out, and the words its
     /// chip tags come from (the provider's prefix "|FR|", "4K", "Dolby Vision") and years. The words the chips have no
     /// name for ("DUB") and those of an edition ("Extended Cut") stay: they tell versions apart. The same as Android's.
     public static func nameKey(_ name: String) -> String {
         // A copy's marker ("CAM") is its tag, not a word of its name.
-        let written = writtenWords(String(name.filter { !apostrophes.contains($0) })).filter { sourceTag($0) == nil }.joined(separator: " ")
+        let written = writtenWords(String(String.UnicodeScalarView(name.unicodeScalars.filter { !Apostrophes.isMark($0) }))).filter { sourceTag($0) == nil }.joined(separator: " ")
         let words = TextNormalizer.normalize(written).split(separator: " ").map(String.init)
         // A language's code at an end only where a provider's delimiter sets it apart, as `labelTags` reads it.
         let range = NSRange(name.startIndex..., in: name)
@@ -851,7 +935,7 @@ public struct FilmVersions: Sendable {
         var order: [Key] = []
         var groups: [Key: [Int]] = [:]
         for (i, movie) in versions.enumerated() {
-            let key = Key(tags: tags[i], container: container(of: movie), name: nameKey(movie.name))
+            let key = Key(tags: tags[i], container: container(of: movie), name: nameKey(movie.name).replacingOccurrences(of: " ", with: ""))
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(i)
         }
@@ -1023,14 +1107,40 @@ public struct FilmVersions: Sendable {
     /// The words of each version's name that are not in every other one's, tags and years left out ("Extended Cut").
     private static func extraWords(_ versions: [Movie]) -> [String] {
         let split = versions.map { nameWords($0.name, trimming: "-.*+\"") }
-        let common = split.map { words in Set(words.flatMap { TextNormalizer.normalize($0).split(separator: " ").map(String.init) }) }
-            .reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
+        let common = commonWords(split)
         return split.map { words in
-            words.filter { word in
+            words.enumerated().filter { index, word in
                 let parts = TextNormalizer.normalize(word).split(separator: " ").map(String.init)
+                guard !isSplitWord(words, index, common) else { return false }
                 return !parts.isEmpty && !parts.allSatisfy { common.contains($0) || isNoise($0) }
-            }.joined(separator: " ")
+            }.map { $0.element }.joined(separator: " ")
         }
+    }
+
+    /// The words every one of these texts has, each word's parts put together ("Don't" and "Don t" have "dont") among them.
+    private static func commonWords(_ texts: [[String]]) -> Set<String> {
+        texts.map { words -> Set<String> in
+            var found = Set<String>()
+            for (index, word) in words.enumerated() {
+                found.formUnion(TextNormalizer.normalize(word).split(separator: " ").map(String.init))
+                found.insert(letters(word))
+                if index > 0 { found.insert(letters(words[index - 1]) + letters(word)) }
+            }
+            return found
+        }.reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
+    }
+
+    /// Whether the word at `index` is one every text has, written with an apostrophe, a space or neither ("Don't",
+    /// "Don t", "Dont").
+    private static func isSplitWord(_ words: [String], _ index: Int, _ common: Set<String>) -> Bool {
+        let word = letters(words[index])
+        if common.contains(word) { return true }
+        if index > 0, common.contains(letters(words[index - 1]) + word) { return true }
+        return index + 1 < words.count && common.contains(word + letters(words[index + 1]))
+    }
+
+    private static func letters(_ word: String) -> String {
+        TextNormalizer.normalize(word).replacingOccurrences(of: " ", with: "")
     }
 
     /// A provider's tag, a part of one, or a year: never a word that tells a version apart.
@@ -1039,31 +1149,41 @@ public struct FilmVersions: Sendable {
             || CatalogueMatcher.isTagWord(word) || isYear(word)
     }
 
-    /// How well a version suits the screen: 4K on a 4K screen, HD; Dolby Vision or HDR only where the screen shows it.
-    /// Its `specs` (measured, else the provider's) before the tags of its name where they know. A Dolby Vision stream on
-    /// a screen without it: its base layer where its profile has one the screen shows (8, 9: HDR10 on an HDR screen),
-    /// else below the others (profile 5, or unknown: wrong colours). The same as Android's.
+    /// How well a version suits the screen. First its resolution (`resolutionFit`), which no range makes up for; of one
+    /// resolution, Dolby Vision (4) or HDR (2) where the screen shows it. Below every resolution, HDR on a screen without it
+    /// (-100: washed-out colours), then a Dolby Vision stream on a screen without it (-200, wrong colours: profile 5, or
+    /// unknown), unless its profile has a base layer the screen shows (8, 9: HDR10 on an HDR screen), then a copy filmed or
+    /// leaked before release (`isEarlyCopy`). Its `specs` (measured, else the provider's) go before the tags of its name
+    /// where they know. The same as Android's.
     public static func score(_ tags: [VersionTag], support: PictureSupport, specs: StreamSpecs? = nil) -> Int {
-        // A copy filmed or leaked before release below every other.
-        var score = isEarlyCopy(tags) ? -1_000 : 0
+        let known = specs.flatMap { $0.isEmpty ? nil : $0 }
+        var score = resolutionFit(tags, known?.resolution, uhd: support.uhd) * 10
+        if isEarlyCopy(tags) { score -= 1_000 }
         let fallback = dolbyVisionFallback(tags, specs: specs)
         if fallback != .none {
             if support.dolbyVision {
                 score += 4
             } else if fallback != .baseLayer {
-                score -= 40
+                score -= 200
             } else if specs?.dolbyVisionCompatibility != 2 {
                 // Its HDR10 (or HLG) base layer; profile 8.2's is SDR, neither better nor worse.
-                score += support.hdr ? 2 : -20
+                score += support.hdr ? 2 : -100
             }
         }
-        let known = specs.flatMap { $0.isEmpty ? nil : $0 }
-        if isHDR(tags, known) { score += support.hdr ? 2 : -20 }
-        if isUHD(tags, known) { score += support.uhd ? 8 : 1 }
-        let hd: Bool
-        if let resolution = known?.resolution { hd = resolution == "1080p" || resolution == "720p" } else { hd = tags.contains(.hd) || tags.contains(.fhd) }
-        if hd { score += 4 }
+        if isHDR(tags, known) { score += support.hdr ? 2 : -100 }
         return score
+    }
+
+    /// The place of a version's resolution, the best highest: the screen's own, then the next one down. A version that says
+    /// none is most often 1080p: after one that says so, before 720p. 4K on a screen that is not (`uhd` false) comes after
+    /// 720p: it brings nothing there, asks four times the network, and may not decode at all on such a device. `resolution`:
+    /// the picture's known size, which no label overrules.
+    private static func resolutionFit(_ tags: [VersionTag], _ resolution: String?, uhd: Bool) -> Int {
+        func says(_ size: String, _ tag: VersionTag) -> Bool { resolution.map { $0 == size } ?? tags.contains(tag) }
+        if says("4K", .uhd) { return uhd ? 5 : 1 }
+        if says("1080p", .fhd) { return 4 }
+        if says("720p", .hd) { return 2 }
+        return says("SD", .sd) ? 0 : 3
     }
 
     private static func isHDR(_ tags: [VersionTag], _ known: StreamSpecs?) -> Bool {
@@ -1108,26 +1228,30 @@ public struct FilmVersions: Sendable {
     }
 
     /// The version a film's card plays and its page selects first: the one in progress (`inProgress`); else the one
-    /// the viewer chose last (`chosen`, most recent first); else the one that suits the screen best (`score`); else the
-    /// first.
+    /// the viewer chose last (`chosen`, most recent first); else, of those the `viewer` understands best
+    /// (`VersionLanguages`), the one that suits the screen best (`score`); else the first.
     public static func defaultVersion(
         _ versions: [Movie],
         inProgress: String?,
         chosen: [String],
         support: PictureSupport,
         categoryName: (String) -> String?,
+        viewer: ViewerLanguage? = nil,
         specs: (String) -> StreamSpecs? = { _ in nil }
     ) -> Movie? {
-        defaultChoice(versions, inProgress: inProgress, chosen: chosen, support: support, categoryName: categoryName, specs: specs)?.movie
+        defaultChoice(versions, inProgress: inProgress, chosen: chosen, support: support, categoryName: categoryName, viewer: viewer, specs: specs)?.movie
     }
 
-    /// `defaultVersion` and why it is that one; nil without versions. `specs`: what is known of a stream, by id.
+    /// `defaultVersion` and why it is that one; nil without versions. `specs`: what is known of a stream, by id;
+    /// `ranks`: the versions' `languageRanks`, when the caller has them.
     public static func defaultChoice(
         _ versions: [Movie],
         inProgress: String?,
         chosen: [String],
         support: PictureSupport,
         categoryName: (String) -> String?,
+        viewer: ViewerLanguage? = nil,
+        ranks known: [Int]? = nil,
         specs: (String) -> StreamSpecs? = { _ in nil }
     ) -> (movie: Movie, reason: DefaultReason)? {
         guard versions.count > 1 else { return versions.first.map { ($0, .only) } }
@@ -1136,19 +1260,28 @@ public struct FilmVersions: Sendable {
             let ids = Set(versions.map(\.id))
             if let id = chosen.first(where: { ids.contains($0) }), let movie = versions.first(where: { $0.id == id }) { return (movie, .chosen) }
         }
-        var best = versions[0]
-        var bestScore = Int.min
-        var scores = Set<Int>()
-        for movie in versions {
-            let value = score(tags(name: movie.name, categoryName: categoryName(movie.categoryID)), support: support, specs: specs(movie.id))
-            scores.insert(value)
-            if value > bestScore {
-                best = movie
-                bestScore = value
-            }
+        let found = versions.map { movie -> (score: Int, unfit: Int) in
+            let nameTags = tags(name: movie.name, categoryName: categoryName(movie.categoryID))
+            let its = specs(movie.id)
+            // Whatever its language, a stream in wrong colours then a copy filmed in a cinema stay below every other.
+            let wrong = !support.dolbyVision && dolbyVisionFallback(nameTags, specs: its) == .wrongColours
+            return (score(nameTags, support: support, specs: its), isEarlyCopy(nameTags) ? 2 : (wrong ? 1 : 0))
         }
-        return (best, scores.count > 1 ? .bestForScreen : .first)
+        // The first of the best score.
+        let forScreen = found.indices.reduce(0) { found[$1].score > found[$0].score ? $1 : $0 }
+        let reason: DefaultReason = Set(found.map { $0.score }).count > 1 ? .bestForScreen : .first
+        guard let ranks = known ?? viewer.map({ languageRanks(versions, categoryName: categoryName, specs: specs, viewer: $0) }),
+              ranks.count == versions.count else { return (versions[forScreen], reason) }
+        func order(_ i: Int) -> Int { found[i].unfit * unfitRanks + ranks[i] }
+        let best = found.indices.reduce(0) { best, i in
+            order(i) < order(best) || (order(i) == order(best) && found[i].score > found[best].score) ? i : best
+        }
+        let byLanguage = best != forScreen || (reason == .first && Set(ranks).count > 1)
+        return (versions[best], byLanguage ? .language : reason)
     }
+
+    /// More than the ranks of `VersionLanguages`.
+    private static let unfitRanks = 10
 }
 
 /// What tells apart the versions whose chips would read the same (`FilmVersions.labels`).
@@ -1176,14 +1309,14 @@ extension FilmVersions {
     /// with `tagsOnly`, they are the only words kept: those of a name the chips have no word for ("DUB", "TR").
     private static func differingWords(_ texts: [String], tagsOnly: Bool = false) -> [String] {
         let split = texts.map { nameWords($0, trimming: "-.*+\"") }
-        let common = split.map { words in Set(words.flatMap { TextNormalizer.normalize($0).split(separator: " ").map(String.init) }) }
-            .reduce(nil as Set<String>?) { $0?.intersection($1) ?? $1 } ?? []
+        let common = commonWords(split)
         return split.map { words in
-            words.filter { word in
+            words.enumerated().filter { index, word in
                 let parts = TextNormalizer.normalize(word).split(separator: " ").map(String.init)
+                guard !isSplitWord(words, index, common) else { return false }
                 guard !parts.isEmpty, !parts.allSatisfy({ common.contains($0) || isYear($0) || (!tagsOnly && isNoise($0)) }) else { return false }
                 return !tagsOnly || parts.allSatisfy { common.contains($0) || isNoise($0) }
-            }.joined(separator: " ")
+            }.map { $0.element }.joined(separator: " ")
         }
     }
 

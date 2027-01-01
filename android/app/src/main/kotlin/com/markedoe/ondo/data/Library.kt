@@ -72,6 +72,8 @@ data class WatchEntry(
     /** Watched, by the shared rule of [HistoryEntry.isFinished]: movies and episodes alike. */
     val isFinished: Boolean get() = kind != ItemKind.CHANNEL && HistoryEntry.isFinished(position, duration, creditsStart)
     val isResumable: Boolean get() = kind != ItemKind.CHANNEL && position > 30 && !isFinished
+    /** Whether anything was watched of it: one only opened (the stream never started) says nothing of where the viewer is. */
+    val isStarted: Boolean get() = position > 0 || duration > 0
     val minutesLeft: Int get() = (((duration - position).coerceAtLeast(0.0)) / 60).toInt()
 
     /**

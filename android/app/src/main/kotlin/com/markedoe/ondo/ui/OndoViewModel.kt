@@ -942,6 +942,9 @@ class OndoViewModel(
         repository.loadMeasuredSpecs()
         viewModelScope.launch {
             val movie = withContext(computation) { UiMappers.movie(state.value, id) } ?: return@launch
+            // The version in the viewer's language tells of the film, when it is not the one listed.
+            val told = withContext(computation) { UiMappers.toldMovie(state.value, movie) }
+            if (told.id != movie.id) launch { repository.details(told) }
             repository.details(movie)
             wantTmdb(ShowcaseItem.MovieItem(movie))
         }
@@ -1075,7 +1078,7 @@ class OndoViewModel(
      * A film is in My List when one of its versions is: out of it, every version kept goes; into it, [version] (the one a
      * page selects) or else the film's default version (`UiMappers.defaultVersion`). Each stream is kept as before.
      */
-    fun toggleMyList(item: ShowcaseItem, version: Movie? = null) {
+    fun toggleMyList(item: ShowcaseItem, version: Movie? = null, shown: Series? = null) {
         when (item) {
             is ShowcaseItem.MovieItem -> {
                 val current = state.value
@@ -1090,14 +1093,16 @@ class OndoViewModel(
                     kept.forEach { repository.toggleFavorite(ItemKind.MOVIE, it.id, it.name, it.posterUrl) }
                 }
             }
-            // A series likewise: in My List when one of its versions is; into it, the version its page shows.
+            // A series likewise: in My List when one of its versions is; into it, [shown] (the version its page
+            // shows) or else its default version.
             is ShowcaseItem.SeriesItem -> {
                 val current = state.value
                 val playlistId = current.activePlaylistId.orEmpty()
                 val versions = UiMappers.visibleSeriesVersions(current, item.series, UiMappers.showsIfReady(current))
                 val kept = versions.filter { current.library.isFavorite(playlistId, ItemKind.SERIES, it.id) }
                 if (kept.isEmpty()) {
-                    repository.toggleFavorite(ItemKind.SERIES, item.series.id, item.title, item.posterUrl)
+                    val added = ShowcaseItem.SeriesItem(shown ?: UiMappers.defaultSeriesVersion(current, item.series, versions))
+                    repository.toggleFavorite(ItemKind.SERIES, added.series.id, added.title, added.posterUrl ?: item.posterUrl)
                 } else {
                     kept.forEach { repository.toggleFavorite(ItemKind.SERIES, it.id, it.name, it.coverUrl) }
                 }
@@ -1218,7 +1223,9 @@ class OndoViewModel(
         val current = state.value
         current.content.movies.firstOrNull { it.id == id }?.let { movie ->
             val films = UiMappers.filmsIfReady(current)
-            emit(repository.playRequest(movie, fromStart, films.versions(movie)))
+            // Where another version of the same length was left, when this one has nothing newer (docs/VERSIONS.md).
+            val shared = if (fromStart) null else UiMappers.sharedResume(current, movie, UiMappers.visibleVersions(current, movie, films))
+            emit(repository.playRequest(movie, fromStart, films.versions(movie), shared))
         }
     }
 
@@ -1288,7 +1295,19 @@ class OndoViewModel(
     }
 
     /** Long press on a "Continue watching" card: the card goes. */
-    fun removeFromContinueWatching(key: String) = repository.removeFromContinueWatching(key)
+    fun removeFromContinueWatching(key: String) {
+        val current = state.value
+        val entry = current.library.progress(key) ?: return
+        // The film goes, with its other versions in progress: one of them would take the card's place.
+        val grouped = UiMappers.filmsIfReady(current)
+        if (entry.kind != ItemKind.MOVIE || grouped.isGrouped) return repository.removeFromContinueWatching(key, UiMappers.behindCard(current, entry, grouped))
+        // The catalogue not read or not grouped yet (Home kept from the last start): the others once it is, in the background.
+        repository.removeFromContinueWatching(key)
+        viewModelScope.launch {
+            val read = state.first { !it.isRestoring }
+            withContext(computation) { UiMappers.behindCard(read, entry) }.forEach { repository.removeFromContinueWatching(it) }
+        }
+    }
 
     /**
      * A "Continue watching" card: the movie, episode or channel it stands for. A series' next episode has no entry yet

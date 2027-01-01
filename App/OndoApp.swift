@@ -32,6 +32,11 @@ struct OndoApp: App {
                 #if os(macOS) && DEBUG
                 .background { if ScreenshotRoute.sizesWindow { ScreenshotWindowSizer() } }
                 #endif
+                #if os(macOS)
+                // The version played first suits the screen: another display plugged in, or the window moved to one.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in model.screenChanged() }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { _ in model.screenChanged() }
+                #endif
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.flush() } else { model.startCarouselDay() }

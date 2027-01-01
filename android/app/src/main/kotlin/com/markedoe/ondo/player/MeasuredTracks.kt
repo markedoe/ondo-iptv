@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import com.markedoe.ondo.core.library.VersionLanguages
 import com.markedoe.ondo.core.model.PictureRange
 import com.markedoe.ondo.core.model.SpecSource
 import com.markedoe.ondo.core.model.StreamSpecs
@@ -37,11 +38,15 @@ internal object MeasuredTracks {
     fun specs(tracks: Tracks): StreamSpecs? {
         var video: Format? = null
         val sounds = ArrayList<Format>()
+        val texts = ArrayList<Format>()
         for (group in tracks.groups) {
             if (group.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until group.length) {
                     if (group.isTrackSupported(i)) sounds.add(group.getTrackFormat(i))
                 }
+            } else if (group.type == C.TRACK_TYPE_TEXT) {
+                // Forced ones say the foreign lines only.
+                for (i in 0 until group.length) group.getTrackFormat(i).takeIf { it.selectionFlags and C.SELECTION_FLAG_FORCED == 0 }?.let(texts::add)
             } else if (group.type == C.TRACK_TYPE_VIDEO && group.isSelected) {
                 for (i in 0 until group.length) {
                     if (!group.isTrackSupported(i)) continue
@@ -51,7 +56,10 @@ internal object MeasuredTracks {
                 }
             }
         }
-        return of(video, sounds.getOrNull(audioIndex(sounds)))
+        return of(video, sounds.getOrNull(audioIndex(sounds)))?.copy(
+            audioLanguages = VersionLanguages.measured(sounds.map { it.language }),
+            subtitleLanguages = VersionLanguages.measured(texts.map { it.language }),
+        )
     }
 
     /** The sound a stream offers first ([StreamSpecs.measuredAudio]) among [sounds]. */

@@ -39,6 +39,11 @@ Settings, Player: **Audio language** (Automatic, or a language) and **Subtitle l
 profile open. Automatic is the device's languages, then the stream's default track. They are local settings: nothing
 is checked with an outside service.
 
+They also choose **the version played first** of a film or a series listed in several ([VERSIONS.md](VERSIONS.md), "The
+version shown first"): a version with the audio language's sound, else one subtitled in the subtitle language. What was
+chosen for the title goes before them there too: German sound picked for a film makes its German version the one its
+card plays, unless another is in progress or was picked on its page.
+
 ## Where it is kept
 
 In the profile's library document (`titleTracks` and `trackDefaults`), next to its history: the choices of the 500

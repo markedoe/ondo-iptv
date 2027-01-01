@@ -1,0 +1,24 @@
+{
+ "about": "The version played first by the screen (FilmVersions.score, docs/VERSIONS.md): `screen` what it shows (uhd: 4K), a row's `width`, `height` and `source` what is known of its picture; rows with them are no series case. Rows by index. Invented titles only. Both cores read this file.",
+ "cases": [
+  {"name": "1080p before 720p on a screen that is not 4K", "screen": "", "rows": [{"name": "Sand Harbor 720p"}, {"name": "Sand Harbor 1080p"}], "plays": 1},
+  {"name": "1080p before 720p on a 4K screen", "screen": "uhd", "rows": [{"name": "Sand Harbor 720p"}, {"name": "Sand Harbor 1080p"}], "plays": 1},
+  {"name": "720p before SD", "screen": "", "rows": [{"name": "Sand Harbor SD"}, {"name": "Sand Harbor 720p"}], "plays": 1},
+  {"name": "no label before 4K on a screen that is not 4K", "screen": "", "rows": [{"name": "Sand Harbor 4K"}, {"name": "Sand Harbor"}], "plays": 1},
+  {"name": "no label before 720p", "screen": "", "rows": [{"name": "Sand Harbor 720p"}, {"name": "Sand Harbor"}], "plays": 1},
+  {"name": "1080p before no label", "screen": "", "rows": [{"name": "Sand Harbor"}, {"name": "Sand Harbor 1080p"}], "plays": 1},
+  {"name": "1080p before 4K on a screen that is not 4K", "screen": "", "rows": [{"name": "Sand Harbor 4K"}, {"name": "Sand Harbor 1080p"}], "plays": 1},
+  {"name": "720p before 4K on a screen that is not 4K", "screen": "", "rows": [{"name": "Sand Harbor 4K"}, {"name": "Sand Harbor 720p"}], "plays": 1},
+  {"name": "4K before SD on a screen that is not 4K", "screen": "", "rows": [{"name": "Sand Harbor SD"}, {"name": "Sand Harbor 4K"}], "plays": 1},
+  {"name": "4K first on a 4K screen", "screen": "uhd", "rows": [{"name": "Sand Harbor 1080p"}, {"name": "Sand Harbor"}, {"name": "Sand Harbor 4K"}], "plays": 2},
+  {"name": "4K before a 1080p Dolby Vision on a 4K screen that shows both", "screen": "uhd,hdr,dolbyVision", "rows": [{"name": "Sand Harbor 1080p DV"}, {"name": "Sand Harbor 4K"}], "plays": 1},
+  {"name": "of two 4K, the Dolby Vision one where the screen shows it", "screen": "uhd,hdr,dolbyVision", "rows": [{"name": "Sand Harbor 4K"}, {"name": "Sand Harbor 4K HDR"}, {"name": "Sand Harbor 4K DV"}], "plays": 2},
+  {"name": "a 4K HDR version after a 1080p one on a 4K screen without HDR", "screen": "uhd", "rows": [{"name": "Sand Harbor 4K HDR"}, {"name": "Sand Harbor 1080p"}], "plays": 1},
+  {"name": "a 4K HDR version after an SD one on a 4K screen without HDR", "screen": "uhd", "rows": [{"name": "Sand Harbor 4K HDR"}, {"name": "Sand Harbor SD"}], "plays": 1},
+  {"name": "a 4K version in SDR first on a 4K screen without HDR", "screen": "uhd", "rows": [{"name": "Sand Harbor 4K HDR"}, {"name": "Sand Harbor 1080p"}, {"name": "Sand Harbor 4K"}], "plays": 2},
+  {"name": "the provider's size before no label: an unlabelled SD", "screen": "", "rows": [{"name": "Sand Harbor", "width": 720, "height": 576, "source": "PROVIDER"}, {"name": "Sand Harbor 720p"}], "plays": 1},
+  {"name": "the measured size before the label: a 1080p that is SD", "screen": "", "rows": [{"name": "Sand Harbor 1080p", "width": 720, "height": 404, "source": "MEASURED"}, {"name": "Sand Harbor"}], "plays": 1},
+  {"name": "the measured size before the label: a 4K that is 1080p", "screen": "", "rows": [{"name": "Sand Harbor"}, {"name": "Sand Harbor 4K", "width": 1920, "height": 1080, "source": "MEASURED"}], "plays": 1},
+  {"name": "an unlabelled 4K by its size on a 4K screen", "screen": "uhd", "rows": [{"name": "Sand Harbor 1080p"}, {"name": "Sand Harbor", "width": 3840, "height": 2160, "source": "PROVIDER"}], "plays": 1}
+ ]
+}

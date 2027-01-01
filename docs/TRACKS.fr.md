@@ -41,6 +41,12 @@ Réglages, Lecteur : **Langue audio** (Automatique, ou une langue) et **Langue d
 langue), pour le profil ouvert. Automatique, ce sont les langues de l'appareil, puis la piste par défaut du flux. Ce
 sont des réglages locaux : rien n'est vérifié auprès d'un service extérieur.
 
+Elles choisissent aussi **la version lue en premier** d'un film ou d'une série listé en plusieurs versions
+([VERSIONS.fr.md](VERSIONS.fr.md), « La version montrée d'abord ») : une version dont le son est dans la langue audio,
+sinon une version sous-titrée dans la langue des sous-titres. Là aussi, ce qui a été choisi pour le titre passe avant :
+un son allemand choisi pour un film fait de sa version allemande celle que lit son affiche, sauf si une autre est en
+cours ou a été choisie sur sa fiche.
+
 ## Où c'est gardé
 
 Dans le document de bibliothèque du profil (`titleTracks` et `trackDefaults`), à côté de son historique : les choix des

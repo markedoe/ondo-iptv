@@ -720,7 +720,7 @@ private fun HomeDestination(viewModel: OndoViewModel, navController: NavHostCont
     val actions = HomeActions(
             onOpen = navController::open,
             onPlay = viewModel::play,
-            onToggleMyList = viewModel::toggleMyList,
+            onToggleMyList = { viewModel.toggleMyList(it) },
             onResume = { viewModel.resume(it.key) },
             onRemoveResume = { viewModel.removeFromContinueWatching(it.key) },
             onOpenResume = { item -> viewModel.resumedTitle(item.key)?.let(navController::open) },
@@ -852,14 +852,16 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     val score = posterScore("m-$id")
     // What the film is about: TMDb's text kept on the device from the first drawing; changed once at most as the page opens.
     val plots = remember(id, locale) { viewModel.keptPlots() }
-    val detail by produceKept<MovieDetailUiState?>("movie", null, state, id, locale, picked, score) {
+    // The screen read, or another one plugged in, while the page is open: the version it selects follows.
+    val screen by UiMappers.screenSupport.collectAsStateWithLifecycle()
+    val detail by produceKept<MovieDetailUiState?>("movie", null, state, id, locale, picked, score, screen) {
         withContext(Dispatchers.Default) { UiMappers.movie(state, id)?.let { UiMappers.movieDetail(state, it, locale, picked, versionWords, specWords, viewModel.keptFactsNow(state), plots) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
     BackWhenGone(gone, navController)
     val ui = detail ?: return Loading()
     val movie = ui.item.movie
-    LocalPageWatch.current?.title = movie.name
+    LocalPageWatch.current?.title = ui.told.name
     val version = ui.version ?: movie
     val actions = DetailActions(
             onBack = { navController.leavePage() },
@@ -885,7 +887,7 @@ private fun MovieDestination(viewModel: OndoViewModel, navController: NavHostCon
     val info by produceState<TitleData?>(null, infoFor, state) {
         val held = infoFor
         value = if (held == null) null else withContext(Dispatchers.Default) {
-            UiMappers.movie(state, held)?.let { TitleData.film(state, it, shownTitle = movie.name, words = versionWords) }
+            UiMappers.movie(state, held)?.let { TitleData.film(state, it, shownTitle = ui.told.name, words = versionWords) }
         }
     }
     info?.let { TitleDataDialog(it, onDismiss = { infoFor = null }) }
@@ -909,7 +911,8 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val score = posterScore("s-$id")
     // What the series is about, as a film's page.
     val plots = remember(id, locale) { viewModel.keptPlots() }
-    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked, score) {
+    val screen by UiMappers.screenSupport.collectAsStateWithLifecycle()
+    val detail by produceKept<SeriesDetailUiState?>("series", null, state, id, locale, picked, score, screen) {
         withContext(Dispatchers.Default) { UiMappers.series(state, id)?.let { UiMappers.seriesDetail(state, it, null, null, locale, picked, versionWords, viewModel.keptFactsNow(state), plots) } }
             .also { gone = it == null && !state.isLoading && !state.isRestoring }
     }
@@ -929,7 +932,7 @@ private fun SeriesDestination(viewModel: OndoViewModel, navController: NavHostCo
     val actions = DetailActions(
             onBack = { navController.leavePage() },
             onPlay = { ui.next?.let { viewModel.playEpisode(shown, it) } },
-            onToggleMyList = { viewModel.toggleMyList(ui.item) },
+            onToggleMyList = { viewModel.toggleMyList(ui.item, shown = ui.item.series) },
             onOpen = navController::open,
             onPerson = { navController.navigate(Routes.Person(it)) },
             onBrowse = { kind, value -> navController.navigate(Routes.Browse(kind.name, value)) },

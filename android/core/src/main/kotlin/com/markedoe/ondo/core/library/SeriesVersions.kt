@@ -154,6 +154,9 @@ class SeriesVersions private constructor(
             }
         }
 
+        /** [FilmVersions.languageKeys] of a series' [versions]. */
+        fun languageKeys(versions: List<Series>, categoryName: (String) -> String?): List<String> = FilmVersions.languageKeys(standIns(versions), categoryName)
+
         /** The member a chip shows: the one in progress, else the one chosen last, else the first. */
         private fun preferred(members: List<Series>, inProgress: List<String>, chosen: List<String>): Series {
             inProgress.firstNotNullOfOrNull { id -> members.firstOrNull { it.id == id } }?.let { return it }
@@ -163,8 +166,9 @@ class SeriesVersions private constructor(
 
         /**
          * The version a series' card opens and its page selects first, as a film's ([FilmVersions.defaultChoice]): the one
-         * in progress ([inProgress]); else the one the viewer chose last ([chosen], most recent first); else the one that
-         * suits the screen best (its name's tags: a 4K version on a 4K screen); else the first.
+         * in progress ([inProgress]); else the one the viewer chose last ([chosen], most recent first); else, of those the
+         * [viewer] understands best, the one that suits the screen best (its name's tags: a 4K version on a 4K screen);
+         * else the first.
          */
         fun defaultVersion(
             versions: List<Series>,
@@ -172,8 +176,9 @@ class SeriesVersions private constructor(
             chosen: List<String>,
             support: PictureSupport,
             categoryName: (String) -> String?,
+            viewer: ViewerLanguage? = null,
         ): Series? {
-            val standIn = FilmVersions.defaultChoice(standIns(versions), inProgress, chosen, support, categoryName)?.first ?: return null
+            val standIn = FilmVersions.defaultChoice(standIns(versions), inProgress, chosen, support, categoryName, viewer = viewer)?.first ?: return null
             return versions[standIn.xtreamStreamId!!]
         }
     }

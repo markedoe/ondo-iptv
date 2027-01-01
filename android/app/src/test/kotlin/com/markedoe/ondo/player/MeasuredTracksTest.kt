@@ -46,4 +46,20 @@ class MeasuredTracksTest {
         assertEquals("7.1", MeasuredTracks.of(null, sound(MimeTypes.AUDIO_DTS_UHD_P2, 8))?.soundLayout)
         assertEquals("TrueHD", MeasuredTracks.of(null, sound(MimeTypes.AUDIO_TRUEHD, 8))?.audioCodec)
     }
+
+    /** The languages of every sound and subtitle track, for the version played first; forced subtitles are none. */
+    @Test
+    fun theLanguagesOfTheTracksAreRead() {
+        fun group(format: Format) = androidx.media3.common.Tracks.Group(androidx.media3.common.TrackGroup(format), false, intArrayOf(androidx.media3.common.C.FORMAT_HANDLED), booleanArrayOf(true))
+        fun text(language: String?, flags: Int = 0) = Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage(language).setSelectionFlags(flags).build()
+        val tracks = androidx.media3.common.Tracks(
+            listOf(
+                group(sound(MimeTypes.AUDIO_AC3, 6).buildUpon().setLanguage("fra").build()), group(sound(MimeTypes.AUDIO_AC3, 6).buildUpon().setLanguage("en-US").build()),
+                group(sound(MimeTypes.AUDIO_AAC, 2)), group(text("fr", androidx.media3.common.C.SELECTION_FLAG_FORCED)), group(text("spa")),
+            ),
+        )
+        val specs = requireNotNull(MeasuredTracks.specs(tracks))
+        assertEquals(listOf("en", "fr", "und"), specs.audioLanguages)
+        assertEquals(listOf("es"), specs.subtitleLanguages)
+    }
 }

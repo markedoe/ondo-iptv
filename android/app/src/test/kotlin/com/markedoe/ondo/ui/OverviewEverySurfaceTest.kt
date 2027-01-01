@@ -104,7 +104,7 @@ class OverviewEverySurfaceTest {
         val read = Regex("""\b(details\??|movie|series|info)\.plot\b""")
         val found = File("src/main/kotlin/com/markedoe/ondo/ui").walkTopDown().filter { it.extension == "kt" && it.name != "TitlePlots.kt" }.flatMap { file ->
             // A page's state made without the mappers (previews, tests) falls back on its own title's text.
-            file.readLines().filter { read.containsMatchIn(it) && "val plot: String? = details?.plot ?: item." !in it }.map { "${file.name}: ${it.trim()}" }
+            file.readLines().filter { read.containsMatchIn(it) && "val plot: String? = details?.plot ?: item." !in it && "val plot: String? = details?.plot ?: told." !in it }.map { "${file.name}: ${it.trim()}" }
         }.toList()
         // Whether the provider's details are worth asking for: nothing shown.
         assertEquals(listOf("OndoViewModel.kt"), found.map { it.substringBefore(':') }.distinct())

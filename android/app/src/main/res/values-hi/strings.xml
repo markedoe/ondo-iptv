@@ -385,7 +385,7 @@
     <string name="turn_on">चालू करें</string>
     <string name="audio_language">ऑडियो भाषा</string>
     <string name="subtitle_language">सबटाइटल भाषा</string>
-    <string name="track_languages_hint">इस प्रोफ़ाइल के लिए, जब किसी फ़िल्म या सीरीज़ के लिए अभी कुछ नहीं चुना गया हो। प्लेयर में चुनी गई आवाज़ और सबटाइटल उस फ़िल्म या सीरीज़ के लिए रखे जाते हैं: उसके अगले एपिसोड उन्हीं से शुरू होते हैं।</string>
+    <string name="track_languages_hint">इस प्रोफ़ाइल के लिए, जब किसी फ़िल्म या सीरीज़ के लिए अभी कुछ नहीं चुना गया हो। प्लेयर में चुनी गई आवाज़ और सबटाइटल उस फ़िल्म या सीरीज़ के लिए रखे जाते हैं: उसके अगले एपिसोड उन्हीं से शुरू होते हैं। ये भाषाएँ यह भी तय करती हैं कि किसी टाइटल का कौन-सा संस्करण पहले चलेगा।</string>
     <plurals name="buffer_seconds">
         <item quantity="one">%d सेकंड</item>
         <item quantity="other">%d सेकंड</item>
@@ -410,6 +410,7 @@
     <string name="title_data_more">और संस्करण: %1$d</string>
     <string name="title_data_first_in_progress">पहले चलता है, क्योंकि यह देखा जा रहा है।</string>
     <string name="title_data_first_chosen">पहले चलता है, क्योंकि इसे इस डिवाइस पर आख़िरी बार चुना गया था।</string>
+    <string name="title_data_first_language">पहले चलता है, क्योंकि यह आपकी भाषा के सबसे करीब है।</string>
     <string name="title_data_first_best">पहले चलता है, क्योंकि यह इस स्क्रीन के लिए सबसे अच्छा है।</string>
     <string name="title_data_first_first">पहले चलता है, क्योंकि संस्करणों में कोई अंतर नहीं: यह कैटलॉग में पहला है।</string>
     <string name="title_data_specs_measured">प्लेयर द्वारा मापा गया</string>

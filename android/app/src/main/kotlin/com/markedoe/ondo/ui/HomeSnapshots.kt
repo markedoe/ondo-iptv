@@ -138,6 +138,8 @@ object HomeSnapshots {
         val noCarousel = UiMappers.carouselHidden(state)
         val hero = if (noCarousel) emptyList() else (if (showsNextHero(snapshot, heroAt)) nextHero(snapshot, state, heroAt) else snapshot.hero).filterNot { isWatched(it.title, watched, latest, state) }
             .mapNotNull { page -> item(page.title)?.let { HeroPage(it, page.meta, inMyList(page.title), page.resumable, page.backdropUrl, page.plot, page.released) } }
+        // A film once, as Continue watching has it since (a Home kept by an earlier version of the app had a card per version).
+        val films = HashSet<String>()
         return HomeUiState(
             playlistName = state.activePlaylist?.name ?: snapshot.playlistName,
             updatedAt = snapshot.fetchedAt.takeIf { it > 0 },
@@ -150,6 +152,7 @@ object HomeSnapshots {
                 // Never a title watched since it was kept (another version of its film, every episode of its series), as
                 // Continue watching once the catalogue is read ([com.markedoe.ondo.data.Showcase.continueWatching]).
                 if (entry.leavesOnceWatched && card.showcase?.let { isWatched(it, watched, latest, state) } == true) return@mapNotNull null
+                if (kept.kind == ItemKind.MOVIE && (card.showcase?.ids.orEmpty() + kept.itemId).let { ids -> ids.any { it in films }.also { films.addAll(ids) } }) return@mapNotNull null
                 val same = entry.key == card.key && !card.upNext
                 ResumeItem(
                     card.key, card.title, card.subtitle, card.imageUrl,

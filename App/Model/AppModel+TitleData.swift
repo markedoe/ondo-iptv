@@ -321,7 +321,7 @@ extension AppModel {
                 ),
                 shownTitle: item.title, categoryNames: categoryNames, secrets: secrets, specs: specs, specSources: sources,
                 details: details, failures: failures, hasProviderDetails: activePlaylist?.source.xtreamCredentials != nil,
-                screen: Self.screenWithSound(), support: Self.pictureSupport, app: Self.appVersion
+                screen: Self.screenWithSound(), support: pictureSupport, app: Self.appVersion
             )
         case .series:
             guard let series = index.seriesByID[item.reference.itemID], let episodeID = item.reference.episodeID else { return nil }

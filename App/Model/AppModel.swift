@@ -220,6 +220,11 @@ final class AppModel {
     @ObservationIgnored var movieDetailsCache: [String: MediaDetails] = [:]
     /// The chips of the films' versions by their ids, worked out once per catalogue (AppModel+Versions).
     @ObservationIgnored var versionChoicesCache: [String: [VersionChoice]] = [:]
+    /// How well the viewer understands the films' versions, by their ids and the viewer's language (AppModel+Versions).
+    @ObservationIgnored var versionRanksCache: [String: [Int]] = [:]
+    /// What the screen shows, once read (AppModel+Versions, `pictureSupport`), and how many times it changed since.
+    @ObservationIgnored var readSupport: PictureSupport?
+    var screenRevision = 0
     /// The chips of the series' versions by their ids, worked out once per catalogue (AppModel+Versions).
     @ObservationIgnored var seriesChoicesCache: [String: [SeriesVersionChoice]] = [:]
     /// Each series once in a list (`series(in:sort:)`), by catalogue, category, exclusions and order: kept apart from
@@ -811,6 +816,7 @@ final class AppModel {
     /// others had come.
     private func dropCatalogueCaches() {
         versionChoicesCache = [:]
+        versionRanksCache = [:]
         seriesChoicesCache = [:]
         distinctSeriesCache = [:]
         versionTagsCache = [:]

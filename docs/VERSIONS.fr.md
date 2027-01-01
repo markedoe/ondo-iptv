@@ -29,6 +29,10 @@ chaînes ne sont jamais regroupées).
   (« DC - Titans »). `IT -` reste aussi (« IT - Chapter Two ») ; seuls deux flux d'un même identifiant TMDb sont
   comparés sans lui (« IT - Dune » et « FR - Dune »). `fixtures/film-versions/title-tags.json`
   les liste, avec des mots de titres qui ressemblent seulement à des étiquettes.
+  Les apostrophes ne comptent sous aucune forme (`Apostrophes`) : « Don't Wake the Harbor », « Don’t… », « Dont… » et
+  « Don t… » sont un seul titre, comme « L'Amour du Phare », « L Amour… » et « LAmour… ». Une forme sans apostrophe qui
+  est un autre mot (« Well » pour « We'll », « Lion » pour « L'Ion ») reste un autre titre, sauf si les deux ont le même
+  identifiant TMDb. `fixtures/film-versions/apostrophes.json` liste les deux sortes.
 - **Règle A, l'identifiant TMDb du fournisseur.** Le champ `tmdb` (ou `tmdb_id`) de la liste Xtream ne compte que s'il
   est un nombre entier supérieur à zéro (`0`, vide, `true`, `12.5` ou du texte ne sont pas un identifiant). L'identifiant
   d'un fournisseur peut être faux (une suite associée au premier film, l'identifiant d'une saga sur chaque film) : deux
@@ -133,9 +137,54 @@ chaînes ne sont jamais regroupées).
   les valeurs de requête, les adresses IP et `hôte:port` (`Redaction`, les mêmes règles et la même table sur les deux
   apps : `fixtures/title-data/redaction.json`). Elles ne sont pas dans le rapport de problème.
 - **La version montrée d'abord** (et lue depuis une affiche) : celle en cours ; sinon la dernière choisie sur cet
-  appareil ; sinon celle qui convient le mieux à l'écran (une copie cinéma en dernier) ; sinon la première. Ce qui
-  convient à l'écran se lit dans ce qu'on sait de chaque version (mesuré, sinon selon le fournisseur, sinon les tags du
-  nom) et dans l'écran :
+  appareil ; sinon celle que le spectateur comprend le mieux ; parmi celles-ci, celle qui convient le mieux à l'écran ;
+  sinon la première. Une copie cinéma et un flux Dolby Vision que cet écran montre en fausses couleurs passent en
+  dernier, quelle que soit leur langue.
+  - **Les langues du spectateur** sont celles du profil ouvert (Réglages, Lecteur : Langue audio, Langue des
+    sous-titres) ; ce qu'il a choisi dans le lecteur pour ce film ou cette série passe avant
+    ([TRACKS.fr.md](TRACKS.fr.md)), et « Automatique » est la langue de l'app. Un autre profil, ou une autre langue
+    réglée, fait choisir de nouveau aussitôt ; les groupes, communs aux profils, restent tels quels. L'ordre
+    (`VersionLanguages`, `fixtures/film-versions/language.json`) : un son dans la langue audio ; puis plusieurs sons dont
+    aucun n'est nommé (MULTI, DUAL), sauf si la catégorie ou les autres tags désignent la langue audio : il vaut alors le
+    premier et l'écran décide ; puis des sous-titres dans la langue des sous-titres ; puis des sous-titres dans la
+    langue audio ; puis rien de dit, ou plusieurs sons avec une autre langue nommée ; puis la langue originale, ou
+    d'autres sous-titres ; puis un son dans une autre langue, celle des sous-titres d'abord. Pour un son anglais et des
+    sous-titres français, une VOSTFR passe donc avant la version française. Sous-titres désactivés, une
+    version dont on sait seulement qu'elle est sous-titrée dans la langue audio passe après une qui ne dit rien.
+  - **La langue passe avant l'image** : une version dans la langue du spectateur est lue avant une meilleure image dans une
+    autre, même si c'est un fichier Dolby Vision dont le profil n'est pas connu sur un écran sans Dolby Vision (ses
+    couleurs peuvent être fausses) ; seule une version qu'on sait en fausses couleurs, ou une copie cinéma, passe en dernier.
+  - Une VOSTFR dit la langue de ses sous-titres, pas celle de son son : elle ne compte que par ses sous-titres, après une
+    version dont le son est celui du spectateur, sauf si son nom donne aussi le son (« EN - … VOSTFR ») ou si le lecteur
+    a lu ses pistes.
+  - La langue d'une version est celle de ses pistes une fois que le lecteur les a lues ; sinon ce que dit son nom ; sinon
+    ce que dit sa catégorie (« FR | Films »). Les codes des langues et des pays (« RU », « SE », « EX-YU ») se lisent dans
+    une table à part (`VersionLanguages`), distincte de celle des langues masquées. Une catégorie qui nomme des doublages et
+    des sous-titres (« VF & VOSTFR ») ne dit rien des sous-titres d'une version dont le nom donne la langue. « MULTI SUB »
+    veut dire plusieurs sous-titres, pas plusieurs sons. Un code qui est aussi un mot du titre (« IT - … ») n'est pas lu
+    quand toutes les versions l'ont. Les apps n'ont pas de réglage « la langue originale d'abord » : qui la veut
+    choisit cette version, qui est retenue, ou règle cette langue audio.
+  - Tout ce qui choisit une version de soi-même suit cette seule règle : Lecture d'une affiche et du carrousel, la fiche,
+    les données du titre, Ma liste. L'épisode suivant reste dans la version en lecture, et le lecteur ne passe de
+    lui-même à aucune autre source ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)).
+- **Ce que la fiche dit du film** (nom, affiche, description, genre et note du fournisseur) : ce que dit la version
+  ouverte, sauf si elle n'est pas dans la langue du spectateur (son ou sous-titres) et qu'une autre l'est : alors ce que
+  dit celle-là, quelle que soit la pastille choisie. Les affiches et le carrousel gardent le nom et l'image de la première
+  version : ils restent les mêmes d'une actualisation à l'autre, et aucune langue n'est lue pour tout un catalogue.
+- **Ce qui convient à l'écran** se lit dans ce qu'on sait de chaque version (mesuré, sinon selon le fournisseur, sinon
+  les tags du nom) et dans l'écran (`FilmVersions.score`, `fixtures/film-versions/screen.json`), sans aucun réglage :
+  - **La résolution d'abord.** Sur un écran 4K : 4K, 1080p, une version qui n'en dit aucune, 720p (ou « HD »), SD. Sur un
+    autre (un téléviseur ou un projecteur 1080p, un téléphone, une tablette) : 1080p, une version qui n'en dit aucune,
+    720p, 4K, SD. Une version qui n'en dit aucune est le plus souvent en 1080p. La 4K y passe après le 720p : elle n'y
+    montre rien de plus, demande plusieurs fois le réseau, et un tel appareil peut ne pas la décoder. Une taille connue
+    passe toujours avant une étiquette, ou son absence. À résolution égale, le Dolby Vision puis le HDR passent d'abord là
+    où l'écran les montre. Là où il ne les montre pas, une version HDR passe après toutes les autres (ses couleurs sont
+    délavées) : un écran 4K sans HDR joue une version 4K en SDR, sinon celle en 1080p.
+  - **L'écran est relu** quand il change : sur Android quand son écran est branché, ou change de taille ou de types HDR (pas de seule fréquence), pendant que l'app
+    est affichée, et chaque fois qu'elle revient devant ; sur un Mac quand un écran est branché ou que la fenêtre passe
+    sur un autre. La fiche d'un film ou d'une série déjà ouverte sélectionne alors la version qui convient, sans déplacer
+    la télécommande. De même pour ce qui n'est lu qu'un instant après le lancement : d'ici là, un écran dont on ne sait
+    pas s'il est 4K compte comme non 4K.
   - **la 4K** sur un écran 4K, quel que soit son mode du moment. Sur Android, dans cet ordre : le plus grand de
     `Display.supportedModes` en taille physique (un boîtier qui dessine une interface 1080p, ou qui lit 1080p en
     « auto » tant qu'aucun film ne joue, reste un écran 4K) ; sinon la taille que Media3 lit de l'écran d'une TV
@@ -149,7 +198,8 @@ chaînes ne sont jamais regroupées).
     boîtier 4K en « auto » se lit encore 4K : ses versions 4K jouent, réduites. Jamais un téléphone ni une tablette pour
     cette dernière règle, jamais un décodeur logiciel. La taille d'affichage est lue en arrière-plan aussitôt, à chaque
     écran ouvert ; les décodeurs une fois, quelques secondes après le lancement ; un film lancé entre-temps joue la
-    version choisie avec ce qu'on sait alors. Chez Apple la taille native de l'écran ;
+    version choisie avec ce qu'on sait alors. Chez Apple la taille native de l'écran : un
+    écran 4K ou 5K de Mac ; aucun iPhone ni iPad n'a 3840 pixels ;
   - **le HDR** (HDR10, HDR10+, HLG) seulement là où l'écran l'annonce (`Display.getHdrCapabilities`, sans les types que
     l'utilisateur a désactivés ; AVFoundation chez Apple) ;
   - **le Dolby Vision** en premier seulement là où l'écran lui-même annonce le Dolby Vision et qu'un décodeur existe
@@ -165,10 +215,32 @@ chaînes ne sont jamais regroupées).
 - **Les données gardées restent par flux** : favoris, historique, progression et synchronisation ne changent pas, et
   rien de nouveau n'est synchronisé. Un film est vu (et écarté par « Masquer les films déjà vus ») quand l'une de ses
   versions est terminée, et dans Ma liste quand l'une de ses versions y est ; ajouter un film depuis son affiche ajoute
-  sa version montrée d'abord, le retirer retire toutes les versions gardées. « Continuer à regarder » garde chaque flux,
-  avec la pastille de sa version, jusqu'à ce que le film soit vu : une version terminée ou marquée comme vue retire le
+  sa version montrée d'abord, le retirer retire toutes les versions gardées. « Continuer à regarder » montre un film une
+  fois, par la version regardée en dernier, avec sa pastille (retirer l'affiche retire les positions de toutes ses versions),
+  jusqu'à ce que le film soit vu : une version terminée ou marquée comme vue retire le
   film de cette rangée (et du carrousel), même si une autre version a été laissée en cours ; marqué à nouveau comme
   non vu, cette version revient avec son point de reprise. La dernière version choisie reste sur l'appareil.
+
+### Où un film reprend
+
+Chaque version garde sa propre position, et seule la sienne est enregistrée et synchronisée. Quand une version est ouverte
+ou lue, sa position est déduite de toutes (`SharedResume` dans les deux cœurs, `fixtures/film-versions/resume.json`) :
+
+- **La position d'une autre version ne compte que si c'est le même montage** : les deux durées connues, à moins de
+  60 secondes l'une de l'autre. Sinon rien n'est partagé : une version longue, ou une copie à 25 images par seconde au lieu
+  de 24 (4 % plus courte), reprendrait à la mauvaise scène.
+- **La position de la version regardée en dernier l'emporte** : une version dont rien n'a été regardé, ou regardée avant une
+  autre, reprend là où l'autre s'est arrêtée, dix secondes plus tôt (jamais avant le début). Sa fiche dit Reprendre, avec
+  cette position et sa barre. La position est ensuite la sienne. Lire depuis le début la lance à son début.
+- **La durée** est celle que le lecteur a lue, gardée avec la position ; sinon celle du fournisseur, si ses détails sont déjà
+  sur l'appareil. Rien n'est demandé pour elle : une version dont la durée n'est pas connue dit Lire, puis Reprendre une
+  fois ses détails arrivés.
+- **Les positions des autres versions restent telles quelles.** Une version vue ne donne aucune position : marquée à nouveau comme non vue,
+  les autres reviennent avec la leur.
+- Seules comptent les versions que le spectateur peut voir (aucune catégorie masquée), du profil ouvert. Avec « Regrouper
+  les versions » désactivé, aucune.
+- **Changer de source dans le lecteur** est autre chose : la lecture continue à la même seconde quelles que soient les
+  durées, et la position est enregistrée sous la version lancée ([PLAYBACK-RECOVERY.fr.md](PLAYBACK-RECOVERY.fr.md)).
 
 ## Séries
 
@@ -203,7 +275,9 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
   étiquettes de son nom.
 - **La version montrée d'abord** (et ouverte depuis une affiche) : celle regardée en dernier ; sinon celle choisie en
   dernier sur cet appareil (gardée à part de celles des films, une série et un film pouvant partager un identifiant) ;
-  sinon celle qui convient le mieux à l'écran d'après les étiquettes de son nom ; sinon la première.
+  sinon, parmi celles que le spectateur comprend le mieux (comme pour un film, d'après leurs noms et leurs catégories),
+  celle qui convient le mieux à l'écran d'après les étiquettes de son nom ; sinon la première. Sa fiche est celle de cette
+  version : nom, affiche et description.
 - **Les données gardées restent par identifiant de série** : favoris, historique, progression, mémoire des pistes et
   synchronisation ne changent pas, et rien de nouveau n'est synchronisé. Une série est vue (sa coche sur l'affiche de
   chaque version, hors du carrousel) quand sa version regardée en dernier est vue jusqu'à son dernier épisode : la
@@ -213,8 +287,8 @@ aux séries, les mêmes tests des deux côtés : `fixtures/series-versions/golde
   en cours dans une version garde son affiche dans « Continuer à regarder » même si une autre version, vue après, donne
   sa coche à la série. Elle est dans Ma
   liste, et dans une collection, quand l'une de ses versions y est ; l'ajouter depuis son affiche ou sa fiche ajoute la
-  version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (au contraire
-  d'un film, dont chaque version en cours garde son affiche). Le son et les sous-titres choisis pour une version sont
+  version montrée, la retirer retire toutes les versions gardées. « Continuer à regarder » montre la série une fois, par la version regardée en dernier (comme un
+  film). Le son et les sous-titres choisis pour une version sont
   aussi ceux des autres ([TRACKS.fr.md](TRACKS.fr.md)). La progression des épisodes reste celle de chaque version :
   l'épisode d'une autre version démarre à son début.
 - **Coût** : regroupées une fois par catalogue, hors du fil principal, en un passage (les tables des films), à chaque
@@ -300,6 +374,10 @@ sources, la meilleure d'abord, champ par champ :
 - Une mesure de même taille d'un flux déjà mesuré ajoute ce que la première ne savait pas (son profil Dolby Vision) ;
   une plus petite ou un autre son ne change rien. Un film lu par VLC (un MKV sur Mac, un flux refusé par AVPlayer) est
   mesuré aussi, la taille de son image seulement.
+
+- Le lecteur lit aussi les langues des sons et des sous-titres d'un film (sans les sous-titres forcés), pour la version
+  montrée d'abord seulement : aucune pastille ne les dit. Une piste sans langue laisse le mot du nom ; VLC et un MKV
+  remultiplexé n'en disent aucune.
 
 ## Limites connues
 

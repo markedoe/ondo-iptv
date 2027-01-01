@@ -397,7 +397,7 @@
     <string name="turn_on">Turn on</string>
     <string name="audio_language">Audio language</string>
     <string name="subtitle_language">Subtitle language</string>
-    <string name="track_languages_hint">For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose in the player are kept for that film or series: its next episodes start with them.</string>
+    <string name="track_languages_hint">For this profile, when nothing was chosen yet for a film or a series. The sound and subtitles you choose in the player are kept for that film or series: its next episodes start with them. These languages also choose which version of a title plays first.</string>
     <plurals name="buffer_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
@@ -422,6 +422,7 @@
     <string name="title_data_more">More versions: %1$d</string>
     <string name="title_data_first_in_progress">Plays first because it is in progress.</string>
     <string name="title_data_first_chosen">Plays first because it was chosen last on this device.</string>
+    <string name="title_data_first_language">Plays first because it is the closest to your language.</string>
     <string name="title_data_first_best">Plays first because it suits this screen best.</string>
     <string name="title_data_first_first">Plays first because nothing sets the versions apart: it comes first in the catalogue.</string>
     <string name="title_data_specs_measured">Measured by the player</string>

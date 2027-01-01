@@ -398,7 +398,7 @@
     <string name="turn_on">Activer</string>
     <string name="audio_language">Langue audio</string>
     <string name="subtitle_language">Langue des sous-titres</string>
-    <string name="track_languages_hint">Pour ce profil, quand rien n’a encore été choisi pour un film ou une série. Le son et les sous-titres choisis dans le lecteur sont gardés pour ce film ou cette série : ses épisodes suivants démarrent avec.</string>
+    <string name="track_languages_hint">Pour ce profil, quand rien n’a encore été choisi pour un film ou une série. Le son et les sous-titres choisis dans le lecteur sont gardés pour ce film ou cette série : ses épisodes suivants démarrent avec. Ces langues choisissent aussi la version d’un titre lue en premier.</string>
     <plurals name="buffer_seconds">
         <item quantity="one">%d seconde</item>
         <item quantity="many">%d de secondes</item>
@@ -424,6 +424,7 @@
     <string name="title_data_more">Autres versions : %1$d</string>
     <string name="title_data_first_in_progress">Lue en premier, car elle est en cours.</string>
     <string name="title_data_first_chosen">Lue en premier, car choisie en dernier sur cet appareil.</string>
+    <string name="title_data_first_language">Lue en premier, car la plus proche de votre langue.</string>
     <string name="title_data_first_best">Lue en premier, car la mieux adaptée à cet écran.</string>
     <string name="title_data_first_first">Lue en premier, car rien ne distingue les versions : la première du catalogue.</string>
     <string name="title_data_specs_measured">Mesuré par le lecteur</string>

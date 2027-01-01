@@ -8,6 +8,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -97,5 +100,26 @@ class TvFrameRateSettingTest {
         settle()
         assertTrue(compose.onAllNodesWithTag("vodBufferRow").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithTag("matchFrameRateSwitch").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** The profile's languages say that they choose the version played first, in a text the remote passes over. */
+    @Test
+    fun theLanguagesSayTheyChooseTheVersion() {
+        show { TvSettingsScreen(SettingsUiState(), SettingsActions()) }
+        compose.onNodeWithTag(TvSettingsSection.PLAYER.tag).requestFocus()
+        settle()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        assertEquals("vodBufferRow", focusedTag())
+        press(Key.DirectionDown)
+        assertEquals("reserveOnCardSwitch", focusedTag())
+        press(Key.DirectionDown)
+        assertEquals("audioLanguageRow", focusedTag())
+        compose.onNodeWithTag("trackLanguagesHint").assert(hasText("which version of a title plays first", substring = true)).assertIsDisplayed()
+        press(Key.DirectionDown)
+        assertEquals("subtitleLanguageRow", focusedTag())
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        assertEquals("reserveOnCardSwitch", focusedTag())
     }
 }

@@ -17,11 +17,13 @@ import com.markedoe.ondo.core.library.RowOrder
 import com.markedoe.ondo.core.library.Genres
 import com.markedoe.ondo.core.library.Selections
 import com.markedoe.ondo.core.library.SeriesVersions
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.library.TitleMetadata
 import com.markedoe.ondo.core.library.TmdbRating
 import com.markedoe.ondo.core.library.TrendingMatch
 import com.markedoe.ondo.core.library.VersionChoice
 import com.markedoe.ondo.core.library.VersionWords
+import com.markedoe.ondo.core.library.ViewerLanguage
 import com.markedoe.ondo.core.library.WeightedRating
 import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.sync.SyncSelection
@@ -35,6 +37,7 @@ import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.model.SeriesDetails
 import com.markedoe.ondo.core.model.SpecSource
 import com.markedoe.ondo.core.model.StreamSpecs
+import com.markedoe.ondo.core.playback.TrackMemory
 import com.markedoe.ondo.data.Favorite
 import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.NewTitles
@@ -44,6 +47,7 @@ import com.markedoe.ondo.data.CarouselDay
 import com.markedoe.ondo.data.Showcase
 import com.markedoe.ondo.data.SyncDevice
 import com.markedoe.ondo.data.WatchEntry
+import com.markedoe.ondo.data.profileTrackDefaults
 import com.markedoe.ondo.data.shownDetails
 import com.markedoe.ondo.data.shownEpisode
 import com.markedoe.ondo.diagnostics.Diag
@@ -78,6 +82,9 @@ import com.markedoe.ondo.ui.screens.VersionChip
 import com.markedoe.ondo.ui.screens.VodUiState
 import com.markedoe.ondo.ui.screens.WatchProgress
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Localised words the mappers need (resolved by the caller, so the mappers stay pure). */
 data class Labels(
@@ -174,8 +181,15 @@ object UiMappers {
 
     private val noVersions = FilmVersions.none()
 
-    /** What the screen shows (HDR, Dolby Vision, 4K), for the version a film plays first; set by the activity. */
-    @Volatile var pictureSupport: PictureSupport = PictureSupport()
+    /**
+     * What the screen shows (HDR, Dolby Vision, 4K), for the version a title plays first; set by the activity as it reads
+     * it, bit by bit after the start, and again when the screen changes: a page open follows it ([screenSupport]).
+     */
+    var pictureSupport: PictureSupport
+        get() = support.value
+        set(value) { support.value = value }
+    private val support = MutableStateFlow(PictureSupport())
+    val screenSupport: StateFlow<PictureSupport> = support.asStateFlow()
 
     /**
      * The versions of the catalogue's films (`FilmVersions`): grouped once per catalogue, in the background (the view
@@ -211,32 +225,108 @@ object UiMappers {
 
     /**
      * The version of [movie]'s film its card plays and its page selects first (`FilmVersions.defaultVersion`): the one in
-     * progress, else the one chosen last on this device, else the best for the screen, else the first.
+     * progress, else the one chosen last on this device, else, of those in the viewer's language, the best for the screen,
+     * else the first.
      */
-    fun defaultVersion(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie)): Movie {
+    fun defaultVersion(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = null): Movie {
         if (versions.size < 2) return movie
-        return defaultChoice(state, movie, versions).first
+        return defaultChoice(state, movie, versions, ranks).first
     }
 
-    /** [defaultVersion] and why it is that one (`FilmVersions.defaultChoice`), for the player's title data. */
-    fun defaultChoice(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie)): Pair<Movie, DefaultReason> {
+    /**
+     * [defaultVersion] and why it is that one (`FilmVersions.defaultChoice`), for the player's title data. [ranks]: the
+     * versions' [languageRanks], when the caller has them already.
+     */
+    fun defaultChoice(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = null): Pair<Movie, DefaultReason> {
         if (versions.size < 2) return movie to DefaultReason.ONLY
         return FilmVersions.defaultChoice(
             versions, inProgress(state, versions).firstOrNull(), state.settings.chosenVersions, pictureSupport,
-            FilmVersions.categoryNames(state.content.movieCategories),
+            FilmVersions.categoryNames(state.content.movieCategories), viewerLanguage(state, ItemKind.MOVIE, versions.map { it.id }),
+            ranks = ranks,
             // What the player measured, else the provider's: a Dolby Vision profile whose base layer this screen shows.
             specs = { id -> streamSpecs(state, id) },
         ) ?: (movie to DefaultReason.ONLY)
     }
 
+    /**
+     * The languages a title's [versions] (their ids) are chosen by: the sound and the subtitles chosen for it, else the
+     * open profile's (Settings, Player), else the app's (docs/TRACKS.md). Read at each choice, never kept with the groups,
+     * which every profile shares.
+     */
+    fun viewerLanguage(state: OndoState, kind: ItemKind, versions: List<String>): ViewerLanguage? {
+        val memory = if (state.library.titleTracks.isEmpty()) null else {
+            TrackMemory.remembered(state.library.titleTracks, versions.map { "${state.activePlaylistId}|${kind.name}|$it" })
+        }
+        return ViewerLanguage.of(profileTrackDefaults(state.library, state.activeProfile.isMain, state.settings), Locale.getDefault().language, memory)
+    }
+
+    /** The version whose name, poster and description from the provider [movie]'s page shows ([FilmVersions.told]). */
+    fun toldMovie(state: OndoState, movie: Movie, versions: List<Movie> = visibleVersions(state, movie), ranks: List<Int>? = languageRanks(state, versions)): Movie =
+        if (ranks == null) movie else FilmVersions.told(movie, versions, ranks)
+
+    /** How well the viewer understands each of a film's [versions] (`FilmVersions.languageRanks`); null for one alone. */
+    private fun languageRanks(state: OndoState, versions: List<Movie>): List<Int>? {
+        if (versions.size < 2) return null
+        val viewer = viewerLanguage(state, ItemKind.MOVIE, versions.map { it.id }) ?: return null
+        return FilmVersions.languageRanks(versions, FilmVersions.categoryNames(state.content.movieCategories), { id -> streamSpecs(state, id) }, viewer)
+    }
+
+    /**
+     * The provider's details of the film [movie]'s page shows: those of [told]; what they lack, and everything until they
+     * are loaded, from the version opened, but for what is written in its language (genre, description, poster).
+     */
+    private fun toldDetails(state: OndoState, movie: Movie, told: Movie): MediaDetails? {
+        val own = state.movieDetails[movie.id]
+        if (told.id == movie.id) return own
+        val details = state.movieDetails[told.id] ?: return own?.copy(plot = null, genre = null, posterUrl = null)
+        if (own == null) return details
+        return details.copy(
+            cast = details.cast ?: own.cast, director = details.director ?: own.director, releaseDate = details.releaseDate ?: own.releaseDate,
+            rating = details.rating ?: own.rating, durationSeconds = details.durationSeconds ?: own.durationSeconds,
+            backdropUrl = details.backdropUrl ?: own.backdropUrl, trailerYouTubeId = details.trailerYouTubeId ?: own.trailerYouTubeId,
+        )
+    }
+
     /** The ids of [versions] that can be resumed, the one watched last first. */
     private fun inProgress(state: OndoState, versions: List<Movie>): List<String> {
-        val playlistId = state.activePlaylistId.orEmpty()
         return versions.mapNotNull { version ->
-            state.library.progress(WatchEntry(playlistId, ItemKind.MOVIE, version.id, null, title = "", lastWatchedAt = 0).key)
-                ?.takeIf { it.isResumable }?.let { version.id to it.lastWatchedAt }
+            filmEntry(state, version.id)?.takeIf { it.isResumable }?.let { version.id to it.lastWatchedAt }
         }.sortedByDescending { it.second }.map { it.first }
     }
+
+    /**
+     * The entry [version]'s Play goes on from and its page shows: its own, or that of the version of the same film and
+     * length watched last ([sharedResume]). [versions]: the film's visible ones.
+     */
+    fun resumeEntry(state: OndoState, version: Movie, versions: List<Movie> = visibleVersions(state, version)): WatchEntry? =
+        sharedResume(state, version, versions) ?: filmEntry(state, version.id)
+
+    /**
+     * The entry of another of the film's [versions] that [version] goes on from ([SharedResume.source]), null when it keeps
+     * its own. The lengths: the player's, kept with the progress, else the provider's details already read. No request, and
+     * nothing is kept of it.
+     */
+    fun sharedResume(state: OndoState, version: Movie, versions: List<Movie>): WatchEntry? {
+        if (versions.size < 2) return null
+        val others = versions.filter { it.id != version.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }
+        if (others.isEmpty()) return null
+        val own = filmEntry(state, version.id)?.takeIf { it.isStarted }
+        fun length(id: String, entry: WatchEntry?) = SharedResume.length(entry?.duration, state.movieDetails[id]?.durationSeconds)
+        return SharedResume.source(
+            length(version.id, own), own?.lastWatchedAt,
+            others.map { SharedResume.Watched(it.position, length(it.itemId, it), it.lastWatchedAt, resumable = true) },
+        )?.let { others[it] }
+    }
+
+    /** The keys of the film's other versions in progress, which the Continue watching card [entry] stands for too ([Showcase.continueWatching]). */
+    fun behindCard(state: OndoState, entry: WatchEntry, grouped: FilmVersions = films(state)): List<String> {
+        if (entry.kind != ItemKind.MOVIE || entry.playlistId != state.activePlaylistId) return emptyList()
+        val movie = state.content.movies.firstOrNull { it.id == entry.itemId } ?: return emptyList()
+        return grouped.versions(movie).filter { it.id != movie.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }.map { it.key }
+    }
+
+    private fun filmEntry(state: OndoState, id: String): WatchEntry? =
+        state.library.progress(WatchEntry(state.activePlaylistId.orEmpty(), ItemKind.MOVIE, id, null, title = "", lastWatchedAt = 0).key)
 
     /**
      * A film's chips ([FilmVersions.choices]): versions that play the same thing are one, which plays the member in
@@ -350,13 +440,14 @@ object UiMappers {
 
     /**
      * The version of [series] its card opens and its page shows first (`SeriesVersions.defaultVersion`, the films'
-     * rules): the one watched last, else the one chosen last on this device, else the best for the screen, else the first.
+     * rules): the one watched last, else the one chosen last on this device, else, of those in the viewer's language, the
+     * best for the screen, else the first.
      */
     fun defaultSeriesVersion(state: OndoState, series: Series, versions: List<Series> = visibleSeriesVersions(state, series)): Series {
         if (versions.size < 2) return series
         return SeriesVersions.defaultVersion(
             versions, seriesInProgress(state, versions).firstOrNull(), state.settings.chosenSeriesVersions, pictureSupport,
-            FilmVersions.categoryNames(state.content.seriesCategories),
+            FilmVersions.categoryNames(state.content.seriesCategories), viewerLanguage(state, ItemKind.SERIES, versions.map { it.id }),
         ) ?: series
     }
 
@@ -1438,20 +1529,25 @@ object UiMappers {
         val showcase = showcase(state)
         val item = ShowcaseItem.MovieItem(movie)
         val versions = visibleVersions(state, movie)
-        val version = selected?.let { id -> versions.firstOrNull { it.id == id } } ?: defaultVersion(state, movie, versions)
+        // Read once for the version selected and the one that tells of the film.
+        val ranks = languageRanks(state, versions)
+        val version = selected?.let { id -> versions.firstOrNull { it.id == id } } ?: defaultVersion(state, movie, versions, ranks)
         val (specBadges, specDescription) = specBadges(state, version, versions, specWords)
+        val told = toldMovie(state, movie, versions, ranks)
+        val details = toldDetails(state, movie, told)
         return MovieDetailUiState(
             specBadges = specBadges,
             specDescription = specDescription,
             item = item,
-            details = state.movieDetails[movie.id],
-            plot = plots.of(state, item, locale),
+            told = told,
+            details = details,
+            plot = plots.of(state, item, locale, told),
             backdropUrl = backdrop(state, item),
             logoUrl = state.tmdbLogos[item.key],
-            trailer = youTubeId(state.movieDetails[movie.id]?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
+            trailer = youTubeId(details?.trailerYouTubeId) ?: state.tmdbTrailers[item.key],
             faces = state.tmdbFaces[item.key].orEmpty(),
             votes = shownRating(state, item, kept[item.key]),
-            progress = progress(showcase.progress(version)),
+            progress = progress(resumeEntry(state, version, versions)),
             // A film is watched once one of its versions is.
             watched = films(state).versions(movie).any { showcase.progress(it)?.isFinished == true },
             inMyList = isFavorite(state, item),
@@ -1540,7 +1636,7 @@ object UiMappers {
         vodBuffer = state.settings.vodBuffer,
         matchFrameRate = state.settings.matchFrameRate,
         reserveStorage = state.settings.reserveStorage,
-        trackDefaults = com.markedoe.ondo.data.profileTrackDefaults(state.library, state.activeProfile.isMain, state.settings)
+        trackDefaults = profileTrackDefaults(state.library, state.activeProfile.isMain, state.settings)
             ?: com.markedoe.ondo.core.playback.TrackDefaults(),
         autoRefreshHours = state.settings.autoRefreshHours,
         version = version,

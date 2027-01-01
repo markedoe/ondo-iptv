@@ -127,7 +127,10 @@ struct MovieGridView: View {
 struct MovieDetailView: View {
     @Environment(AppModel.self) private var model
     let movie: Movie
-    @State private var details: MediaDetails?
+    /// The details of `movie`, and of the version that tells of the film when it is another (`AppModel.toldMovie`), which can
+    /// change while the page is open (the tracks read, a sound chosen in the player): with its id.
+    @State private var ownDetails: MediaDetails?
+    @State private var toldDetails: AppModel.ToldDetails?
     @State private var isLoading = true
     /// The version picked among the film's badges; nil: its default version (`AppModel.defaultVersion`).
     @State private var picked: String?
@@ -135,19 +138,23 @@ struct MovieDetailView: View {
     var body: some View {
         let versions = model.visibleVersions(of: movie)
         let version = picked.flatMap { id in versions.first { $0.id == id } } ?? model.defaultVersion(of: movie, among: versions)
+        // Its name, poster and description: the version in the viewer's language's, whichever is picked.
+        let told = model.toldMovie(of: movie, among: versions)
+        let details = AppModel.shownDetails(of: movie, own: ownDetails, told: told, loaded: toldDetails)
         // Its chips: versions that play the same thing are one (`FilmVersions.choices`).
         let choices = versions.count > 1 ? model.versionChoices(versions) : []
-        let progress = model.progress(movie: version)
+        // Its own, or where another version of the same length was left (`AppModel.resumeEntry`).
+        let progress = model.resumeEntry(of: version, among: versions)
         let resumable = progress?.isResumable == true
         // Watched once one of the film's versions is (`AppModel.watchedKeys`).
         let watched = model.isWatched(.movie(movie))
         // 4K, Dolby Vision, HEVC, 5.1 AAC: what the version Play plays is made of, as far as it is known.
         let specs = model.specBadges(for: version, among: versions)
         DetailScaffold(
-            title: ShowcaseItem.movie(movie).displayTitle,
-            posterURL: details?.posterURL ?? movie.posterURL,
+            title: ShowcaseItem.movie(told).displayTitle,
+            posterURL: details?.posterURL ?? told.posterURL,
             backdropURL: model.backdropURL(for: .movie(movie)),
-            facts: facts,
+            facts: facts(details, told: told),
             // MKV, MP4…: the format the provider sends (MKV plays differently on each device), of the version Play plays.
             badges: MediaFormat.label(for: version.streamURL).map { [$0] } ?? [],
             specBadges: specs.badges,
@@ -179,7 +186,7 @@ struct MovieDetailView: View {
                     }
                     TrailerAction(youTubeID: model.trailerYouTubeID(for: .movie(movie), provider: details?.trailerYouTubeID))
                     #if TESTFLIGHT_DOWNLOADS || DEBUG
-                    DownloadAction(item: model.downloadItem(for: movie))
+                    DownloadAction(item: model.downloadItem(for: version))
                     #endif
                 }
             }
@@ -195,7 +202,7 @@ struct MovieDetailView: View {
                 if isLoading && details == nil && movie.xtreamStreamID != nil {
                     ProgressView()
                 }
-                TitlePlot(item: .movie(movie), details: details) { ExpandablePlot(text: $0) }
+                TitlePlot(item: .movie(movie), details: details, told: told) { ExpandablePlot(text: $0) }
                 InfoLines(details: details, year: movie.year)
                 AwardsList(awards: model.awards(for: movie))
             }
@@ -216,12 +223,12 @@ struct MovieDetailView: View {
         .task {
             // The details kept from an earlier visit at once, then the provider's if they are old.
             if let stored = model.storedDetails(for: movie) {
-                details = stored
+                ownDetails = stored
                 isLoading = false
             }
             // What TMDb said at an earlier visit (backdrop, trailer, votes), from the device.
             await model.showStoredMetadata(for: .movie(movie))
-            details = await model.details(for: movie)
+            ownDetails = await model.details(for: movie)
             isLoading = false
             await model.loadTMDbMetadata(for: .movie(movie))
             // What the player measured of the films it played, read once from the device.
@@ -232,13 +239,21 @@ struct MovieDetailView: View {
             guard !Task.isCancelled else { return }
             await model.loadVersionDetails(model.visibleVersions(of: movie).filter { $0.id != movie.id })
         }
+        // Beside the film's own, which never wait for these; again when another version tells of it.
+        .task(id: told.id) {
+            guard told.id != movie.id, toldDetails?.id != told.id || toldDetails?.details == nil else { return }
+            if let stored = model.storedDetails(for: told) { toldDetails = AppModel.ToldDetails(id: told.id, details: stored) }
+            let read = await model.details(for: told)
+            guard !Task.isCancelled else { return }
+            toldDetails = AppModel.ToldDetails(id: told.id, details: read)
+        }
     }
 
-    private var facts: [String] {
+    private func facts(_ details: MediaDetails?, told: Movie) -> [String] {
         var items: [String] = []
         if let year = movie.year { items.append(String(year)) } else if let date = details?.releaseDate { items.append(String(date.prefix(4))) }
         if let seconds = details?.durationSeconds, seconds > 0 { items.append(Formatting.duration(seconds)) }
-        if let rating = model.ratingFact(for: .movie(movie), provider: details?.rating ?? movie.rating) { items.append(rating) }
+        if let rating = model.ratingFact(for: .movie(movie), provider: details?.rating ?? told.rating) { items.append(rating) }
         if let genre = details?.genre { items.append(genre) }
         return items
     }

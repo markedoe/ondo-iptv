@@ -253,7 +253,7 @@ final class FilmVersionsTests: XCTestCase {
         XCTAssertEqual(FilmVersions.defaultVersion(list, inProgress: "elsewhere", chosen: ["gone", vostfr.id, dv.id], support: everything, categoryName: names), vostfr, "then the one chosen last")
         XCTAssertEqual(FilmVersions.defaultVersion(list, inProgress: nil, chosen: [], support: everything, categoryName: names), dv, "then the best for the screen")
         XCTAssertEqual(FilmVersions.defaultVersion(list, inProgress: nil, chosen: [], support: PictureSupport(uhd: true), categoryName: names), uhd, "no Dolby Vision without the screen for it")
-        XCTAssertEqual(FilmVersions.defaultVersion(list, inProgress: nil, chosen: [], support: PictureSupport(), categoryName: names), hd, "HD on an HD screen")
+        XCTAssertEqual(FilmVersions.defaultVersion(list, inProgress: nil, chosen: [], support: PictureSupport(), categoryName: names), vostfr, "no 4K on a screen that is not: the unlabelled one, most often 1080p, before HD")
         XCTAssertEqual(FilmVersions.defaultVersion([vostfr, movie("Sandstorm VFF", 2021)], inProgress: nil, chosen: [], support: everything, categoryName: names), vostfr, "else the first")
         XCTAssertEqual(FilmVersions.defaultVersion([dv], inProgress: nil, chosen: [], support: PictureSupport(), categoryName: names), dv)
         XCTAssertNil(FilmVersions.defaultVersion([], inProgress: nil, chosen: [], support: everything, categoryName: names))
