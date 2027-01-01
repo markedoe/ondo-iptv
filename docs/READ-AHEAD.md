@@ -69,29 +69,35 @@ first measure comes after the film's first bytes, never before.
 Unless the viewer turned on what follows, nothing is written to disk. Media3's `CacheDataSource` was not used: it stores what the player reads, at the player's pace;
 reading ahead of it (`CacheWriter`) is a second connection; and it keeps an index and files, which is a download.
 
-### On a memory card, if the viewer asks for it
+### On external storage, if the viewer asks for it
 
-Settings → Player → **Film reserve on a memory card**, off at first and turned on only through a warning: each film is
-written to the card while it plays, and flash memory wears out with writing. The setting belongs to the device: sync carries
+Settings → Player → **Film reserve on external storage**, off at first and turned on only through a warning: each film is
+written to a microSD card or a USB drive ("the card" below) while it plays, and flash memory wears out with writing. The setting belongs to the device: sync carries
 no setting, and Ondo's data is left out of Android's backups and transfers.
 
 - **Where**: the app's cache folder of a storage Android calls mounted, removable and *not* emulated. Never the device's own
   storage, nor a card set up as a part of it. Android has no public way to tell a microSD card from a USB drive: a drive it
-  offers to apps in the same way is taken too, the first one with room in Android's order. Without one the setting cannot be
-  turned on; if the card is gone later, the film plays from the memory alone, and Settings says so.
+  offers to apps in the same way serves too. Settings and the warning show which one will be used, by the name Android gives
+  it, and its free space: the first one with room, in Android's order. That one is remembered, and no other is ever written to
+  in its place: if it is gone, the film plays from the memory alone, and Settings says so. Without any, the setting cannot be
+  turned on. While it is off, nothing is made on any of them, Settings open or not.
 - **How much**: a quarter of what is free, 2 GB at most, nothing under 2 GB free. That is 11 minutes of a 25 Mbit/s film.
 - **When**: once the memory is full, from the first film on. The pieces next to play stay in memory; those further ahead go to
   the card, one after the other in one file whose places serve again in turn, so a card is written in order and never left
   with a hole (FAT32 and exFAT would fill it with zeros). They come back to memory before the player gets there. This needs
-  32 MB of reserve in memory: a device too short of it for that does not use the card.
+  32 MB of reserve in memory, and at least 4 s to play ahead of the card's pieces, the player's own buffer included: a card that
+  stops answering must be seen before they are played.
+- **Only for a server that gives a film from the middle**: it said so (`Accept-Ranges: bytes`, `Content-Range`) or did. What a
+  lost card held could not be asked again otherwise, and the film would end where it plays on without a card.
 - **Nobody waits for the card.** It has a thread of its own. After a jump to a piece that is on the card, the provider is asked
-  instead after half a second. A card that takes 5 s over a piece, that does not bring one back before the player's own
+  instead after half a second. A card that takes over a piece half of the time left to play before its own (1 to 5 s), that does not bring one back before the player's own
   buffer runs low, that fails, fills up, or gives back something else than what was written (each piece has a checksum) is left for the rest
-  of the film; what it held is asked of the provider again, while the memory plays. One that failed is not tried again
+  of the film; what it held is asked of the provider again, while the memory plays; the few
+  pieces already read past it are kept when they are at least as many. One that failed is not tried again
   until the player is closed.
 - **A card taken out**: at Android's announcement the file is closed at once (Android ends apps that keep one open) and the
   film goes on.
-- **Erased** when the film closes, behind the app and after 30 minutes of pause. The file keeps its name while it is open: a
+- **Erased** when the film closes, when the setting is turned off during it, behind the app and after 30 minutes of pause. The file keeps its name while it is open: a
   card's file system does not give back the room of a nameless one after a power cut. What an app stopped short left behind
   is erased the next time the card is used, or when Settings is opened.
 

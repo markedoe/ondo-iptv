@@ -44,7 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Settings, Player: the films' reserve on a memory card, turned on only through its warning, and only with a card. */
+/** Settings, Player: the films' reserve on external storage, turned on only through its warning, which names it, and only with one. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rUS-w960dp-h540dp-land-television-xhdpi")
 class ReserveOnCardSettingTest {
@@ -82,8 +82,8 @@ class ReserveOnCardSettingTest {
         settle(500)
     }
 
-    private fun tv(state: SettingsUiState, asked: MutableList<Boolean>) {
-        show { TvSettingsScreen(state, SettingsActions(onReserveOnCard = { asked += it })) }
+    private fun tv(state: SettingsUiState, asked: MutableList<String?>) {
+        show { TvSettingsScreen(state, SettingsActions(onReserveStorage = { asked += it })) }
         compose.onNodeWithTag(TvSettingsSection.PLAYER.tag).requestFocus()
         settle()
         press(Key.DirectionRight)
@@ -93,76 +93,109 @@ class ReserveOnCardSettingTest {
         assertEquals("reserveOnCardSwitch", focusedTag())
     }
 
-    private fun says(text: Int) = compose.onAllNodesWithText(compose.activity.getString(text)).fetchSemanticsNodes().isNotEmpty()
+    /** By the name Android gives it, and its free space. */
+    private val card = CardStorage(CardStorage.State.READY, "0000-0001", "Example card", 58_000_000_000)
+    private val label = "Example card (58 GB free)"
+
+    private fun says(text: Int, vararg with: Any) =
+        compose.onAllNodesWithText(compose.activity.getString(text, *with)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun warns() = compose.onAllNodesWithText("wears out with writing", substring = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun itIsTurnedOnOnlyThroughItsWarning() {
-        val asked = ArrayList<Boolean>()
-        tv(SettingsUiState(cardStorage = CardStorage.READY), asked)
-        assertTrue("the short warning", says(R.string.reserve_on_card_hint))
+        val asked = ArrayList<String?>()
+        tv(SettingsUiState(cardStorage = card), asked)
+        assertTrue("the short warning", says(R.string.reserve_on_card_ready, label))
         press(Key.DirectionCenter)
-        assertTrue(says(R.string.reserve_on_card_text))
+        assertTrue("the storage used is named", says(R.string.reserve_on_card_text, label))
         assertEquals("confirmCancel", focusedTag())
         press(Key.DirectionCenter)
-        assertEquals("Cancel", emptyList<Boolean>(), asked)
+        assertEquals("Cancel", emptyList<String?>(), asked)
         assertEquals("the remote is back on it", "reserveOnCardSwitch", focusedTag())
         press(Key.DirectionCenter)
         press(Key.DirectionRight)
         assertEquals("confirmOk", focusedTag())
         press(Key.DirectionCenter)
-        assertEquals(listOf(true), asked)
+        assertEquals(listOf(card.id), asked)
         assertEquals("reserveOnCardSwitch", focusedTag())
         press(Key.DirectionDown)
         assertEquals("audioLanguageRow", focusedTag())
     }
 
+    /** Another storage takes its place while the warning is read: the one named in it is the one kept. */
+    @Test
+    fun theStorageOfTheWarningIsTheOneKept() {
+        val asked = ArrayList<String?>()
+        var state by mutableStateOf(SettingsUiState(cardStorage = card))
+        show { TvSettingsScreen(state, SettingsActions(onReserveStorage = { asked += it })) }
+        compose.onNodeWithTag(TvSettingsSection.PLAYER.tag).requestFocus()
+        settle()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertEquals("reserveOnCardSwitch", focusedTag())
+        press(Key.DirectionCenter)
+        assertTrue("before", says(R.string.reserve_on_card_text, label))
+        state = SettingsUiState(cardStorage = CardStorage(CardStorage.State.READY, "0000-0002", "Example drive", 9_000_000_000))
+        settle()
+        assertTrue(says(R.string.reserve_on_card_text, label))
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(card.id), asked)
+    }
+
     @Test
     fun itIsTurnedOffAtOnceEvenWithoutACard() {
-        val asked = ArrayList<Boolean>()
-        tv(SettingsUiState(reserveOnCard = true, cardStorage = CardStorage.NONE), asked)
-        assertTrue("said in Settings", says(R.string.reserve_on_card_none))
+        val asked = ArrayList<String?>()
+        tv(SettingsUiState(reserveStorage = card.id, cardStorage = CardStorage(CardStorage.State.GONE)), asked)
+        assertTrue("said in Settings", says(R.string.reserve_on_card_gone))
         press(Key.DirectionCenter)
-        assertEquals(listOf(false), asked)
-        assertTrue(!says(R.string.reserve_on_card_text))
+        assertEquals(listOf(null), asked)
+        assertTrue(!warns())
     }
 
     @Test
     fun withoutACardItIsNotTurnedOn() {
-        val asked = ArrayList<Boolean>()
-        var state by mutableStateOf(SettingsUiState(cardStorage = CardStorage.NONE))
-        show { TvSettingsScreen(state, SettingsActions(onReserveOnCard = { asked += it })) }
+        val asked = ArrayList<String?>()
+        var state by mutableStateOf(SettingsUiState(cardStorage = CardStorage(CardStorage.State.NONE)))
+        show { TvSettingsScreen(state, SettingsActions(onReserveStorage = { asked += it })) }
         compose.onNodeWithTag(TvSettingsSection.PLAYER.tag).requestFocus()
         settle()
-        for ((storage, text) in listOf(CardStorage.NONE to R.string.reserve_on_card_none, CardStorage.NO_ROOM to R.string.reserve_on_card_no_room, null to R.string.reserve_on_card_hint)) {
+        for ((storage, text) in listOf(
+            CardStorage(CardStorage.State.NONE) to compose.activity.getString(R.string.reserve_on_card_none),
+            card.copy(state = CardStorage.State.NO_ROOM, freeBytes = 1_000_000_000) to compose.activity.getString(R.string.reserve_on_card_no_room, "Example card (1.0 GB free)"),
+            null to compose.activity.getString(R.string.reserve_on_card_hint),
+        )) {
             state = SettingsUiState(cardStorage = storage)
             settle()
-            assertTrue("$storage", says(text))
+            assertTrue("$storage", compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty())
             compose.onNodeWithTag("reserveOnCardSwitch").requestFocus()
             settle()
             press(Key.DirectionCenter)
-            assertTrue("$storage", !says(R.string.reserve_on_card_text))
+            assertTrue("$storage", !warns())
         }
-        assertEquals(emptyList<Boolean>(), asked)
+        assertEquals(emptyList<String?>(), asked)
     }
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
     fun onAPhoneToo() {
-        val asked = ArrayList<Boolean>()
-        var state by mutableStateOf(SettingsUiState(cardStorage = CardStorage.READY))
-        compose.setContent { OndoTheme { SettingsScreen(state, SettingsActions(onReserveOnCard = { asked += it })) } }
+        val asked = ArrayList<String?>()
+        var state by mutableStateOf(SettingsUiState(cardStorage = card))
+        compose.setContent { OndoTheme { SettingsScreen(state, SettingsActions(onReserveStorage = { asked += it })) } }
         compose.onNodeWithTag("settingsList").performScrollToNode(hasTestTag("reserveOnCardSwitch"))
         compose.onNodeWithTag("reserveOnCardSwitch").performClick()
         compose.onNodeWithTag("confirmCancel").performClick()
-        assertEquals(emptyList<Boolean>(), asked)
+        assertEquals(emptyList<String?>(), asked)
         compose.onNodeWithTag("reserveOnCardSwitch").performClick()
         compose.onNodeWithTag("confirmOk").performClick()
-        assertEquals(listOf(true), asked)
-        state = SettingsUiState(reserveOnCard = true, cardStorage = CardStorage.READY)
+        assertEquals(listOf(card.id), asked)
+        state = SettingsUiState(reserveStorage = card.id, cardStorage = card)
         compose.waitForIdle()
         compose.onNodeWithTag("reserveOnCardSwitch").performClick()
-        assertEquals("nothing asked to turn it off", listOf(true, false), asked)
-        state = SettingsUiState(cardStorage = CardStorage.NONE)
+        assertEquals("nothing asked to turn it off", listOf(card.id, null), asked)
+        state = SettingsUiState(cardStorage = CardStorage(CardStorage.State.NONE))
         compose.waitForIdle()
         compose.onNodeWithTag("reserveOnCardSwitch").assertIsNotEnabled()
     }

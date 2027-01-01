@@ -1,6 +1,6 @@
 • Las películas se leen con mucha más antelación: los cortes se notan menos
 • Opción en TV hasta Android 11: ajustar a la cadencia de la película
-• Opción: reserva de películas en una microSD (la desgasta)
+• Opción: reserva de películas en microSD o memoria USB (la desgasta)
 • Ajuste de subtítulos en el reproductor
 • Con TMDb, resúmenes en tu idioma
 • Lo congelado se reinicia solo; si la fuente va lenta, tú eliges

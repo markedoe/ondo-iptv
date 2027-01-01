@@ -81,19 +81,19 @@ class SyncDataTest {
         server.noteSyncSession(requireNotNull(client.syncSnapshot("client")).device)
     }
 
-    /** The films' reserve on a card, as the film's frame rate: each device's own, which the other never hears of. */
+    /** The films' reserve on external storage, as the film's frame rate: each device's own, which the other never hears of. */
     @Test
     fun theSettingsOfADeviceStayOnIt() = runTest {
         val phone = device("phone").ready()
         val tv = device("tv").ready()
         val before = requireNotNull(phone.syncSnapshot("phone")).encoded().decodeToString()
-        phone.setReserveOnCard(true)
+        phone.setReserveStorage("0000-0001")
         phone.setMatchFrameRate(true)
         assertEquals(before, requireNotNull(phone.syncSnapshot("phone")).encoded().decodeToString())
         session(phone, tv)
         session(tv, phone)
-        assertTrue(phone.state.value.settings.run { reserveOnCard && matchFrameRate })
-        assertFalse(tv.state.value.settings.run { reserveOnCard || matchFrameRate })
+        assertTrue(phone.state.value.settings.run { reserveStorage != null && matchFrameRate })
+        assertFalse(tv.state.value.settings.run { reserveStorage != null || matchFrameRate })
     }
 
     /** A dispatcher that runs what it is given only when told to: a merge "in the background" waits until then. */

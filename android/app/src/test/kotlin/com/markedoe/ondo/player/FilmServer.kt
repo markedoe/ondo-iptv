@@ -24,6 +24,9 @@ internal class FilmServer(private val film: ByteArray? = null) : AutoCloseable {
 
     @Volatile var ranges = true
 
+    /** It says that it gives the film from any byte. */
+    @Volatile var saysRanges = true
+
     @Volatile var silent = false
 
     /** The answers wait. */
@@ -93,7 +96,8 @@ internal class FilmServer(private val film: ByteArray? = null) : AutoCloseable {
                 out.write(whole.toByteArray())
                 return
             }
-            out.write("HTTP/1.1 $status\r\nContent-Length: ${last - first}\r\nConnection: close\r\n\r\n".toByteArray())
+            val says = if (ranges && saysRanges) "Accept-Ranges: bytes\r\n" else ""
+            out.write("HTTP/1.1 $status\r\n${says}Content-Length: ${last - first}\r\nConnection: close\r\n\r\n".toByteArray())
             val began = System.currentTimeMillis()
             var at = first
             var due = began.toDouble()

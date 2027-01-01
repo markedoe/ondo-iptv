@@ -54,8 +54,11 @@ data class AppSettings(
     val vodBuffer: Int = 0,
     /** On a TV before Android 12, the screen follows a film's frame rate (`FrameRateMatching`): it goes black a moment. */
     val matchFrameRate: Boolean = false,
-    /** Once the memory is full, a film's reserve goes on on a memory card (`ExternalReserve`), which this wears. This device only. */
-    val reserveOnCard: Boolean = false,
+    /**
+     * The external storage a film's reserve goes on on once the memory is full, which wears it (`CardStorage.id`); null: none,
+     * the setting is off. This device only.
+     */
+    val reserveStorage: String? = null,
     /** Hours after which the playlist in use is downloaded again when Ondo opens or comes back; 0: only when asked. */
     val autoRefreshHours: Int = 24,
     /** Movies finished (see [WatchEntry.isFinished]) left out where the viewer browses movies; search and My List keep them. */

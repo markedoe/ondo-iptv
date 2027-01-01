@@ -1,6 +1,6 @@
 • Filmes lidos com muito mais antecedência: as interrupções aparecem menos
 • Opção em TVs até o Android 11: ajustar à taxa de quadros do filme
-• Opção: reserva dos filmes em um microSD (desgasta o cartão)
+• Opção: reserva dos filmes em microSD ou pendrive (desgasta-o)
 • Ajuste das legendas no player
 • Com o TMDb, sinopses no seu idioma
 • O que congela volta sozinho; fonte lenta: você escolhe

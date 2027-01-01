@@ -390,9 +390,9 @@ class OndoRepositoryTest {
         val series = repository.state.value.content.series.single { it.name.startsWith("Harbor") }
         val (first, second) = series.episodes.sortedBy { it.number }
         val playing = requireNotNull(repository.playRequest(series, first))
-        assertFalse(playing.reserveOnCard)
-        repository.setReserveOnCard(true)
-        assertTrue("the setting goes with what is played", requireNotNull(repository.playRequest(series, first)).reserveOnCard)
+        assertNull(playing.reserveStorage)
+        repository.setReserveStorage("0000-0001")
+        assertEquals("the setting goes with what is played", "0000-0001", requireNotNull(repository.playRequest(series, first)).reserveStorage)
         assertEquals(series.id to second.id, repository.nextEpisode(playing)?.let { (s, e) -> s.id to e.id })
         assertNull(repository.nextEpisode(requireNotNull(repository.playRequest(series, second))))
         assertNull(repository.nextEpisode(requireNotNull(repository.playRequest(repository.state.value.content.movies.first()))))

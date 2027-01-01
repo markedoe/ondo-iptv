@@ -87,9 +87,9 @@ class DiagnosticsPrivacyTest {
 
     /** A title in which the provider put what it must not say. */
     private val badTitle = "$title ($username) $host $password $url"
-    private val forbidden = listOf(url, host, username, password, query, "/live/")
+    private val forbidden = listOf(url, host, username, password, query, "/live/", "STORAGE-ID")
 
-    private val request = PlayRequest(title = badTitle, subtitle = badTitle, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title")
+    private val request = PlayRequest(title = badTitle, subtitle = badTitle, urls = listOf(url), isLive = false, progressKey = "p|SERIES|77|$title", reserveStorage = "STORAGE-ID")
 
     private fun eventTime() = AnalyticsListener.EventTime(0, Timeline.EMPTY, 0, null, 0, Timeline.EMPTY, 0, null, 0, 0)
 
@@ -131,7 +131,7 @@ class DiagnosticsPrivacyTest {
             memory = DeviceFacts::memory,
         ).start()
         val state = OndoState(
-            settings = AppSettings(activePlaylistId = "p"),
+            settings = AppSettings(activePlaylistId = "p", reserveStorage = "STORAGE-ID"),
             playlists = listOf(SavedPlaylist("p", "$title of $username", "http://$host:8080", username, password)),
             content = PlaylistContent(
                 movies = listOf("(2019) MULTI $badTitle", "(2019)", "(2019) 4K", "", "S01E02").mapIndexed { index, end ->

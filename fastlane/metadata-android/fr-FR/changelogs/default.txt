@@ -1,6 +1,6 @@
 • Films lus bien plus en avance : les coupures se voient moins
 • En option sur TV jusqu'à Android 11 : adapter à la cadence du film
-• En option : réserve des films sur carte microSD (l'use)
+• En option : réserve des films sur microSD ou clé USB (l'use)
 • Décalage des sous-titres dans le lecteur
 • Avec TMDb, résumés dans votre langue
 • Une image figée repart seule ; source lente : à vous de choisir

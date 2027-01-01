@@ -16,13 +16,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
 /**
- * What the device has for the films' reserve (Settings, Player), looked up in the background, and again when a card comes
- * or goes; null until known. What a film stopped short left on the card is erased on the way.
+ * The storage for the films' reserve (Settings, Player): the one [chosen], or the one that would be; looked up in the
+ * background, and again when one comes or goes; null until known. What a film stopped short left on the card is erased on the way.
  */
 @Composable
-internal fun rememberCardStorage(): CardStorage? {
+internal fun rememberCardStorage(chosen: String?): CardStorage? {
     val context = LocalContext.current.applicationContext
-    val storage by produceState<CardStorage?>(null, context) {
+    val storage by produceState<CardStorage?>(null, context, chosen) {
         val changes = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -36,7 +36,7 @@ internal fun rememberCardStorage(): CardStorage? {
         ContextCompat.registerReceiver(context, receiver, moves, ContextCompat.RECEIVER_NOT_EXPORTED)
         try {
             for (change in changes) {
-                value = withContext(Dispatchers.IO) { ExternalReserve.storage(context).also { ExternalReserve.sweep(context) } }
+                value = withContext(Dispatchers.IO) { ExternalReserve.storage(context, chosen).also { ExternalReserve.sweep(context) } }
             }
         } finally {
             context.unregisterReceiver(receiver)

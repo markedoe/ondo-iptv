@@ -46,6 +46,7 @@ class ReadAheadCardTest {
     private class TestCard(private val path: () -> File) : ReserveCard {
         @Volatile var room = 2_048L * MB
         @Volatile var absent = false
+        @Volatile var goes = false
 
         /** At each block written or read: a wait, or an error. */
         @Volatile var onWrite: () -> Unit = {}
@@ -60,6 +61,7 @@ class ReadAheadCardTest {
 
         override fun open(ejected: () -> Unit): CardFile? {
             if (absent) return null
+            if (goes) throw CardGoneException()
             opened.incrementAndGet()
             open.incrementAndGet()
             val at = path()
@@ -91,7 +93,7 @@ class ReadAheadCardTest {
                     if (spoils) into[count / 2]++
                 }
 
-                override fun isFull() = full
+                override fun whyItFails() = CardLoss.FULL.takeIf { full }
 
                 @Synchronized
                 override fun close() {
@@ -207,6 +209,157 @@ class ReadAheadCardTest {
         assertNull(loss())
         assertTrue(card.places.max() < 60L * MB)
         assertEquals(1, server.starts.size)
+    }
+
+    /** The film plays at [rate] bytes a second as on a screen whose own buffer has [bufferedMs]; the longest wait of a read. */
+    private fun playsAt(source: DataSource, at: Long, count: Long, rate: Long, bufferedMs: Long): Long {
+        val buffer = ByteArray(64 * 1024)
+        val durationMs = server.length * 1_000 / rate
+        val began = System.nanoTime()
+        var done = 0L
+        var longest = 0L
+        var told = 0L
+        while (done < count) {
+            val asked = System.nanoTime()
+            val got = source.read(buffer, 0, minOf(buffer.size.toLong(), count - done).toInt())
+            longest = maxOf(longest, (System.nanoTime() - asked) / 1_000_000)
+            for (i in 0 until got) if (buffer[i] != FilmServer.byteAt(at + done + i)) fail("Another byte at ${at + done + i}")
+            done += got
+            val now = (System.nanoTime() - began) / 1_000_000
+            if (now - told > 500) {
+                told = now
+                ahead.playing(durationMs, bufferedMs)
+            }
+            val due = done * 1_000 / rate - now
+            if (due > 0) Thread.sleep(due)
+        }
+        return longest
+    }
+
+    /** 32 MB of memory and a film of 65 Mbit/s: a card that stops answering is seen before its pieces are to be played. */
+    @Test
+    fun withLittleMemoryAStuckCardIsSeenInTime() {
+        store.memory = 32L * MB
+        val rate = 65_000_000L / 8
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        ahead.keepOnCard(card)
+        ahead.film(address)
+        val source = opened()
+        ahead.playing(server.length * 1_000 / rate, 2_000)
+        eventually("on the card") { (ahead.playing(server.length * 1_000 / rate, 2_000)?.card?.bytes ?: 0) >= 40L * MB }
+        card.onWrite = { stuck.await() }
+        card.onRead = { stuck.await() }
+        // The provider takes its time to answer.
+        server.answerMs = 1_000
+        val waited = playsAt(source, 0, 60L * MB, rate, 2_000)
+        assertEquals(CardLoss.SLOW, loss())
+        assertTrue("waited $waited ms", waited < 300)
+        stuck.countDown()
+        source.close()
+    }
+
+    /** Too little in memory to see it in time: nothing goes to the card. */
+    @Test
+    fun aFilmTooHeavyForTheMemoryDoesNotGoToTheCard() {
+        store.memory = 32L * MB
+        val durationMs = server.length * 1_000 / (12L * MB)
+        ahead.keepOnCard(card)
+        ahead.film(address)
+        val source = opened()
+        ahead.playing(durationMs, 0)
+        eventually("the memory is full") { checkNotNull(ahead.playing(durationMs, 0)).aheadBytes == 32L * MB }
+        Thread.sleep(500)
+        assertEquals(0, card.opened.get())
+        source.close()
+    }
+
+    /** One piece lost, several read after it: those are not asked for again. */
+    @Test
+    fun whatIsReadPastALostPieceIsKept() {
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        card.onWrite = { if (card.places.size >= 8) stuck.await() }
+        val source = starts()
+        eventually("one piece on the card, the rest full") { state().run { card?.bytes == 2L * MB && aheadBytes == 42L * MB } }
+        card.eject()
+        val lost = state().aheadBytes
+        playsToTheEnd(source)
+        assertEquals("the piece, then what follows the rest", listOf(0L, lost, 42L * MB), server.starts.toList())
+        assertEquals(0, state().shownCuts)
+        stuck.countDown()
+    }
+
+    /** What a lost card held cannot be asked of it again: the card is not used, and the film plays as without one. */
+    @Test
+    fun aServerThatDoesNotResumeIsNotForTheCard() {
+        server.ranges = false
+        val source = starts()
+        eventually("the memory is full") { state().aheadBytes == 40L * MB }
+        Thread.sleep(300)
+        card.eject()
+        playsToTheEnd(source)
+        assertEquals(1, server.starts.size)
+        assertEquals(0, card.opened.get())
+    }
+
+    /** It says nothing of it, and does it: known from the first jump. */
+    @Test
+    fun aServerThatResumedIsForTheCard() {
+        server.saysRanges = false
+        val source = starts()
+        eventually("the memory is full") { state().aheadBytes == 40L * MB }
+        Thread.sleep(300)
+        assertEquals(0, card.opened.get())
+        source.close()
+        opened(at = 100L * MB, from = source)
+        eventually("the rest is ahead") { state().aheadBytes == 100L * MB }
+        assertEquals(1, card.opened.get())
+        playsToTheEnd(source, at = 100L * MB)
+    }
+
+    /** The card of the film before answers nothing: the next one's connection is closed all the same once its memory is full. */
+    @Test
+    fun aCardHeldByTheFilmBeforeDoesNotKeepTheNextConnection() {
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        card.onWrite = { stuck.await() }
+        val source = starts()
+        eventually("writing") { card.opened.get() == 1 && state().aheadBytes >= 38L * MB }
+        source.close()
+        val next = Uri.parse(server.address + "?next")
+        server.lifeBytes = 6L * MB
+        ahead.film(next)
+        source.open(DataSpec(next))
+        // A light film, from a provider that cuts: read in turns.
+        val durationMs = server.length * 1_000 / (300 * 1024L)
+        eventually("cut, and full") { checkNotNull(ahead.playing(durationMs, 0)).run { hiddenCuts >= 2 && aheadBytes >= 38L * MB } }
+        eventually("the connection rests", within = 3_000) { !checkNotNull(ahead.playing(durationMs, 0)).connected }
+        stuck.countDown()
+        source.close()
+    }
+
+    /** The setting is turned off while the film plays. */
+    @Test
+    fun turnedOffTheFileGoesAndTheFilmPlaysOn() {
+        val source = starts()
+        eventually("on the card") { (state().card?.bytes ?: 0) >= 60L * MB }
+        ahead.keepOnCard(null)
+        eventually("erased") { card.open.get() == 0 && folder.root.list().isNullOrEmpty() }
+        val written = card.places.size
+        playsToTheEnd(source)
+        assertEquals(0, state().shownCuts)
+        assertEquals("nothing more is written", written, card.places.size)
+    }
+
+    @Test
+    fun aCardThatGoesWhileItIsOpenedIsTriedForTheNextFilm() {
+        card.goes = true
+        var source = starts()
+        eventually("gone") { loss() == CardLoss.EJECTED }
+        playsToTheEnd(source)
+        card.goes = false
+        ahead.film(null)
+        source = starts()
+        eventually("used") { (state().card?.bytes ?: 0) > 0 }
+        source.close()
     }
 
     /** The provider goes away for longer than the memory lasts. */

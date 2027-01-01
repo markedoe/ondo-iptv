@@ -71,31 +71,36 @@ Sauf si le spectateur a activé ce qui suit, rien n'est écrit sur le disque. `C
 lecteur ; lire en avance (`CacheWriter`) est une seconde connexion ; et il garde un index et des fichiers, ce qui est un
 téléchargement.
 
-### Sur une carte mémoire, si le spectateur le demande
+### Sur un stockage externe, si le spectateur le demande
 
-Réglages → Lecteur → **Réserve des films sur une carte mémoire**, désactivé au départ et activé seulement après un
-avertissement : chaque film est écrit sur la carte pendant sa lecture, et la mémoire flash s'use à l'écriture. Le réglage est
+Réglages → Lecteur → **Réserve des films sur un stockage externe**, désactivé au départ et activé seulement après un
+avertissement : chaque film est écrit sur une carte microSD ou une clé USB (« la carte » ci-dessous) pendant sa lecture, et la mémoire flash s'use à l'écriture. Le réglage est
 propre à l'appareil : la synchronisation ne transporte aucun réglage, et les données d'Ondo sont exclues des sauvegardes et
 des transferts d'Android.
 
 - **Où** : le dossier de cache de l'application sur un stockage qu'Android dit monté, amovible et *non* émulé. Jamais le
   stockage de l'appareil, ni une carte configurée comme une partie de celui-ci. Android n'a pas de moyen public de distinguer une
-  carte microSD d'une clé USB : une clé qu'il propose aux applications de la même façon est prise aussi, la première qui a la place,
-  dans l'ordre d'Android. Sans stockage de ce genre, le réglage ne s'active pas ; si la carte disparaît ensuite, le film se
-  joue avec la mémoire seule, et les Réglages le disent.
+  carte microSD d'une clé USB : une clé qu'il propose aux applications de la même façon sert aussi. Les Réglages et
+  l'avertissement montrent celui qui servira, sous le nom que lui donne Android, et son espace libre : le premier qui a la place, dans
+  l'ordre d'Android. C'est celui-là qui est retenu, et aucun autre n'est jamais écrit à sa place : s'il n'est plus là, le film se
+  joue avec la mémoire seule, et les Réglages le disent. Sans aucun, le réglage ne s'active pas. Tant qu'il est désactivé, rien
+  n'est créé sur aucun d'eux, même à l'ouverture des Réglages.
 - **Combien** : un quart de l'espace libre, 2 Go au plus, rien sous 2 Go libres. Cela fait 11 minutes d'un film à 25 Mbit/s.
 - **Quand** : une fois la mémoire pleine, dès le premier film. Les prochains morceaux à jouer restent en mémoire ; les suivants
   vont sur la carte, l'un après l'autre, dans un seul fichier dont les places resservent à tour de rôle : une carte est donc
   écrite dans l'ordre, sans trou (FAT32 et exFAT le rempliraient de zéros). Ils reviennent en mémoire avant que le lecteur n'y
-  arrive. Il faut pour cela 32 Mo de réserve en mémoire : un appareil qui ne les a pas ne se sert pas de la carte.
+  arrive. Il faut pour cela 32 Mo de réserve en mémoire, et au moins 4 s à jouer avant les morceaux de la carte,
+  tampon du lecteur compris : une carte qui ne répond plus doit être repérée avant qu'ils soient joués.
+- **Seulement avec un serveur qui donne un film à partir du milieu** : il l'a dit (`Accept-Ranges: bytes`, `Content-Range`) ou
+  l'a fait. Sinon, ce que contenait une carte perdue ne pourrait pas être redemandé, et le film s'arrêterait là où il continue sans carte.
 - **Personne n'attend la carte.** Elle a son propre fil d'exécution. Après un saut vers un morceau qui est sur la carte, le
-  fournisseur est demandé à sa place au bout d'une demi-seconde. Une carte qui met 5 s pour un morceau, qui ne le rend pas
+  fournisseur est demandé à sa place au bout d'une demi-seconde. Une carte qui met pour un morceau la moitié du temps qui reste à jouer avant les siens (1 à 5 s), qui ne le rend pas
   avant que le tampon du lecteur soit presque vide, qui échoue, qui est pleine ou qui rend autre chose que ce qui a été écrit (chaque
   morceau a une somme de contrôle) est abandonnée pour le reste du film ; ce qu'elle contenait est redemandé au fournisseur
-  pendant que la mémoire se joue. Après un échec, elle n'est pas réessayée avant la fermeture du lecteur.
+  pendant que la mémoire se joue ; les quelques morceaux déjà lus au-delà sont gardés s'ils sont au moins aussi nombreux. Après un échec, elle n'est pas réessayée avant la fermeture du lecteur.
 - **Une carte retirée** : dès qu'Android l'annonce, le fichier est fermé (Android arrête les applications qui en gardent
   un ouvert) et le film continue.
-- **Effacé** à la fermeture du film, derrière l'application et après 30 minutes de pause. Le fichier garde son nom tant qu'il
+- **Effacé** à la fermeture du film, quand le réglage est désactivé pendant sa lecture, derrière l'application et après 30 minutes de pause. Le fichier garde son nom tant qu'il
   est ouvert : le système de fichiers d'une carte ne rend pas la place d'un fichier sans nom après une coupure de courant. Ce
   qu'a laissé une application arrêtée brusquement est effacé à la prochaine utilisation de la carte, ou à l'ouverture des Réglages.
 

@@ -103,6 +103,7 @@ import com.markedoe.ondo.core.playback.TrackMemory
 import com.markedoe.ondo.data.LastCrash
 import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.TmdbCheck
+import com.markedoe.ondo.player.CardStorage
 import com.markedoe.ondo.ui.components.tmdbStatus
 import com.markedoe.ondo.ui.components.tmdbStatusColor
 import com.markedoe.ondo.ui.screens.PlaylistSummary
@@ -115,6 +116,7 @@ import com.markedoe.ondo.ui.screens.lastCrashTitle
 import com.markedoe.ondo.ui.screens.message
 import com.markedoe.ondo.ui.screens.playlistDetail
 import com.markedoe.ondo.ui.screens.reserveOnCardHint
+import com.markedoe.ondo.ui.screens.storageLabel
 import com.markedoe.ondo.ui.screens.syncDetail
 import com.markedoe.ondo.ui.screens.trackLanguageName
 import com.markedoe.ondo.ui.theme.OndoColors
@@ -144,7 +146,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
     val sections = TvSettingsSection.entries.filter { it != TvSettingsSection.DIAGNOSTICS || actions.shownDiagnostics != null }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
     var choosingBuffer by remember { mutableStateOf<BufferChoice?>(null) }
-    var confirmingCard by remember { mutableStateOf(false) }
+    var confirmingCard by remember { mutableStateOf<CardStorage?>(null) }
     var choosingRefresh by remember { mutableStateOf(false) }
     var choosingLanguage by remember { mutableStateOf<LanguageChoice?>(null) }
     val requesters = remember { TvSettingsSection.entries.associateWith { FocusRequester() } }
@@ -156,7 +158,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
     // gives the focus back to the row that opened another page ([FocusMemory.restore]): that row takes it.
     val paneFirst = remember(section) { FocusRequester() }
     val restoring = LocalFocusMemory.current?.restore != null
-    FocusBackAfter(open = deleting != null || choosingBuffer != null || confirmingCard || choosingRefresh || choosingLanguage != null, requester = returnTo(focusBack))
+    FocusBackAfter(open = deleting != null || choosingBuffer != null || confirmingCard != null || choosingRefresh || choosingLanguage != null, requester = returnTo(focusBack))
     Row(
         Modifier
             .fillMaxSize()
@@ -206,7 +208,7 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
                 TvSettingsSection.PLAYER -> player(
                     state, actions, paneFirst, ::returnTo,
                     onChoose = { choosingBuffer = it; focusBack = it.key },
-                    onReserveOnCard = { if (it) { confirmingCard = true; focusBack = "reserveOnCard" } else actions.onReserveOnCard(false) },
+                    onReserveOnCard = { if (it) { confirmingCard = state.cardStorage; focusBack = "reserveOnCard" } else actions.onReserveStorage(null) },
                     onChooseLanguage = { choosingLanguage = it; focusBack = it.key },
                 )
                 TvSettingsSection.CATALOGUE -> catalogue(state, actions, paneFirst, canChooseAppLanguage)
@@ -229,16 +231,16 @@ fun TvSettingsScreen(state: SettingsUiState, actions: SettingsActions, canChoose
             onDismiss = { deleting = null },
         )
     }
-    if (confirmingCard) {
+    confirmingCard?.let { storage ->
         TvConfirmDialog(
             title = stringResource(R.string.reserve_on_card_title),
-            text = stringResource(R.string.reserve_on_card_text),
+            text = stringResource(R.string.reserve_on_card_text, storageLabel(storage)),
             confirm = stringResource(R.string.turn_on),
             onConfirm = {
-                actions.onReserveOnCard(true)
-                confirmingCard = false
+                actions.onReserveStorage(storage.id)
+                confirmingCard = null
             },
-            onDismiss = { confirmingCard = false },
+            onDismiss = { confirmingCard = null },
         )
     }
     if (choosingRefresh) {
@@ -533,9 +535,9 @@ private fun LazyListScope.player(
     }
     item(key = "reserveOnCard") {
         TvSwitchRow(
-            stringResource(R.string.reserve_on_card), stringResource(reserveOnCardHint(state.cardStorage)), state.reserveOnCard, onReserveOnCard,
+            stringResource(R.string.reserve_on_card), reserveOnCardHint(state.cardStorage), state.reserveStorage != null, onReserveOnCard,
             Modifier.focusRequester(returnTo("reserveOnCard")).focusMemory("settings-reserveOnCard").testTag("reserveOnCardSwitch"),
-            Icons.Rounded.SdCard, enabled = state.canTurnReserveOnCard,
+            Icons.Rounded.SdCard, enabled = state.canTurnReserveOnCard, subtitleLines = 3,
         )
     }
     // This profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md).
@@ -808,6 +810,7 @@ fun TvSwitchRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    subtitleLines: Int = 2,
     /** The switch's state in words, beside it, where the switches of the rows around it have theirs ([TvSwitchWidth]). */
     value: String? = null,
 ) {
@@ -819,7 +822,7 @@ fun TvSwitchRow(
         selected = false,
         onClick = { if (enabled) onChange(!checked) },
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        supportingContent = subtitle?.let { { Text(it, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis) } },
         leadingContent = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(24.dp)) } },
         trailingContent = {
             val switch = @Composable { Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = tvSwitchColors(onWhite = focused || pressed)) }

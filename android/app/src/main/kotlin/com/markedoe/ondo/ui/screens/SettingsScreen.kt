@@ -1,5 +1,6 @@
 package com.markedoe.ondo.ui.screens
 
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,8 +115,9 @@ data class SettingsUiState(
     val matchFrameRate: Boolean = false,
     /** The app chooses the screen's mode itself: a TV before Android 12, above which Android has its own setting. */
     val canMatchFrameRate: Boolean = false,
-    val reserveOnCard: Boolean = false,
-    /** What the device has for it; null while it is looked up. */
+    /** The storage chosen for the films' reserve; null: off. */
+    val reserveStorage: String? = null,
+    /** That storage as it is now, or the one that would be used; null while it is looked up. */
     val cardStorage: CardStorage? = null,
     /** The open profile's languages for a film or a series nothing was chosen for (docs/TRACKS.md). */
     val trackDefaults: TrackDefaults = TrackDefaults(),
@@ -140,14 +142,25 @@ data class SettingsUiState(
     val canRate: Boolean = false,
 ) {
     /** Always off; on, only with a storage for it. */
-    val canTurnReserveOnCard: Boolean get() = reserveOnCard || cardStorage == CardStorage.READY
+    val canTurnReserveOnCard: Boolean get() = reserveStorage != null || (cardStorage?.state == CardStorage.State.READY && cardStorage.id != null)
 }
 
-/** What the setting says under its name: that it wears the card, and what is missing if anything is. */
-internal fun reserveOnCardHint(storage: CardStorage?): Int = when (storage) {
-    CardStorage.NONE -> R.string.reserve_on_card_none
-    CardStorage.NO_ROOM -> R.string.reserve_on_card_no_room
-    CardStorage.READY, null -> R.string.reserve_on_card_hint
+/** What the setting says under its name: the storage used, that this wears it, and what is missing if anything is. */
+@Composable
+internal fun reserveOnCardHint(storage: CardStorage?): String = when (storage?.state) {
+    CardStorage.State.NONE -> stringResource(R.string.reserve_on_card_none)
+    CardStorage.State.GONE -> stringResource(R.string.reserve_on_card_gone)
+    CardStorage.State.NO_ROOM -> stringResource(R.string.reserve_on_card_no_room, storageLabel(storage))
+    CardStorage.State.READY -> stringResource(R.string.reserve_on_card_ready, storageLabel(storage))
+    null -> stringResource(R.string.reserve_on_card_hint)
+}
+
+/** The storage by the name Android gives it, and its free space. */
+@Composable
+internal fun storageLabel(storage: CardStorage): String {
+    val name = storage.name?.takeIf(String::isNotBlank) ?: stringResource(R.string.external_storage)
+    val free = storage.freeBytes ?: return name
+    return stringResource(R.string.storage_free, name, Formatter.formatShortFileSize(LocalContext.current, free))
 }
 
 class SettingsActions(
@@ -166,7 +179,8 @@ class SettingsActions(
     val onAutoRefresh: (Int) -> Unit = {},
     val onVodBuffer: (Int) -> Unit = {},
     val onMatchFrameRate: (Boolean) -> Unit = {},
-    val onReserveOnCard: (Boolean) -> Unit = {},
+    /** The storage for the films' reserve, null to turn it off. */
+    val onReserveStorage: (String?) -> Unit = {},
     /** The open profile's sound language (null: automatic), and its subtitle language (null: off). */
     val onAudioLanguage: (String?) -> Unit = {},
     val onSubtitleLanguage: (String?) -> Unit = {},
@@ -200,7 +214,7 @@ class SettingsActions(
 @Composable
 fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
-    var confirmingCard by remember { mutableStateOf(false) }
+    var confirmingCard by remember { mutableStateOf<CardStorage?>(null) }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag("settings")) {
         TopAppBar(
             title = { Text(stringResource(R.string.settings)) },
@@ -390,13 +404,13 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.reserve_on_card)) },
-                    supportingContent = { Text(stringResource(reserveOnCardHint(state.cardStorage))) },
+                    supportingContent = { Text(reserveOnCardHint(state.cardStorage)) },
                     leadingContent = { Icon(Icons.Rounded.SdCard, contentDescription = null) },
                     trailingContent = {
                         val label = stringResource(R.string.reserve_on_card)
                         Switch(
-                            checked = state.reserveOnCard,
-                            onCheckedChange = { if (it) confirmingCard = true else actions.onReserveOnCard(false) },
+                            checked = state.reserveStorage != null,
+                            onCheckedChange = { if (it) confirmingCard = state.cardStorage else actions.onReserveStorage(null) },
                             enabled = state.canTurnReserveOnCard,
                             colors = ondoSwitchColors(),
                             modifier = Modifier.testTag("reserveOnCardSwitch").semantics { contentDescription = label },
@@ -481,14 +495,14 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             }
         }
     }
-    if (confirmingCard) {
+    confirmingCard?.let { storage ->
         AlertDialog(
-            onDismissRequest = { confirmingCard = false },
+            onDismissRequest = { confirmingCard = null },
             icon = { Icon(Icons.Rounded.Warning, contentDescription = null) },
             title = { Text(stringResource(R.string.reserve_on_card_title)) },
-            text = { Text(stringResource(R.string.reserve_on_card_text), modifier = Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { actions.onReserveOnCard(true); confirmingCard = false }, modifier = Modifier.testTag("confirmOk")) { Text(stringResource(R.string.turn_on)) } },
-            dismissButton = { TextButton(onClick = { confirmingCard = false }, modifier = Modifier.testTag("confirmCancel")) { Text(stringResource(R.string.cancel)) } },
+            text = { Text(stringResource(R.string.reserve_on_card_text, storageLabel(storage)), modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { actions.onReserveStorage(storage.id); confirmingCard = null }, modifier = Modifier.testTag("confirmOk")) { Text(stringResource(R.string.turn_on)) } },
+            dismissButton = { TextButton(onClick = { confirmingCard = null }, modifier = Modifier.testTag("confirmCancel")) { Text(stringResource(R.string.cancel)) } },
         )
     }
     deleting?.let { playlist ->
