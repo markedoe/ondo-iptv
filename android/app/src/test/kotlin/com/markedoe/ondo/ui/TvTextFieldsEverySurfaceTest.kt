@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.Looper
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -40,6 +43,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
@@ -250,6 +255,9 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
             },
         )
 
+        /** A page within the margins of a 540 dp screen, and shorter ones, where more fields come to a third of the way. */
+        private val PAGE_HEIGHTS = listOf(486.dp, 372.dp, 318.5.dp)
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun names(): List<Array<Any>> = surfaces.map { arrayOf<Any>(it.name) }
@@ -257,6 +265,9 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
 
     private val surface = surfaces.single { it.name == surfaceName }
     private var focusManager: FocusManager? = null
+
+    /** How tall the page is; null: the whole screen. */
+    private var pageHeight by mutableStateOf<Dp?>(null)
 
     private fun settle(ms: Long = 300) {
         val deadline = System.currentTimeMillis() + ms
@@ -295,9 +306,14 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
 
     /** The remote on [tag], from nowhere: the keyboard closed and no field typing before. */
     private fun reach(tag: String) {
-        if (!exists(tag)) surface.list?.let { compose.onNodeWithTag(it).performScrollToNode(hasTestTag(tag)) }
         compose.runOnIdle { runCatching { focusManager?.clearFocus(force = true) } }
         settle(100)
+        if (!exists(tag)) {
+            // The scroll waits for frames: the clock runs for it.
+            compose.mainClock.autoAdvance = true
+            surface.list?.let { compose.onNodeWithTag(it).performScrollToNode(hasTestTag(tag)) }
+            compose.mainClock.autoAdvance = false
+        }
         compose.runOnIdle {
             compose.activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
         }
@@ -311,7 +327,7 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
         compose.setContent {
             inputModes = LocalInputModeManager.current
             focusManager = LocalFocusManager.current
-            OndoTheme { TelevisionFrame { surface.content() } }
+            OndoTheme { TelevisionFrame { Box(pageHeight?.let { Modifier.height(it) } ?: Modifier.fillMaxSize(), propagateMinConstraints = true) { surface.content() } } }
         }
         compose.waitForIdle()
         compose.runOnIdle { inputModes?.requestInputMode(InputMode.Keyboard) }
@@ -398,6 +414,45 @@ class TvTextFieldsEverySurfaceTest(private val surfaceName: String) {
             }
         }
         // Every check of every field, the failures all told at once.
+        assertTrue("$surfaceName:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /**
+     * The remote on a field, then typing in it, then its keyboard closed: the page comes to rest and stays there. A third
+     * of most pages is not a whole number of pixels (the 5 % margins off, or the keyboard open): the field and its caret,
+     * both asked into view, then moved the page one pixel up and down without end.
+     */
+    @Test
+    fun thePageStaysStillAroundEachField() {
+        start()
+        val failures = mutableListOf<String>()
+        for (height in PAGE_HEIGHTS) {
+            for (field in surface.fields) {
+                fun still(moment: String) {
+                    val places = compose.placesOnceSettled(field.tag)
+                    if (places.singleOrNull()?.endsWith("(on ${field.tag})") != true) failures += "${field.tag}, page of $height, $moment: $places"
+                }
+                pageHeight = height
+                settle(100)
+                reach(field.tag)
+                still("the remote on it")
+                press(Key.DirectionCenter)
+                still("its keyboard open")
+                if (!field.secret) compose.onNodeWithTag(field.tag).performTextInput(field.typed.repeat(30))
+                still("a long text typed")
+                // The keyboard takes half of the page: the field stays in what is left of it.
+                pageHeight = height / 2
+                still("the page shorter")
+                if (surface.list != null) {
+                    val place = compose.onNodeWithTag(field.tag).fetchSemanticsNode().boundsInRoot
+                    val page = with(compose.density) { (height / 2).toPx() }
+                    if (place.top < 0 || place.bottom > page || place.height < 1) failures += "${field.tag}, page of $height: out of the page left by the keyboard: $place"
+                }
+                pageHeight = height
+                press(Key.Back)
+                still("its keyboard closed")
+            }
+        }
         assertTrue("$surfaceName:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 }

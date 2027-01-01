@@ -59,8 +59,8 @@ class TvPinnedScrollingTest {
         assertEquals(-14f, tab.calculateScrollDistance(offset = 98f, size = 444f, containerSize = 578f), 0.01f)
         down = 0f
         assertEquals(0f, tab.calculateScrollDistance(offset = 112f, size = 444f, containerSize = 578f), 0f)
-        // The row below still keeps the edge.
-        assertEquals(700f - (578f - 17.76f - 17.76f - 444f), tab.calculateScrollDistance(offset = 700f, size = 444f, containerSize = 578f), 0.01f)
+        // The row below still keeps the edge, its place (98.48) on a whole pixel.
+        assertEquals(700f - 98f, tab.calculateScrollDistance(offset = 700f, size = 444f, containerSize = 578f), 0.01f)
     }
 
     /** On a tall window a short second row shows whole with the list at its top too: it has its one place all the same. */

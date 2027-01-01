@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.round
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -101,6 +102,15 @@ val Configuration.isTelevision: Boolean
     get() = uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
 
 /**
+ * Where a focused item comes to rest, in whole pixels, for every way a TV page scrolls below. Items are placed at whole
+ * pixels: one asked to rest between two of them (a third of a page kept within the 5 % margins: 291.6) never gets there.
+ * Compose forgives half a pixel to an item alone, but a text field asks twice, for itself and for its caret, and the
+ * caret's request, never at its own place while the field is at the field's, kept the scroll going: the page went one
+ * pixel up and down without end as long as the remote stayed on the field.
+ */
+private fun wholePixels(place: Float): Float = round(place)
+
+/**
  * How a row or a list scrolls to the focused item on a TV: its leading edge to 30 % of the way, as the TV's own
  * screens do (the default of Compose on a device with the Leanback feature, made explicit), never to the very edge
  * where its frame would be cut.
@@ -108,7 +118,7 @@ val Configuration.isTelevision: Boolean
 @ExperimentalFoundationApi
 val TvScrolling: BringIntoViewSpec = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val pivot = 0.3f * containerSize
+        val pivot = wholePixels(0.3f * containerSize)
         // An item taller than the rest of the way from the pivot is aligned with the end instead (when it fits).
         val target = if (size <= containerSize && containerSize - pivot < size) containerSize - size else pivot
         return offset - target
@@ -123,7 +133,7 @@ val TvScrolling: BringIntoViewSpec = object : BringIntoViewSpec {
 @ExperimentalFoundationApi
 val TvRowScrolling: BringIntoViewSpec = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val margin = containerSize / 8
+        val margin = wholePixels(containerSize / 8)
         val trailing = offset + size - (containerSize - margin)
         return when {
             // Wider than the space between the margins: its leading edge at the margin.
@@ -251,7 +261,7 @@ class TvPinnedScrolling(
         val end = containerSize - edge - size * CARD_FOCUS_SPILL
         val down = scrolled()
         if (down != null && offset + down < firstEnd() && offset + down + size <= end + edge - firstEdge) return if (down == 0f) 0f else -down
-        return offset - lead.coerceAtMost((end - size).coerceAtLeast(0f))
+        return offset - wholePixels(lead.coerceAtMost((end - size).coerceAtLeast(0f)))
     }
 }
 
@@ -263,7 +273,7 @@ class TvPinnedScrolling(
  */
 @ExperimentalFoundationApi
 class TvRowPivotScrolling(private val lead: Float) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - lead
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - wholePixels(lead)
 }
 
 /**
