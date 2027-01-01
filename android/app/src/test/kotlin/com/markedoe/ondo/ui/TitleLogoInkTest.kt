@@ -5,12 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import coil3.size.Size
+import com.markedoe.ondo.HangGuard
 import com.markedoe.ondo.ui.components.TitleLogoCheck
 import com.markedoe.ondo.ui.components.TitleLogoInk
 import com.markedoe.ondo.ui.components.TitleLogos
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,6 +22,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TitleLogoInkTest {
+    @get:Rule(order = Int.MIN_VALUE) val hangGuard = HangGuard()
+
     /** A logo of upright strokes, their colours taken in turn, each with an outline of [outline] when given, over [ground]. */
     private fun logo(vararg colors: Int, outline: Int? = null, ground: Int = Color.TRANSPARENT): Bitmap =
         Bitmap.createBitmap(480, 120, Bitmap.Config.ARGB_8888).also { bitmap ->
