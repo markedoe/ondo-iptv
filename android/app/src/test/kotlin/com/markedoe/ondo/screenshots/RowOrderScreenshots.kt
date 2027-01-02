@@ -28,11 +28,18 @@ class RowOrderScreenshots {
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test
-    fun rowOrderOnAPhone() {
-        val state = ShowcaseCatalogue.load(french = false).state()
+    private fun capture(locale: String, french: Boolean) {
+        val state = ShowcaseCatalogue.load(french).state()
         compose.setContent { OndoTheme { RowOrderScreen(UiMappers.rowOrder(state), RowOrderActions()) } }
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$BASELINES/phone/en-US/row-order.png", BaselineOptions)
+        compose.onRoot().captureRoboImage("$BASELINES/phone/$locale/row-order.png", BaselineOptions)
     }
+
+    @Test
+    fun rowOrderOnAPhone() = capture("en-US", french = false)
+
+    /** French, whose buttons do not fit beside the tab's name. */
+    @Test
+    @Config(qualifiers = "fr-rFR-w360dp-h640dp-xxhdpi")
+    fun rowOrderOnAPhoneInFrench() = capture("fr-FR", french = true)
 }

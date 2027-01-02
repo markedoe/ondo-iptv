@@ -3,9 +3,11 @@ package com.markedoe.ondo.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -215,19 +217,25 @@ private fun LazyListScope.tab(
 ) {
     val tab = RowOrderUiState.tag(syncTab)
     item(key = "title-$tab") {
-        ListItem(
-            headlineContent = {
-                Text(tabName(syncTab), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            },
-            trailingContent = {
-                Row {
-                    TextButton(onClick = { actions.onNewSelection(syncTab) }, modifier = Modifier.testTag("newSelection-$tab")) {
-                        Text(stringResource(R.string.new_selection))
-                    }
-                    TextButton(onClick = { actions.onReset(syncTab) }, modifier = Modifier.testTag("rowOrderDefault-$tab")) { Text(stringResource(R.string.row_order_default)) }
+        // The buttons go under the tab's name where both do not fit: beside it, they left it one letter wide on a phone
+        // in French.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                tabName(syncTab),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row {
+                TextButton(onClick = { actions.onNewSelection(syncTab) }, modifier = Modifier.testTag("newSelection-$tab"), contentPadding = PaddingValues(8.dp)) {
+                    Text(stringResource(R.string.new_selection))
                 }
-            },
-        )
+                TextButton(onClick = { actions.onReset(syncTab) }, modifier = Modifier.testTag("rowOrderDefault-$tab"), contentPadding = PaddingValues(8.dp)) { Text(stringResource(R.string.row_order_default)) }
+            }
+        }
     }
     // Home's carousel first: always at the top, so it has no handle; its switch hides it.
     if (syncTab == RowOrder.HOME) {
