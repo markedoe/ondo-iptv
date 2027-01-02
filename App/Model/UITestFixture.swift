@@ -9,6 +9,9 @@ enum UITestFixture {
     static let isEnabled = ProcessInfo.processInfo.arguments.contains("-uitest-fixture")
     /// `-uitest-showcase`: a lived-in library (continue watching, My List, history, a reminder).
     static let isShowcase = ProcessInfo.processInfo.arguments.contains("-uitest-showcase")
+    /// `-uitest-open-films`: the titles, pictures and texts of `fixtures/showcase` (open films, credited in its CREDITS.md)
+    /// instead of the made-up ones: the store screenshots show real pictures (`OpenFilmFixture`).
+    static let showsOpenFilms = ProcessInfo.processInfo.arguments.contains("-uitest-open-films")
     /// `-uitest-multiview`: opens the multiview with four channels (iPad / Mac).
     static let opensMultiview = ProcessInfo.processInfo.arguments.contains("-uitest-multiview")
     /// `-uitest-languages`: two movie categories per language tag (|EN|, |FR|, |DE|, |PT|: a tag counts from two), so Home suggests
@@ -43,6 +46,8 @@ enum UITestFixture {
         let plot: String
         let hue: Double
         var font = "AvenirNext-Heavy"
+        /// An open film's picture files; nil: drawn (`FixtureArtwork`).
+        var pictures: OpenFilmFixture.Pictures?
 
         var slug: String { UITestFixture.slug(title) }
     }
@@ -58,6 +63,8 @@ enum UITestFixture {
         let hue: Double
         let seasons: [[String]]
         var font = "AvenirNext-Heavy"
+        /// An open series' picture files and episodes' texts; nil: drawn, and written from the series' own.
+        var pictures: OpenFilmFixture.Pictures?
 
         var slug: String { UITestFixture.slug(title) }
     }
@@ -65,7 +72,10 @@ enum UITestFixture {
     /// Years are relative to today so the catalogue always has new releases (home screen, screenshots).
     static let thisYear = Calendar.current.component(.year, from: .now)
 
-    static let movies: [FixtureMovie] = [
+    static let movies = showsOpenFilms ? OpenFilmFixture.movies : madeUpMovies
+    static let series = showsOpenFilms ? OpenFilmFixture.series : madeUpSeries
+
+    private static let madeUpMovies: [FixtureMovie] = [
         FixtureMovie(title: "Northern Lights", year: thisYear, category: "Drama", genre: "Drama", rating: 7.8, minutes: 128,
                      director: "Maren Holt", cast: "Ingrid Saelen, Tomas Vik, Ada Lunde",
                      plot: "On a remote Arctic island, a lighthouse keeper finds a letter that rewrites everything she knew about her family.", hue: 0.55),
@@ -104,7 +114,7 @@ enum UITestFixture {
                      plot: "A shy origami crane comes to life and sets off to find the girl who folded it.", hue: 0.88, font: "AvenirNext-Bold"),
     ]
 
-    static let series: [FixtureSeries] = [
+    private static let madeUpSeries: [FixtureSeries] = [
         FixtureSeries(title: "Harbor Lights", year: thisYear - 1, category: "Drama", genre: "Drama", rating: 8.2, cast: "Ada Lunde, Tomas Vik, Grace Whitfield",
                       plot: "A fishing town, a missing boat and three families who all have something to hide.", hue: 0.58,
                       seasons: [["The Storm", "Low Tide", "Old Debts", "Lanterns"], ["Return", "Undertow", "The Inquiry", "Safe Harbor"]]),
@@ -193,15 +203,30 @@ enum UITestFixture {
         func write(_ data: Data?, _ name: String) throws {
             if let data { try data.write(to: folder.appendingPathComponent(name)) }
         }
+        func write(_ pictures: OpenFilmFixture.Pictures, slug: String) throws {
+            try write(OpenFilmFixture.picture(pictures.poster), "poster-\(slug).png")
+            try write(pictures.backdrop.flatMap(OpenFilmFixture.picture), "backdrop-\(slug).png")
+            for (index, episode) in pictures.episodes.enumerated() {
+                try write(OpenFilmFixture.picture(episode.still), "still-\(slug)-\(index).png")
+            }
+        }
         for (index, channel) in channels.enumerated() {
             try write(FixtureArtwork.logo(title: channel.name, hue: Double(index) / Double(channels.count)), "\(channel.id).png")
         }
         for (index, movie) in movies.enumerated() {
+            if let pictures = movie.pictures {
+                try write(pictures, slug: movie.slug)
+                continue
+            }
             let style = FixtureArtwork.Style(hue: movie.hue, seed: UInt64(index + 1), font: movie.font)
             try write(FixtureArtwork.poster(title: movie.title, style: style), "poster-\(movie.slug).png")
             try write(FixtureArtwork.backdrop(style: style), "backdrop-\(movie.slug).png")
         }
         for (index, show) in series.enumerated() {
+            if let pictures = show.pictures {
+                try write(pictures, slug: show.slug)
+                continue
+            }
             let style = FixtureArtwork.Style(hue: show.hue, seed: UInt64(100 + index), font: show.font)
             try write(FixtureArtwork.poster(title: show.title, style: style), "poster-\(show.slug).png")
             try write(FixtureArtwork.backdrop(style: style), "backdrop-\(show.slug).png")
@@ -277,10 +302,12 @@ enum UITestFixture {
     /// The titles out lately, in days before today (a series: its latest episode), as TMDb dates them: Home's carousel
     /// features them, as it goes by release date. Blue Horizon is an older series with a new season. Kept as TMDb's answer
     /// (`TMDbMetadata.titles`), not in the provider's details: a page shows the provider's year as before.
-    static let releasedDaysAgo = ["Harbor Lights": 1, "Glass City": 2, "Northern Lights": 3, "The Last Signal": 4, "Iron Tide": 5, "Blue Horizon": 6]
+    static let releasedDaysAgo = showsOpenFilms
+        ? Dictionary(uniqueKeysWithValues: OpenFilmFixture.carouselTitles.enumerated().map { ($1, $0 + 1) })
+        : ["Harbor Lights": 1, "Glass City": 2, "Northern Lights": 3, "The Last Signal": 4, "Iron Tide": 5, "Blue Horizon": 6]
 
     /// Home's carousel as the screenshots show it, whatever the day's draw (`CarouselRotation`).
-    private static let carouselTitles = ["Harbor Lights", "Glass City", "Blue Horizon", "Northern Lights", "The Last Signal", "Iron Tide"]
+    private static let carouselTitles = showsOpenFilms ? OpenFilmFixture.carouselTitles : ["Harbor Lights", "Glass City", "Blue Horizon", "Northern Lights", "The Last Signal", "Iron Tide"]
 
     private static func releaseDate(daysAgo: Int) -> String {
         RecentReleases.dayString(RecentReleases.today(.now) - daysAgo)
@@ -294,7 +321,9 @@ enum UITestFixture {
             for item in items {
                 guard let days = releasedDaysAgo[item.title] else { continue }
                 // TMDb's rating, the provider's own: the pages and the posters show it (`AppModel.posterScores`).
-                let rating = movies.first { $0.title == item.title }?.rating ?? series.first { $0.title == item.title }?.rating
+                // Open films keep the provider's alone: no votes are made up for a real title.
+                let rating: Double? = showsOpenFilms ? nil
+                    : movies.first { $0.title == item.title }?.rating ?? series.first { $0.title == item.title }?.rating
                 for key in model.metadataKeys(for: item) {
                     model.tmdbMetadata.titles[key] = TitleMetadata(key: key, kind: MetadataKey.kind(item.contentType), voteAverage: rating,
                                                                    voteCount: rating.map { Int($0 * 160) }, fetchedAt: .now,
@@ -314,9 +343,10 @@ enum UITestFixture {
         for movie in model.content.movies {
             guard let info = movies.first(where: { $0.title == movie.name }) else { continue }
             model.movieDetailsCache[movie.id] = MediaDetails(
-                title: info.title, plot: info.plot, cast: info.cast, director: info.director, genre: info.genre,
+                title: info.title, plot: info.plot, cast: info.cast.isEmpty ? nil : info.cast, director: info.director, genre: info.genre,
                 releaseDate: String(info.year), durationSeconds: info.minutes * 60, rating: info.rating,
-                posterURL: movie.posterURL, backdropURL: folder.appendingPathComponent("backdrop-\(info.slug).png")
+                posterURL: movie.posterURL,
+                backdropURL: info.pictures.map { $0.backdrop == nil } == true ? nil : folder.appendingPathComponent("backdrop-\(info.slug).png")
             )
         }
         for show in model.content.series {
@@ -332,6 +362,10 @@ enum UITestFixture {
                     if titles.indices.contains(episode.number - 1) { copy.title = titles[episode.number - 1] }
                     copy.plot = "\(info.plot) Season \(number), episode \(episode.number)."
                     copy.durationSeconds = 2_700
+                    if let open = info.pictures?.episodes, open.indices.contains(episodeIndex) {
+                        copy.plot = open[episodeIndex].plot
+                        copy.durationSeconds = open[episodeIndex].minutes * 60
+                    }
                     copy.posterURL = folder.appendingPathComponent("still-\(info.slug)-\(episodeIndex).png")
                     episodeIndex += 1
                     episodes.append(copy)
@@ -340,7 +374,7 @@ enum UITestFixture {
             }
             model.seriesDetailsCache[show.id] = SeriesDetails(
                 info: MediaDetails(
-                    title: info.title, plot: info.plot, cast: info.cast, genre: info.genre, releaseDate: String(info.year),
+                    title: info.title, plot: info.plot, cast: info.cast.isEmpty ? nil : info.cast, genre: info.genre, releaseDate: String(info.year),
                     rating: info.rating, posterURL: show.coverURL, backdropURL: folder.appendingPathComponent("backdrop-\(info.slug).png")
                 ),
                 seasons: seasons
@@ -351,31 +385,36 @@ enum UITestFixture {
     @MainActor
     private static func showcase(_ model: AppModel, channels: [Channel]) async {
         let playlistID = model.activePlaylist?.id ?? UUID()
-        for channel in channels.prefix(4) { model.toggleFavorite(channel) }
-        for channel in channels.prefix(3).reversed() {
-            model.recordStart(PlaybackItem(
-                reference: MediaReference(playlistID: playlistID, type: .live, itemID: channel.id),
-                title: channel.name,
-                streamURL: channel.streamURL,
-                isLive: true
-            ))
+        // The store screenshots show titles and their pictures: no row of channels on their Home.
+        if !showsOpenFilms {
+            for channel in channels.prefix(4) { model.toggleFavorite(channel) }
+            for channel in channels.prefix(3).reversed() {
+                model.recordStart(PlaybackItem(
+                    reference: MediaReference(playlistID: playlistID, type: .live, itemID: channel.id),
+                    title: channel.name,
+                    streamURL: channel.streamURL,
+                    isLive: true
+                ))
+            }
         }
         // My List.
-        for title in ["The Archive", "Northern Lights", "Glass City"] {
+        for title in showsOpenFilms ? OpenFilmFixture.myList : ["The Archive", "Northern Lights", "Glass City"] {
             if let movie = model.content.movies.first(where: { $0.name == title }) { model.toggleFavorite(movie) }
             if let show = model.content.series.first(where: { $0.name == title }) { model.toggleFavorite(show) }
         }
-        // Continue watching: a movie and a series episode.
-        if let movie = model.content.movies.first(where: { $0.name == "Glass City" }), let item = model.downloadItem(for: movie) {
+        // Continue watching: movies and a series episode.
+        for (title, position, duration) in showsOpenFilms ? OpenFilmFixture.watching : [("Glass City", 3_100, 8_040)] {
+            guard let movie = model.content.movies.first(where: { $0.name == title }), let item = model.downloadItem(for: movie) else { continue }
             model.recordStart(item)
-            model.recordProgress(item, position: 3_100, duration: 8_040)
+            model.recordProgress(item, position: position, duration: duration)
         }
-        if let show = model.content.series.first(where: { $0.name == "Harbor Lights" }),
+        if let show = model.content.series.first(where: { $0.name == (showsOpenFilms ? OpenFilmFixture.watchedSeries : "Harbor Lights") }),
            let details = try? await model.details(for: show),
            let episode = details.seasons.first?.episodes.dropFirst(2).first,
            let item = model.downloadItem(for: episode, in: show) {
+            let duration = Double(episode.durationSeconds ?? 2_700)
             model.recordStart(item)
-            model.recordProgress(item, position: 1_600, duration: 2_700)
+            model.recordProgress(item, position: duration * 0.6, duration: duration)
         }
         if let channel = channels.dropFirst(2).first,
            let upcoming = model.epg.upcoming(for: channel, count: 3).last {

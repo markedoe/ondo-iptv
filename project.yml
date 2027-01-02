@@ -44,6 +44,11 @@ targets:
       - path: App
         excludes:
           - "Resources/*.entitlements"
+      # The open films of the store screenshots (App/Model/OpenFilmFixture.swift), in Debug builds only: Release leaves
+      # the folder out below.
+      - path: fixtures/showcase
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: IPTVCore
       - package: VLCKitSPM
@@ -107,9 +112,10 @@ targets:
         Debug:
           "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Resources/Ondo-macOS-Debug.entitlements
         # The texts of Live diagnostics are not in the App Store edition; the TestFlight edition's build takes them back
-        # with INCLUDED_SOURCE_FILE_NAMES (fastlane/Fastfile, build_settings_args).
+        # with INCLUDED_SOURCE_FILE_NAMES (fastlane/Fastfile, build_settings_args). Nor is the screenshots' catalogue
+        # (fixtures/showcase) in any Release build: the apps ship no demo.
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings
+          EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings showcase
 
   OndoTests:
     type: bundle.unit-test

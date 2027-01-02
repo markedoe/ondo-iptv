@@ -318,8 +318,8 @@ and the description names Android TV, as Google asks.
 - The store listing clearly states that Ondo **does not provide any content** and does not sell
   subscriptions (already in the descriptions and on the app's home screen). Do not use any wording that
   suggests "free" channels or movies: it is the main reason IPTV players get rejected.
-- No screenshot shows a channel logo, a movie poster or a real brand: the screenshots use the tests'
-  fictitious catalog.
+- The screenshots show only content we may show: open films with their pictures, used under their licences
+  (`fixtures/showcase/CREDITS.md`), and fictional channels. None shows the poster or the brand of another film or channel.
 - `targetSdk` = 36: this is the minimum Google Play requires for new apps and updates since
   August 31, 2026. On large screens (≥ 600 dp), Android 16 ignores orientation locks: Ondo does not use
   any.

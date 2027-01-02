@@ -52,7 +52,8 @@ import org.robolectric.annotation.GraphicsMode
  * tablets and TV (1920×1080, with its top bar and its own pages), in each language of the Google Play listing
  * ([LOCALES]: the apps' seven languages, Arabic right to left; es-419 reuses es-ES). Written to
  * `src/test/screenshots/play/<locale>/<device>/` by `./gradlew :app:recordRoborazziDebug`; the release workflow copies
- * them into the store listing (`.github/scripts/listing_screenshots.py`). The TV's in English and French and the
+ * them into the store listing (`.github/scripts/listing_screenshots.py`). Live TV and its guide are reference
+ * screenshots only: the listing shows screens with pictures of titles. The TV's in English and French and the
  * phone's in English are also the reference screenshots of [BASELINES], at half size, which
  * `./gradlew :app:verifyRoborazziDebug` compares with.
  */
@@ -117,13 +118,19 @@ class PlayStoreScreenshots(private val device: Device, private val locale: Strin
     /** Whether this screen is also a reference screenshot: the TV's in English and French, the phone's in English. */
     private val baseline get() = (device == Device.TV && locale in setOf("en-US", "fr-FR")) || (device == Device.PHONE && locale == "en-US")
 
-    /** On a TV, the top bar above the tabs' pages ([bar]); the pages beyond them take the whole screen. */
-    private fun capture(name: String, tab: TopLevel, bar: Boolean = true, content: @Composable () -> Unit) {
+    /**
+     * On a TV, the top bar above the tabs' pages ([bar]); the pages beyond them take the whole screen. The listing shows
+     * only screens with the titles' pictures: one without them is a reference screenshot alone ([listed] false).
+     */
+    private fun capture(name: String, tab: TopLevel, bar: Boolean = true, listed: Boolean = true, content: @Composable () -> Unit) {
+        if (!listed && !baseline) return
         RuntimeEnvironment.setQualifiers("${LOCALES.getValue(locale)}-${device.qualifiers}")
         // The mappers' dates and numbers, as on a device set to this language.
         Locale.setDefault(javaLocale)
-        captureRoboImage(filePath = "src/test/screenshots/play/$locale/${device.folder}/$name.png", roborazziOptions = StoreOptions) {
-            screen(tab, bar, content)
+        if (listed) {
+            captureRoboImage(filePath = "src/test/screenshots/play/$locale/${device.folder}/$name.png", roborazziOptions = StoreOptions) {
+                screen(tab, bar, content)
+            }
         }
         if (baseline) {
             captureRoboImage(filePath = "$BASELINES/${device.folder}/$locale/$name.png", roborazziOptions = BaselineOptions) {
@@ -175,14 +182,14 @@ class PlayStoreScreenshots(private val device: Device, private val locale: Strin
     }
 
     @Test
-    fun live() = capture("05-live", TopLevel.LIVE) {
+    fun live() = capture("05-live", TopLevel.LIVE, listed = false) {
         Box(Modifier.tvSafeArea(tab = true)) {
             LiveScreen(UiMappers.live(state, null, false, now), LiveActions())
         }
     }
 
     @Test
-    fun guide() = capture("06-guide", TopLevel.LIVE, bar = false) {
+    fun guide() = capture("06-guide", TopLevel.LIVE, bar = false, listed = false) {
         Box(Modifier.tvSafeArea()) {
             GuideScreen(UiMappers.guide(state, null, false, now), GuideActions())
         }

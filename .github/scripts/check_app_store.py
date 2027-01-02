@@ -570,9 +570,13 @@ def check_diagnostics_relay(problems: list) -> None:
     fastfile = (ROOT / "fastlane/Fastfile").read_text(encoding="utf-8")
     lines = [line for line in fastfile.splitlines() if not line.strip().startswith("#")]
     if (ROOT / "App/Resources/Diagnostics.xcstrings").exists() and \
-            not re.search(r"^\s+Release:\n\s+EXCLUDED_SOURCE_FILE_NAMES: Diagnostics\.xcstrings$", project, re.M):
+            not re.search(r"^\s+Release:\n\s+EXCLUDED_SOURCE_FILE_NAMES: Diagnostics\.xcstrings( showcase)?$", project, re.M):
         problems.append("project.yml: a Release build must leave out the texts of Live diagnostics "
                         "(EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings)")
+    if re.search(r"^[^#\n]*path: fixtures/", project, re.M) and \
+            not re.search(r"^\s+Release:\n\s+EXCLUDED_SOURCE_FILE_NAMES: [^\n]*\bshowcase$", project, re.M):
+        problems.append("project.yml: a Release build must leave out the screenshots' catalogue, as the apps ship no demo "
+                        "(EXCLUDED_SOURCE_FILE_NAMES: … showcase)")
     if re.search(r"^[^#\n]*INCLUDED_SOURCE_FILE_NAMES", project, re.M) or \
             any("INCLUDED_SOURCE_FILE_NAMES" in line and not line.rstrip().endswith("if testflight_edition?") for line in lines):
         problems.append("INCLUDED_SOURCE_FILE_NAMES takes the texts of Live diagnostics into the build: fastlane/Fastfile only, "

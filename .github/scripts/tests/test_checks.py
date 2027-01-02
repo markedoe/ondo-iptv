@@ -857,6 +857,13 @@ class AppStoreTests(CheckTestCase):
         self.write("App/Resources/Localizable.xcstrings", '{"sourceLanguage": "en", "strings": {"Diagnostics on": {}}, "version": "1.0"}')
         self.assertFails("app_store", "Localizable.xcstrings: 'Diagnostics on' is a text of Live diagnostics")
 
+    def test_the_screenshots_catalogue_stays_out_of_release_builds(self):
+        folder = "      - path: fixtures/showcase\n        type: folder\n"
+        self.project(folder)
+        self.assertFails("app_store", "project.yml: a Release build must leave out the screenshots' catalogue")
+        self.project(folder + "      configs:\n        Release:\n          EXCLUDED_SOURCE_FILE_NAMES: Diagnostics.xcstrings showcase\n")
+        self.assertPasses("app_store")
+
     RELAY_FASTFILE = (
         "  args << \"'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TESTFLIGHT_DOWNLOADS'\" if testflight_edition?\n\n"
         "def testflight_edition?\n  ENV[\"EDITION\"] == \"testflight\"\nend\n\n"
