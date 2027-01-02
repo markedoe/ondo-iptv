@@ -34,8 +34,9 @@ its thread), `player/FilmConnection.kt` (the request), `player/ReserveStore.kt` 
   cannot be taken up unseen. The player is told
   once the reserve is played, and does what it did before.
 - **A jump** inside the reserve asks nothing, even during a cut. Outside, the request under way is ended and the new one
-  leaves at once. What the film keeps behind the picture makes a step back of 10 s instant, when that fits in half of the
-  reserve (it does not for the heaviest films, where the time ahead matters more).
+  leaves at once. The film keeps up to a minute behind the picture, in half of the reserve at most, so that a few steps back
+  of 10 s in a row are instant; a little only when not even one step fits there (the heaviest films, where the time ahead
+  matters more).
 - **A film opened again** by recovery, by Try Again or by another source starts from nothing: what was read may be what
   failed. A stuck player's successor keeps the reserve: the film's first bytes and its index are kept aside for it, so that
   it opens the film without asking anything. So does the same player preparing again after a decoder's error; the new player

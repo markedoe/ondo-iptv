@@ -5,6 +5,7 @@ import com.markedoe.ondo.core.playback.ReadAheadRules.NEVER
 import com.markedoe.ondo.core.playback.ReadAheadRules.Pressure
 import com.markedoe.ondo.core.playback.ReadAheadRules.Shortage
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -28,10 +29,15 @@ class ReadAheadRulesTest {
         assertEquals(Pressure.SEVERE, ReadAheadRules.pressure(400 * mb, 200 * mb, isLow = true))
     }
 
-    @Test fun `a step back is kept when it leaves half of the reserve ahead`() {
-        // 15 Mbit/s, 50 s in the player: 65 s behind its reading.
-        val rate = 15_000_000L / 8
-        assertEquals(65 * rate, ReadAheadRules.behindBytes(384 * mb, 50 * rate, rate))
+    @Test fun `a few steps back are kept, and half of the reserve stays ahead`() {
+        // 10 Mbit/s, 50 s in the player: a minute of film behind the picture.
+        val light = 10_000_000L / 8
+        assertEquals(110 * light, ReadAheadRules.behindBytes(384 * mb, 50 * light, light))
+        // Two steps back (20 s) and the second before, where the film is twice as heavy as on the whole.
+        assertTrue(ReadAheadRules.behindBytes(376 * mb, 50 * light, light) >= 50 * light + 21 * 2 * light)
+        // 20 Mbit/s: less than a minute fits in half of the reserve, one step back does.
+        val heavy = 20_000_000L / 8
+        assertEquals(192 * mb, ReadAheadRules.behindBytes(384 * mb, 50 * heavy, heavy))
         assertEquals(256 * mb / 16, ReadAheadRules.behindBytes(256 * mb, 120 * mb, 65_000_000L / 8))
         assertEquals(32 * mb, ReadAheadRules.behindBytes(256 * mb, null, null))
     }

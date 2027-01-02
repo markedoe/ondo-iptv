@@ -23,8 +23,14 @@ object ReadAheadRules {
     /** Connections in a row that brought next to nothing: the film is not to be had that way. */
     const val MAX_FRUITLESS = 8
 
-    /** A step back of the remote (10 s) and a little more, behind the picture. */
-    private const val BEHIND_SECONDS = 15
+    /**
+     * Behind the picture: several steps back of the remote (10 s each) in a row, in a scene heavier than the film as a
+     * whole. Out of the reserve, a step back loses all that was ahead and waits for the provider.
+     */
+    private const val BEHIND_SECONDS = 60
+
+    /** One step back and a little more: with no room for that, nothing is kept for it. */
+    private const val LEAST_BEHIND_SECONDS = 15
 
     /** Never again by itself: the player is told once its reserve is played. */
     const val NEVER = Long.MAX_VALUE
@@ -58,13 +64,14 @@ object ReadAheadRules {
     }
 
     /**
-     * What is kept behind the player's reading, which is [bufferBytes] ahead of the picture: enough for a step back when
-     * it fits in half of the reserve; else a little, for a file whose sound and picture lie apart.
+     * What is kept behind the player's reading, which is [bufferBytes] ahead of the picture: enough for a few steps back,
+     * in half of the reserve at most; when not even one fits there, a little, for a file whose sound and picture lie apart.
      */
     fun behindBytes(capacityBytes: Long, bufferBytes: Long?, bytesPerSecond: Long?): Long {
         if (bufferBytes == null || bytesPerSecond == null) return capacityBytes / 8
-        val stepBack = bufferBytes + BEHIND_SECONDS * bytesPerSecond
-        return if (stepBack <= capacityBytes / 2) stepBack else capacityBytes / 16
+        val most = capacityBytes / 2
+        if (bufferBytes + LEAST_BEHIND_SECONDS * bytesPerSecond > most) return capacityBytes / 16
+        return minOf(bufferBytes + BEHIND_SECONDS * bytesPerSecond, most)
     }
 
     /**

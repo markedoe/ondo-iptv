@@ -181,6 +181,32 @@ class ReadAheadTest {
         source.close()
     }
 
+    /** Out of the reserve, two presses of Back lost minutes of it and waited for a provider slow to start again. */
+    @Test
+    fun twoStepsBackAskNothingAndKeepWhatIsAhead() {
+        store.memory = 96L * MB
+        server.length = 96L * MB
+        ahead.film(address)
+        val source = opened()
+        // 512 KB a second; the player holds 20 s ahead of the picture, as its own buffer does.
+        val second = 512L * 1024
+        fun tick() = checkNotNull(ahead.playing(server.length * 1_000 / second, 20_000))
+        for (megabyte in 0 until 50L) {
+            plays(source, megabyte * MB, MB.toLong())
+            tick()
+        }
+        eventually("minutes are ahead") { tick().aheadBytes >= 20L * MB }
+        val end = 50L * MB + state().aheadBytes
+        source.close()
+        // The picture is at 50 MB less 20 s: two steps of 10 s before it, and the second the player opens early.
+        val back = 50L * MB - 41 * second
+        opened(at = back, from = source)
+        assertEquals("nothing is asked", listOf(0L), server.starts.toList())
+        assertTrue("what was ahead is still there", back + state().aheadBytes >= end)
+        plays(source, back, 4L * MB)
+        source.close()
+    }
+
     @Test
     fun aJumpDuringACutIsServedFromTheReserveOrAsksAtOnce() {
         server.lifeMs = 100

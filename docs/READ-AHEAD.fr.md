@@ -33,8 +33,9 @@ mémoire), `player/ExternalReserve.kt` (la carte), `player/ReadAheadWatch.kt` (c
 - **Un serveur sans `Range`, ou une autre longueur** à la nouvelle demande, après une coupure ou une connexion fermée
   exprès : le film ne peut pas reprendre sans qu'on le voie. Le lecteur l'apprend une fois la réserve jouée, et fait ce qu'il faisait avant.
 - **Un saut** dans la réserve ne demande rien, même pendant une coupure. En dehors, la requête en cours est arrêtée et la
-  nouvelle part aussitôt. Ce que le film garde derrière l'image rend le retour de 10 s instantané, quand cela tient dans la
-  moitié de la réserve (pas pour les films les plus lourds, où l'avance compte plus).
+  nouvelle part aussitôt. Le film garde jusqu'à une minute derrière l'image, dans la moitié de la réserve au plus, pour que
+  quelques retours de 10 s à la suite soient instantanés ; un peu seulement quand pas même un retour n'y tient (les films
+  les plus lourds, où l'avance compte plus).
 - **Un film rouvert** par la reprise, par Réessayer ou par une autre source repart de rien : ce qui a été lu peut être ce qui
   a échoué. Le successeur d'un lecteur bloqué garde la réserve : les premiers octets du film et son index sont mis de côté
   pour lui, il ouvre donc le film sans rien demander. Le même lecteur préparé de nouveau après une erreur de décodeur aussi ;
