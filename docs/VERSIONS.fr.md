@@ -242,7 +242,8 @@ ou lue, sa position est déduite de toutes (`SharedResume` dans les deux cœurs,
   (`SharedResume.offer`). Le film continue et ne bouge jamais sans un oui ; Plus tard, Retour ou l'absence de réponse le
   laissent où il est, et sa fiche dit ensuite Reprendre. Rien n'est proposé après Depuis le début, sur un
   Chromecast, ni pour un film où l'on ne peut pas se déplacer (Android). Une question sur la source passe d'abord, et la
-  proposition après sa réponse ; les 20 secondes sont celles passées à l'écran.
+  proposition après sa réponse ; les 20 secondes sont celles passées à l'écran. Elle disparaît dès que le film a
+  dépassé cet endroit.
 - **Les positions des autres versions restent telles quelles.** Une version vue ne donne aucune position : marquée à nouveau comme non vue,
   les autres reviennent avec la leur.
 - Seules comptent les versions que le spectateur peut voir (aucune catégorie masquée), du profil ouvert. Avec « Regrouper

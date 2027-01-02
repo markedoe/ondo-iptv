@@ -10,6 +10,7 @@ import AppKit
 /// in-player guide, lock mode (iPhone and iPad).
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     let session: PlaybackSession
     var onClose: () -> Void
@@ -264,7 +265,7 @@ struct PlayerView: View {
                 } else {
                     SwitchPromptCard(question: question, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
                 }
-            } else if let place = controller.resumeOffer, !failed, !controller.isPictureInPictureActive {
+            } else if let place = controller.resumeOfferInView(scenePhase) {
                 ResumeOfferCard(place: place, onResume: { controller.resumeElsewhere() }, onNotNow: { controller.closeResumeOffer() })
                     .task(id: place) {
                         // Cancelled when the card leaves the screen, and counted again when it is back.

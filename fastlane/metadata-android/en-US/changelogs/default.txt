@@ -1,4 +1,4 @@
 • A film you began in another version: the player offers to resume at the same place. It never jumps without your yes
-• Going back in a film several times in a row no longer freezes the picture
+• Going back in a film several times in a row freezes the picture far less
 • TV boxes short of memory: the film keeps the room it needs
 • Row order on a phone: each tab's name stays on one line

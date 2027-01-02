@@ -1,4 +1,4 @@
 • Película empezada en otra versión: el reproductor propone reanudar en el mismo punto. Nunca salta sin tu permiso
-• Retroceder varias veces seguidas en una película ya no congela la imagen
+• Retroceder varias veces seguidas en una película congela mucho menos la imagen
 • Dispositivos de TV con poca memoria: la película conserva el espacio que necesita
 • Orden de las filas en el teléfono: el nombre de cada pestaña cabe en una línea

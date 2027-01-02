@@ -1842,12 +1842,14 @@ class PlayerActivity : ComponentActivity() {
         if (durationMs == C.TIME_UNSET || durationMs <= 0) return
         elsewhere = null
         if (!seekable) return
-        resumeOffer = SharedResume.offer(durationMs / 1000.0, places)?.let { (it * 1000).toLong() } ?: return
+        val place = SharedResume.offer(durationMs / 1000.0, places)?.let { (it * 1000).toLong() } ?: return
+        resumeOffer = place
         reporter.note("another version's place offered")
         if (television && controls.shown) controls.hide()
         resumeOfferJob = lifecycleScope.launch {
             var left = RESUME_OFFER_MS
-            while (left > 0) {
+            // The film itself past it, it would be a step back.
+            while (left > 0 && (player?.currentPosition ?: 0) < place) {
                 delay(RESUME_OFFER_STEP_MS)
                 val inView = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !inPictureInPicture && !controls.locked && errorMessage == null
                 if (inView && !switching.asks) left -= RESUME_OFFER_STEP_MS

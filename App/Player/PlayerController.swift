@@ -40,9 +40,12 @@ final class PlayerController: NSObject {
     /// The state changed, or a Chromecast took the title or gave it back; not when the player is emptied.
     @ObservationIgnored var onStateChange: (() -> Void)?
     /// Set by the engines' clocks, and by a change of source (PlayerController+Recovery), which keeps the film's place.
-    var currentTime: Double = 0
+    var currentTime: Double = 0 {
+        didSet { if let place = resumeOffer, currentTime >= place { resumeOffer = nil } }
+    }
     private(set) var duration: Double = 0
-    /// Where another version of the film was left, offered over the picture (PlayerController+ResumeOffer).
+    /// Where another version of the film was left, offered over the picture until the film is there itself
+    /// (PlayerController+ResumeOffer).
     var resumeOffer: Double?
     /// The other versions' places, for the film `itemID`, until its length is read.
     @ObservationIgnored var elsewhere: (itemID: String, places: SharedResume.Elsewhere)?

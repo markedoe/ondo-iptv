@@ -175,6 +175,19 @@ class ResumeOfferTest {
         assertFalse(shown())
     }
 
+    /** Put off while the film plays on past it, it would be a step back. */
+    @Test
+    fun itGoesOnceTheFilmIsPastIt() {
+        open()
+        lengthRead(6_020)
+        scenario.onActivity { player().seekTo(3_000_000) }
+        settle(1_000)
+        assertTrue(shown())
+        scenario.onActivity { player().seekTo(3_600_000) }
+        settle(1_000)
+        assertFalse(shown())
+    }
+
     /** One question at a time: a source that stops comes first, and the offer waits for its answer. */
     @Test
     fun theQuestionAboutAnotherSourceTakesItsPlace() {

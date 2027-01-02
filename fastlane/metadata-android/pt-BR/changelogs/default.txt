@@ -1,4 +1,4 @@
 • Filme começado em outra versão: o player propõe retomar no mesmo ponto. Ele nunca pula sem a sua permissão
-• Voltar várias vezes seguidas em um filme não congela mais a imagem
+• Voltar várias vezes seguidas em um filme congela bem menos a imagem
 • Aparelhos de TV com pouca memória: o filme mantém o espaço de que precisa
 • Ordem das fileiras no celular: o nome de cada aba cabe em uma linha

@@ -1,4 +1,4 @@
 • Film commencé dans une autre version : le lecteur propose de reprendre au même endroit. Il ne saute jamais sans votre accord
-• Reculer plusieurs fois de suite dans un film ne fige plus l'image
+• Reculer plusieurs fois de suite dans un film fige bien moins l'image
 • Boîtiers TV à court de mémoire : le film garde la place qu'il lui faut
 • Ordre des rangées sur téléphone : le nom de chaque onglet tient sur une ligne
