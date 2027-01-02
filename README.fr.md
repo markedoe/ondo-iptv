@@ -67,7 +67,7 @@ même aide est dans l'app : **Réglages → Aide**.
 | Je veux… | Où |
 |---|---|
 | Ajouter ou changer de playlist | Réglages, **Ajouter une playlist** (Apple : **Gérer les playlists**) |
-| Masquer une langue, un pays, un style ou une catégorie | Réglages, **Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct |
+| Masquer une langue, un pays, un style ou une catégorie | Réglages, **Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct (sur une TV, seulement dans TV en direct) |
 | Déplacer ou masquer une rangée, masquer le carrousel de l'Accueil | Réglages, **Ordre des rangées** |
 | Créer ma propre rangée (comédies des années 90…) | Réglages, **Mes présélections** |
 | Retrouver la même chose sur tous mes appareils | Réglages, **Synchroniser sur ce réseau** |
@@ -83,8 +83,9 @@ même aide est dans l'app : **Réglages → Aide**.
 - **En ajouter une** : un lien M3U, un fichier, ou un accès Xtream Codes (serveur, identifiant, mot de passe) de votre
   fournisseur.
 - **Plusieurs playlists** : touchez-en une dans la liste des playlists pour passer à celle-ci.
-- **Mettre à jour** : la flèche ronde en haut des Réglages sur Android ; **Actualiser** dans le menu de la playlist sur Apple.
-  L'**actualisation automatique** le fait toutes les 6 ou 12 heures, chaque jour (au départ), chaque semaine, ou seulement
+- **Mettre à jour** : la flèche ronde en haut des Réglages sur un téléphone ou une tablette Android ; **Actualiser** à côté de
+  la playlist sur une TV, dans son menu sur Apple. L'**actualisation automatique** (Apple : **Actualisation auto**, derrière le
+  crayon à côté de la playlist) le fait toutes les 6 ou 12 heures, chaque jour (au départ), chaque semaine, ou seulement
   quand vous le demandez. Rien n'est mis à jour pendant un film : la mise à jour attend la fin.
 - **Sur iPhone, iPad et Mac**, le crayon à côté d'une playlist change aussi les adresses de son guide TV, le décalage horaire
   du guide et le format des flux en direct.
@@ -96,8 +97,8 @@ même aide est dans l'app : **Réglages → Aide**.
   <img src="android/app/src/test/snapshots/guide/fr-FR/categories-phone.png" width="190" alt="Les catégories sur un téléphone, avec les styles et un mot à masquer">
 </p>
 
-Ouvrez **Réglages → Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct. Vous pouvez masquer,
-du plus large au plus précis :
+Ouvrez **Réglages → Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct (sur une TV, seul
+TV en direct en a un : **Catégories**). Vous pouvez masquer, du plus large au plus précis :
 
 1. **Une langue ou un pays.** Beaucoup de fournisseurs commencent leurs catégories par un code (`|PT|`, `FR:`…). Désactiver un
    code masque toutes ses catégories, ainsi que les titres et les chaînes qui portent ce code dans leur nom. Les catégories
@@ -160,8 +161,9 @@ Ondo n'a pas de compte. Vos appareils se parlent directement à la maison, et ri
 **Pour l'activer**
 
 1. Connectez les appareils au même réseau de la maison (Wi-Fi ou câble).
-2. Sur chacun, activez **Réglages → Synchroniser sur ce réseau**. Un nouvel appareil sans playlist peut le faire depuis l'écran
-   de bienvenue : il reçoit alors les vôtres.
+2. Sur chacun, activez **Réglages → Synchroniser sur ce réseau**. Un nouvel appareil Android sans playlist peut le faire
+   depuis l'écran de bienvenue : il reçoit alors les vôtres. Sur un nouvel iPhone, iPad ou Mac, ajoutez d'abord une playlist
+   ou restaurez une sauvegarde.
 3. Gardez Ondo ouvert sur les deux. Sous le réglage, chaque appareil affiche **Synchronisé à** avec l'heure.
 
 Les changements passent ensuite en une minute environ. Si Ondo n'est pas ouvert des deux côtés, ils attendent la prochaine fois.
@@ -215,7 +217,7 @@ Pour en savoir plus : [docs/PROFILES.fr.md](docs/PROFILES.fr.md).
   une affiche ou une chaîne.
 - **Collections** : vos propres groupes (Week-end, Vacances…), avec **Collection** sur la page d'un titre. Retrouvez-les dans
   Ma liste.
-- **En cours** : pour retirer un titre de la rangée, appui long sur sa carte (maintenez OK sur une TV).
+- **Continuer à regarder** (sur l'Accueil, **Films en cours** et **Séries en cours**) : pour retirer un titre de la rangée, appui long sur sa carte (maintenez OK sur une TV).
 - **Déjà vus** : une coche s'affiche sur l'affiche. **Marquer comme vu** et **Marquer comme non vu** sont sur la page du titre,
   aussi pour un épisode ou une saison entière. **Masquer les films déjà vus** les retire des listes ; la recherche et Ma liste
   les gardent.
@@ -244,8 +246,8 @@ Pour en savoir plus : [docs/PROFILES.fr.md](docs/PROFILES.fr.md).
   1080p. Vous pouvez en choisir une autre à tout moment. Détails : [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md).
 - **Sous-titres décalés** : **Sous-titres → Synchronisation des sous-titres**, pendant le film. Texte après les voix : **Plus
   tôt** ; avant les voix : **Plus tard**. Le réglage est gardé pour ce film ou cet épisode.
-- **Sous-titres absents** : **Sous-titres → Rechercher en ligne…**, avec votre propre clé OpenSubtitles, SubDL ou SubSource, ou
-  avec Addic7ed sans clé (à activer dans **Réglages → Services de sous-titres**).
+- **Sous-titres absents** : **Sous-titres → Rechercher en ligne…** (Apple : **Chercher des sous-titres en ligne…**), avec votre propre clé OpenSubtitles, SubDL ou SubSource, ou
+  avec Addic7ed sans clé (à activer dans **Réglages → Services de sous-titres**, sur Apple **Sous-titres en ligne**).
 
 ### Dans le lecteur
 
@@ -260,7 +262,7 @@ Pour en savoir plus : [docs/PROFILES.fr.md](docs/PROFILES.fr.md).
 | Remplir l'écran | écarter deux doigts | **Plus → Format d'image** |
 | Changer de chaîne | **Chaînes** | Haut et Bas, les touches de chaîne ou les chiffres |
 
-- **Plus** contient aussi la taille des sous-titres, la **minuterie de sommeil** et les statistiques du flux.
+- **Plus** contient aussi la taille des sous-titres (Android), la **minuterie de sommeil** et les statistiques du flux.
 - **À la fin d'un épisode**, le suivant démarre tout seul, sauf si vous refusez.
 - **Sur un grand écran** : AirPlay et Chromecast depuis un iPhone ou un iPad, AirPlay depuis un Mac. Image dans l'image sur
   téléphone, tablette et Mac. La **multivue** (iPad, Mac) affiche jusqu'à quatre chaînes.

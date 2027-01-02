@@ -67,7 +67,7 @@ writes some of them with capitals (Row Order, My Selections). The same help is i
 | I want to… | Where |
 |---|---|
 | Add or change a playlist | Settings, **Add a Playlist** (Apple: **Manage Playlists**) |
-| Hide a language, a country, a style or a category | Settings, **Languages and categories**, or the filter button of Movies, Series and Live TV |
+| Hide a language, a country, a style or a category | Settings, **Languages and categories**, or the filter button of Movies, Series and Live TV (on a TV, Live TV only) |
 | Move or hide a row, hide Home's carousel | Settings, **Row order** |
 | Make a row of my own (Comedy from the 90s…) | Settings, **My selections** |
 | Have the same thing on all my devices | Settings, **Sync on this network** |
@@ -82,8 +82,8 @@ writes some of them with capitals (Row Order, My Selections). The same help is i
 
 - **Add one**: an M3U link, a file, or an Xtream Codes login (server, username, password) from your provider.
 - **Several playlists**: tap one in the list of playlists to switch to it.
-- **Update**: the round arrow at the top of Settings on Android; **Refresh** in the playlist's menu on Apple. **Automatic
-  refresh** does it every 6 or 12 hours, every day (default), every week, or only when you ask. Nothing is updated while a
+- **Update**: the round arrow at the top of Settings on an Android phone or tablet; **Refresh** beside the playlist on a TV,
+  in its menu on Apple. **Automatic refresh** (Apple: **Auto refresh**, behind the pencil beside the playlist) does it every 6 or 12 hours, every day (default), every week, or only when you ask. Nothing is updated while a
   film plays: the update waits for the end.
 - **On iPhone, iPad and Mac**, the pencil beside a playlist also changes its TV guide addresses, the guide's time shift and
   the live stream format.
@@ -95,8 +95,8 @@ writes some of them with capitals (Row Order, My Selections). The same help is i
   <img src="android/app/src/test/snapshots/guide/en-US/categories-phone.png" width="190" alt="The categories on a phone, with the styles and a word to hide">
 </p>
 
-Open **Settings → Languages and categories**, or the filter button on Movies, Series and Live TV. You can hide, from the
-widest to the finest:
+Open **Settings → Languages and categories**, or the filter button on Movies, Series and Live TV (on a TV, only
+Live TV has one: **Categories**). You can hide, from the widest to the finest:
 
 1. **A language or a country.** Many providers start their categories with a code (`|PT|`, `FR:`…). Turning a code off hides
    all its categories, and the titles and channels that carry that code in their own name. Categories the provider adds later
@@ -156,8 +156,8 @@ Ondo has no account. Your devices talk directly to each other at home, and nothi
 **To turn it on**
 
 1. Connect the devices to the same home network (Wi-Fi or cable).
-2. On each one, turn on **Settings → Sync on this network**. A new device with no playlist can do it from the welcome screen:
-   it then receives yours.
+2. On each one, turn on **Settings → Sync on this network**. A new Android device with no playlist can do it from the welcome
+   screen: it then receives yours. On a new iPhone, iPad or Mac, add a playlist or restore a backup first.
 3. Keep Ondo open on both. Under the setting, each device shows **Synced at** with the time.
 
 Changes then go across within about a minute. Without Ondo open on both sides, they wait for the next time.
@@ -208,7 +208,7 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
 - **My List**: the button on a movie's or a series' page; for a channel, press and hold it. On a TV, hold OK on a poster or a
   channel.
 - **Collections**: groups of your own (Weekend, Holidays…), with **Collection** on a title's page. Find them in My List.
-- **Continue watching**: to take a title out of the row, press and hold its card (hold OK on a TV).
+- **Continue Watching** (on Home, **Movies in Progress** and **Series in Progress**): to take a title out of the row, press and hold its card (hold OK on a TV).
 - **Watched**: a check mark shows on the poster. **Mark as watched** and **Mark as unwatched** are on the title's page, for one
   episode or a whole season too. **Hide watched movies** leaves watched movies out of the lists; Search and My List keep them.
 
@@ -234,8 +234,9 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
   Another one is a tap away. Details: [docs/VERSIONS.md](docs/VERSIONS.md).
 - **Late or early subtitles**: **Subtitles → Subtitle sync**, while the film plays. Text after the voices: **Earlier**; before
   them: **Later**. It is kept for that film or episode.
-- **Missing subtitles**: **Subtitles → Search online…**, with your own key for OpenSubtitles, SubDL or SubSource, or with
-  Addic7ed without a key (to turn on in **Settings → Subtitle services**).
+- **Missing subtitles**: **Subtitles → Search online…** (Apple: **Find Subtitles Online…**), with your own key for OpenSubtitles, SubDL or SubSource, or with
+  Addic7ed without a key (to turn on in **Settings → Subtitle services**, on Apple
+  **Online Subtitles**).
 
 ### In the player
 
@@ -250,7 +251,7 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
 | Fill the screen | spread two fingers | **More → Aspect ratio** |
 | Change channel | **Channels** | Up and Down, the channel keys or the numbers |
 
-- **More** also has the subtitle size, the **sleep timer** and the stream statistics.
+- **More** also has the subtitle size (Android), the **sleep timer** and the stream statistics.
 - **At the end of an episode**, the next one starts on its own unless you decline.
 - **On a big screen**: AirPlay and Chromecast from an iPhone or iPad, AirPlay from a Mac. Picture-in-picture on phones, tablets
   and the Mac. **Multiview** (iPad, Mac) shows up to four channels.
