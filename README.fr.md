@@ -12,7 +12,281 @@ version Android : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
 > Ondo est **uniquement un lecteur** : il n'héberge, ne fournit ni ne vend aucun contenu, chaîne, playlist
 > ou abonnement IPTV. Il lit les sources que l'utilisateur ajoute lui-même et qu'il est autorisé à regarder.
 
+> **Vous découvrez Ondo ?** [Ce que fait Ondo, et où le trouver](#ce-que-fait-ondo-et-où-le-trouver), en images ·
+> [Le tester sur Android](#tester-ondo-sur-android)
+
 > Vos retours et signalements de bugs sont les bienvenus dans les [issues](https://github.com/markedoe/ondo-iptv/issues).
+
+## Captures
+
+Un catalogue de captures fait de films libres et de chaînes fictives (`fixtures/showcase`), capturé par la CI à
+chaque changement de l'interface.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/01-home.png" width="200" alt="L'accueil sur un téléphone Android">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/02-movie.png" width="200" alt="La fiche d'un film sur un téléphone">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/03-series.png" width="200" alt="La fiche d'une série sur un téléphone">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/01-home.png" width="410" alt="L'accueil sur Android TV">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/03-series.png" width="410" alt="Une série et ses épisodes sur Android TV">
+</p>
+
+## Ce que fait Ondo, et où le trouver
+
+Sur Android (téléphone, tablette, TV) et sur iPhone, iPad et Mac. Les noms en **gras** sont ceux affichés dans l'app. La
+même aide est dans l'app : **Réglages → Aide**.
+
+[Où le trouver](#où-le-trouver) ·
+[Playlists](#playlists) ·
+[Catégories](#catégories--choisir-ce-que-vous-voyez) ·
+[Rangées et carrousel](#rangées-et-carrousel--organiser-vos-écrans) ·
+[Présélections](#mes-présélections--des-rangées-bien-à-vous) ·
+[Synchronisation](#synchroniser-vos-appareils) ·
+[Profils](#profils-et-enfants) ·
+[Ma liste](#ma-liste-collections-et-titres-déjà-vus) ·
+[Trouver un titre](#trouver-un-titre) ·
+[Langues, sous-titres, qualité](#langues-sous-titres-et-qualité) ·
+[Dans le lecteur](#dans-le-lecteur) ·
+[TV en direct](#tv-en-direct-et-guide) ·
+[TMDb](#tmdb--notes-photos-et-tendances) ·
+[Problèmes](#quand-quelque-chose-ne-marche-pas) ·
+[Vos données](#vos-données)
+
+### Où le trouver
+
+| Je veux… | Où |
+|---|---|
+| Ajouter ou changer de playlist | Réglages, **Ajouter une playlist** (Apple : **Gérer les playlists**) |
+| Masquer une langue, un pays, un style ou une catégorie | Réglages, **Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct (sur une TV, seulement dans TV en direct) |
+| Déplacer ou masquer une rangée, masquer le carrousel de l'Accueil | Réglages, **Ordre des rangées** |
+| Créer ma propre rangée (comédies des années 90…) | Réglages, **Mes présélections** |
+| Retrouver la même chose sur tous mes appareils | Réglages, **Synchroniser sur ce réseau** |
+| Ajouter une personne ou un enfant | L'avatar rond en haut à droite, ou Réglages, **Profils** (Apple) |
+| Choisir la langue du son et des sous-titres | Réglages, **Lecteur** |
+| Décaler des sous-titres en avance ou en retard | Dans le lecteur, **Sous-titres → Synchronisation des sous-titres** |
+| Masquer les films déjà vus | Réglages, **Masquer les films déjà vus** |
+| Voir un titre une seule fois au lieu de ses copies 4K, HD… | Réglages, **Regrouper les versions** (activé au départ) |
+| Changer la langue de l'app | Réglages, **Langue de l'app** |
+
+### Playlists
+
+- **En ajouter une** : un lien M3U, un fichier, ou un accès Xtream Codes (serveur, identifiant, mot de passe) de votre
+  fournisseur.
+- **Plusieurs playlists** : touchez-en une dans la liste des playlists pour passer à celle-ci.
+- **Mettre à jour** : la flèche ronde en haut des Réglages sur un téléphone ou une tablette Android ; **Actualiser** à côté de
+  la playlist sur une TV, dans son menu sur Apple. L'**actualisation automatique** (Apple : **Actualisation auto**, derrière le
+  crayon à côté de la playlist) le fait toutes les 6 ou 12 heures, chaque jour (au départ), chaque semaine, ou seulement
+  quand vous le demandez. Rien n'est mis à jour pendant un film : la mise à jour attend la fin.
+- **Sur iPhone, iPad et Mac**, le crayon à côté d'une playlist change aussi les adresses de son guide TV, le décalage horaire
+  du guide et le format des flux en direct.
+
+### Catégories : choisir ce que vous voyez
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/04-movies.png" width="560" alt="L'onglet Films sur une TV, toutes catégories">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/04-movies.png" width="190" alt="L'onglet Films sur un téléphone, ses catégories en haut">
+</p>
+
+Ouvrez **Réglages → Langues et catégories**, ou le bouton de filtre de Films, Séries et TV en direct (sur une TV, seul
+TV en direct en a un : **Catégories**). Vous pouvez masquer, du plus large au plus précis :
+
+1. **Une langue ou un pays.** Beaucoup de fournisseurs commencent leurs catégories par un code (`|PT|`, `FR:`…). Désactiver un
+   code masque toutes ses catégories, ainsi que les titres et les chaînes qui portent ce code dans leur nom. Les catégories
+   que le fournisseur ajoute plus tard suivent la même règle.
+2. **Un style** : Manga et anime, Enfants, Animation, Documentaires, Sport, Horreur, Musique, ou un **mot à masquer** de votre
+   choix (Bollywood…). Seuls les noms de catégories comptent, pas le genre de chaque film.
+3. **Une catégorie à la fois**, séparément pour Films, Séries et TV en direct. **Tout afficher** et **Tout masquer** agissent
+   sur toute la liste ; le champ de recherche trouve une catégorie par son nom.
+
+La première fois qu'une playlist contient beaucoup de langues, Ondo propose de **ne garder que** les vôtres. Les langues, les
+styles et les mots valent pour toutes les playlists. Ce que vous masquez disparaît aussi de l'Accueil et de la recherche,
+appartient à votre profil, et se réaffiche à tout moment : rien n'est supprimé.
+
+- **Catégories adultes** (Android) : masquées partout tant que **Afficher les catégories adultes** n'est pas activé. Sur
+  Apple, voir les verrous dans [Profils](#profils-et-enfants).
+- **Ordre des catégories** : dans **Ordre des rangées**, ci-dessous. Les noms des catégories sont ceux de votre fournisseur et
+  ne se modifient pas.
+- **Chaînes une par une** (iPhone, iPad, Mac) : appui long ou clic droit sur une chaîne pour la masquer, la renommer ou la
+  renuméroter. Réglages, **Chaînes masquées** la fait revenir.
+
+### Rangées et carrousel : organiser vos écrans
+
+<p align="center">
+  <img src="android/app/src/test/snapshots/tv/fr-FR/home-carousel-hidden.png" width="560" alt="L'accueil sur une TV, carrousel masqué">
+  <img src="android/app/src/test/snapshots/phone/fr-FR/home-carousel-hidden.png" width="190" alt="Le même sur un téléphone">
+</p>
+
+**Réglages → Ordre des rangées** contient une liste pour l'Accueil, une pour Films et une pour Séries.
+
+| | Téléphone, tablette, Mac | TV |
+|---|---|---|
+| Déplacer une rangée | la faire glisser par sa poignée | OK pour la prendre, Haut et Bas, OK pour la poser (Retour annule) |
+| Masquer une rangée | son interrupteur | son interrupteur |
+| Revenir au départ | **Ordre par défaut** | **Ordre par défaut** |
+
+- **Le carrousel de l'Accueil** a son propre interrupteur, le premier sous Accueil. Sans lui, l'Accueil commence à sa première
+  rangée.
+- Une nouvelle catégorie de votre fournisseur va à la fin ; celle qui disparaît retrouve sa place si elle revient.
+- Le carrousel montre seulement les sorties récentes (films des 90 derniers jours, séries avec un épisode dans les 30
+  derniers), jamais un titre déjà vu, et change chaque jour. Il se cache quand rien n'est sorti.
+
+### Mes présélections : des rangées bien à vous
+
+**Réglages → Mes présélections → Nouvelle présélection**. Choisissez des tags (genres, récompenses, décennies, styles), les
+onglets où la rangée s'affiche (Accueil, Films, Séries) et un nom si vous voulez. Un titre doit avoir l'un des tags, ou tous
+avec **Tous les tags**.
+
+La rangée est un nouveau tirage chaque jour, les titres déjà vus en dernier ; **Tout voir** les ouvre tous. Elle se déplace et
+se masque dans **Ordre des rangées**, comme les autres.
+
+### Synchroniser vos appareils
+
+Ondo n'a pas de compte. Vos appareils se parlent directement à la maison, et rien ne passe par internet.
+
+**Pour l'activer**
+
+1. Connectez les appareils au même réseau de la maison (Wi-Fi ou câble).
+2. Sur chacun, activez **Réglages → Synchroniser sur ce réseau**. Un nouvel appareil Android sans playlist peut le faire
+   depuis l'écran de bienvenue : il reçoit alors les vôtres. Sur un nouvel iPhone, iPad ou Mac, ajoutez d'abord une playlist
+   ou restaurez une sauvegarde.
+3. Gardez Ondo ouvert sur les deux. Sous le réglage, chaque appareil affiche **Synchronisé à** avec l'heure.
+
+Les changements passent ensuite en une minute environ. Si Ondo n'est pas ouvert des deux côtés, ils attendent la prochaine fois.
+
+**Il faut au moins un appareil Android** : deux appareils Apple se synchronisent via une TV, un téléphone ou une tablette
+Android, pas entre eux.
+
+| Identique partout | Reste sur chaque appareil |
+|---|---|
+| Les playlists, avec leurs identifiants | Les playlists importées d'un fichier |
+| Les profils | Les codes PIN des profils, « Toujours ouvrir ce profil » |
+| Ma liste et les collections, même partagées | Le son et les sous-titres choisis pour chaque titre, et leurs langues |
+| Où vous vous êtes arrêté, ce qui est vu | La mémoire tampon, la taille des sous-titres, les autres réglages du lecteur |
+| L'ordre des rangées, le carrousel masqué, Mes présélections | Les chaînes masquées ou renommées, les verrous de catégories (Apple) |
+| Les catégories, langues et styles masqués, par profil | Les rappels |
+| Le jeton TMDb, les clés des services de sous-titres | Les affiches gardées sur l'appareil |
+
+**Si un appareil n'est pas trouvé** : vérifiez qu'Ondo est ouvert sur les deux, que le réglage est activé sur les deux, et
+qu'aucun n'est sur un réseau invité (beaucoup isolent les appareils) ou en données mobiles. Sur iPhone, iPad et Mac, autorisez
+aussi Ondo dans Confidentialité et sécurité, Réseau local, dans les réglages du système.
+
+**À activer seulement chez vous** : les identifiants et les clés circulent sans chiffrement sur le réseau. Détails :
+[docs/SYNC.fr.md](docs/SYNC.fr.md).
+
+### Profils et enfants
+
+L'avatar rond en haut à droite change de profil et en ajoute : un nom, une couleur, un avatar, et un code PIN de 4 à 8
+chiffres si vous voulez. **Toujours ouvrir ce profil** évite la question au lancement.
+
+| Propre à chaque profil | Partagé par tous |
+|---|---|
+| Ma liste, collections, historique et reprises de lecture | Les playlists |
+| Catégories, langues et styles masqués | Le jeton TMDb, les clés de sous-titres |
+| Ordre des rangées, carrousel, Mes présélections | La mémoire tampon, la taille des sous-titres |
+| Langues du son et des sous-titres | Les collections **Partagées avec tous les profils** |
+
+- **Profil enfant** : n'affiche jamais les catégories adultes. Une fois le code PIN d'un parent défini, les Réglages le
+  demandent. Définissez-en un : sans aucun code PIN, rien ne protège les réglages.
+- **Contrôle parental** (iPhone, iPad, Mac) : Réglages, **Contrôle parental** verrouille par un code PIN les catégories que
+  vous choisissez ; elles n'apparaissent plus dans l'Accueil, la recherche ni Ma liste.
+
+Pour en savoir plus : [docs/PROFILES.fr.md](docs/PROFILES.fr.md).
+
+### Ma liste, collections et titres déjà vus
+
+- **Ma liste** : le bouton sur la page d'un film ou d'une série ; pour une chaîne, un appui long. Sur une TV, maintenez OK sur
+  une affiche ou une chaîne.
+- **Collections** : vos propres groupes (Week-end, Vacances…), avec **Collection** sur la page d'un titre. Retrouvez-les dans
+  Ma liste.
+- **Continuer à regarder** (sur l'Accueil, **Films en cours** et **Séries en cours**) : pour retirer un titre de la rangée, appui long sur sa carte (maintenez OK sur une TV).
+- **Déjà vus** : une coche s'affiche sur l'affiche. **Marquer comme vu** et **Marquer comme non vu** sont sur la page du titre,
+  aussi pour un épisode ou une saison entière. **Masquer les films déjà vus** les retire des listes ; la recherche et Ma liste
+  les gardent.
+
+### Trouver un titre
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/07-search.png" width="560" alt="La recherche sur une TV">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/07-search.png" width="190" alt="La recherche sur un téléphone">
+</p>
+
+- **Recherche** (la loupe) : films, séries, chaînes, acteurs et réalisateurs. Ses filtres gardent une période, ou un festival
+  ou une cérémonie.
+- **Triez** une catégorie par ordre de la playlist, nom, date d'ajout, date de sortie ou note.
+- Sur la page d'un titre, touchez un acteur, un réalisateur, un genre, l'année ou une récompense pour voir les titres qui les
+  partagent.
+- **Tout voir**, au bout d'une rangée, ouvre tous ses titres.
+
+### Langues, sous-titres et qualité
+
+- **Vos langues** : Réglages, Lecteur, **Langue audio** et **Langue des sous-titres**, pour chaque profil.
+- **Vos choix sont gardés** : le son ou les sous-titres choisis pendant un épisode servent pour les suivants, et restent pour
+  un film.
+- **Versions** : quand la playlist contient plusieurs fois le même titre (4K, HD, autre langue), sa page les montre en badges.
+  Celle qui se lance d'abord suit vos langues, puis votre écran : 4K sur un écran 4K, 1080p sur un écran ou un projecteur
+  1080p. Vous pouvez en choisir une autre à tout moment. Détails : [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md).
+- **Sous-titres décalés** : **Sous-titres → Synchronisation des sous-titres**, pendant le film. Texte après les voix : **Plus
+  tôt** ; avant les voix : **Plus tard**. Le réglage est gardé pour ce film ou cet épisode.
+- **Sous-titres absents** : **Sous-titres → Rechercher en ligne…** (Apple : **Chercher des sous-titres en ligne…**), avec votre propre clé OpenSubtitles, SubDL ou SubSource, ou
+  avec Addic7ed sans clé (à activer dans **Réglages → Services de sous-titres**, sur Apple **Sous-titres en ligne**).
+
+### Dans le lecteur
+
+| | Téléphone et tablette (Android) | TV |
+|---|---|---|
+| Afficher les commandes | toucher | OK |
+| Pause | toucher deux fois le milieu | OK |
+| Reculer ou avancer de 10 s | toucher deux fois un côté, encore pour 10 de plus | Gauche ou Droite, encore pour 10 de plus |
+| Aller plus loin | la barre de progression | Haut jusqu'à la barre, puis Gauche ou Droite, maintenu pour aller plus vite |
+| Luminosité, volume | glisser à gauche, à droite | la télécommande de la TV |
+| Lire deux fois plus vite | laisser un doigt sur la vidéo | **Vitesse** |
+| Remplir l'écran | écarter deux doigts | **Plus → Format d'image** |
+| Changer de chaîne | **Chaînes** | Haut et Bas, les touches de chaîne ou les chiffres |
+
+- **Plus** contient aussi la taille des sous-titres (Android), la **minuterie de sommeil** et les statistiques du flux.
+- **À la fin d'un épisode**, le suivant démarre tout seul, sauf si vous refusez.
+- **Sur un grand écran** : AirPlay et Chromecast depuis un iPhone ou un iPad, AirPlay depuis un Mac. Image dans l'image sur
+  téléphone, tablette et Mac. La **multivue** (iPad, Mac) affiche jusqu'à quatre chaînes.
+
+### TV en direct et guide
+
+- TV en direct s'ouvre sur les chaînes de Ma liste.
+- **Guide TV** : le bouton calendrier. Ouvrez un programme à venir et créez un **rappel** : une notification arrive quelques
+  minutes avant.
+- **Replay**, quand votre fournisseur garde une archive : **Lire le replay** sur un programme passé, **Depuis le début** sur
+  celui en cours, puis **Retour au direct**.
+
+### TMDb : notes, photos et tendances
+
+Avec votre propre jeton de themoviedb.org (compte → Paramètres → API, **API Read Access Token**), collé dans **Réglages →
+TMDb**, Ondo ajoute la rangée Tendances, les notes, les photos de la distribution, les résumés dans votre langue et la liste
+complète des titres d'un acteur dans votre playlist. Ondo vérifie le jeton avant de l'enregistrer, et la synchronisation
+l'apporte à vos autres appareils : inutile de le taper sur la TV.
+
+### Quand quelque chose ne marche pas
+
+| Ce qui arrive | Que faire |
+|---|---|
+| Un flux ne démarre pas | Lisez le message : il dit si le fournisseur, le réseau ou le format est en cause. La plupart des fournisseurs autorisent un ou deux flux à la fois. |
+| Un film s'arrête ou se fige | Ondo le rouvre là où il était. Si cela dure, essayez une mémoire tampon plus longue (Réglages, **Mémoire tampon des films et séries**) ou une autre version du titre. |
+| Longues coupures du fournisseur, sur Android | **Réserve des films sur un stockage externe** garde plus de film d'avance, sur une carte microSD ou une clé USB. Désactivée au départ : cela les use. |
+| Les films avancent par petits à-coups sur une TV (Android 11 ou avant) | Réglages, Lecteur, **Adapter à la cadence du film**. À partir d'Android 12, c'est un réglage de la TV. |
+| Un titre manque | Regardez dans **Langues et catégories** : sa catégorie est peut-être masquée. Puis **Masquer les films déjà vus**. |
+| Vous ne savez pas d'où cela vient | Dans le lecteur, **Plus → Signaler un problème…** prépare un rapport sans adresse, identifiant ni titre, à partager ou à envoyer dans une [issue](https://github.com/markedoe/ondo-iptv/issues). |
+
+Les issues sont publiques : n'y écrivez jamais l'adresse, l'identifiant ou le mot de passe de votre fournisseur.
+
+### Vos données
+
+- Ni compte, ni publicité, ni mesure d'audience. Les playlists, l'historique et les réglages restent sur vos appareils.
+- **Sauvegarde** (iPhone, iPad, Mac) : **Réglages → Exporter une sauvegarde…** et **Restaurer une sauvegarde…**. Le fichier
+  contient vos identifiants : gardez-le pour vous.
+- **Vider le cache** (iPhone, iPad, Mac) retire les affiches et les pages gardées sur l'appareil, jamais vos listes.
+
+Politique de confidentialité : <https://markedoe.github.io/ondo-iptv/privacy.html>.
+
+La liste complète des fonctions, plateforme par plateforme : [docs/FEATURES.fr.md](docs/FEATURES.fr.md).
 
 ## Tester Ondo sur Android
 
@@ -29,292 +303,6 @@ Restez inscrit au moins 14 jours, ouvrez Ondo de temps en temps et dites-nous ce
 [issues](https://github.com/markedoe/ondo-iptv/issues). Elles sont publiques : n'y écrivez jamais l'adresse, l'identifiant
 ou le mot de passe de votre fournisseur. Ondo ne contient aucune chaîne ; pour l'essayer sans abonnement, ajoutez cette
 playlist de test : `https://markedoe.github.io/ondo-iptv/review/ondo-review.m3u`
-
-## Captures
-
-Un catalogue de captures fait de films libres et de chaînes fictives (`fixtures/showcase`), capturé par la CI à
-chaque changement de l'interface.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/01-home-iphone-max.png" width="200" alt="L'accueil sur iPhone">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/02-movie-iphone-max.png" width="200" alt="Une fiche film sur iPhone">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/03-series-iphone-max.png" width="200" alt="Une fiche série sur iPhone">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/01-home-ipad-13.png" width="410" alt="L'accueil sur iPad">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/mac/fr-FR/01-home-mac.png" width="410" alt="L'accueil sur Mac">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/01-home.png" width="200" alt="L'accueil sur Android">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/02-movie.png" width="200" alt="Une fiche film sur Android">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/phoneScreenshots/05-live.png" width="200" alt="La TV en direct sur Android">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/01-home.png" width="410" alt="L'accueil sur Android TV">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/02-movie.png" width="410" alt="La fiche d'un film sur Android TV">
-</p>
-
-## Fonctionnalités
-
-### iPhone, iPad et Mac
-
-- **Accueil** : films et séries à la une dans un grand cadre arrondi (titre, informations et boutons à
-  l'intérieur) : les sorties récentes, selon leur date de sortie, chacune avec son jour de sortie (voir le carrousel plus bas), films et séries en cours (une rangée chacun), Ma liste, nouveautés, tendances ; le direct en
-  dernier ; la date de dernière mise à jour de la playlist, au-dessus de son nom. Des pages noires, du blanc pour
-  ce qui est choisi ; les cartes se soulèvent sous le pointeur, le focus du clavier ou le doigt.
-- **Films & séries** : grilles d'affiches triées par ordre de la playlist, nom, date d'ajout, date de sortie
-  ou note (celle de TMDb d'abord avec un jeton, voir TMDb plus bas), **la note TMDb sur chaque affiche et chaque carte de
-  Continuer à regarder** (une étoile et « 7,8 » en français, dans le coin inférieur de début ; la même que la note TMDb de
-  la fiche du titre, d'après ce que TMDb a dit et ce que l'appareil a gardé, jamais celle du fournisseur ; VoiceOver dit
-  « Note TMDb 7,8 » après le titre), une coche sur l'affiche de chaque titre déjà vu (une série
-  une fois tous ses épisodes vus), **Marquer comme vu / Marquer comme non vu** sur sa fiche (chaque épisode aussi), films déjà vus masqués si vous le souhaitez (la recherche et Ma liste les gardent), **versions d'un film ou d'une série
-  regroupées** (4K, Dolby Vision, HD, VOSTFR… : le titre une fois, ses versions en badges sur sa fiche ;
-  [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md)), **le son et les sous-titres choisis gardés pour chaque film et chaque
-  série**, avec les langues de chaque profil ([docs/TRACKS.fr.md](docs/TRACKS.fr.md)), fiches (synopsis, casting,
-  bande-annonce), saisons /
-  épisodes, « Continuer à regarder », reprise, épisode suivant automatique, **tendances TMDb** ; **touchez un
-  acteur ou un réalisateur** pour voir ses autres films et séries de la playlist (les séries d'après la liste
-  du fournisseur, les films parmi les fiches déjà ouvertes et l'index des personnes gardé sur l'appareil, ou tous
-  avec un jeton TMDb) ; un genre, l'année de sortie ou un prix (puis son festival) ouvre les
-  titres qui le partagent ; quand l'image de fond du fournisseur manque ou ne se charge pas, la fiche affiche
-  celle de TMDb (avec un jeton) ou l'affiche floutée.
-- **Recherche** (la loupe en haut de chaque onglet sur iPhone) : chaînes, programmes, films et séries,
-  **acteurs et réalisateurs par leur nom**, **filtrables par années de sortie** et **par festival ou cérémonie** (lauréats seulement si vous voulez).
-- **Prix** : Palme d'or, Oscars, Lion d'or, Ours d'or, César, BAFTA, Golden Globes… sur les fiches des films
-  (lauréat, en compétition ou nommé), Emmy, Golden Globes, BAFTA TV, International Emmy et prix Peabody sur les
-  fiches des séries (lauréate ou nommée), et une rangée « Titres primés » dans Films et dans Séries. Les données viennent de
-  [Wikidata](https://www.wikidata.org) (CC0), sont embarquées dans l'app et rapprochées sur l'appareil ; un
-  workflow mensuel les rafraîchit et les apps récupèrent le fichier plus récent une fois par semaine, sauf si
-  c'est désactivé dans les Réglages ([tools/awards](tools/awards/README.fr.md)).
-- **Sources** : playlists M3U / M3U8 (URL ou fichier), comptes **Xtream Codes** (API ou « forcer M3U »),
-  XSPF, JSON ; plusieurs playlists, actualisation automatique.
-- **TV en direct** : s’ouvre sur Ma liste ; catégories, numéros, logos, programme en cours + progression, récents, recherche ;
-  chaînes masquées, renommées ou renumérotées.
-- **Guide TV** : XMLTV (gzip), guide du fournisseur et/ou URL personnalisées, grille aux titres
-  « collants », fiche programme, décalage horaire, repli sur l'EPG court Xtream, **association manuelle
-  chaîne ↔ guide**, **recherche dans les programmes**, **rappels** (notifications locales).
-- **Replay** (catch-up) : Xtream `timeshift`, modes M3U `default`, `append`, `shift`, `flussonic` ;
-  **redémarrer le programme en cours**, revoir un programme passé et revenir au direct depuis le lecteur,
-  **pause du direct** (fenêtre DVR HLS, sinon reprise via l'archive).
-- **Lecteur** : deux moteurs — **AVPlayer** (PiP, AirPlay, HDR) et **VLC** (MKV, AVI, TS…) avec bascule
-  automatique —, **films MKV remuxés pour AVPlayer** sur iPhone et iPad (VLC les lit sur Mac), sans transcodage (HDR10, HLG, Dolby Vision,
-  Dolby Atmos, PiP), VLC lisant ceux qu'il ne sait pas décoder, zapping, pistes audio / sous-titres, **sous-titres SRT externes**, synchronisation des sous-titres, **recherche de
-  sous-titres en ligne** (OpenSubtitles, SubDL et SubSource avec votre clé, vérifiée auprès du service à l'enregistrement, Addic7ed sans clé, désactivé par défaut), format d'image,
-  vitesse, minuterie, verrouillage, gestes (iPhone), paysage forcé, reconnexion automatique, bascule vers
-  une autre version d'une chaîne morte, erreurs expliquées, écran verrouillé / touches média, raccourcis
-  clavier, menu Lecture, une fenêtre par flux et **plein écran** (bouton, touche F, double-clic) sur Mac ;
-  **reprise** au point exact, **dernière chaîne**, **zapping par numéro**,
-  panneau chaînes / guide dans le lecteur ; **mémoire tampon** réglable pour le direct et pour les films et
-  séries, **statistiques du flux** qui distinguent un gel dû au réseau d'un gel dû au lecteur et montrent le
-  format (MKV, MP4…), et **Signaler un problème…** : un rapport de lecture sans adresse, identifiant ni titre (sur Apple, aussi un bloc sur les données de l'app :
-  noms, tailles et dates des fichiers, jamais leur contenu), à
-  partager ou envoyer dans un ticket GitHub. Les fiches des films et séries indiquent le format qu'envoie le
-  fournisseur.
-- **Un film ou un épisode qui s'arrête** est rouvert là où il en était (image figée, connexion coupée, retour du
-  réseau), avec une petite ligne « Reconnexion… » ; une autre version n'est lue que si vous dites oui, le changement
-  est affiché et peut être annulé ; une source qui reste trop lente n'est pas rouverte sans fin : Ondo demande s'il faut
-  réessayer ou la garder telle quelle ; et les actualisations de playlist et de guide attendent la fin
-  ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
-- **Diffusion** : **AirPlay** (iPhone, iPad, Mac : la vidéo part vers la TV, pas seulement le son) et
-  **Chromecast** (iPhone, iPad).
-- **Multivue** (iPad, Mac) : jusqu'à 4 chaînes, un seul son actif.
-- **Profils** (« Qui regarde ? »), PIN de profil, **profils enfant**, contrôle parental par PIN
-  ([docs/PROFILES.fr.md](docs/PROFILES.fr.md)).
-- **Ma liste** (un onglet sur iPhone) : films, séries et chaînes au même endroit, réordonnables ;
-  **collections** pour les regrouper à votre façon.
-- **Catégories** : masquez d'un coup une langue ou un pays (les fournisseurs commencent le nom des catégories
-  par des codes comme `|PT|` ou `FR:`), une règle qui couvre aussi les catégories ajoutées plus tard et chaque
-  film, série ou chaîne dont le nom lui-même commence ou se termine par ce code (`|PT| …`, `[PT] …`, `PT - …`,
-  `… (PT)`), où qu'il soit classé, et, dans une catégorie sans code de langue, chaque film ou série dont la
-  description donnée par le fournisseur est dans cette langue (sauf si un autre code de cette langue est gardé, comme
-  `PT` quand `BR` est masqué ; une description en anglais ne masque jamais rien) ;
-  proposé une fois quand une playlist en compte beaucoup (garder vos langues, choisir, ou plus tard) ;
-  masquez de la même façon un **style** (manga et anime, enfants, documentaires…) ou n'importe quel mot des noms
-  de catégories (Bollywood…) ; ou masquez les catégories une par une. Le bouton de filtre est sur les écrans
-  Films, Séries et TV en direct.
-- **Ordre des rangées** (Réglages) : les rangées de l'Accueil, Films et Séries dans l'ordre choisi, chacune affichée ou
-  masquée (glisser pour déplacer) ; « Tous les films » / « Toutes les séries » en tête par défaut, avec le nombre de
-  titres du catalogue : les derniers ajouts, puis Tout voir. Les nouvelles catégories vont à la fin, celle que le
-  fournisseur retire garde sa place, et l'ordre se synchronise. Le carrousel de l'Accueil a son propre interrupteur,
-  en tête sous Accueil : masqué, l'Accueil commence à sa première rangée. Chaque rangée qui contient plus qu'elle
-  n'affiche (Nouveaux films, Nouvelles séries, Titres primés, sur l'Accueil aussi) finit par Tout voir : tous ses
-  titres, dans l'ordre de la rangée.
-- **Présélections** (Réglages → Mes présélections, ou Ordre des rangées → Nouvelle présélection) : des rangées à vous
-  composées de tags (genres, récompenses, décennies, styles), un titre devant avoir l'un des tags ou tous, dans l'Accueil,
-  Films ou Séries ; une nouvelle sélection chaque jour, les mieux notés sur TMDb plus souvent en tête et les titres déjà
-  vus à la fin, avec Tout voir. Un genre est un seul tag quelle que soit la langue où votre fournisseur le nomme
-  (Aventure, Abenteuer et Adventure), affiché dans la vôtre. Elles se déplacent et se masquent comme les autres rangées,
-  sont propres à chaque profil, et se synchronisent.
-- **Téléchargements** hors ligne (films, épisodes ; édition TestFlight, pas celle de l'App Store), avec leur vitesse et le temps restant, la raison en clair
-  quand le fournisseur refuse, limite les connexions ou n'envoie rien, et leurs détails à partager.
-- **Données** : sauvegarde / restauration JSON, cache vidable. Les affiches, les vignettes et les pages des films et
-  séries restent sur l'appareil : elles s'affichent tout de suite au lancement suivant, et les pages s'ouvrent même
-  quand le fournisseur ne répond pas.
-- **TMDb**, avec votre propre jeton (Réglages → TMDb, vérifié auprès de TMDb à l'enregistrement, transmis par la
-  synchronisation) : une rangée Tendances sur l'accueil ; les dates de sortie et les votes du carrousel de
-  l'accueil ; pour les titres de l'accueil et les
-  fiches que vous ouvrez, l'image de fond de TMDb quand celle du fournisseur manque ou ne se charge pas, la
-  bande-annonce de TMDb (d'abord dans la langue de l'app, puis en anglais) quand le fournisseur n'en donne pas, le
-  résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais seulement quand le fournisseur
-  n'en donne aucun), et le nombre de votes à côté de la note ; les photos du casting en rangée sur la fiche d'un titre (pour une série, le
-  casting de toutes ses saisons et ses créateurs) ; pour la saison d'une série que vous affichez, l'image et le nom
-  donnés par TMDb aux épisodes que le fournisseur laisse sans image ni titre ; les personnes que TMDb connaît dans la recherche, avec leur photo, et tous les
-  titres de la playlist sur la page d'un acteur ou d'un réalisateur, sous sa photo. Les réponses de TMDb sont gardées
-  sur l'appareil (30 jours, 7 pour un titre que TMDb ne connaît pas) : les fiches les affichent tout de suite, même
-  hors connexion, et seul ce qui manque ou est ancien est redemandé, en arrière-plan, quelques requêtes par seconde.
-  Un index local des acteurs et réalisateurs, rempli à partir des fiches et des listes de séries du fournisseur et de
-  TMDb, trouve les personnes dans la recherche et leurs titres tout de suite, sans réseau. Une image du fournisseur
-  cassée n'est plus essayée pendant 7 jours ; une image qui échoue sur une erreur réseau est réessayée une fois. Vider
-  le cache efface le tout.
-  Triée par note, une grille place d'abord la note TMDb, pondérée par son nombre de votes (un 9,8 donné par quatre
-  votes ne passe pas en tête), puis les titres sans note TMDb, selon la note du fournisseur ; elle demande à TMDb en
-  arrière-plan jusqu'à 100 de ses titres jamais demandés, et se retrie deux fois, pas à chaque réponse. Sans jeton,
-  la note du fournisseur.
-- **Synchroniser sur ce réseau** (Réglages, désactivé tant qu'on ne l'active pas) : iPhone, iPad et Mac se
-  connectent aux appareils Android du même réseau où Ondo est ouvert et gardent les mêmes playlists, les profils avec
-  leur Ma liste, leurs collections, leur progression, l'ordre des rangées, les présélections et les catégories
-  masquées, le jeton TMDb et les clés des services de sous-titres (deux appareils Apple se synchronisent via un
-  appareil Android). Adresses locales uniquement ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
-- **Aide** dans l'app (Réglages, et Aide, Aide Ondo sur Mac) : une page par fonctionnalité, dans chaque langue.
-- **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via l'App Store, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
-- **Noter Ondo** (Réglages) : la page de l'App Store pour écrire un avis ; la demande de note du système, rarement,
-  après un titre regardé jusqu'au bout, jamais dans un profil Enfants ([docs/RATING.fr.md](docs/RATING.fr.md)).
-- **Langues** : français, anglais, espagnol, portugais, chinois (simplifié), arabe (de droite à gauche) et
-  hindi.
-
-### Android (téléphones, tablettes et TV)
-
-- **Accueil** : carrousel des sorties récentes, selon leur date de sortie et jamais selon le jour où le fournisseur
-  a ajouté un titre : les films sortis ces 90 derniers jours, les séries avec un épisode sorti ces 30 derniers
-  jours (une série de 2014 avec un nouvel épisode cette semaine y est, une série sans rien de nouveau non), rien
-  d'annoncé pour plus tard ; une seule carte par série et par film ; un autre choix chaque jour,
-  le même toute la journée : d'abord ceux qu'il n'a pas encore montrés au profil, les mieux notés plus souvent en tête (note moyenne de TMDb
-  pondérée pour les nouveautés, avec un jeton TMDb ; 5 votes au moins ; un petit bonus pour les plus récents), puis un
-  tirage du jour parmi les autres ; un titre vu deux jours se repose deux semaines tant qu'il y en a d'autres, sauf
-  nouvel épisode ; films et séries en alternance ; jamais un titre déjà vu, ni un titre en cours sauf si un épisode est sorti depuis ; masqué quand rien n'est sorti récemment ; chaque
-  titre indique le jour de sa sortie (une série : « Nouvel
-  épisode » et le jour) au lieu de son année. L'Accueil s'affiche aussitôt au lancement tel qu'il était la dernière
-  fois, puis est recalculé derrière ; sur une TV, un premier démarrage dit à quelle étape il en est (« Préparation de
-  l'accueil », « Étape 2 sur 3 ») et la barre du haut dit ce qui tourne en arrière-plan. Films et séries en
-  cours (une rangée chacun ; appuyez longuement sur une carte, ou
-  maintenez OK sur une TV, pour la retirer), Ma liste, nouveautés, chaînes ; la date de dernière mise à jour de la
-  playlist, au-dessus de son nom.
-- **Ordre des rangées** (Réglages) : les rangées de l'Accueil, Films et Séries dans l'ordre choisi, chacune affichée ou
-  masquée (glisser sur un téléphone ; sur une TV, OK prend une rangée, Haut et Bas la déplacent, OK la pose, Retour
-  annule) ; « Tous les films » / « Toutes les séries » en tête par défaut, avec le nombre de titres du catalogue :
-  les derniers ajouts, puis Tout voir. L'ordre se synchronise. Le carrousel de l'Accueil a son propre interrupteur,
-  en tête sous Accueil : masqué, l'Accueil commence à sa première rangée (sur une TV, le focus sur sa première carte).
-  Chaque rangée qui contient plus qu'elle n'affiche
-  (Nouveaux films, Nouvelles séries, Titres primés, sur l'Accueil aussi) finit par Tout voir : tous ses titres, dans
-  l'ordre de la rangée.
-- **Présélections** (Réglages → Mes présélections, ou Ordre des rangées → Nouvelle présélection) : des rangées à vous
-  composées de tags (genres, récompenses, décennies, styles), un titre devant avoir l'un des tags ou tous, dans l'Accueil,
-  Films ou Séries ; une nouvelle sélection chaque jour, les mieux notés sur TMDb plus souvent en tête et les titres déjà
-  vus à la fin, avec Tout voir. Un genre est un seul tag quelle que soit la langue où votre fournisseur le nomme
-  (Aventure, Abenteuer et Adventure), affiché dans la vôtre. Elles se déplacent et se masquent comme les autres rangées,
-  sont propres à chaque profil, et se synchronisent.
-- **Films & séries** : une rangée par catégorie, grilles filtrables et triées comme sur Apple (date de
-  sortie comprise), une coche sur l'affiche de chaque titre déjà vu et Marquer comme vu / non vu sur sa fiche (chaque
-  épisode aussi ; OK maintenu sur un épisode sur une TV), films déjà vus masqués si vous le souhaitez, versions d'un film ou d'une série regroupées (badges sur sa fiche,
-  pastilles sur une TV ; [docs/VERSIONS.fr.md](docs/VERSIONS.fr.md)), fiches (Reprendre, Depuis le début,
-  épisode suivant, saisons, la bande-annonce du fournisseur sur YouTube, Titres similaires) ; le nom d'un réalisateur ou d'un acteur ouvre ses autres
-  films et séries (les séries toujours, les films parmi les fiches déjà ouvertes), et un genre, l'année ou un prix les titres qui le
-  partagent.
-- **TV en direct** : s’ouvre sur Ma liste ; catégories, programme en cours et suivant.
-- **Recherche** (la loupe d'Accueil, Films, Séries, TV en direct et Ma liste ; sur une TV, dans la barre du haut après
-  les onglets, une page à part que Retour ferme) : chaînes, films, séries et **acteurs et réalisateurs par leur nom**, filtrables
-  par années de sortie ou par festival / cérémonie (lauréats seulement, au choix) ; pas de recherche dans les
-  programmes. Elle s'ouvre vide à chaque fois, et un onglet choisi ensuite s'ouvre sur sa propre page. Un mot est trouvé n'importe où dans un titre (« dust »
-  trouve « Stardust »), les titres exacts d'abord ; les catégories masquées (par langue, style ou mot) et les titres
-  d'une langue masquée en sont écartés.
-- **En-tête sur TV** : sur l'Accueil, les onglets Films et Séries et les titres d'une catégorie, d'un genre, d'une
-  année ou d'un prix, le haut de l'écran montre l'affiche où se trouve la télécommande : son image, son année et ses
-  genres, la note de TMDb, sa date d'ajout et son résumé. Maintenez OK sur une affiche pour l'ajouter à Ma liste ou
-  l'en retirer. Les pages de genre, d'année et de prix ont le même bouton de tri qu'une catégorie. Dans Ma liste,
-  les personnes gardent leur photo.
-- **Actualisation automatique** des playlists (Réglages → Playlists) : seulement sur demande, toutes les 6 ou
-  12 heures, chaque jour (par défaut) ou chaque semaine.
-- **Guide TV** (le bouton calendrier de TV en direct) : une grille des chaînes choisies à cet endroit, et des
-  **rappels**, une notification quelques minutes avant le début d'un programme.
-- Onglet **Ma liste** : les films, séries et chaînes gardés, et vos **collections** (Collection sur la fiche d'un film
-  ou d'une série), comme sur Apple.
-- **Catégories** : masquées par code de langue ou de pays (`|PT|`, `FR:`…), par style ou par mot (manga,
-  Bollywood…) ou une par une, comme sur Apple.
-- **Profils** (« Qui regarde ? »), PIN de profil, **profils enfant**, collections partagées, comme sur Apple
-  ([docs/PROFILES.fr.md](docs/PROFILES.fr.md)) ; les catégories adultes sont masquées par défaut.
-- **Aide** dans les Réglages.
-- **Laisser un pourboire** (Réglages) : trois pourboires facultatifs via Google Play, qui ne débloquent rien ([docs/TIPS.fr.md](docs/TIPS.fr.md)).
-- **Noter Ondo** (Réglages) : la page d'Ondo dans le Play Store ; la carte de note de Google Play sur téléphones et
-  tablettes, rarement, après un titre regardé jusqu'au bout ([docs/RATING.fr.md](docs/RATING.fr.md)).
-- **Prix** sur les fiches des films et des séries et une rangée « Titres primés » dans Films et dans Séries, avec les mêmes données
-  embarquées, mises à jour une fois par semaine sauf si c'est désactivé dans les Réglages.
-- **Sources** : playlists M3U / M3U8, XSPF, JSON et comptes **Xtream Codes** (même cœur, porté en Kotlin et
-  testé avec les mêmes cas).
-- **Un film ou un épisode qui s'arrête** est rouvert là où il en était, et une autre version n'est lue que si vous
-  dites oui, comme sur Apple ([docs/PLAYBACK-RECOVERY.fr.md](docs/PLAYBACK-RECOVERY.fr.md)).
-- **Lecteur** (Media3 / ExoPlayer) : HLS, MPEG-TS, MP4, MKV, en-têtes du fournisseur, adresses de secours,
-  reprise, image dans l'image, commandes multimédia ; une chaîne qui prend du retard revient d'elle-même au
-  direct ; les **langues de l'audio et des sous-titres** que vous choisissez servent pour les flux suivants (les
-  sous-titres forcés restent affichés avec Désactivé) ; Plus → **Format d'image** (Ajuster, Remplir (rogner),
-  Étirer, gardé pour les vidéos suivantes), **Taille des sous-titres** (de Petite à Très grande, gardée aussi),
-  Sous-titres → **Synchronisation des sous-titres** (plus tôt ou plus tard par 0,1 s, gardée pour le film ou l'épisode) et
-  **Minuterie de sommeil** (de 15 à 120 minutes, puis le lecteur se
-  met en pause) ; erreurs expliquées, **mémoire tampon** réglable pour le direct et pour les films et séries, une
-  mémoire tampon qui tient dans la mémoire de l'app (un film 4K se lit sur un boîtier TV),
-  **statistiques du flux** qui distinguent un gel dû au réseau d'un gel dû au lecteur et montrent le format
-  (MKV, MP4…), comme sur Apple, et **Signaler un problème…** : un rapport de lecture sans adresse, identifiant
-  ni titre, à partager ou envoyer dans un ticket GitHub. Les fiches des films et séries indiquent le format
-  qu'envoie le fournisseur.
-- **Lecteur du téléphone** : ses propres commandes, avec des gestes : un toucher les affiche, deux touchers sur un
-  côté sautent 10 secondes (les touchers s'additionnent), un doigt posé lit en 2×, des glissements règlent la
-  luminosité et le volume, un pincement remplit l'écran, un verrou ; Sous-titres, Audio, Vitesse et Format d'image
-  dans des volets ; **À suivre** à la fin d'un épisode ; sur une chaîne en direct, une liste **Chaînes** avec ce qui
-  passe.
-- **Replay**, quand le fournisseur garde une archive : **Lire le replay** sur un programme passé du guide, **Depuis
-  le début** sur celui en cours (guide et lecteur), Retour au direct ; une chaîne en direct mise en pause plus de
-  10 secondes reprend là où elle a été arrêtée. Une archive Xtream est demandée à l'heure du serveur.
-- **Données** : les affiches, les vignettes et les pages des films et séries restent sur l'appareil, comme sur
-  Apple : elles s'affichent tout de suite au lancement suivant, et les pages s'ouvrent même quand le fournisseur
-  ne répond pas.
-- **Synchroniser sur ce réseau** (Réglages, désactivé tant qu'on ne l'active pas) : tant qu'Ondo est ouvert, les
-  appareils Android d'un réseau domestique gardent les mêmes playlists, les profils avec leur Ma liste, leurs
-  collections, leur progression, l'ordre des rangées, les présélections et les catégories masquées, le jeton TMDb et
-  les clés des services de sous-titres, et iPhone, iPad et Mac se synchronisent avec eux ; directement entre les
-  appareils, vers des adresses locales
-  uniquement, rien ne passe par internet ([docs/SYNC.fr.md](docs/SYNC.fr.md)).
-- **TMDb**, avec votre propre jeton (Réglages → TMDb, vérifié auprès de TMDb à l'enregistrement, transmis par la
-  synchronisation) : une rangée Tendances sur l'accueil, les dates de sortie et les votes du carrousel de l'accueil,
-  l'image de fond de TMDb quand celle du
-  fournisseur manque ou ne se charge pas, la bande-annonce de TMDb (d'abord dans la langue de l'app) quand le
-  fournisseur n'en donne pas, le résumé de TMDb dans la langue de l'app à la place de celui du fournisseur (en anglais
-  seulement quand le fournisseur n'en donne aucun), le nombre de votes à côté de la note et les photos du casting sur la fiche d'un titre
-  (pour une série, le casting de toutes ses saisons et ses créateurs), l'image et le nom donnés par TMDb aux
-  épisodes que le fournisseur laisse sans image ni titre, les personnes que TMDb connaît dans la recherche, et tous les titres de la playlist sur la page d'un acteur ou d'un
-  réalisateur. Les réponses de TMDb sont gardées sur l'appareil (30 jours, 7 pour un titre que TMDb ne connaît pas) :
-  les fiches les affichent tout de suite, même hors ligne, et les personnes de ces titres se trouvent dans la
-  recherche et sur leur page sans réseau. Une image du fournisseur qui ne mène nulle part n'est pas réessayée
-  pendant 7 jours.
-  Triée par note, une grille place d'abord la note TMDb, pondérée par son nombre de votes (un 9,8 donné par quatre
-  votes ne passe pas en tête), puis les titres sans note TMDb, selon la note du fournisseur ; elle demande à TMDb en
-  arrière-plan jusqu'à 100 de ses titres jamais demandés, et se retrie deux fois, pas à chaque réponse. Sans jeton,
-  la note du fournisseur.
-- **Réglages** : playlists, catégories adultes masquées par défaut, langues et catégories, langue de
-  l'app, mise à jour automatique des prix, mémoire tampon du lecteur, jeton TMDb ; un écran d'accueil pour ajouter la première playlist
-  (Ondo n'embarque ni chaîne ni démo).
-- **Android TV / Google TV** : Ondo dans le lanceur de la TV avec sa bannière, chaque écran à la télécommande
-  (une sélection bien visible, qui revient sur la carte que vous avez quittée, des mises en page qui restent à
-  l'écart des bords de l'écran) ; un lecteur dessiné pour la télécommande : de grands boutons, une barre de
-  progression pour se déplacer dans la vidéo, des panneaux Sous-titres et Audio qui listent les pistes par langue (Audio indique si le son multicanal part tel quel vers l'ampli ou est décodé par la TV),
-  Vitesse et Plus ; OK met en pause, Gauche et Droite reculent et avancent de 10 secondes quand le flux le permet
-  (sinon elles affichent les commandes), Haut et Bas, CH+ / CH−, les chiffres et la chaîne précédente changent de
-  chaîne ; un panneau Chaînes avec ce qui passe, Depuis le début, À suivre à la fin d'un épisode ; un film à sa
-  propre fréquence d'image quand la TV est réglée pour l'adapter au contenu (Android 12 et plus) ; maintenez OK
-  sur une chaîne pour l'ajouter à Ma liste ; Aide, Avec la télécommande. Les règles de
-  confidentialité et la page d'aide s'ouvrent dans l'app.
-- Sous-titres → Rechercher en ligne… pour les films et les épisodes, avec votre propre clé d'API OpenSubtitles,
-  SubDL ou SubSource (vérifiée auprès du service à l'enregistrement, synchronisée avec vos autres appareils comme le jeton TMDb) ou Addic7ed ; une piste
-  de sous-titres que l'appareil ne peut pas afficher est listée avec la raison.
-- À venir : Chromecast, téléchargements, un second moteur (libVLC). Détails : [docs/ANDROID.fr.md](docs/ANDROID.fr.md).
 
 ## Langues
 

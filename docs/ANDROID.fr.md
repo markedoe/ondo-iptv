@@ -417,6 +417,9 @@ libres, chaînes inventées, adresses `example.com`) :
   (`PlayStoreScreenshots.LOCALES` : les sept langues de l'app ; `es-419` reprend celles d'`es-ES`). Les textes du
   catalogue de démonstration (résumés, guide, nom de la playlist) existent dans les sept langues
   (`fixtures/showcase/tools`) ; titres, noms de chaînes et catégories sont ceux du fournisseur et ne changent pas.
+- **Les images du guide d'utilisation** (`GuideScreenshots`, anglais et français, dans
+  `android/app/src/test/snapshots/guide/`) : les écrans de réglages avec des catégories et des appareils inventés, montrés
+  par `README.md` et `README.fr.md`, comparés comme les autres.
 - **Captures de référence**, en demi-taille, versionnées dans `android/app/src/test/snapshots/` : les écrans du store
   de la TV (anglais et français) et du téléphone (anglais), et les onglets de la TV tels que la télécommande les laisse
   (`TvScreenshots` : Films avec une rangée sélectionnée, le parcours onglet → Bas → Bas sur Films et sur Séries

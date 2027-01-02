@@ -364,6 +364,8 @@ channels, `example.com` addresses):
   the app's seven languages; `es-419` shows the `es-ES` ones). The demo catalogue's texts (summaries, guide, playlist
   name) exist in the seven languages (`fixtures/showcase/tools`); titles, channel names and categories are the
   provider's and stay as they are.
+- **The user guide's pictures** (`GuideScreenshots`, English and French, in `android/app/src/test/snapshots/guide/`): the
+  settings screens with made up categories and devices, shown by `README.md` and `README.fr.md`, compared like the others.
 - **Reference screenshots**, half size, committed in `android/app/src/test/snapshots/`: the TV's (English and French)
   and the phone's (English) store screens, and the TV's tab pages as the remote leaves them (`TvScreenshots`: Movies
   with a row focused, the path tab → Down → Down on Movies and on Series (`movies-tab-focused`, `movies-down-1`,
