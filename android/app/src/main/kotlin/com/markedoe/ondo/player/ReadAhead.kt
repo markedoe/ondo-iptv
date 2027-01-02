@@ -642,7 +642,9 @@ internal class ReadAhead(
             went = true
         }
         // With a card, its pieces need some of the memory to come back through.
-        val capacity = limit().toLong() * ReservePiece.SIZE / if (onCard > 0) 2 else 1
+        // What there is, not what was hoped for: a device short of memory gives no more, and what is behind must make room.
+        val own = (memoryPieces() - openings.sumOf { it.size }).coerceAtLeast(0)
+        val capacity = own.toLong() * ReservePiece.SIZE / if (onCard > 0) 2 else 1
         val keep = ReadAheadRules.behindBytes(capacity, bufferBytes, filmRate)
         while (pieces.size > 1 && pieces.first().end <= wanted - keep) {
             val gone = pieces.removeFirst()

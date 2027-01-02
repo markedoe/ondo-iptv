@@ -207,6 +207,37 @@ class ReadAheadTest {
         source.close()
     }
 
+    /** All it has is behind the picture, and the device gives no more: what is behind makes room, or the film stops for good. */
+    @Test
+    fun aDeviceShortOfMemoryAtTheWrongMomentPlaysOn() {
+        store.memory = 96L * MB
+        server.length = 96L * MB
+        server.bytesPerMs = 40 * 1024
+        ahead.film(address)
+        val source = opened()
+        val second = 512L * 1024
+        fun tick() = ahead.playing(server.length * 1_000 / second, 0)
+        // The player takes everything as it comes: nothing is ahead.
+        for (megabyte in 0 until 16L) {
+            plays(source, megabyte * MB, MB.toLong())
+            tick()
+        }
+        store.pressure = Pressure.SHORT
+        val at = java.util.concurrent.atomic.AtomicLong(16)
+        val player = thread(isDaemon = true) {
+            runCatching {
+                while (at.get() < 48) {
+                    plays(source, at.get() * MB, MB.toLong())
+                    tick()
+                    at.incrementAndGet()
+                }
+            }
+        }
+        player.join(15_000)
+        assertEquals("the film goes on", 48L, at.get())
+        source.close()
+    }
+
     @Test
     fun aJumpDuringACutIsServedFromTheReserveOrAsksAtOnce() {
         server.lifeMs = 100
