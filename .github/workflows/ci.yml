@@ -246,7 +246,7 @@ jobs:
             -derivedDataPath build/release-macos \
             -clonedSourcePackagesDirPath build/spm \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-      - name: The App Store edition has no Live diagnostics
+      - name: The App Store edition has no Live diagnostics and no demo catalogue
         # What the two builds above really hold, after the reading of the code by check_app_store.py: neither the code of
         # Live diagnostics, nor its texts, nor its relay's key (docs/DIAGNOSTICS.md). Before the TestFlight edition takes the same folder.
         if: success() || failure()
@@ -259,6 +259,9 @@ jobs:
             texts=$(find "$app" -name 'Diagnostics.strings*')
             if [ -n "$texts" ]; then
               echo "::error::The App Store edition holds the texts of Live diagnostics: $texts"; exit 1
+            fi
+            if [ -n "$(find "$app" -name 'showcase' -o -name 'catalogue.json' -o -name 'm-sintel-*')" ]; then
+              echo "::error::The App Store edition holds the screenshots' catalogue (fixtures/showcase)"; exit 1
             fi
           done
       - name: Build for iOS Simulator (Release, TestFlight edition)

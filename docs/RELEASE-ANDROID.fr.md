@@ -344,8 +344,9 @@ description nomme Android TV, comme Google le demande.
 - La fiche dit clairement qu'Ondo **ne fournit aucun contenu** et ne vend pas d'abonnement (déjà dans les
   descriptions et sur l'écran d'accueil de l'app). N'employez aucun terme laissant penser à des chaînes ou
   films « gratuits » : c'est la principale cause de refus des lecteurs IPTV.
-- Aucune capture ne montre de logo de chaîne, d'affiche de film ou de marque réelle : les captures
-  utilisent le catalogue fictif des tests.
+- Les captures ne montrent que ce que nous avons le droit de montrer : des films libres avec leurs images, utilisées
+  sous leur licence (`fixtures/showcase/CREDITS.md`), et des chaînes fictives. Aucune ne montre l'affiche ou la marque
+  d'un autre film ou d'une autre chaîne.
 - `targetSdk` = 36 : c'est le minimum demandé par Google Play pour les nouvelles apps et mises à jour
   depuis le 31/08/2026. Sur les grands écrans (≥ 600 dp), Android 16 ignore les verrouillages
   d'orientation : Ondo n'en utilise aucun.

@@ -1,6 +1,7 @@
 import XCTest
 
 /// Captures the App Store screenshots (run by the "App Store screenshots" workflow only).
+/// Every one shows titles with their real pictures: the open films of `fixtures/showcase` (`-uitest-open-films`).
 /// The language comes from `SCREENSHOT_LANG` (set with `TEST_RUNNER_SCREENSHOT_LANG`).
 final class AppStoreScreenshots: XCTestCase {
     private var app: XCUIApplication!
@@ -12,7 +13,7 @@ final class AppStoreScreenshots: XCTestCase {
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
     }
 
-    private func launch(_ extra: [String] = []) {
+    private func launch(_ extra: [String] = ["-uitest-open-films"]) {
         let language = ProcessInfo.processInfo.environment["SCREENSHOT_LANG"] ?? "en"
         let locale = language == "fr" ? "fr_FR" : "en_US"
         app.launchArguments = ["-uitest-reset", "-uitest-fixture", "-uitest-showcase"] + extra
@@ -54,73 +55,35 @@ final class AppStoreScreenshots: XCTestCase {
         sleep(2)
     }
 
-    /// Order of the listing: movies and series first, live TV after.
+    /// Names in the order of the listing. Live TV, its guide and the player are not shown: they hold no title's picture.
     func testScreenshots() {
         launch()
         let navigation = isPad ? app.collectionViews.firstMatch : app.tabBars.firstMatch
-        // The first launch on a fresh simulator is the slow one (see testMultiviewScreenshot).
+        // The first launch on a fresh simulator is the slow one (see testMultiviewPlays).
         XCTAssertTrue(navigation.waitForExistence(timeout: 120), "main interface")
         XCTAssertTrue(app.buttons["heroPlay"].waitForExistence(timeout: 15), "home carousel")
         sleep(6)
         capture("01-home")
 
-        // A movie page.
+        // The movies, then a movie's page.
         open(section: 1, sidebarIndex: 1)
         openAllCategory()
-        let movie = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Northern Lights'")).firstMatch
-        if movie.waitForExistence(timeout: 10) {
-            movie.tap()
-            sleep(3)
-        }
+        sleep(2)
+        capture("04-movies")
+        let movie = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sintel'")).firstMatch
+        XCTAssertTrue(movie.waitForExistence(timeout: 10), "the movie")
+        movie.tap()
+        sleep(3)
         capture("02-movie")
 
         // A series with its seasons and episodes.
         open(section: 2, sidebarIndex: 2)
         openAllCategory()
-        let show = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor Lights'")).firstMatch
-        if show.waitForExistence(timeout: 10) {
-            show.tap()
-            sleep(3)
-            capture("03-series")
-        }
-
-        // Live TV: channels with what is on now. On iPhone it opens on My List over the categories: Back, then All.
-        open(section: 3, sidebarIndex: 3)
-        if !isPad {
-            let back = app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Live TV' OR label == 'TV en direct'")).firstMatch
-            if back.waitForExistence(timeout: 5) { back.tap() }
-        }
-        openAllCategory()
-        capture("04-channels")
-
-        // Player with its guide: restart, replay, reminders.
-        let firstChannel = app.staticTexts["Ondo News"].firstMatch
-        if firstChannel.waitForExistence(timeout: 10) {
-            firstChannel.tap()
-            sleep(6)
-            let guide = app.buttons["playerGuide"]
-            if guide.waitForExistence(timeout: 5) {
-                guide.tap()
-                sleep(2)
-            }
-            capture("05-player-guide")
-            let close = app.buttons["panelClose"]
-            if close.exists { close.tap() }
-            app.buttons["playerClose"].tap()
-            sleep(2)
-        }
-
-        // TV guide grid (iPhone: from the Live TV toolbar).
-        if isPad {
-            open(section: 0, sidebarIndex: 4)
-        } else {
-            let back = app.navigationBars.buttons.element(boundBy: 0)
-            if back.exists { back.tap() }
-            let guideLink = app.buttons.matching(NSPredicate(format: "label == 'TV Guide' OR label == 'Guide TV'")).firstMatch
-            if guideLink.waitForExistence(timeout: 5) { guideLink.tap() }
-        }
+        let show = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pepper & Carrot'")).firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 10), "the series")
+        show.tap()
         sleep(3)
-        capture("06-tv-guide")
+        capture("03-series")
     }
 
     /// The review screenshot of the In-App Purchases (App Store Connect asks one for each tip): Settings → Leave a tip
@@ -143,7 +106,8 @@ final class AppStoreScreenshots: XCTestCase {
         capture("iap-review-tips")
     }
 
-    func testMultiviewScreenshot() throws {
+    /// Not in the listing: the iPad's multiview opens, and its four channels play.
+    func testMultiviewPlays() throws {
         try XCTSkipUnless(isPad, "multiview is an iPad / Mac feature")
         launch(["-uitest-multiview"])
         // The multiview opens once the showcase is set up (UITestFixture.decorate: the guide, then the showcase's
@@ -155,8 +119,5 @@ final class AppStoreScreenshots: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 60) {
             (0..<4).allSatisfy { !tiles.element(boundBy: $0).activityIndicators.firstMatch.exists }
         }, "every channel playing")
-        // Their first pictures drawn once playing.
-        sleep(2)
-        capture("07-multiview")
     }
 }
