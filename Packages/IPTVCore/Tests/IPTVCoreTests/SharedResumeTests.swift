@@ -42,6 +42,11 @@ final class SharedResumeTests: XCTestCase {
             )
             XCTAssertEqual(source, test.source, test.name)
             XCTAssertEqual(source.map { SharedResume.start(others[$0].position) }, test.start, test.name)
+            // The length read by the player: the same place, offered.
+            let elsewhere = SharedResume.Elsewhere(
+                ownWatchedAt: test.own.map { Date(timeIntervalSince1970: $0) }, ownPosition: test.ownPosition, others: others
+            )
+            XCTAssertEqual(SharedResume.offer(length: test.length, elsewhere), test.start, test.name)
         }
     }
 

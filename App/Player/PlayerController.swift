@@ -42,6 +42,11 @@ final class PlayerController: NSObject {
     /// Set by the engines' clocks, and by a change of source (PlayerController+Recovery), which keeps the film's place.
     var currentTime: Double = 0
     private(set) var duration: Double = 0
+    /// Where another version of the film was left, offered over the picture (PlayerController+ResumeOffer).
+    var resumeOffer: Double?
+    @ObservationIgnored var resumeOfferTask: Task<Void, Never>?
+    /// The other versions' places, for the film `itemID`, until its length is read.
+    @ObservationIgnored var elsewhere: (itemID: String, places: SharedResume.Elsewhere)?
     /// Set by the engines' observers, and by the freeze watch for VLC (PlayerController+Health).
     var isBuffering = false
     private(set) var audioTracks: [MediaTrack] = []
@@ -337,6 +342,7 @@ final class PlayerController: NSObject {
     func load(_ item: PlaybackItem, keepsSources: Bool = false) {
         reportProgress(force: true)
         self.item = item
+        if !keepsSources { closeResumeOffer() }
         creditsStart = nil
         vlcChaptersRead = false
         #if canImport(VLCKitSPM)
@@ -479,6 +485,7 @@ final class PlayerController: NSObject {
             let seconds = playerItem.duration.seconds
             duration = seconds.isFinite ? seconds : 0
             seekToPendingStart(playerItem)
+            offerResume(length: duration)
             updateNowPlaying()
             Task {
                 await loadTracks(for: playerItem)
@@ -823,6 +830,8 @@ extension PlayerController {
         sleepTask?.cancel()
         healthTask?.cancel()
         stopRecovery()
+        closeResumeOffer()
+        elsewhere = nil
         sleepTimerEnd = nil
         emptyPlayer()
         stopVLC()
@@ -902,7 +911,10 @@ extension PlayerController {
         }
         if let playerItem = player.currentItem {
             let total = playerItem.duration.seconds
-            if total.isFinite && total > 0 && total != duration { duration = total }
+            if total.isFinite && total > 0 && total != duration {
+                duration = total
+                offerResume(length: total)
+            }
             // Only true live streams (indefinite duration) have a DVR window; a file served as a channel does not.
             if isLive && playerItem.duration.isIndefinite {
                 updateLiveWindow(playerItem)
@@ -1393,7 +1405,10 @@ extension PlayerController {
         currentTime = current
         vlcTimeToldAt = clock
         updateSubtitleLine()
-        if total > 0 && total != duration { duration = total }
+        if total > 0 && total != duration {
+            duration = total
+            offerResume(length: total)
+        }
         if state == .loading { state = .playing }
         readVLCCreditsStart()
         reportProgress(force: false)

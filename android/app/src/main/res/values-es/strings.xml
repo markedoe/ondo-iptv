@@ -9,6 +9,7 @@
     <string name="see_all">Ver todo</string>
     <string name="play">Reproducir</string>
     <string name="resume">Reanudar</string>
+    <string name="resume_offer">¿Reanudar en %1$s? Estabas viendo otra versión de esta película.</string>
     <string name="my_list">Mi lista</string>
     <string name="more_info">Más información</string>
     <string name="in_my_list">En Mi lista</string>

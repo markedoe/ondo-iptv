@@ -20363,6 +20363,46 @@
         }
       }
     },
+    "Resume at %@? You were watching another version of this film.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre à %@ ? Vous regardiez une autre version de ce film."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reanudar en %@? Estabas viendo otra versión de esta película."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar em %@? Você estava assistindo a outra versão deste filme."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要从 %@ 继续播放吗？你之前看的是此影片的另一个版本。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد الاستئناف من %@؟ كنت تشاهد نسخة أخرى من هذا الفيلم."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ से जारी रखें? आप इस फ़िल्म का दूसरा संस्करण देख रहे थे।"
+          }
+        }
+      }
+    },
     "Resume Download": {
       "localizations": {
         "fr": {

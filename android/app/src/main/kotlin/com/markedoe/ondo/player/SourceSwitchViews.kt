@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -122,6 +123,27 @@ fun SlowSourceCard(television: Boolean, onTryAgain: () -> Unit, onKeepTrying: ()
     )
 
 /**
+ * The place another version of the film was left at, offered once this one's length is known to be the same
+ * (docs/VERSIONS.md): Resume there, or Not now. The film plays on meanwhile, and the offer goes by itself. On a TV,
+ * Resume has the focus and Back says Not now.
+ */
+@Composable
+fun ResumeOfferCard(positionMs: Long, television: Boolean, onResume: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) =
+    QuestionCard(
+        stringResource(R.string.resume_offer, time(positionMs, LocalConfiguration.current.locales[0])),
+        action = stringResource(R.string.resume),
+        actionTag = "resumeAccept",
+        television = television,
+        onAction = onResume,
+        onKeepTrying = onNotNow,
+        modifier = modifier,
+        decline = stringResource(R.string.not_now),
+        declineTag = "resumeNotNow",
+        tag = "resumeOffer",
+        actionFirst = true,
+    )
+
+/**
  * A question and its two answers, side by side, or one under the other where they do not fit (a long language, a large
  * text). On a TV they are the pages' own buttons: only the one with the focus is white. On a phone the card scrolls when
  * the screen is too low for it, and is wider with a larger text.
@@ -136,6 +158,11 @@ private fun QuestionCard(
     onAction: () -> Unit,
     onKeepTrying: () -> Unit,
     modifier: Modifier,
+    decline: String = stringResource(R.string.keep_trying),
+    declineTag: String = "switchKeepTrying",
+    tag: String = "switchPrompt",
+    /** On a TV, [action] has the focus; else [decline], and the problem report shows beside them. */
+    actionFirst: Boolean = false,
 ) {
     val keepFocus = remember { FocusRequester() }
     val width = if (television) 480.dp else 480.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
@@ -145,26 +172,26 @@ private fun QuestionCard(
             .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
             .then(if (television) Modifier else Modifier.verticalScroll(rememberScrollState()))
             .padding(16.dp)
-            .testTag("switchPrompt"),
+            .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text,
             color = Color.White,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("switchPromptText"),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("${tag}Text"),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (television) {
                 OndoTvTheme {
-                    TvActionButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) {
+                    TvActionButton(onClick = onAction, modifier = (if (actionFirst) Modifier.focusRequester(keepFocus) else Modifier).testTag(actionTag)) {
                         androidx.tv.material3.Text(action)
                     }
-                    TvActionButton(onClick = onKeepTrying, modifier = Modifier.focusRequester(keepFocus).testTag("switchKeepTrying")) {
-                        androidx.tv.material3.Text(stringResource(R.string.keep_trying))
+                    TvActionButton(onClick = onKeepTrying, modifier = (if (actionFirst) Modifier else Modifier.focusRequester(keepFocus)).testTag(declineTag)) {
+                        androidx.tv.material3.Text(decline)
                     }
                     // On a TV no controls show under the question.
-                    LocalPlaybackReport.current?.let { report ->
+                    LocalPlaybackReport.current?.takeIf { !actionFirst }?.let { report ->
                         TvActionButton(onClick = report, modifier = Modifier.testTag("reportPlayback")) {
                             androidx.tv.material3.Text(stringResource(R.string.report_playback))
                         }
@@ -176,8 +203,8 @@ private fun QuestionCard(
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                     modifier = Modifier.testTag(actionTag),
                 ) { Text(action) }
-                OutlinedButton(onClick = onKeepTrying, modifier = Modifier.testTag("switchKeepTrying")) {
-                    Text(stringResource(R.string.keep_trying), color = Color.White)
+                OutlinedButton(onClick = onKeepTrying, modifier = Modifier.testTag(declineTag)) {
+                    Text(decline, color = Color.White)
                 }
             }
         }

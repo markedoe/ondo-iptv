@@ -289,6 +289,7 @@ extension PlayerController {
     /// The sleep timer's time is up: a question goes (nobody is there to answer), and may come again with the next
     /// evidence once the viewer is back.
     func withdrawQuestion() {
+        closeResumeOffer()
         guard sources.asks else { return }
         sources.withdraw()
         recovery?.questionWithdrawn()
@@ -302,6 +303,7 @@ extension PlayerController {
 
     /// The TV plays the film now: a question, or the way back from a change, would start this player beside it.
     func castingStarted() {
+        closeResumeOffer()
         guard !isFailed else { return }
         sources.withdraw()
         sources.dismissNotice()
@@ -418,7 +420,11 @@ extension PlayerController {
 
     /// The question, not over the error; a slow source is asked about even with no other one to offer.
     private func askAboutSource() {
-        if !isFailed, !isCasting { sources.offer(slow: recovery?.asksSlow == true) }
+        if !isFailed, !isCasting {
+            sources.offer(slow: recovery?.asksSlow == true)
+            // One question at a time: a source that stops comes first.
+            if sources.asks { closeResumeOffer() }
+        }
     }
 
     /// A film or an episode: what has other sources to ask about, with or without automatic reconnection.

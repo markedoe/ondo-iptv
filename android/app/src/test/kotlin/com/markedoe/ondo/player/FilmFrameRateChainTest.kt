@@ -82,7 +82,7 @@ class FilmFrameRateChainTest {
     private fun servedSlowly(file: String) = served(file).also { it.bytesPerMs = 100 }
 
     /** Reads its stream, always ready; the pictures' one says their format as a decoder does. */
-    private class Decoder(private val type: Int, private val told: (Format) -> Unit) : BaseRenderer(type) {
+    internal class Decoder(private val type: Int, private val told: (Format) -> Unit) : BaseRenderer(type) {
         override fun getName() = "Decoder$type"
         override fun supportsFormat(format: Format): Int =
             RendererCapabilities.create(if (MimeTypes.getTrackType(format.sampleMimeType) == type) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_TYPE)
@@ -111,7 +111,7 @@ class FilmFrameRateChainTest {
         }
     }
 
-    private class Decoders : RenderersFactory {
+    internal class Decoders : RenderersFactory {
         override fun createRenderers(
             eventHandler: Handler,
             videoRendererEventListener: VideoRendererEventListener,

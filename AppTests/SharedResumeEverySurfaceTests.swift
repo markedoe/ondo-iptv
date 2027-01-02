@@ -149,6 +149,74 @@ final class SharedResumeEverySurfaceTests: XCTestCase {
         }
     }
 
+    /// What `play` opened, its session ended by the caller.
+    private func session(in model: AppModel, _ play: () -> Void) async throws -> PlaybackSession {
+        play()
+        for _ in 0..<200 where model.playbackRequest == nil { try await Task.sleep(for: .milliseconds(10)) }
+        return try XCTUnwrap(model.playbackRequest)
+    }
+
+    /// Before, a version of unknown length said Play and started at its beginning, and nothing told that another one had been
+    /// left further on. The player now gets the other places, and offers one once it has read the length: never by itself.
+    func testAVersionOfUnknownLengthOffersTheOtherPlaceOnceItsLengthIsRead() async throws {
+        let model = try await model()
+        let uhd = model.content.movies[0], hd = model.content.movies[1]
+        try watch(uhd, 3_600, of: 6_000, in: model)
+
+        let fromStart = try await session(in: model) { model.play(hd, fromStart: true) }
+        XCTAssertNil(fromStart.controller.elsewhere, "From Start")
+        model.endSession(fromStart)
+
+        let playing = try await session(in: model) { model.play(hd) }
+        let player = playing.controller
+        XCTAssertNil(playing.current?.startPosition, "never by itself")
+        player.load(try XCTUnwrap(playing.current))
+        XCTAssertNil(player.resumeOffer, "its length not read yet")
+        player.offerResume(length: 6_020)
+        XCTAssertEqual(player.resumeOffer, 3_590)
+        XCTAssertEqual(player.currentTime, 0, "nothing moved")
+        player.resumeElsewhere()
+        XCTAssertNil(player.resumeOffer)
+        XCTAssertEqual(player.currentTime, 3_590)
+        player.offerResume(length: 6_020)
+        XCTAssertNil(player.resumeOffer, "offered once")
+        model.endSession(playing)
+    }
+
+    /// Another cut offers nothing; a question about the source takes the offer's place; another title does not inherit it.
+    func testTheOfferGoesWithAnotherLengthAQuestionOrAnotherTitle() throws {
+        let playlist = UUID()
+        func film(_ id: String) -> PlaybackItem {
+            PlaybackItem(reference: MediaReference(playlistID: playlist, type: .movie, itemID: id), title: "Copper Valley",
+                         streamURL: URL(string: "http://127.0.0.1:9/\(id).mp4")!, isLive: false)
+        }
+        let player = PlayerController()
+        defer { player.stop() }
+        let places = SharedResume.Elsewhere(ownWatchedAt: nil, ownPosition: nil, others: [
+            SharedResume.Watched(position: 3_600, length: 6_000, watchedAt: Date(), resumable: true),
+        ])
+        func ready(_ length: Double) {
+            player.load(film("hd"))
+            player.elsewhere = (film("hd").id, places)
+            player.offerResume(length: length)
+        }
+        ready(5_760)
+        XCTAssertNil(player.resumeOffer, "4% shorter")
+        ready(6_020)
+        XCTAssertEqual(player.resumeOffer, 3_590)
+        player.closeResumeOffer()
+        XCTAssertEqual(player.currentTime, 0, "Not Now")
+        ready(6_020)
+        player.withdrawQuestion()
+        XCTAssertNil(player.resumeOffer, "the sleep timer")
+        ready(6_020)
+        player.elsewhere = (film("hd").id, places)
+        player.load(film("other"))
+        XCTAssertNil(player.resumeOffer)
+        player.offerResume(length: 6_020)
+        XCTAssertNil(player.resumeOffer, "another title")
+    }
+
     func testAWatchedFilmAnotherProfileAndAHiddenVersionGiveNoPlace() async throws {
         let model = try await model()
         let uhd = model.content.movies[0], hd = model.content.movies[1]

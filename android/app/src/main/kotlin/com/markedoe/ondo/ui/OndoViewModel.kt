@@ -1224,8 +1224,11 @@ class OndoViewModel(
         current.content.movies.firstOrNull { it.id == id }?.let { movie ->
             val films = UiMappers.filmsIfReady(current)
             // Where another version of the same length was left, when this one has nothing newer (docs/VERSIONS.md).
-            val shared = if (fromStart) null else UiMappers.sharedResume(current, movie, UiMappers.visibleVersions(current, movie, films))
-            emit(repository.playRequest(movie, fromStart, films.versions(movie), shared))
+            val visible = UiMappers.visibleVersions(current, movie, films)
+            val shared = if (fromStart) null else UiMappers.sharedResume(current, movie, visible)
+            // None: this version's length may not be known yet. The player reads it, and offers the place then.
+            val elsewhere = if (fromStart || shared != null) null else UiMappers.placesElsewhere(current, movie, visible)
+            emit(repository.playRequest(movie, fromStart, films.versions(movie), shared)?.copy(elsewhere = elsewhere))
         }
     }
 

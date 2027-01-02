@@ -264,6 +264,8 @@ struct PlayerView: View {
                 } else {
                     SwitchPromptCard(question: question, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
                 }
+            } else if let place = controller.resumeOffer, !failed {
+                ResumeOfferCard(place: place, onResume: { controller.resumeElsewhere() }, onNotNow: { controller.closeResumeOffer() })
             }
         }
         .padding(.top, controlsVisible ? 70 : 16)

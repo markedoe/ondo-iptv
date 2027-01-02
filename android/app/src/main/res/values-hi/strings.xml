@@ -9,6 +9,7 @@
     <string name="see_all">सभी देखें</string>
     <string name="play">चलाएँ</string>
     <string name="resume">जारी रखें</string>
+    <string name="resume_offer">%1$s से जारी रखें? आप इस फ़िल्म का दूसरा संस्करण देख रहे थे।</string>
     <string name="my_list">मेरी सूची</string>
     <string name="more_info">ज़्यादा जानकारी</string>
     <string name="in_my_list">मेरी सूची में</string>

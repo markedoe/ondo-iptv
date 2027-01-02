@@ -27,6 +27,7 @@ import com.markedoe.ondo.core.playback.AlternateSource
 import com.markedoe.ondo.player.PlaySource
 import com.markedoe.ondo.player.RecoveryNotice
 import com.markedoe.ondo.player.RecoveryPill
+import com.markedoe.ondo.player.ResumeOfferCard
 import com.markedoe.ondo.player.SlowSourceCard
 import com.markedoe.ondo.player.SourceSwitch
 import com.markedoe.ondo.player.SwitchNoticeCard
@@ -41,7 +42,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Reference screenshots of what the player says about a source: the question about another one (not responding, too
- * slow), the question about a slow one with no other to offer, the "Slow source" line and the "Switched" notice. On a TV
+ * slow), the question about a slow one with no other to offer, the "Slow source" line the "Switched" notice and the
+ * place of another version offered. On a TV
  * and on a phone, in English, French and Arabic (right to left), and on the phone with the text at 200 % too. Each is
  * where the player puts it, over a plain picture.
  */
@@ -59,6 +61,7 @@ class SourceQuestionScreenshots {
         SLOW_ALONE("question-slow"),
         SLOW_LINE("slow-source-line"),
         SWITCHED("switched-notice"),
+        RESUME("resume-offer"),
     }
 
     private val hd = PlaySource("hd", "HD · 1080p", listOf("http://example.com/hd.mkv"), AlternateSource.Kind.QUALITY)
@@ -79,6 +82,7 @@ class SourceQuestionScreenshots {
                                 Scene.SLOW_WITH_ANOTHER -> SwitchPromptCard(hd, television, onSwitch = {}, onKeepTrying = {}, modifier = question, slow = true)
                                 Scene.SLOW_ALONE -> SlowSourceCard(television, onTryAgain = {}, onKeepTrying = {}, modifier = question)
                                 Scene.SLOW_LINE -> RecoveryPill(RecoveryNotice.SlowSource, Modifier.align(Alignment.TopCenter).padding(16.dp))
+                                Scene.RESUME -> ResumeOfferCard(4_310_000, television, onResume = {}, onNotNow = {}, modifier = question)
                                 Scene.SWITCHED -> SwitchNoticeCard(
                                     SourceSwitch(0, "4K · 2160p", hd.label, SourceSwitch.Reason.NOT_RESPONDING),
                                     television = television,

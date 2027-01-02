@@ -135,6 +135,7 @@ import com.markedoe.ondo.core.model.Channel
 import com.markedoe.ondo.core.model.Episode
 import com.markedoe.ondo.core.model.Series
 import com.markedoe.ondo.core.net.DEFAULT_IPTV_USER_AGENT
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.playback.CreditsChapter
 import com.markedoe.ondo.core.playback.MediaChapter
 import com.markedoe.ondo.core.playback.MediaFormat
@@ -233,7 +234,7 @@ class PlayerActivity : ComponentActivity() {
         "positionMs" to (recovery?.takeUnless { it.isPlaying }?.resumeMs ?: player?.currentPosition),
         "state" to player?.let { Word(PlayerDiagnostics.stateName(it.playbackState)) },
         "playWhenReady" to player?.playWhenReady,
-        "shown" to Word(if (errorMessage != null) "error" else if (switching.asks) "question" else "player"),
+        "shown" to Word(if (errorMessage != null) "error" else if (questionShown) "question" else "player"),
     )
 
     /** Whether Live diagnostics listens to this player (tests). */
@@ -273,13 +274,27 @@ class PlayerActivity : ComponentActivity() {
     private var sourcesJob: Job? = null
     private var switchNoticeJob: Job? = null
 
+    /** Where another version of the film was left, offered on screen, in milliseconds ([offerResume]). */
+    private var resumeOffer by mutableStateOf<Long?>(null)
+    private var resumeOfferJob: Job? = null
+
+    /** The other versions' places, until this film's length was read and compared with theirs. */
+    private var elsewhere: SharedResume.Elsewhere? = null
+
+    /** A question waits for the viewer's answer: another source, or another version's place. */
+    private val questionShown: Boolean get() = switching.asks || resumeOffer != null
+
     /** On a TV, the remote went up to the notice of a change of source: its Back to the previous version has the focus. */
     private var switchNoticeFocused by mutableStateOf(false)
 
-    /** On a TV, Back answers "Keep trying" to the question about another source, and closes the notice of a change. */
+    /** On a TV, Back answers "Keep trying" to the question about another source, "Not now" to a place offered, and closes the notice of a change. */
     private val closeSwitchOnBack: OnBackPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (switching.asks) switching.keepTrying() else closeSwitchNotice()
+            when {
+                switching.asks -> switching.keepTrying()
+                resumeOffer != null -> closeResumeOffer()
+                else -> closeSwitchNotice()
+            }
         }
     }
 
@@ -554,6 +569,7 @@ class PlayerActivity : ComponentActivity() {
     internal fun sleepTimeUp() {
         player?.pause()
         switching.withdraw()
+        closeResumeOffer()
         // Asked again if the source is still slow once the viewer is back; not by a lookup still under way.
         recovery?.questionWithdrawn()
         showControls()
@@ -796,7 +812,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                     // Not over the Episodes row, which offers the next episode too.
                     // Nor under the question about another source, which has the remote.
-                    upNext?.takeIf { !controls.episodesShown && !switching.asks && !controls.locked }?.let { offer ->
+                    upNext?.takeIf { !controls.episodesShown && !questionShown && !controls.locked }?.let { offer ->
                         UpNextCard(
                             offer,
                             television = television,
@@ -880,7 +896,17 @@ class PlayerActivity : ComponentActivity() {
                     val slow = switching.tooSlow && answerable
                     val changed = switching.notice?.takeIf { answerable && !controls.shown }
                     // On a TV, Back answers the question (Keep trying) or closes the notice.
-                    LaunchedEffect(asked, slow, changed) { closeSwitchOnBack.isEnabled = television && (asked != null || slow || changed != null) }
+                    val resumeAt = resumeOffer?.takeIf { answerable && asked == null && !slow }
+                    LaunchedEffect(asked, slow, changed, resumeAt) { closeSwitchOnBack.isEnabled = television && (asked != null || slow || changed != null || resumeAt != null) }
+                    resumeAt?.let {
+                        ResumeOfferCard(
+                            it,
+                            television = television,
+                            onResume = ::resumeElsewhere,
+                            onNotNow = ::closeResumeOffer,
+                            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).then(safeArea).padding(start = 24.dp, end = 24.dp, bottom = questionBottom),
+                        )
+                    }
                     asked?.let { source ->
                         SwitchPromptCard(
                             source,
@@ -1397,8 +1423,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** The controls, with where the video is now (they are kept up to date only while they show). */
     private fun showControls(panel: PlayerPanel? = null) {
-        // On a TV the question about another source keeps the remote until it is answered.
-        if (television && switching.asks) return
+        // On a TV a question keeps the remote until it is answered.
+        if (television && questionShown) return
         player?.let(controls::refresh)
         controls.show(panel)
     }
@@ -1541,6 +1567,7 @@ class PlayerActivity : ComponentActivity() {
                         if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
                         // Resumed after a long pause, or tried again: the refreshes let go meanwhile stop before it plays.
                         sayWhetherItPlays(exoPlayer)
+                        if (state == Player.STATE_READY && player === exoPlayer) offerResume(exoPlayer.duration)
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1731,6 +1758,8 @@ class PlayerActivity : ComponentActivity() {
         switchNoticeJob?.cancel()
         switchNoticeFocused = false
         switching.reset()
+        closeResumeOffer()
+        elsewhere = request.elsewhere
         recovery = if (request.isLive || request.isReplay) null else RecoveryDriver(lifecycleScope, SystemClock::elapsedRealtime, recoveryHost, diagnostics = diagnosticsSink)
     }
 
@@ -1796,7 +1825,38 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun offerAnotherSource() {
         switching.offer(slow = recovery?.asksSlow == true)
+        if (switching.asks) closeResumeOffer()
         if (television && switching.asks && controls.shown) controls.hide()
+    }
+
+    /**
+     * The film's length is read ([durationMs]): the place another version of the same length was left at is offered, once.
+     * The film plays on; without an answer the offer goes. On a TV the controls close for it, as for the other questions.
+     */
+    @VisibleForTesting
+    internal fun offerResume(durationMs: Long) {
+        val places = elsewhere ?: return
+        if (durationMs == C.TIME_UNSET || durationMs <= 0) return
+        elsewhere = null
+        if (switching.asks) return
+        resumeOffer = SharedResume.offer(durationMs / 1000.0, places)?.let { (it * 1000).toLong() } ?: return
+        reporter.note("another version's place offered")
+        if (television && controls.shown) controls.hide()
+        resumeOfferJob = lifecycleScope.launch {
+            delay(RESUME_OFFER_MS)
+            closeResumeOffer()
+        }
+    }
+
+    private fun resumeElsewhere() {
+        val at = resumeOffer ?: return
+        closeResumeOffer()
+        player?.seekTo(at)
+    }
+
+    private fun closeResumeOffer() {
+        resumeOfferJob?.cancel()
+        resumeOffer = null
     }
 
     /** The title's sources are known and the source playing is in question (tests). */
@@ -1880,7 +1940,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val position = player?.takeIf { !request.isLive }?.currentPosition ?: 0
-        val current = if (position > 0) request.copy(startPositionMs = position) else request
+        val current = if (position > 0) request.copy(startPositionMs = position, elsewhere = null) else request
         outState.putString(EXTRA_REQUEST, Json.encodeToString(PlayRequest.serializer(), current))
     }
 
@@ -2002,7 +2062,7 @@ class PlayerActivity : ComponentActivity() {
         val seeks = action == RemoteAction.SeekBack || action == RemoteAction.SeekForward
         // Under a question, Play/Pause, rewind and forward neither pause nor move the film; Play resumes one paused before
         // (not prepared here: a film being opened again is recovery's). The arrows, OK and Back answer the question.
-        if (television && switching.asks && RemoteKeys.heldByQuestion(action)) {
+        if (television && questionShown && RemoteKeys.heldByQuestion(action)) {
             if (action == RemoteAction.Play || action == RemoteAction.TogglePlay) exoPlayer.play()
             handledKeys += event.keyCode
             return true
@@ -2022,7 +2082,7 @@ class PlayerActivity : ComponentActivity() {
             RemoteAction.PreviousChannel -> zap(-1)
             RemoteAction.LastChannel -> backToLastChannel()
             RemoteAction.ShowControls -> showControls()
-            RemoteAction.ShowEpisodes -> if (!television || !switching.asks) {
+            RemoteAction.ShowEpisodes -> if (!television || !questionShown) {
                 player?.let(controls::refresh)
                 controls.showEpisodes()
             }
@@ -2045,7 +2105,7 @@ class PlayerActivity : ComponentActivity() {
         val moves = event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
             event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         val presses = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-        if (switching.asks) return moves || presses
+        if (questionShown) return moves || presses
         return switching.notice != null && switchNoticeFocused && (moves || presses)
     }
 
@@ -2056,7 +2116,7 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun reachesSwitchNotice(event: KeyEvent): Boolean {
         if (!television || controls.shown || errorMessage != null || event.keyCode != KeyEvent.KEYCODE_DPAD_UP) return false
-        if (switching.asks || switching.notice == null || switchNoticeFocused) return false
+        if (questionShown || switching.notice == null || switchNoticeFocused) return false
         switchNoticeFocused = true
         switchNoticeJob?.cancel()
         return true
@@ -2921,6 +2981,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** How long another version's place is offered. */
+        private const val RESUME_OFFER_MS = 20_000L
+
         /** How long the notice of a change of source stays. */
         private const val SWITCH_NOTICE_MS = 8_000L
 

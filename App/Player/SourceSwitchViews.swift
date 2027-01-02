@@ -44,10 +44,30 @@ struct SlowSourceCard: View {
     }
 }
 
+/// The place another version of the film was left at (`PlayerController.offerResume`): Resume there, or Not Now.
+struct ResumeOfferCard: View {
+    let place: Double
+    var onResume: () -> Void
+    var onNotNow: () -> Void
+
+    var body: some View {
+        SourceQuestionCard(text: Self.text(place), action: Text("Resume"), actionIdentifier: "resumeAccept",
+                           decline: Text("Not Now"), declineIdentifier: "resumeNotNow", identifier: "resumeOffer",
+                           onAction: onResume, onKeepTrying: onNotNow)
+    }
+
+    static func text(_ place: Double) -> String {
+        String(localized: "Resume at \(Formatting.clock(place))? You were watching another version of this film.")
+    }
+}
+
 private struct SourceQuestionCard: View {
     let text: String
     let action: Text
     let actionIdentifier: String
+    var decline = Text("Keep trying")
+    var declineIdentifier = "switchKeepTrying"
+    var identifier = "switchPrompt"
     var onAction: () -> Void
     var onKeepTrying: () -> Void
 
@@ -57,14 +77,14 @@ private struct SourceQuestionCard: View {
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("switchPromptText")
+                .accessibilityIdentifier("\(identifier)Text")
             HStack(spacing: 12) {
                 Button(action: onAction) { action }
                     .buttonStyle(.ondoProminent)
                     .accessibilityIdentifier(actionIdentifier)
-                Button("Keep trying", action: onKeepTrying)
+                Button(action: onKeepTrying) { decline }
                     .buttonStyle(.bordered)
-                    .accessibilityIdentifier("switchKeepTrying")
+                    .accessibilityIdentifier(declineIdentifier)
             }
         }
         .foregroundStyle(.white)
@@ -72,7 +92,7 @@ private struct SourceQuestionCard: View {
         .frame(maxWidth: 420)
         .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("switchPrompt")
+        .accessibilityIdentifier(identifier)
     }
 }
 

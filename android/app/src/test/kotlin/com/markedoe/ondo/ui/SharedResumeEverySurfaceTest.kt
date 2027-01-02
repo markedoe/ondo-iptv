@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.markedoe.ondo.Fixtures
 import com.markedoe.ondo.HangGuard
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.model.ContentType
 import com.markedoe.ondo.core.model.MediaCategory
 import com.markedoe.ondo.core.model.MediaDetails
@@ -15,6 +16,7 @@ import com.markedoe.ondo.data.ItemKind
 import com.markedoe.ondo.data.LibraryState
 import com.markedoe.ondo.data.OndoRepository
 import com.markedoe.ondo.data.OndoState
+import com.markedoe.ondo.player.PlayRequest
 import com.markedoe.ondo.ui.model.ShowcaseItem
 import com.markedoe.ondo.data.WatchEntry
 import com.markedoe.ondo.ui.screens.PlaylistForm
@@ -322,6 +324,37 @@ class SharedResumeEverySurfaceTest {
         assertEquals(0.5f, place(state(library, mapOf(hd to 6_059))))
         assertNull("61 seconds apart", place(state(library, mapOf(hd to 6_061))))
         assertNull("4% apart", place(state(library, mapOf(hd to 5_760))))
+    }
+
+    /**
+     * Before, a version of unknown length said Play and started at its beginning, and nothing told that another one had been
+     * left further on. The player now gets the other places, to offer one once it has read the length.
+     */
+    @Test
+    fun aVersionOfUnknownLengthTakesTheOtherPlacesToThePlayer() = runTest {
+        val (repository, viewModel) = opened()
+        val (uhd, hd) = viewModel.state.value.content.movies
+        suspend fun asked(movie: Movie, fromStart: Boolean = false): PlayRequest {
+            var request: PlayRequest? = null
+            viewModel.playRequests.test {
+                viewModel.playMovie(movie.id, fromStart)
+                request = awaitItem()
+                cancelAndIgnoreRemainingEvents()
+            }
+            return request!!
+        }
+        assertNull("nothing watched", asked(hd).elsewhere)
+        viewModel.watch(repository, uhd, 3_600.0, 6_000.0)
+        assertNull("From start", asked(hd, fromStart = true).elsewhere)
+        val request = asked(hd)
+        assertEquals("never by itself", 0L, request.startPositionMs)
+        assertEquals(3_590.0, SharedResume.offer(6_020.0, request.elsewhere!!))
+        assertNull("another cut", SharedResume.offer(5_760.0, request.elsewhere!!))
+        viewModel.watch(repository, hd, 5.0, 6_020.0)
+        viewModel.watch(repository, uhd, 3_700.0, 6_000.0)
+        val known = asked(hd)
+        assertEquals("its length known: it starts there", 3_690_000L, known.startPositionMs)
+        assertNull("and nothing more is offered", known.elsewhere)
     }
 
     @Test

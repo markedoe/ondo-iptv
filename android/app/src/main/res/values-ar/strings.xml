@@ -9,6 +9,7 @@
     <string name="see_all">عرض الكل</string>
     <string name="play">تشغيل</string>
     <string name="resume">استئناف</string>
+    <string name="resume_offer">هل تريد الاستئناف من %1$s؟ كنت تشاهد نسخة أخرى من هذا الفيلم.</string>
     <string name="my_list">قائمتي</string>
     <string name="more_info">مزيد من المعلومات</string>
     <string name="in_my_list">في قائمتي</string>

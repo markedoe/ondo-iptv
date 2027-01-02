@@ -119,7 +119,14 @@ extension AppModel {
         guard let own = playbackItem(for: movie) else { return }
         var item = Self.preferringDownload(own)
         item.startPosition = fromStart ? nil : resumePosition(for: item)
-        present(PlaybackSession(queue: [item], index: 0))
+        present(filmSession(item, elsewhere: fromStart ? nil : placesElsewhere(for: item)))
+    }
+
+    /// A film alone, with its other versions' places (`placesElsewhere`), read before its start is recorded.
+    private func filmSession(_ item: PlaybackItem, elsewhere: SharedResume.Elsewhere?) -> PlaybackSession {
+        let session = PlaybackSession(queue: [item], index: 0)
+        session.controller.elsewhere = elsewhere.map { (itemID: item.id, places: $0) }
+        return session
     }
 
     /// `movie`'s item: its own address only. The other streams of its chip (`fallbacks(for:)`) once followed as
@@ -155,7 +162,7 @@ extension AppModel {
     func playDownload(_ record: DownloadRecord) {
         var item = Self.preferringDownload(record.item)
         item.startPosition = resumePosition(for: item)
-        present(PlaybackSession(queue: [item], index: 0))
+        present(filmSession(item, elsewhere: placesElsewhere(for: item)))
     }
     #endif
 

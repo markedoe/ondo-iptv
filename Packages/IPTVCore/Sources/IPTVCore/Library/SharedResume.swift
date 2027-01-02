@@ -23,6 +23,20 @@ public enum SharedResume {
         }
     }
 
+    /// What a version that starts without a shared place takes with it to the player: its own place (`ownWatchedAt`,
+    /// `ownPosition`, as in `source`) and the other versions'. Its length may only be known once it plays (`offer`).
+    public struct Elsewhere: Hashable, Sendable {
+        public var ownWatchedAt: Date?
+        public var ownPosition: Double?
+        public var others: [Watched]
+
+        public init(ownWatchedAt: Date?, ownPosition: Double?, others: [Watched]) {
+            self.ownWatchedAt = ownWatchedAt
+            self.ownPosition = ownPosition
+            self.others = others
+        }
+    }
+
     /// A length worth comparing: the player's (`measured`), else the provider's. One second is a mark's, not a film's.
     public static func length(measured: Double?, provider: Int?) -> Double? {
         if let measured, measured.isFinite, measured > 1 { return measured }
@@ -51,6 +65,13 @@ public enum SharedResume {
             best = index
         }
         return best
+    }
+
+    /// The player read the version's `length`: where to offer to go on, the place it would have started at had its length
+    /// been known. Nil: nothing to offer (another cut, no length).
+    public static func offer(length measured: Double?, _ elsewhere: Elsewhere) -> Double? {
+        source(length: length(measured: measured, provider: nil), ownWatchedAt: elsewhere.ownWatchedAt,
+               ownPosition: elsewhere.ownPosition, others: elsewhere.others).map { start(elsewhere.others[$0].position) }
     }
 
     /// Where a version starts that goes on from `position` of another.

@@ -34,6 +34,9 @@ class SharedResumeTest {
             val name = value(case["name"]).content
             assertEquals(value(case["source"]).intOrNull, source, name)
             assertEquals(value(case["start"]).doubleOrNull, source?.let { SharedResume.start(others[it].position) }, name)
+            // The length read by the player: the same place, offered.
+            val elsewhere = SharedResume.Elsewhere(value(case["own"]).longOrNull, case["ownPosition"]?.jsonPrimitive?.double, others)
+            assertEquals(value(case["start"]).doubleOrNull, SharedResume.offer(value(case["length"]).doubleOrNull, elsewhere), name)
         }
     }
 

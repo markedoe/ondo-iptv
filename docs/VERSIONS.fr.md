@@ -237,6 +237,11 @@ ou lue, sa position est déduite de toutes (`SharedResume` dans les deux cœurs,
 - **La durée** est celle que le lecteur a lue, gardée avec la position ; sinon celle du fournisseur, si ses détails sont déjà
   sur l'appareil. Rien n'est demandé pour elle : une version dont la durée n'est pas connue dit Lire, puis Reprendre une
   fois ses détails arrivés.
+- **Lancée avant que sa durée soit connue**, elle part de sa propre position, et le lecteur compare une fois la durée lue. Si
+  c'est le même montage, il propose « Reprendre à 1:11:50 ? » par-dessus le film, pendant 20 secondes
+  (`SharedResume.offer`). Le film continue et ne bouge jamais sans un oui ; Plus tard, Retour ou l'absence de réponse le
+  laissent où il est, et sa fiche dit ensuite Reprendre. Rien n'est proposé après Depuis le début, ni sur un Chromecast ;
+  une question sur la source prend la place de la proposition.
 - **Les positions des autres versions restent telles quelles.** Une version vue ne donne aucune position : marquée à nouveau comme non vue,
   les autres reviennent avec la leur.
 - Seules comptent les versions que le spectateur peut voir (aucune catégorie masquée), du profil ouvert. Avec « Regrouper

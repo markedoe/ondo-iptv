@@ -1,5 +1,6 @@
 package com.markedoe.ondo.player
 
+import com.markedoe.ondo.core.library.SharedResume
 import com.markedoe.ondo.core.playback.PlaybackBuffer
 import kotlinx.serialization.Serializable
 
@@ -52,6 +53,8 @@ data class PlayRequest(
      * starts next keeps it. Null: a request saved before it carried one.
      */
     val profileId: String? = null,
+    /** A film's other versions in progress, when it started from none of their places (docs/VERSIONS.md): offered once its length is read. */
+    val elsewhere: SharedResume.Elsewhere? = null,
 ) {
     /** A channel played from its archive: its programme from the start, a past one, a live pause resumed. */
     val isReplay: Boolean get() = replayStart != null && channelId != null

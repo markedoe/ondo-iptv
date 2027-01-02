@@ -307,16 +307,34 @@ object UiMappers {
      * nothing is kept of it.
      */
     fun sharedResume(state: OndoState, version: Movie, versions: List<Movie>): WatchEntry? {
-        if (versions.size < 2) return null
-        val others = versions.filter { it.id != version.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }
+        val others = othersInProgress(state, version, versions)
+        val places = places(state, version, others) ?: return null
+        val own = filmEntry(state, version.id)?.takeIf { it.isStarted }
+        return SharedResume.source(filmLength(state, version.id, own), places.ownWatchedAt, places.ownPosition, places.others)?.let { others[it] }
+    }
+
+    /**
+     * What the player compares once it has read [version]'s length, when [sharedResume] gives no place ([SharedResume.offer]):
+     * the places of the film's other [versions], null without any.
+     */
+    fun placesElsewhere(state: OndoState, version: Movie, versions: List<Movie>): SharedResume.Elsewhere? =
+        places(state, version, othersInProgress(state, version, versions))
+
+    private fun places(state: OndoState, version: Movie, others: List<WatchEntry>): SharedResume.Elsewhere? {
         if (others.isEmpty()) return null
         val own = filmEntry(state, version.id)?.takeIf { it.isStarted }
-        fun length(id: String, entry: WatchEntry?) = SharedResume.length(entry?.duration, state.movieDetails[id]?.durationSeconds)
-        return SharedResume.source(
-            length(version.id, own), own?.lastWatchedAt, own?.takeUnless { it.isFinished }?.position,
-            others.map { SharedResume.Watched(it.position, length(it.itemId, it), it.lastWatchedAt, resumable = true) },
-        )?.let { others[it] }
+        return SharedResume.Elsewhere(
+            own?.lastWatchedAt, own?.takeUnless { it.isFinished }?.position,
+            others.map { SharedResume.Watched(it.position, filmLength(state, it.itemId, it), it.lastWatchedAt, resumable = true) },
+        )
     }
+
+    private fun othersInProgress(state: OndoState, version: Movie, versions: List<Movie>): List<WatchEntry> =
+        versions.filter { it.id != version.id }.mapNotNull { filmEntry(state, it.id) }.filter { it.isResumable }
+
+    /** The player's length, kept with the progress, else the provider's. */
+    private fun filmLength(state: OndoState, id: String, entry: WatchEntry?): Double? =
+        SharedResume.length(entry?.duration, state.movieDetails[id]?.durationSeconds)
 
     /** The keys of the film's other versions in progress, which the Continue watching card [entry] stands for too ([Showcase.continueWatching]). */
     fun behindCard(state: OndoState, entry: WatchEntry, grouped: FilmVersions = films(state)): List<String> {

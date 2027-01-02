@@ -228,20 +228,44 @@ extension AppModel {
     /// its own. The lengths: the player's, kept with the progress, else the provider's details already read. No request,
     /// and nothing is kept of it.
     func sharedResume(of version: Movie, among versions: [Movie]) -> HistoryEntry? {
-        guard versions.count > 1, settings.resumePlayback else { return nil }
-        let others = versions.filter { $0.id != version.id }.compactMap { progress(movie: $0) }.filter(\.isResumable)
-        guard !others.isEmpty else { return nil }
+        let others = othersInProgress(version, among: versions)
+        guard let places = self.places(of: version, others) else { return nil }
         _ = detailsRevision  // redraw the page when a length arrives
         let own = progress(movie: version).flatMap { $0.isStarted ? $0 : nil }
-        func length(_ id: String, _ entry: HistoryEntry?) -> Double? {
-            SharedResume.length(measured: entry?.duration, provider: movieDetailsCache[id]?.durationSeconds)
-        }
-        let watched = others.map {
-            SharedResume.Watched(position: $0.position, length: length($0.reference.itemID, $0), watchedAt: $0.lastWatchedAt, resumable: true)
-        }
-        let place = own.flatMap { $0.isFinished ? nil : $0.position }
-        return SharedResume.source(length: length(version.id, own), ownWatchedAt: own?.lastWatchedAt, ownPosition: place, others: watched)
+        return SharedResume.source(length: filmLength(version.id, own), ownWatchedAt: places.ownWatchedAt,
+                                   ownPosition: places.ownPosition, others: places.others)
             .map { others[$0] }
+    }
+
+    /// What the player compares once it has read the length of the film `item` plays (`SharedResume.offer`): the places of
+    /// its other visible versions. Nil without any, or when it starts from one of them already (`sharedResume`).
+    func placesElsewhere(for item: PlaybackItem) -> SharedResume.Elsewhere? {
+        guard item.reference.type == .movie, item.reference.playlistID == activePlaylist?.id,
+              let movie = index.moviesByID[item.reference.itemID] else { return nil }
+        let versions = visibleVersions(of: movie)
+        guard sharedResume(of: movie, among: versions) == nil else { return nil }
+        return places(of: movie, othersInProgress(movie, among: versions))
+    }
+
+    private func places(of version: Movie, _ others: [HistoryEntry]) -> SharedResume.Elsewhere? {
+        guard !others.isEmpty else { return nil }
+        let own = progress(movie: version).flatMap { $0.isStarted ? $0 : nil }
+        return SharedResume.Elsewhere(
+            ownWatchedAt: own?.lastWatchedAt, ownPosition: own.flatMap { $0.isFinished ? nil : $0.position },
+            others: others.map {
+                SharedResume.Watched(position: $0.position, length: filmLength($0.reference.itemID, $0), watchedAt: $0.lastWatchedAt, resumable: true)
+            })
+    }
+
+    /// None when films are not resumed (the setting).
+    private func othersInProgress(_ version: Movie, among versions: [Movie]) -> [HistoryEntry] {
+        guard versions.count > 1, settings.resumePlayback else { return [] }
+        return versions.filter { $0.id != version.id }.compactMap { progress(movie: $0) }.filter(\.isResumable)
+    }
+
+    /// The player's length, kept with the progress, else the provider's.
+    private func filmLength(_ id: String, _ entry: HistoryEntry?) -> Double? {
+        SharedResume.length(measured: entry?.duration, provider: movieDetailsCache[id]?.durationSeconds)
     }
 
     /// The entries of the film's other versions in progress, which the Continue Watching card of `entry` stands for too
