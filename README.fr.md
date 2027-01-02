@@ -31,6 +31,15 @@ chaque changement de l'interface.
   <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/01-home.png" width="410" alt="L'accueil sur Android TV">
   <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/fr-FR/tvScreenshots/03-series.png" width="410" alt="Une série et ses épisodes sur Android TV">
 </p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/01-home-iphone-max.png" width="200" alt="L'accueil sur un iPhone">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/02-movie-iphone-max.png" width="200" alt="La fiche d'un film sur un iPhone">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/03-series-iphone-max.png" width="200" alt="La fiche d'une série sur un iPhone">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/fr-FR/01-home-ipad-13.png" width="410" alt="L'accueil sur un iPad">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/mac/fr-FR/03-series-mac.png" width="410" alt="Une série sur un Mac">
+</p>
 
 ## Ce que fait Ondo, et où le trouver
 

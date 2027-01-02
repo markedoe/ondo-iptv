@@ -67,7 +67,8 @@ final class AppStoreScreenshots: XCTestCase {
 
         // The movies, then a movie's page.
         open(section: 1, sidebarIndex: 1)
-        openAllCategory()
+        // All of them fill an iPhone's screen; on an iPad, the tab and its rows do.
+        if !isPad { openAllCategory() }
         sleep(2)
         capture("04-movies")
         let movie = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sintel'")).firstMatch
