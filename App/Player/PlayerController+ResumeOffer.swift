@@ -5,21 +5,17 @@ import IPTVCore
 /// (docs/VERSIONS.md, "Where a film goes on"). The film plays on meanwhile and never moves without the viewer's yes.
 /// The same as Android's `PlayerActivity.offerResume`.
 extension PlayerController {
-    /// How long the place is offered, in seconds.
+    /// How long the place is offered, in seconds on screen (`PlayerView`): a locked screen, picture in picture or a question
+    /// about the source only put it off.
     static let resumeOfferTime: Double = 20
 
-    /// The player read a length: compared once with the other versions'.
+    /// The player read a length: compared once with the other versions'. A question about the source shows first, over it.
     func offerResume(length: Double) {
         guard let places = elsewhere, places.itemID == item?.id, length.isFinite, length > 0 else { return }
         elsewhere = nil
-        guard !sources.asks, !isCasting, let place = SharedResume.offer(length: length, places.places) else { return }
+        guard !isCasting, let place = SharedResume.offer(length: length, places.places) else { return }
         note("another version's place offered")
         resumeOffer = place
-        resumeOfferTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Self.resumeOfferTime))
-            guard !Task.isCancelled else { return }
-            self?.closeResumeOffer()
-        }
     }
 
     func resumeElsewhere() {
@@ -30,8 +26,6 @@ extension PlayerController {
 
     /// Not now, no answer, or something else to say.
     func closeResumeOffer() {
-        resumeOfferTask?.cancel()
-        resumeOfferTask = nil
         if resumeOffer != nil { resumeOffer = nil }
     }
 }

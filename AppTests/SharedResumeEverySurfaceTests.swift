@@ -183,7 +183,7 @@ final class SharedResumeEverySurfaceTests: XCTestCase {
         model.endSession(playing)
     }
 
-    /// Another cut offers nothing; a question about the source takes the offer's place; another title does not inherit it.
+    /// Another cut offers nothing; a question about the source comes first and leaves the offer behind it; another title does not inherit it.
     func testTheOfferGoesWithAnotherLengthAQuestionOrAnotherTitle() throws {
         let playlist = UUID()
         func film(_ id: String) -> PlaybackItem {
@@ -206,6 +206,13 @@ final class SharedResumeEverySurfaceTests: XCTestCase {
         XCTAssertEqual(player.resumeOffer, 3_590)
         player.closeResumeOffer()
         XCTAssertEqual(player.currentTime, 0, "Not Now")
+        player.load(film("hd"))
+        player.sources.offer(slow: true)
+        XCTAssertTrue(player.sources.asks)
+        player.elsewhere = (film("hd").id, places)
+        player.offerResume(length: 6_020)
+        player.sources.keepTrying()
+        XCTAssertEqual(player.resumeOffer, 3_590, "offered once the question is answered")
         ready(6_020)
         player.withdrawQuestion()
         XCTAssertNil(player.resumeOffer, "the sleep timer")

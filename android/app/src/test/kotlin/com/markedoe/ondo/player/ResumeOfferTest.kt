@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -72,8 +73,8 @@ class ResumeOfferTest {
         compose.waitForIdle()
     }
 
-    private fun lengthRead(seconds: Int) {
-        scenario.onActivity { it.offerResume(seconds * 1_000L) }
+    private fun lengthRead(seconds: Int, seekable: Boolean = true) {
+        scenario.onActivity { it.offerResume(seconds * 1_000L, seekable) }
         settle()
     }
 
@@ -151,7 +152,30 @@ class ResumeOfferTest {
         assertFalse(shown())
     }
 
-    /** One question at a time: a source that stops comes first. */
+    /** A file without an index: a seek in it goes back to the beginning, so the place is not offered. */
+    @Test
+    fun aFilmThatCannotBeMovedOffersNothing() {
+        open()
+        lengthRead(6_020, seekable = false)
+        assertFalse(shown())
+    }
+
+    /** Its 20 seconds are those it is on screen: the app behind, it waits for the viewer. */
+    @Test
+    fun itWaitsWhileItIsOutOfSight() {
+        open()
+        lengthRead(6_020)
+        settle(5_000)
+        scenario.moveToState(Lifecycle.State.STARTED)
+        settle(60_000)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        settle(5_000)
+        assertTrue("still offered", shown())
+        settle(12_000)
+        assertFalse(shown())
+    }
+
+    /** One question at a time: a source that stops comes first, and the offer waits for its answer. */
     @Test
     fun theQuestionAboutAnotherSourceTakesItsPlace() {
         open()
@@ -163,6 +187,11 @@ class ResumeOfferTest {
         assertTrue(shown("switchPrompt"))
         assertFalse(shown())
         compose.onNodeWithTag("switchKeepTrying").assertIsFocused()
+        settle(30_000)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFalse(shown("switchPrompt"))
+        assertTrue("offered once the question is answered", shown())
+        compose.onNodeWithTag("resumeAccept").assertIsFocused()
     }
 
     /** The next title does not inherit it, nor does a player made again where the film was. */

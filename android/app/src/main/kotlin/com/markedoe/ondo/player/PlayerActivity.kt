@@ -84,6 +84,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -1567,7 +1568,7 @@ class PlayerActivity : ComponentActivity() {
                         if (state == Player.STATE_BUFFERING && player === exoPlayer && liveOpening != null) openLiveAgain()
                         // Resumed after a long pause, or tried again: the refreshes let go meanwhile stop before it plays.
                         sayWhetherItPlays(exoPlayer)
-                        if (state == Player.STATE_READY && player === exoPlayer) offerResume(exoPlayer.duration)
+                        if (state == Player.STATE_READY && player === exoPlayer) offerResume(exoPlayer.duration, exoPlayer.isCurrentMediaItemSeekable)
                         if (state != Player.STATE_ENDED) return
                         val watched = recovery
                         if (request.isLive) {
@@ -1825,25 +1826,32 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun offerAnotherSource() {
         switching.offer(slow = recovery?.asksSlow == true)
-        if (switching.asks) closeResumeOffer()
         if (television && switching.asks && controls.shown) controls.hide()
     }
 
     /**
      * The film's length is read ([durationMs]): the place another version of the same length was left at is offered, once.
-     * The film plays on; without an answer the offer goes. On a TV the controls close for it, as for the other questions.
+     * The film plays on; without an answer the offer goes, after [RESUME_OFFER_MS] on screen: picture in picture, a locked
+     * phone, the app behind or a question about the source (which comes first) only put it off. On a TV the controls close
+     * for it, as for the other questions. Nothing is offered when the film cannot be moved ([seekable]: a file without an
+     * index, where a seek goes back to the beginning).
      */
     @VisibleForTesting
-    internal fun offerResume(durationMs: Long) {
+    internal fun offerResume(durationMs: Long, seekable: Boolean) {
         val places = elsewhere ?: return
         if (durationMs == C.TIME_UNSET || durationMs <= 0) return
         elsewhere = null
-        if (switching.asks) return
+        if (!seekable) return
         resumeOffer = SharedResume.offer(durationMs / 1000.0, places)?.let { (it * 1000).toLong() } ?: return
         reporter.note("another version's place offered")
         if (television && controls.shown) controls.hide()
         resumeOfferJob = lifecycleScope.launch {
-            delay(RESUME_OFFER_MS)
+            var left = RESUME_OFFER_MS
+            while (left > 0) {
+                delay(RESUME_OFFER_STEP_MS)
+                val inView = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !inPictureInPicture && !controls.locked && errorMessage == null
+                if (inView && !switching.asks) left -= RESUME_OFFER_STEP_MS
+            }
             closeResumeOffer()
         }
     }
@@ -2983,6 +2991,7 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         /** How long another version's place is offered. */
         private const val RESUME_OFFER_MS = 20_000L
+        private const val RESUME_OFFER_STEP_MS = 500L
 
         /** How long the notice of a change of source stays. */
         private const val SWITCH_NOTICE_MS = 8_000L

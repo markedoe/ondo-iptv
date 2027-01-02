@@ -215,7 +215,8 @@ worked out from all of them (`SharedResume` in both cores, `fixtures/film-versio
 - **Played before its length is known**, it starts at its own place, and the player compares once it has read the length. The
   same cut: it offers "Resume at 1:11:50?" over the film, for 20 seconds (`SharedResume.offer`). The film plays on and never
   moves without a yes; Not now, Back or no answer leaves it there, and its page says Resume from then on. Nothing is
-  offered after From Start, nor on a Chromecast; a question about the source takes the offer's place.
+  offered after From Start, on a Chromecast, nor for a film that cannot be moved (Android). A question about the source
+  comes first, and the offer after its answer; the 20 seconds are those it is on screen.
 - **The other versions' places stay as they are.** A watched version gives no place: marked unwatched again, the others come back with theirs.
 - Only versions the viewer can see count (no hidden category), of the profile open. With "Group versions" off, none do.
 - **A change of source inside the player** is another thing: it goes on at the same second whatever the lengths, and saves

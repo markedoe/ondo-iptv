@@ -191,7 +191,7 @@ private fun QuestionCard(
                         androidx.tv.material3.Text(decline)
                     }
                     // On a TV no controls show under the question.
-                    LocalPlaybackReport.current?.takeIf { !actionFirst }?.let { report ->
+                    if (!actionFirst) LocalPlaybackReport.current?.let { report ->
                         TvActionButton(onClick = report, modifier = Modifier.testTag("reportPlayback")) {
                             androidx.tv.material3.Text(stringResource(R.string.report_playback))
                         }

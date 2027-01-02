@@ -264,8 +264,13 @@ struct PlayerView: View {
                 } else {
                     SwitchPromptCard(question: question, onSwitch: { controller.sources.accept() }, onKeepTrying: { controller.sources.keepTrying() })
                 }
-            } else if let place = controller.resumeOffer, !failed {
+            } else if let place = controller.resumeOffer, !failed, !controller.isPictureInPictureActive {
                 ResumeOfferCard(place: place, onResume: { controller.resumeElsewhere() }, onNotNow: { controller.closeResumeOffer() })
+                    .task(id: place) {
+                        // Cancelled when the card leaves the screen, and counted again when it is back.
+                        try? await Task.sleep(for: .seconds(PlayerController.resumeOfferTime))
+                        if !Task.isCancelled { controller.closeResumeOffer() }
+                    }
             }
         }
         .padding(.top, controlsVisible ? 70 : 16)

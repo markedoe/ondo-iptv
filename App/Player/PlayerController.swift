@@ -44,7 +44,6 @@ final class PlayerController: NSObject {
     private(set) var duration: Double = 0
     /// Where another version of the film was left, offered over the picture (PlayerController+ResumeOffer).
     var resumeOffer: Double?
-    @ObservationIgnored var resumeOfferTask: Task<Void, Never>?
     /// The other versions' places, for the film `itemID`, until its length is read.
     @ObservationIgnored var elsewhere: (itemID: String, places: SharedResume.Elsewhere)?
     /// Set by the engines' observers, and by the freeze watch for VLC (PlayerController+Health).

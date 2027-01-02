@@ -422,8 +422,6 @@ extension PlayerController {
     private func askAboutSource() {
         if !isFailed, !isCasting {
             sources.offer(slow: recovery?.asksSlow == true)
-            // One question at a time: a source that stops comes first.
-            if sources.asks { closeResumeOffer() }
         }
     }
 
