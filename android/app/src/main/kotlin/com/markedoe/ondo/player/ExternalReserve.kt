@@ -140,6 +140,8 @@ internal class ExternalReserve(private val context: Context, private val storage
                 override fun onReceive(context: Context, intent: Intent) {
                     val volume = intent.data?.path ?: return
                     if (!cache.path.startsWith("$volume/")) return
+                    // Android tells of the same card several times in a row, and closing takes a moment.
+                    unwatch()
                     ejected()
                     // Android ends the apps that keep a file open on a card that goes; closing may wait for the card.
                     thread(name = "Ondo:CardGone", isDaemon = true) { close() }

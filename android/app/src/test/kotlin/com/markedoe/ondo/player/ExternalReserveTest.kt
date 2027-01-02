@@ -315,6 +315,8 @@ class ExternalReserveTest {
             assertEquals(0, told)
             file.write(0, ByteArray(10), 10)
             tell(action, "card")
+            // Told again at once, the file not closed yet.
+            tell(action, "card")
             assertEquals(action, 1, told)
             eventually("closed") { runCatching { file.write(0, ByteArray(10), 10) }.isFailure }
             eventually("erased") { written().isEmpty() }
