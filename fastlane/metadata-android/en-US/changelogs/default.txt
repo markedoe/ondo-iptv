@@ -1,8 +1,4 @@
-• Films open in your language, in the version that suits your screen
-• Films read much further ahead: a provider's cuts show less
-• Option on TV boxes up to Android 11: match the film's frame rate
-• Option: film reserve on a microSD card or USB drive (wears it out)
-• Subtitle sync in the player
-• A frozen film or channel restarts by itself; on a slow source, you choose
-• Nothing refreshes while you watch
-• Home's carousel changes every day and can be hidden (Settings, Row order)
+• A film you began in another version: the player offers to resume at the same place. It never jumps without your yes
+• Going back in a film several times in a row no longer freezes the picture
+• TV boxes short of memory: the film keeps the room it needs
+• Row order on a phone: each tab's name stays on one line

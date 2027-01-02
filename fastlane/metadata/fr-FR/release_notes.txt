@@ -1,9 +1,1 @@
-• Un film ou une série en plusieurs versions s'ouvre par défaut dans la langue de votre profil, dans la qualité adaptée à votre écran. Un film commencé dans une version peut se poursuivre dans une autre de même durée, avec une seule carte dans Films en cours
-• Sous-titres en avance ou en retard ? La synchronisation des sous-titres du lecteur les décale pendant le film, et Ondo la retient pour ce titre (fichiers de sous-titres et flux lus par le moteur VLC)
-• Avec TMDb, les résumés s'affichent dans votre langue quand TMDb en a un
-• Un film, un épisode, un replay ou une chaîne qui se fige est relancé tout seul. S'il ne peut pas reprendre, un message clair dit pourquoi, avec Réessayer
-• Rien ne s'actualise pendant que vous regardez : les playlists et le guide attendent la fin de la lecture
-• Quand la source d'un film ou d'un épisode est lente, le lecteur le dit et demande s'il faut patienter ou passer à une autre version, quand il y en a une. Rien ne change sans vous
-• Le carrousel de l'accueil change chaque jour : d'abord les titres pas encore montrés, et un titre vu deux jours laisse la place à d'autres
-• Le carrousel de l'accueil peut être masqué (Réglages, Ordre des rangées)
-• Pour une série en plusieurs versions, ce que vous avez vu est retenu pour chaque version, et les versions d'un même titre sont mieux regroupées
+• Un film commencé dans une autre version, dont la durée n'était pas connue avant la lecture : le lecteur propose maintenant de reprendre au même endroit. Le film continue, et ne saute jamais sans votre accord

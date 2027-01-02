@@ -1,9 +1,1 @@
-• Um filme ou série com várias versões abre por padrão no idioma do seu perfil, na qualidade adequada à sua tela. Um filme começado em uma versão pode continuar em outra de mesma duração, com um só cartão em Filmes em andamento
-• Legendas adiantadas ou atrasadas? A sincronização das legendas do player as ajusta durante o filme, e o Ondo a guarda para esse título (arquivos de legenda e streams reproduzidos pelo mecanismo VLC)
-• Com o TMDb, as sinopses aparecem no seu idioma quando o TMDb tem uma
-• Um filme, episódio, replay ou canal que congela é reiniciado sozinho. Se não puder continuar, uma mensagem clara diz o motivo, com Tentar novamente
-• Nada é atualizado enquanto você assiste: as playlists e o guia esperam o fim da reprodução
-• Quando a fonte de um filme ou episódio está lenta, o player avisa e pergunta se deve continuar esperando ou trocar para outra versão, se houver. Nada muda sem você
-• O carrossel do Início muda todos os dias: primeiro os títulos ainda não mostrados, e um visto em dois dias dá lugar a outros
-• O carrossel do Início pode ser ocultado (Ajustes, Ordem das fileiras)
-• Em uma série com várias versões, o que você assistiu fica registrado para cada versão, e as versões de um mesmo título são agrupadas melhor
+• Um filme começado em outra versão, cuja duração não era conhecida antes da reprodução: o player agora propõe retomar no mesmo ponto. O filme continua, e nunca pula sem a sua permissão
