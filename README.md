@@ -23,22 +23,13 @@ A screenshot catalogue of open films and fictional channels (`fixtures/showcase`
 interface changes.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/en-US/01-home-iphone-max.png" width="200" alt="Home on iPhone">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/en-US/02-movie-iphone-max.png" width="200" alt="A movie page on iPhone">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/en-US/03-series-iphone-max.png" width="200" alt="A series page on iPhone">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/en-US/01-home-ipad-13.png" width="410" alt="Home on iPad">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/appstore-screenshots/mac/en-US/01-home-mac.png" width="410" alt="Home on the Mac">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/01-home.png" width="200" alt="Home on Android">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/02-movie.png" width="200" alt="A movie page on Android">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/05-live.png" width="200" alt="Live TV on Android">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/01-home.png" width="200" alt="Home on an Android phone">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/02-movie.png" width="200" alt="A movie page on a phone">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/03-series.png" width="200" alt="A series page on a phone">
 </p>
 <p align="center">
   <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/01-home.png" width="410" alt="Home on Android TV">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/02-movie.png" width="410" alt="A movie page on Android TV">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/03-series.png" width="410" alt="A series and its episodes on Android TV">
 </p>
 
 ## What Ondo does, and where to find it
@@ -91,8 +82,8 @@ writes some of them with capitals (Row Order, My Selections). The same help is i
 ### Categories: choose what you see
 
 <p align="center">
-  <img src="android/app/src/test/snapshots/guide/en-US/categories-tv.png" width="560" alt="The categories on a TV: languages and countries with their switches">
-  <img src="android/app/src/test/snapshots/guide/en-US/categories-phone.png" width="190" alt="The categories on a phone, with the styles and a word to hide">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/04-movies.png" width="560" alt="The Movies tab on a TV, all categories">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/04-movies.png" width="190" alt="The Movies tab on a phone, its categories at the top">
 </p>
 
 Open **Settings → Languages and categories**, or the filter button on Movies, Series and Live TV (on a TV, only
@@ -119,8 +110,8 @@ time: nothing is deleted.
 ### Rows and carousel: arrange your screens
 
 <p align="center">
-  <img src="android/app/src/test/snapshots/tv/en-US/row-order-carousel-off.png" width="560" alt="Row order on a TV, Home’s carousel hidden">
-  <img src="android/app/src/test/snapshots/guide/en-US/selection-phone.png" width="190" alt="A new selection and its tags on a phone">
+  <img src="android/app/src/test/snapshots/tv/en-US/home-carousel-hidden.png" width="560" alt="Home on a TV, its carousel hidden">
+  <img src="android/app/src/test/snapshots/phone/en-US/home-carousel-hidden.png" width="190" alt="The same on a phone">
 </p>
 
 **Settings → Row order** has one list for Home, one for Movies and one for Series.
@@ -145,11 +136,6 @@ The row is a new pick every day, the titles already watched last; **See all** op
 **Row order** like the others.
 
 ### Sync your devices
-
-<p align="center">
-  <img src="android/app/src/test/snapshots/guide/en-US/sync-tv.png" width="560" alt="Sync turned on on a TV, with two devices synced">
-  <img src="android/app/src/test/snapshots/guide/en-US/sync-phone.png" width="190" alt="The same setting on a phone">
-</p>
 
 Ondo has no account. Your devices talk directly to each other at home, and nothing goes through the internet.
 
@@ -182,10 +168,6 @@ Network, in the system's settings.
 
 ### Profiles and children
 
-<p align="center">
-  <img src="android/app/src/test/snapshots/guide/en-US/profiles-phone.png" width="190" alt="Three profiles on a phone: one with a PIN, one for children">
-</p>
-
 The round avatar at the top right changes profile and adds one: a name, a color, an avatar, and a PIN of 4 to 8 digits if you
 like. **Always open this profile** skips the question at launch.
 
@@ -214,6 +196,11 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
 
 ### Find a title
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/07-search.png" width="560" alt="Search on a TV">
+  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/07-search.png" width="190" alt="Search on a phone">
+</p>
+
 - **Search** (the magnifying glass): movies, series, channels, actors and directors. Its filters keep a range of years, or a
   festival or a ceremony.
 - **Sort** a category by playlist order, name, date added, release date or rating.
@@ -221,11 +208,6 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
 - **See all** at the end of a row opens all of its titles.
 
 ### Languages, subtitles and quality
-
-<p align="center">
-  <img src="android/app/src/test/snapshots/tv/en-US/subtitle-sync.png" width="560" alt="Subtitle sync in the player of a TV">
-  <img src="android/app/src/test/snapshots/guide/en-US/languages-phone.png" width="190" alt="The sound and subtitle languages on a phone">
-</p>
 
 - **Your languages**: Settings, Player, **Audio language** and **Subtitle language**, for each profile.
 - **Your choices are kept**: the sound or subtitles chosen during an episode are used for the next ones, and kept for a film.
@@ -257,11 +239,6 @@ More: [docs/PROFILES.md](docs/PROFILES.md).
   and the Mac. **Multiview** (iPad, Mac) shows up to four channels.
 
 ### Live TV and guide
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/tvScreenshots/06-guide.png" width="560" alt="The TV guide on a TV">
-  <img src="https://raw.githubusercontent.com/markedoe/ondo-iptv/android-screenshots/play/en-US/phoneScreenshots/05-live.png" width="190" alt="Live TV on a phone">
-</p>
 
 - Live TV opens on the channels in My List.
 - **TV guide**: the calendar button. Open a programme to come and set a **reminder**: a notification arrives a few minutes
